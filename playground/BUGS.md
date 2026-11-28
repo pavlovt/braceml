@@ -54,6 +54,33 @@ has no `check` step in CI.
 Expected: a `braceml check` (or a svelte-check integration) that preprocesses each file
 and maps errors back to the template.
 
+### 5. Double quotes inside a `class={…}` expression are HTML-escaped
+
+```
+button class={on ? "kv:bg-blue" : "kv:bg-white"} 'Save'
+button.tab class={tabClass(tab === "design")} 'Design'
+```
+
+compiles (`@braceml/svelte` 0.4.0) to
+
+```svelte
+<button class="{on ? &quot;kv:bg-blue&quot; : &quot;kv:bg-white&quot;}">Save</button>
+<button class="tab {tabClass(tab === &quot;design&quot;)}">Design</button>
+```
+
+The `class` expression is turned into a quoted attribute (so it can be merged with the
+selector's classes), and the `"` inside the expression are escaped as `&quot;`. Svelte
+then fails with "Unexpected token" (js_parse_error) at code the user never wrote. Only
+`class` is affected: `aria-selected={tab === "design"}` and `onclick={() => f("x")}` on
+the same element come out unchanged. Found while moving Kvesto's components to Tailwind,
+where conditional classes (`class={on ? "…" : "…"}`) are common; Kvesto uses single
+quotes inside `class={…}` as a workaround (noted in its AGENTS.md).
+
+Expected: the expression is kept as written, e.g. `class={on ? "a" : "b"}` when there are
+no selector classes and `class="tab {tabClass(tab === "design")}"` when there are (Svelte
+accepts double quotes inside `{…}` in a quoted attribute), with no entity escaping inside
+`{…}`.
+
 ## Not BraceML
 
 - Svelte's style preprocessing matches a `<style>` tag inside a JavaScript string in
