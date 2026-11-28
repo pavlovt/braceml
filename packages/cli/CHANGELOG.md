@@ -1,4 +1,4 @@
-# braceml
+# @braceml/cli
 
 ## 0.4.0
 
@@ -8,6 +8,7 @@
 
 ### Patch Changes
 
+- f87d5f6: `braceml <file>`, `braceml fmt` and `braceml convert` print "Can't read '<file>': file not found." and exit with code 1 when an input file doesn't exist, instead of a Node stack trace.
 - @braceml/convert@0.4.0
   - @braceml/core@0.4.0
   - @braceml/html@0.4.0
@@ -39,3 +40,11 @@
   - @braceml/core@0.2.0
   - @braceml/html@0.2.0
   - @braceml/svelte@0.2.0
+
+## 0.1.0
+
+The first version, not published to npm.
+
+### Minor Changes
+
+- 930a016: The `braceml` command: `braceml <file> -t html|svelte -o <file>`. Published from 0.2.0 on as `@braceml/cli`, since npm rejected the name `braceml`.

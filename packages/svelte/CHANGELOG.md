@@ -23,3 +23,11 @@
 
 - Updated dependencies [0bb847b]
   - @braceml/core@0.2.0
+
+## 0.1.0
+
+The first version, not published to npm.
+
+### Minor Changes
+
+- 930a016: The Svelte 5 target: `compileSvelte(source)` and a preprocessor for `svelte.config.js` that compiles `<template lang="braceml">` blocks.

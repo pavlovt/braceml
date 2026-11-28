@@ -1,0 +1,195 @@
+# Changelog
+
+All notable changes to the BraceML repository: the language, the `@braceml/*` packages, the VS Code
+extension, the playground, the docs and the release setup. Dates are release dates.
+
+All `@braceml/*` packages share one version (a Changesets fixed group). Each package also has its own
+CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](packages/html/CHANGELOG.md),
+[svelte](packages/svelte/CHANGELOG.md), [react](packages/react/CHANGELOG.md), [cli](packages/cli/CHANGELOG.md),
+[convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md) and
+[language-server](packages/language-server/CHANGELOG.md).
+
+## Unreleased
+
+### Added
+
+- Svelte attachments: `div {@attach tooltip(text)}` in an element head, read like the spread `{...props}`
+  because a children block can't start with `@attach`. An element may have several, also inside
+  `tag(` … `)`. The svelte target prints them; the html and react targets report them as Svelte-only. The
+  VS Code grammar and the language server treat them as part of the head, and the language server offers
+  `{@attach}` as an attribute. (core, svelte, react, language-server) ([f0b7d21])
+- The BraceML playground and docs site, a SvelteKit app in `playground/` with every route template written in
+  BraceML: a live playground with HTML, Svelte and React output, an HTML preview and shareable links; the HTML
+  to BraceML converter, moved here from pavlovt.github.io; and `docs/language.md` rendered as a docs page.
+  Built with Tailwind, shadcn-svelte and Paraglide (English and Bulgarian). BraceML issues it turned up are
+  listed in `playground/BUGS.md`. ([c597e44])
+
+### Docs
+
+- `docs/comparison.md` compares BraceML with Nunjucks, Pug, Slim/Haml, Marko, templ, Handlebars, Liquid, Blade,
+  Angular, Vue and KDL, and turns the missing features that fit into a roadmap: doctype, whitespace, node comments,
+  `switch`, multi-line strings, html render functions, file components, an XML mode, and Angular and Vue targets.
+  ([0f793e8])
+- `docs/roadmap.md` lists the Svelte and SvelteKit features BraceML doesn't support yet, with proposed syntax,
+  the affected targets and tools, and an order. ([f0b7d21])
+- A "Related projects" section in the README and the language guide lists the projects that write their
+  templates in BraceML: the playground, brace-store, brace-cms and Kvesto. ([c852ef9])
+
+### Infrastructure
+
+- A workflow deploys the playground to GitHub Pages at `/braceml/`, and CI builds it. ([c597e44])
+- Publish to npm with trusted publishing instead of a token. The release workflow is split into the jobs
+  Changesets recommends: select-mode, version (opens the Version Packages PR), pack (builds and packs with
+  pnpm) and publish. Only the publish job can request an npm identity token, and it upgrades to npm 11 because
+  trusted publishing needs npm 11.5.1 or later. The `NPM_TOKEN` secret is no longer used, and staged
+  publishing, which held 0.4.0 for manual approval, is no longer used either. ([a6defc8])
+- Release with changesets/action v2, so git tags and GitHub releases are created again. v1 couldn't read the
+  publish output of @changesets/cli v3, so 0.4.0 reached npm without tags or releases (they were added by
+  hand). ([0685f80])
+
+## [0.4.0] - 2026-11-23
+
+### Added
+
+- `braceml agents` writes `docs/llms.txt`, the BraceML reference for AI assistants, into the project's
+  AGENTS.md (https://agents.md/) between `braceml:start` and `braceml:end` markers. It creates the file if
+  needed and updates the section on later runs. (cli) ([421ebfa])
+
+### Fixed
+
+- `braceml <file>`, `braceml fmt` and `braceml convert` print "Can't read '<file>': file not found." and exit
+  with code 1 when an input file doesn't exist, instead of a raw Node stack trace. Other read errors, such as
+  passing a directory, still surface unchanged. (cli) ([f87d5f6])
+
+### Docs
+
+- The repo's own AGENTS.md uses the same markers, `pnpm agents:update` refreshes it, and a test fails when it
+  drifts from `docs/llms.txt`. The spec link in `llms.txt` is now a full URL so it works outside this repo.
+  ([421ebfa])
+- A full-width banner at the top of the README, with the nested-brace art from the BraceML cover and
+  "BraceML · No closing tags", in place of the plain heading. ([39660e9])
+
+### Changed
+
+- The other packages were released at 0.4.0 without changes of their own, to keep one version.
+
+## [0.3.0] - 2026-10-31
+
+### Added
+
+- The React target, `@braceml/react`: `` braceml`…` `` templates in `.jsx` and `.tsx` files, a Vite plugin
+  that compiles them to JSX, the `Await` component, and `-t react` in the CLI. (react, cli) ([f74fa82])
+- A formatter: `braceml fmt` and `format()` in core. (core, cli) ([6e5f91f])
+- An HTML to BraceML converter: `braceml convert` and the new `@braceml/convert` package. (convert, cli)
+  ([6e5f91f])
+- `@braceml/prettier-plugin`, which formats `.braceml` files with Prettier. (prettier-plugin) ([6e5f91f])
+- Source maps from the Svelte preprocessor and the React Vite plugin. (core, svelte, react) ([6e5f91f])
+- The language server works in `.jsx` and `.tsx` templates and can format documents, and the VS Code
+  extension highlights BraceML in them. (language-server, VS Code) ([6e5f91f])
+- Todo examples for React and Svelte in `examples/todo-react` and `examples/todo-svelte`. ([6e5f91f])
+- VS Code highlights `braceml` code blocks in Markdown, including the `svelte braceml` fence. (VS Code)
+  ([b1fcfba], [1ec12a6])
+
+### Fixed
+
+- Multi-line text in `pre` and `textarea` no longer gains indentation. (core) ([6e5f91f])
+
+### Docs
+
+- The language docs moved from `spec/SPEC.md` to `docs/language.md`, expanded with a quick start, concepts, a
+  cookbook and common mistakes, plus a React guide in `docs/react.md`. ([f74fa82])
+- The README is expanded, and its top example is shown as an image highlighted by the VS Code grammar, in dark
+  and light versions, because GitHub can't color BraceML tags. The README explains the partial highlighting.
+  ([6e5f91f], [2a0d822], [77e111a])
+- The docs use `svelte braceml` code fences, since GitHub reads only the first word of a fence and has no
+  BraceML grammar. ([1ec12a6])
+
+### Infrastructure
+
+- jsdom is pinned so the tests load on Node 20. ([6e5f91f])
+
+## [0.2.0] - 2026-10-31
+
+The first version published to npm.
+
+### Added
+
+- `@braceml/language-server`: compiler diagnostics, warnings for code that compiles but misleads, completion
+  and hover, for `.braceml` files and Svelte template blocks. The VS Code extension bundles it.
+  (language-server, VS Code) ([0bb847b])
+- `BraceMLError` has a `reason` property that holds the message without the position and the code frame.
+  (core) ([0bb847b])
+
+### Changed
+
+- The CLI package is now `@braceml/cli`, because npm rejects the name `braceml` as too similar to `brace` and
+  `braces`. The command is still `braceml`. (cli) ([83a456f])
+
+### Fixed
+
+- VS Code highlights `else if`, `then` and `catch` after a closing brace. The grammar test now stubs
+  `source.js`, so these keywords are tested. (VS Code) ([1c0e99f])
+
+### Docs
+
+- A guide for using BraceML with Svelte (`docs/svelte.md`): setup, component syntax, preprocessor options and
+  troubleshooting. It tells Tailwind users to use the `class` attribute, because Tailwind's scanner doesn't
+  see selector classes. ([7b8a856], [6f1882a], [83a456f])
+- The README links the brace-store example. ([08f4ddb])
+
+### Infrastructure
+
+- CI builds before testing, so the language server's stdio test runs against the built server. ([0bb847b])
+- The release workflow passes the npm token to setup-node's `.npmrc`. ([bf1e4a5])
+
+## 0.1.0 - 2026-10-31
+
+The first version. It was not published to npm.
+
+### Added
+
+- The language: elements written as `tag#id.class attr=value` with `{ }` children, a quoted text body or a
+  `>` single child; `if`, `each`, `await`, `key` and `snippet` blocks; `@render`, `@html`, `@const` and
+  `@debug`; comments; and Svelte directives passed through. Specified in `spec/SPEC.md` with shared
+  conformance fixtures in `spec/fixtures`. ([930a016])
+- `@braceml/core`: the parser, the AST, errors with code frames and the markup printer shared by the targets.
+  (core) ([930a016])
+- `@braceml/html`, the HTML target. (html) ([930a016])
+- `@braceml/svelte`, the Svelte 5 target, with a preprocessor for `svelte.config.js` that compiles
+  `<template lang="braceml">` blocks. (svelte) ([930a016])
+- The `braceml` CLI: `braceml <file> -t html|svelte -o <file>`. (cli) ([930a016])
+- A VS Code extension with a grammar for `.braceml` files and `<template lang="braceml">` in `.svelte` files,
+  and snippets. (VS Code) ([930a016])
+- A SvelteKit example in `examples/sveltekit`. ([930a016])
+- `docs/llms.txt` and AGENTS.md, the reference for AI assistants. ([930a016])
+
+### Infrastructure
+
+- CI, and a release workflow with Changesets. ([930a016])
+
+[0.4.0]: https://github.com/pavlovt/braceml/compare/2ceef45...d829c57
+[0.3.0]: https://github.com/pavlovt/braceml/compare/e89f0e4...2ceef45
+[0.2.0]: https://github.com/pavlovt/braceml/compare/930a016...e89f0e4
+[930a016]: https://github.com/pavlovt/braceml/commit/930a016
+[7b8a856]: https://github.com/pavlovt/braceml/commit/7b8a856
+[6f1882a]: https://github.com/pavlovt/braceml/commit/6f1882a
+[08f4ddb]: https://github.com/pavlovt/braceml/commit/08f4ddb
+[1c0e99f]: https://github.com/pavlovt/braceml/commit/1c0e99f
+[0bb847b]: https://github.com/pavlovt/braceml/commit/0bb847b
+[bf1e4a5]: https://github.com/pavlovt/braceml/commit/bf1e4a5
+[83a456f]: https://github.com/pavlovt/braceml/commit/83a456f
+[f74fa82]: https://github.com/pavlovt/braceml/commit/f74fa82
+[6e5f91f]: https://github.com/pavlovt/braceml/commit/6e5f91f
+[b1fcfba]: https://github.com/pavlovt/braceml/commit/b1fcfba
+[1ec12a6]: https://github.com/pavlovt/braceml/commit/1ec12a6
+[2a0d822]: https://github.com/pavlovt/braceml/commit/2a0d822
+[77e111a]: https://github.com/pavlovt/braceml/commit/77e111a
+[421ebfa]: https://github.com/pavlovt/braceml/commit/421ebfa
+[f87d5f6]: https://github.com/pavlovt/braceml/commit/f87d5f6
+[39660e9]: https://github.com/pavlovt/braceml/commit/39660e9
+[0685f80]: https://github.com/pavlovt/braceml/commit/0685f80
+[a6defc8]: https://github.com/pavlovt/braceml/commit/a6defc8
+[c597e44]: https://github.com/pavlovt/braceml/commit/c597e44
+[c852ef9]: https://github.com/pavlovt/braceml/commit/c852ef9
+[f0b7d21]: https://github.com/pavlovt/braceml/commit/f0b7d21
+[0f793e8]: https://github.com/pavlovt/braceml/commit/0f793e8
