@@ -179,7 +179,7 @@ Notes:
 | Inline element inside text | HTML | `#[strong x]` | HTML | HTML | HTML | HTML | raw HTML in the string |
 | Multi-line text | ✓ | `.` block | `\|` block | ✓ | ✓ | ✓ | ~ strings may span lines, no dedent |
 | Raw / verbatim block | `{% raw %}` | `.` block | filters | ✓ | `ngNonBindable` | `v-pre` | text is printed as written |
-| Embedded languages (Markdown) | filter tag | `:markdown-it` | `:markdown` | ✗ | ✗ | ✗ | ✗ |
+| Embedded languages (Markdown) | filter tag | `:markdown-it` | `:markdown` | ✗ | ✗ | ✗ | ✗ (planned, C5a) |
 | i18n markers | extensions | ✗ | ✗ | ✗ | `i18n` attribute | plugins | passthrough attributes |
 
 ### Control flow
@@ -368,6 +368,54 @@ the closing `'''` from every line, and the newline after the opening quotes. Ins
 | html | svelte | react | fmt | LS | grammar | conv |
 |---|---|---|---|---|---|---|
 | prints the dedented text | same | template literal (keeps newlines) | can re-indent | none | string scope | uses it for `pre` |
+
+#### C5a. Markdown blocks
+
+````braceml
+article.prose > markdown '''
+  # Hello {user.name}
+
+  Read the [guide](/docs) before you **start**.
+
+  ```js
+  const x = { a: 1 }
+  ```
+  '''
+````
+
+Long prose is where BraceML is weakest: every sentence with a link or a bold word becomes
+quoted strings and inline elements, which is also where playground bug 3 shows. Svelte has
+mdsvex and React has MDX, each for one framework. The BraceML playground's guide,
+brace-cms content and Kvesto's help text are all prose of this kind.
+
+Rule: `markdown` at the start of a node takes one string, usually triple-quoted (C5),
+because Markdown depends on indentation. The compiler converts the Markdown to HTML at
+compile time, then reads that HTML into ordinary BraceML nodes with the parser
+`@braceml/convert` already has. The result is printed like any other markup:
+
+- Every target works, with no Markdown code at run time: Svelte gets markup and React gets
+  JSX. Escaping, the formatter and source maps behave as for other nodes.
+- `{expr}` is an expression in prose only, never in code spans or fenced code blocks,
+  because the Markdown is parsed first and its code is known. Documentation examples are
+  full of `{ }`, so this matters.
+- Raw HTML in the Markdown passes through, as text is printed as written today.
+- No components inside the Markdown (MDX's complexity). Use BraceML around it: a `markdown`
+  block, a `Callout { … }`, then another `markdown` block.
+- The Markdown parser is an option, `markdown: (source) => html`, so `@braceml/core` stays
+  free of dependencies. A small `@braceml/markdown` package supplies markdown-it as the
+  default, and the Svelte preprocessor, the React Vite plugin and the CLI accept it.
+  Without the option, a `markdown` node is an error that names the package.
+
+| html | svelte | react | fmt | LS | grammar | conv |
+|---|---|---|---|---|---|---|
+| nodes from the HTML | same | same (JSX) | keeps the string, re-indents it (C5) | keyword completion | Markdown injected into the string | none |
+
+Later, the same option can support inline Markdown in normal text (`p md'Read the
+**docs**'`).
+
+*Done when:* a fixture with headings, lists, links, an `{expr}` in prose, `{ }` in a code
+span and a fenced code block passes in all three targets; the React output renders with
+`renderToStaticMarkup`; and a page of the playground guide is moved to a `markdown` block.
 
 ### Tier 2: the `html` target as a template engine
 
@@ -720,15 +768,14 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
 | `while` | Pug, Marko | No target framework has it in templates. |
 | Whitespace markers (`<`, `>`, `-`) | Haml, Slim, Nunjucks | C2 makes the quotes decide, with no extra syntax. |
 | Inline tags in text (`#[strong x]`) | Pug | Raw HTML in the string already works and is plain HTML. A second syntax for the same thing would need its own quoting rules. |
-| Embedded Markdown filter (`:markdown`) | Pug, Haml | Use a component or `@html` with a Markdown function. It would add a dependency to every target. |
 | Emmet multiplication (`li*3`) | Emmet | `each { length: 3 }` (roadmap 2.2) covers it. |
 
 ## Order
 
 1. **C1 `doctype`, C2 whitespace, C3 `/-`.** Small, every target, no new concepts. C2
    closes playground bug 3.
-2. **C4 `switch`, C5 multi-line strings.** Language additions; they need spec agreement
-   first, as roadmap.md item 3 does.
+2. **C4 `switch`, C5 multi-line strings, then C5a Markdown blocks.** Language additions;
+   they need spec agreement first, as roadmap.md item 3 does. C5a needs C5.
 3. **C7 file components, then C8 integrations.** C6 is done, so the `html` target is a
    runtime template engine; these two make it practical for whole sites.
 4. **C9 XML mode** (most useful after C6) and **C10** at any point.
