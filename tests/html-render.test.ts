@@ -1,0 +1,148 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { compileHtml, compileHtmlFunction, compileHtmlModule } from '@braceml/html';
+import { parse, walk } from '@braceml/core';
+
+const render = (source: string, data: Record<string, unknown> = {}) => compileHtmlFunction(source)(data);
+
+describe('html render functions', () => {
+  it('prints what compileHtml prints for templates without expressions', () => {
+    const root = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+    let checked = 0;
+    for (const name of readdirSync(root)) {
+      const expected = join(root, name, 'expected.html');
+      if (!existsSync(expected)) continue;
+      const input = readFileSync(join(root, name, 'input.braceml'), 'utf8');
+      let component = false;
+      walk(parse(input), (node) => {
+        if (node.type === 'Element' && node.component) component = true;
+      });
+      if (component) continue;
+      expect(render(input), name).toBe(readFileSync(expected, 'utf8'));
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(3);
+  });
+
+  it('reads plain names from the data and escapes expressions', () => {
+    expect(render(`p 'Hello {name}'`, { name: '<b>Ada</b>' })).toBe('<p>Hello &lt;b&gt;Ada&lt;/b&gt;</p>\n');
+    expect(render(`p 'Hi {user?.name ?? "guest"}'`, {})).toBe('<p>Hi guest</p>\n');
+    expect(render(`p '{Math.max(a, 2)} {JSON.stringify(o)}'`, { a: 1, o: { x: 1 } })).toBe(
+      '<p>2 {&quot;x&quot;:1}</p>\n',
+    );
+    expect(render(`p '{\`\${a}-\${b.c}\`}'`, { a: 1, b: { c: 2 } })).toBe('<p>1-2</p>\n');
+    expect(render(`p 'Missing: {nothing}.'`)).toBe('<p>Missing: .</p>\n');
+  });
+
+  it('leaves literal text as written', () => {
+    expect(render(`p 'a &amp; <em>b</em>'`)).toBe('<p>a &amp; <em>b</em></p>\n');
+  });
+
+  it('renders attributes', () => {
+    expect(render(`a href="/u/{id}" title={t} 'x'`, { id: 7, t: 'a "b"' })).toBe(
+      '<a href="/u/7" title="a &quot;b&quot;">x</a>\n',
+    );
+    expect(render(`input disabled={off} checked={on} value={v}`, { off: false, on: true, v: null })).toBe(
+      '<input checked>\n',
+    );
+    expect(render(`p.a class="b {c}" class:on={on} class:off={!on} 'x'`, { c: 'd', on: true })).toBe(
+      '<p class="a b d on">x</p>\n',
+    );
+    expect(render(`p class={['a', { b: true, c: false }]} 'x'`)).toBe('<p class="a b">x</p>\n');
+    expect(render(`p class={none} 'x'`, {})).toBe('<p>x</p>\n');
+    expect(render(`p style="color: red" style:width="{w}px" style:top={none} 'x'`, { w: 3 })).toBe(
+      '<p style="color: red; width: 3px">x</p>\n',
+    );
+    expect(render(`input {...attrs}`, { attrs: { type: 'text', required: true, hidden: false, onclick() {} } })).toBe(
+      '<input type="text" required>\n',
+    );
+  });
+
+  it('renders blocks', () => {
+    const list = `ul {\n  each users as user, i (user.id) {\n    li '{i + 1}. {user.name}'\n  } else {\n    li 'No users'\n  }\n}`;
+    expect(render(list, { users: [{ id: 1, name: 'Ada' }, { id: 2, name: 'Grace' }] })).toBe(
+      '<ul>\n  <li>1. Ada</li>\n  <li>2. Grace</li>\n</ul>\n',
+    );
+    expect(render(list, { users: [] })).toBe('<ul>\n  <li>No users</li>\n</ul>\n');
+    expect(render(`each slots as _, i { p '{i}' }`, { slots: { length: 2 } })).toBe('<p>0</p>\n<p>1</p>\n');
+    expect(render(`each letters as l { p '{l}' }`, { letters: new Set(['a']) })).toBe('<p>a</p>\n');
+    expect(render(`each entries as [k, v] { p '{k}={v}' }`, { entries: [['a', 1]] })).toBe('<p>a=1</p>\n');
+    const branch = `if n > 1 { p 'many' } else if n === 1 { p 'one' } else { p 'none' }`;
+    expect([0, 1, 2].map((n) => render(branch, { n }))).toEqual(['<p>none</p>\n', '<p>one</p>\n', '<p>many</p>\n']);
+    expect(render(`key k { p 'x' }`, { k: 1 })).toBe('<p>x</p>\n');
+  });
+
+  it('renders snippets and @const', () => {
+    const source = `snippet row(user) {\n  td '{user.name}'\n}\ntable > tbody {\n  each users as user {\n    @const label = user.name.toUpperCase()\n    tr {\n      @render row(user)\n      td '{label}'\n    }\n  }\n}`;
+    expect(render(source, { users: [{ name: 'Ada' }] })).toBe(
+      '<table>\n  <tbody>\n    <tr>\n      <td>Ada</td>\n      <td>ADA</td>\n    </tr>\n  </tbody>\n</table>\n',
+    );
+  });
+
+  it('inserts @html unescaped', () => {
+    expect(render(`div { @html body }`, { body: '<b>x</b>' })).toBe('<div>\n  <b>x</b>\n</div>\n');
+  });
+
+  it('calls components from the data with props, children and snippets', () => {
+    const Card = compileHtmlFunction(`section.card {\n  h2 '{title}'\n  @render children?.()\n  @render footer?.()\n}`);
+    const page = `main {\n  Card title="Hi {name}" {\n    p 'Body'\n    snippet footer() {\n      small 'End'\n    }\n  }\n}`;
+    expect(render(page, { Card, name: 'Ada' })).toBe(
+      '<main>\n  <section class="card">\n    <h2>Hi Ada</h2>\n    <p>Body</p>\n    <small>End</small>\n  </section>\n</main>\n',
+    );
+    expect(() => render(`Card`)).toThrow("Component 'Card' is not defined");
+  });
+
+  it('awaits promises', async () => {
+    const source = `await load() {\n  p 'Loading'\n} then v {\n  p '{v}'\n} catch e {\n  p.error '{e.message}'\n}`;
+    const fn = compileHtmlFunction(source);
+    await expect(fn({ load: async () => 'done' })).resolves.toBe('<p>done</p>\n');
+    await expect(fn({ load: async () => { throw new Error('nope'); } })).resolves.toBe('<p class="error">nope</p>\n');
+    await expect(compileHtmlFunction(`p '{await v}'`)({ v: Promise.resolve(1) })).resolves.toBe('<p>1</p>\n');
+  });
+
+  it('reports a sync template rendering an async component', () => {
+    const Async = compileHtmlFunction(`p '{await v}'`);
+    expect(() => render(`Async`, { Async, v: Promise.resolve(1) })).toThrow("'Async' returned a promise");
+  });
+
+  it('reports invalid expressions at their position', () => {
+    expect(() => render(`p 'ok'\np '{a +}'`)).toThrow(/Invalid JavaScript in 'a \+'.*\(2:3\)/s);  });
+
+  it('rejects what HTML cannot hold', () => {
+    expect(() => render(`button onclick={save} 'x'`)).toThrow("Event handlers can't be rendered to HTML");
+    expect(() => render(`input bind:value={v}`)).toThrow("'bind:' directives can't be rendered to HTML");
+    expect(() => render(`div {@attach f} 'x'`)).toThrow("'{@attach}' is not supported by the html target");
+    expect(() => render(`svelte:head { title 'x' }`)).toThrow('is not supported by the html target');
+  });
+
+  it('keeps compileHtml static', () => {
+    expect(() => compileHtml(`if a { p 'x' }`)).toThrow("'if' block is not supported");
+  });
+
+  it('writes a standalone ES module', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-'));
+    const file = join(dir, 'page.mjs');
+    writeFileSync(file, compileHtmlModule(`ul { each xs as x { li '{x}' } }`));
+    const mod = await import(pathToFileURL(file).href);
+    expect(mod.default({ xs: ['a', 'b'] })).toBe('<ul>\n  <li>a</li>\n  <li>b</li>\n</ul>\n');
+  });
+
+  it('is available from the CLI with --module', () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-'));
+    const input = join(dir, 'page.braceml');
+    writeFileSync(input, `p '{x}'`);
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', ...args], { cwd: root, encoding: 'utf8' });
+    const ok = run(input, '--module');
+    expect(ok.status).toBe(0);
+    expect(ok.stdout).toContain('export default render;');
+    const bad = run(input, '--module', '-t', 'svelte');
+    expect(bad.status).toBe(1);
+    expect(bad.stderr.trim()).toBe('--module works only with the html target.');
+  });
+});

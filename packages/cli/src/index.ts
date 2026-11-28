@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
-import { compileHtml } from '@braceml/html';
+import { compileHtml, compileHtmlModule } from '@braceml/html';
 import { compileReact } from '@braceml/react/compiler';
 import { compileSvelte } from '@braceml/svelte';
 import { updateAgents } from './agents.js';
@@ -16,6 +16,8 @@ const HELP = `Usage: braceml <file.braceml> [options]
 Compile options:
   -t, --target <html|svelte|react>   Output target (default: html)
   -o, --out <file>                   Write to a file instead of stdout
+  --module                           With -t html: output an ES module that
+                                     exports a render(data) function
 
 Format options:
   --check                            Report unformatted files and change nothing
@@ -34,6 +36,7 @@ const { values, positionals } = parseArgs({
     target: { type: 'string', short: 't', default: 'html' },
     out: { type: 'string', short: 'o' },
     check: { type: 'boolean' },
+    module: { type: 'boolean' },
     'class-attribute': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
@@ -91,6 +94,14 @@ function compile(file: string): number {
   if (!(target in compilers)) {
     console.error(`Unknown target '${values.target}'. Use html, svelte or react.`);
     return 1;
+  }
+  if (values.module) {
+    if (target !== 'html') {
+      console.error('--module works only with the html target.');
+      return 1;
+    }
+    output(compileHtmlModule(read(file), { filename: file }));
+    return 0;
   }
   output(compilers[target](read(file), { filename: file }));
   return 0;

@@ -130,8 +130,8 @@ if loading {
 }
 ```
 
-The expressions are JavaScript. The `html` target has no expressions, so blocks work only
-in the `svelte` and `react` targets.
+The expressions are JavaScript. Plain `compileHtml` has no expressions, so blocks work in
+the `svelte` and `react` targets and in the html target's render functions (section 5.1).
 
 ## Cookbook
 
@@ -235,7 +235,7 @@ BraceML grammar for this block, and for plain ```` ```braceml ```` blocks.
 | [`@braceml/cli`](../packages/cli) | Compile, format and convert from the command line |
 | [`@braceml/convert`](../packages/convert) | `htmlToBraceml(html)` |
 | [`@braceml/prettier-plugin`](../packages/prettier-plugin) | Format `.braceml` files with Prettier |
-| [`@braceml/html`](../packages/html) | `compileHtml(source)` |
+| [`@braceml/html`](../packages/html) | `compileHtml(source)`, and render functions with `compileHtmlFunction` and `compileHtmlModule` |
 | [`@braceml/svelte`](../packages/svelte) | `compileSvelte(source)` and a preprocessor |
 | [`@braceml/react`](../packages/react) | `braceml` tag, `Await`, `compileReact(source)` and a Vite plugin |
 | [`@braceml/core`](../packages/core) | `parse(source)`, the AST and `BraceMLError` |
@@ -412,7 +412,8 @@ Text is always quoted: `'...'` or `"..."`. To use the same quote inside a string
 escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
 
 Text is emitted **as is**, so it may contain entities (`&nbsp;`) and inline markup. In the
-`svelte` and `react` targets, `{expr}` inside text is an expression.
+`svelte` and `react` targets and in html render functions, `{expr}` inside text is an
+expression.
 
 ### 4. Control flow
 
@@ -504,6 +505,55 @@ and for frameworks that use attribute syntax, such as Vue and Angular.
 
 - Control-flow blocks, special tags and `{expr}` attribute values are errors.
 - Void elements are printed without a closing tag (`<input type="email">`).
+
+##### Render functions
+
+`compileHtmlFunction(source)` compiles a template to a function that takes data and
+returns HTML. `compileHtmlModule(source)`, or `braceml page.braceml --module -o page.js`,
+returns the same function as an ES module with a default export. The module needs no
+BraceML package at run time.
+
+```js
+import { compileHtmlFunction } from '@braceml/html';
+
+const render = compileHtmlFunction(`ul { each users as user { li '{user.name}' } }`);
+render({ users: [{ name: 'Ada' }] });
+// <ul>\n  <li>Ada</li>\n</ul>\n
+```
+
+- **Names.** A template uses its data by plain names (`users`, not `data.users`), so the
+  same template compiles for every target. A name that is a JavaScript global, such as
+  `Math` or `JSON`, refers to the global and isn't read from the data.
+- **Escaping.** `{expr}` output in text and attributes is HTML-escaped. `null` and
+  `undefined` print nothing. Text outside the braces is printed as written, as in the
+  static target. `@html` is not escaped.
+- **Attributes.** `attr={x}` prints `attr` when `x` is `true`, nothing when it is `false`,
+  `null` or `undefined`, and `attr="x"` otherwise. `class` accepts strings, arrays and
+  objects, and merges with selector classes and `class:` directives. `style:` directives
+  are added to `style`. A spread prints each property the same way and skips functions.
+- **Blocks.** `if`, `each` (also over iterables and array-likes) with `else`, `key`,
+  `snippet`, `@render`, `@const` and `@debug` work as in Svelte. `key` only renders its
+  children.
+- **await.** A template that uses `await` compiles to an `async` function. An `await` block
+  waits for its value and renders `then` or `catch`; the pending branch isn't rendered.
+  Without a `catch` branch, the rejection is thrown.
+- **Components.** An upper-case tag calls a function with that name from the data, with
+  its attributes as props and its children as a `children` snippet. Snippets among its
+  children are passed as props of the same name. The function returns HTML, so another
+  render function works as a component:
+
+  ```js
+  const Card = compileHtmlFunction(`section.card { h2 '{title}' @render children?.() }`);
+  const page = compileHtmlFunction(`Card title="Hi" { p 'Body' }`);
+  page({ Card }); // <section class="card"> with the h2 and the p inside
+  ```
+
+  A sync template can't render an async component; it reports an error instead.
+- **Errors.** Expressions are checked when the template is compiled, and an invalid one is
+  reported at its node. Expressions must be JavaScript; TypeScript syntax is an error.
+  Event handler expressions (`onclick={fn}`), `bind:`, `use:`, transitions, `{@attach}` and
+  `svelte:` elements can't be rendered to HTML and are errors.
+- **Trust.** Expressions run as JavaScript, so render only templates you trust.
 
 #### 5.2 svelte
 
