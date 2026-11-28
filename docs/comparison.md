@@ -5,8 +5,8 @@ lists the features they have and BraceML lacks, and turns the ones that fit into
 roadmap. The Svelte-specific gaps are tracked separately in [roadmap.md](roadmap.md). This
 page is about the language as a whole, the `html` target, XML and new framework targets.
 
-Written against `@braceml/core` 0.4, plus the html render functions (C6) that are in the
-next release. Statements about BraceML were checked by compiling with
+Written against `@braceml/core` 0.4, plus the html render functions (C6) and components
+from files (C7) that are in the next release. Statements about BraceML were checked by compiling with
 the CLI; statements about other languages describe their documented behavior.
 
 - [What BraceML is for](#what-braceml-is-for)
@@ -201,12 +201,12 @@ Notes:
 
 | Feature | Nunjucks | Pug | Slim/Haml | Marko | Angular | Vue | BraceML |
 |---|---|---|---|---|---|---|---|
-| Components | macros | mixins | partials | ✓ | ✓ | ✓ | ✓ (target framework; functions in the data for html render functions) |
+| Components | macros | mixins | partials | ✓ | ✓ | ✓ | ✓ (target framework; `.braceml` files or functions in the data for html render functions) |
 | Reusable local markup | `macro` | `mixin` | — | `<define>` | `ng-template` | ✗ | ✓ `snippet` |
 | Passing a body to it | `call` / `caller()` | `block` in mixin | `yield` | `renderBody` | `ng-content` | slots | ✓ snippets as children |
 | Named slots | ✗ | ✗ | `content_for` | attribute tags `@header` | `select` | `#name` | ✓ snippets |
-| Include a file | `include` | `include` | `render` | `<include>` | — | — | ~ html: a compiled template passed in the data (C6); from files in C7 |
-| Layouts / inheritance | `extends` + `block` | `extends` + `block` | layouts | ✗ | — | — | ✗ (html target) |
+| Include a file | `include` | `include` | `render` | `<include>` | — | — | ✓ html: `Nav` resolves to `Nav.braceml` (C7) |
+| Layouts / inheritance | `extends` + `block` | `extends` + `block` | layouts | ✗ | — | — | ✓ html: a `Layout` component with snippets (C7) |
 | Attribute pass-through and merge | ✗ | `&attributes` | `*{}` splat | `...attrs` | ✗ | `$attrs` | ✓ spread, class merge |
 | Conditional classes | in expressions | in expressions | hashes | ✓ | `[class.x]` | `:class` | ✓ `class:x`, object, array |
 | Push to `<head>` from a child | ✗ | ✗ | `content_for` | ✗ | — | — | ✓ `svelte:head` (svelte only) |
@@ -457,7 +457,14 @@ Decisions this needs:
 
 The static `compileHtml` stays, and keeps reporting blocks as errors.
 
-#### C7. Components from files, instead of `include` and `extends`
+#### C7. Components from files, instead of `include` and `extends`. Done, in the next release
+
+Implemented as `compileHtmlFile` and `compileHtmlFileModule` in `@braceml/html/node`, a
+`resolveComponent` option for `compileHtmlFunction` and `compileHtmlModule`, and
+`--components <dir>` in the CLI. The behavior, and the "Coming from Nunjucks or Pug"
+table, are in `docs/language.md` 5.1. Components are compiled into the page's module, so
+it still needs no BraceML code at run time, and a page becomes async when a component it
+uses awaits.
 
 ```svelte braceml
 // layout.braceml

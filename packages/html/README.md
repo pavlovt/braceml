@@ -28,3 +28,20 @@ render({ users: [{ name: "Ada" }] });
 Expressions are escaped, and a template that uses `await` returns a promise. Expressions
 run as JavaScript, so render only templates you trust. See the
 [language guide](https://github.com/pavlovt/braceml/blob/main/docs/language.md#51-html).
+
+## Components from files
+
+`compileHtmlFile` from `@braceml/html/node` resolves each upper-case tag to a `.braceml`
+file, so `Layout title="Home" { … }` renders `components/Layout.braceml` with `title` and
+the children as its `children` snippet. Components are compiled into the same function.
+
+```js
+import { compileHtmlFile } from "@braceml/html/node";
+
+const render = compileHtmlFile("page.braceml", { components: "components" });
+render({ name: "Ada" });
+```
+
+`compileHtmlFileModule` returns the same as an ES module, like
+`braceml page.braceml --module --components components`. Outside Node, pass
+`resolveComponent(name, importer)` to `compileHtmlFunction` instead.

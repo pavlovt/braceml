@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, mixedContent, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, parse, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
 import type { Attribute, ElementNode, Node, Template } from '@braceml/core';
 
 /**
@@ -212,15 +212,76 @@ function usesAwait(ast: Template): boolean {
   return found;
 }
 
+/** A component's source, found by a `ComponentResolver`. */
+export interface ResolvedComponent {
+  source: string;
+  /** used in error messages, and so a file used twice is compiled once */
+  filename?: string;
+}
+
+/**
+ * Finds the source of the component `name` used in `importer` (the filename of
+ * the template that uses it). Returning nothing leaves the name to the data.
+ */
+export type ComponentResolver = (name: string, importer: string | undefined) => ResolvedComponent | null | undefined;
+
 export interface RenderCompileOptions {
   source: string;
   filename?: string;
   indent?: string;
+  allowUnknownTags?: boolean;
+  resolveComponent?: ComponentResolver;
 }
 
-/** Returns `function render($$data) { … }` plus the helpers it uses, as JavaScript source. */
+/** A template compiled to one function of the output: the page, or a component it uses. */
+interface Unit {
+  fn: string;
+  ast: Template;
+  source: string;
+  filename?: string;
+  /** components this template uses that were resolved to sources, by tag name */
+  components: Map<string, Unit>;
+}
+
+/**
+ * Returns `function render($$data) { … }` plus the helpers it uses, as JavaScript source.
+ * Components found by `resolveComponent` are compiled into the same source as functions of
+ * their own. If any of these templates uses `await`, all of them are async.
+ */
 export function compileRender(ast: Template, options: RenderCompileOptions): string {
-  return new RenderCompiler(options, usesAwait(ast)).compile(ast);
+  const units: Unit[] = [];
+  // by filename, or by tag name for a source without one
+  const compiled = new Map<string, Unit>();
+
+  const add = (unit: Unit, key: string): void => {
+    units.push(unit);
+    compiled.set(key, unit);
+    const resolve = options.resolveComponent;
+    if (!resolve) return;
+    walk(unit.ast, (node) => {
+      if (node.type !== 'Element' || !node.component || unit.components.has(node.name)) return;
+      const found = resolve(node.name, unit.filename);
+      if (!found) return;
+      const depKey = found.filename ?? `\0${node.name}`;
+      let dep = compiled.get(depKey);
+      if (!dep) {
+        const fn = `$$c${units.length}_${node.name.replace(/[^\w$]/g, '_')}`;
+        const depAst = parse(found.source, { filename: found.filename, allowUnknownTags: options.allowUnknownTags });
+        dep = { fn, ast: depAst, source: found.source, filename: found.filename, components: new Map() };
+        // registered before its own components are added, so a component can use itself
+        unit.components.set(node.name, dep);
+        add(dep, depKey);
+      }
+      unit.components.set(node.name, dep);
+    });
+  };
+  add({ fn: 'render', ast, source: options.source, filename: options.filename, components: new Map() }, options.filename ?? '\0');
+
+  const async = units.some((u) => usesAwait(u.ast));
+  const functions = units.map((u) =>
+    new RenderCompiler({ ...options, source: u.source, filename: u.filename }, async, u.components).compile(u.ast, u.fn),
+  );
+  return ["'use strict';", HELPERS, ...functions].join('\n');
 }
 
 class RenderCompiler {
@@ -233,17 +294,16 @@ class RenderCompiler {
   constructor(
     private readonly opts: RenderCompileOptions,
     private readonly async: boolean,
+    private readonly components: Map<string, Unit> = new Map(),
   ) {
     this.indentUnit = opts.indent ?? '  ';
   }
 
-  compile(ast: Template): string {
+  compile(ast: Template, fn: string): string {
     this.printNodes(ast.children, 0);
     const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !(n in globalThis));
     return [
-      "'use strict';",
-      HELPERS,
-      `${this.async ? 'async ' : ''}function render($$data) {`,
+      `${this.async ? 'async ' : ''}function ${fn}($$data) {`,
       names.length ? `  const { ${names.join(', ')} } = $$data ?? {};` : '',
       "  let $$out = '';",
       '  {',
@@ -556,8 +616,9 @@ class RenderCompiler {
     }
     if (classes.length) props.push(`class: $$cls([${classes.join(', ')}])`);
 
-    // the component's name is read from the data like any other name
-    scanNames(el.name, this.names);
+    // a component that wasn't resolved to a source is read from the data like any other name
+    const resolved = this.components.get(el.name);
+    if (!resolved) scanNames(el.name, this.names);
     const children = el.children ?? [];
     const snippets = children.filter((c) => c.type === 'Snippet');
     const body = children.filter((c) => c.type !== 'Snippet');
@@ -576,7 +637,8 @@ class RenderCompiler {
         }, '};');
       }
       const name = JSON.stringify(el.name);
-      const call = `${this.await}$$component(${el.name}, ${name})(${propsName})`;
+      const fn = resolved ? resolved.fn : `$$component(${el.name}, ${name})`;
+      const call = `${this.await}${fn}(${propsName})`;
       this.emit(`$$out += $$indent($$render(${call}, ${name}), ${JSON.stringify(this.pad(depth))});`);
     });
   }

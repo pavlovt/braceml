@@ -1,5 +1,8 @@
 import { parse, printMarkup } from '@braceml/core';
 import { compileRender } from './render.js';
+import type { ComponentResolver } from './render.js';
+
+export type { ComponentResolver, ResolvedComponent } from './render.js';
 
 export interface CompileHtmlOptions {
   filename?: string;
@@ -19,12 +22,20 @@ export function compileHtml(source: string, options: CompileHtmlOptions = {}): s
   return printMarkup(ast, { target: 'html', source, filename: options.filename, indent: options.indent });
 }
 
+export interface RenderOptions extends CompileHtmlOptions {
+  /**
+   * Finds the source of an upper-case tag, which is then compiled into the same
+   * function. A name it doesn't find is called from the data.
+   */
+  resolveComponent?: ComponentResolver;
+}
+
 /** Returns the HTML for `data`; a promise when the template uses `await`. */
 export type RenderFunction = (data?: Record<string, unknown>) => string | Promise<string>;
 
-function renderSource(source: string, options: CompileHtmlOptions): string {
+function renderSource(source: string, options: RenderOptions): string {
   const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
-  return compileRender(ast, { source, filename: options.filename, indent: options.indent });
+  return compileRender(ast, { ...options, source });
 }
 
 /**
@@ -32,11 +43,11 @@ function renderSource(source: string, options: CompileHtmlOptions): string {
  * render function. Blocks, snippets and `{expression}` values work, and their
  * names are read from the data. The module needs no BraceML runtime.
  */
-export function compileHtmlModule(source: string, options: CompileHtmlOptions = {}): string {
+export function compileHtmlModule(source: string, options: RenderOptions = {}): string {
   return `${renderSource(source, options)}\n\nexport default render;\n`;
 }
 
 /** Like `compileHtmlModule`, but returns the render function itself. */
-export function compileHtmlFunction(source: string, options: CompileHtmlOptions = {}): RenderFunction {
+export function compileHtmlFunction(source: string, options: RenderOptions = {}): RenderFunction {
   return new Function(`${renderSource(source, options)}\nreturn render;`)() as RenderFunction;
 }

@@ -22,6 +22,9 @@
       "@braceml/prettier-plugin": [
         "./packages/prettier-plugin/src/index.ts"
       ],
+      "@braceml/html/node": [
+        "./packages/html/src/node.ts"
+      ],
       "@braceml/html": [
         "./packages/html/src/index.ts"
       ],

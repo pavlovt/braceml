@@ -4,6 +4,7 @@ import { parseArgs } from 'node:util';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
+import { componentResolver } from '@braceml/html/node';
 import { compileReact } from '@braceml/react/compiler';
 import { compileSvelte } from '@braceml/svelte';
 import { updateAgents } from './agents.js';
@@ -18,6 +19,9 @@ Compile options:
   -o, --out <file>                   Write to a file instead of stdout
   --module                           With -t html: output an ES module that
                                      exports a render(data) function
+  --components <dir>                 With --module: compile Name.braceml from
+                                     <dir> into the module for each <Name> tag
+                                     (repeat to search several directories)
 
 Format options:
   --check                            Report unformatted files and change nothing
@@ -37,6 +41,7 @@ const { values, positionals } = parseArgs({
     out: { type: 'string', short: 'o' },
     check: { type: 'boolean' },
     module: { type: 'boolean' },
+    components: { type: 'string', multiple: true },
     'class-attribute': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
@@ -95,12 +100,17 @@ function compile(file: string): number {
     console.error(`Unknown target '${values.target}'. Use html, svelte or react.`);
     return 1;
   }
+  if (values.components && !values.module) {
+    console.error('--components works only with --module.');
+    return 1;
+  }
   if (values.module) {
     if (target !== 'html') {
       console.error('--module works only with the html target.');
       return 1;
     }
-    output(compileHtmlModule(read(file), { filename: file }));
+    const resolveComponent = values.components ? componentResolver(values.components) : undefined;
+    output(compileHtmlModule(read(file), { filename: file, resolveComponent }));
     return 0;
   }
   output(compilers[target](read(file), { filename: file }));

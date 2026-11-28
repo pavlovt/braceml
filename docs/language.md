@@ -251,7 +251,7 @@ BraceML grammar for this block, and for plain ```` ```braceml ```` blocks.
 | [`@braceml/cli`](../packages/cli) | Compile, format and convert from the command line |
 | [`@braceml/convert`](../packages/convert) | `htmlToBraceml(html)` |
 | [`@braceml/prettier-plugin`](../packages/prettier-plugin) | Format `.braceml` files with Prettier |
-| [`@braceml/html`](../packages/html) | `compileHtml(source)`, and render functions with `compileHtmlFunction` and `compileHtmlModule` |
+| [`@braceml/html`](../packages/html) | `compileHtml(source)`, and render functions with `compileHtmlFunction` and `compileHtmlModule`, and `compileHtmlFile` from `@braceml/html/node` for components in files |
 | [`@braceml/svelte`](../packages/svelte) | `compileSvelte(source)` and a preprocessor |
 | [`@braceml/react`](../packages/react) | `braceml` tag, `Await`, `compileReact(source)` and a Vite plugin |
 | [`@braceml/core`](../packages/core) | `parse(source)`, the AST and `BraceMLError` |
@@ -649,12 +649,77 @@ render({ users: [{ name: 'Ada' }] });
   page({ Card }); // <section class="card"> with the h2 and the p inside
   ```
 
-  A sync template can't render an async component; it reports an error instead.
+  A sync template can't render an async component passed in the data; it reports an
+  error instead. Components can also come from files (below).
 - **Errors.** Expressions are checked when the template is compiled, and an invalid one is
   reported at its node. Expressions must be JavaScript; TypeScript syntax is an error.
   Event handler expressions (`onclick={fn}`), `bind:`, `use:`, transitions, `{@attach}` and
   `svelte:` elements can't be rendered to HTML and are errors.
 - **Trust.** Expressions run as JavaScript, so render only templates you trust.
+
+##### Components from files
+
+`compileHtmlFile(path, { components })` from `@braceml/html/node` compiles a file and
+resolves each upper-case tag it uses to a `.braceml` file: `Layout` is the first
+`<dir>/Layout.braceml` found in `components` (a directory or a list of them, searched in
+order). `compileHtmlFileModule` returns the same as a module, and so does
+`braceml page.braceml --module --components <dir>` (repeat `--components` for several
+directories).
+
+```svelte braceml
+// components/Layout.braceml
+html lang=en {
+  head > title '{title}'
+  body {
+    @render children()
+    @render footer?.()
+  }
+}
+```
+
+```svelte braceml
+// page.braceml
+Layout title="Home" {
+  h1 'Hello {name}'
+  snippet footer() {
+    p 'Made with BraceML'
+  }
+}
+```
+
+```js
+import { compileHtmlFile } from '@braceml/html/node';
+
+const render = compileHtmlFile('page.braceml', { components: 'components' });
+render({ name: 'Ada' });
+```
+
+- A component file is a template like any other. Its attributes are its data, its children
+  are the `children` snippet and snippets among its children are props, exactly as for a
+  component passed in the data.
+- Each file is compiled once into the same function or module as the page, so the module
+  still needs nothing at run time. Components may use other components, and themselves.
+- A name found on disk is never read from the data. A name that isn't found still is.
+- If the page or any component it uses awaits, the whole render function is `async`.
+- An error in a component is reported with that file's name and position.
+- In the browser, or with sources that aren't files, pass `resolveComponent(name,
+  importer)` to `compileHtmlFunction` or `compileHtmlModule`. It returns `{ source,
+  filename }` for a name, or nothing to leave the name to the data.
+
+##### Coming from Nunjucks or Pug
+
+BraceML has one composition model for every target: components and snippets.
+
+| Nunjucks / Pug | BraceML (html target) |
+|---|---|
+| `{% include "nav.njk" %}` / `include nav.pug` | `Nav`, with `Nav.braceml` in `components` |
+| `{% include %}` with variables in scope | `Nav items={items}`: a component sees only its attributes |
+| `{% extends "layout.njk" %}` + `{% block content %}` | `Layout { … }`, and `@render children()` in the layout |
+| other named `{% block x %}` | `snippet x() { … }` among the children, `@render x?.()` in the layout |
+| `{{ super() }}` / a block's default content | `if x { @render x() } else { … }` in the layout |
+| `{% macro card(title) %}` / `mixin card(title)` | `snippet card(title) { … }`, or a `Card.braceml` file |
+| `caller()` / `block` inside a mixin | the `children` snippet |
+| `{% set x = … %}` / `- var x = …` | `@const x = …` |
 
 #### 5.2 svelte
 

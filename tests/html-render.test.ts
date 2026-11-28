@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { compileHtml, compileHtmlFunction, compileHtmlModule } from '@braceml/html';
+import { compileHtmlFile, compileHtmlFileModule } from '@braceml/html/node';
 import { parse, walk } from '@braceml/core';
 
 const render = (source: string, data: Record<string, unknown> = {}) => compileHtmlFunction(source)(data);
@@ -153,5 +154,85 @@ describe('html render functions', () => {
     const bad = run(input, '--module', '-t', 'svelte');
     expect(bad.status).toBe(1);
     expect(bad.stderr.trim()).toBe('--module works only with the html target.');
+  });
+});
+
+describe('html components from files', () => {
+  /** Writes `files` to a new directory and returns its path. */
+  const project = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-'));
+    for (const [name, source] of Object.entries(files)) writeFileSync(join(dir, name), source);
+    return dir;
+  };
+
+  it('renders a layout with children, props and named snippets', () => {
+    const dir = project({
+      'Layout.braceml': `html lang=en {\n  head > title '{title}'\n  body {\n    @render children()\n    @render footer?.()\n  }\n}`,
+      'page.braceml': `Layout title="Home" {\n  h1 'Hello {name}'\n  snippet footer() {\n    p 'End'\n  }\n}`,
+    });
+    const render = compileHtmlFile(join(dir, 'page.braceml'), { components: dir });
+    expect(render({ name: 'Ada' })).toBe(
+      '<html lang="en">\n  <head>\n    <title>Home</title>\n  </head>\n  <body>\n    <h1>Hello Ada</h1>\n    <p>End</p>\n  </body>\n</html>\n',
+    );
+  });
+
+  it('compiles nested and recursive components once each', () => {
+    const dir = project({
+      'Tree.braceml': `ul {\n  each nodes as node {\n    li {\n      Label text={node.name}\n      if node.children {\n        Tree nodes={node.children}\n      }\n    }\n  }\n}`,
+      'Label.braceml': `span '{text}'`,
+      'page.braceml': `Tree nodes={tree}\nLabel text="done"`,
+    });
+    const file = join(dir, 'page.braceml');
+    const code = compileHtmlFileModule(file, { components: dir });
+    expect(code.match(/function \$\$c\d+_Tree\(/g)).toHaveLength(1);
+    expect(code.match(/function \$\$c\d+_Label\(/g)).toHaveLength(1);
+    const html = compileHtmlFile(file, { components: dir })({ tree: [{ name: 'a', children: [{ name: 'b' }] }] });
+    expect(html).toBe(
+      '<ul>\n  <li>\n    <span>a</span>\n    <ul>\n      <li>\n        <span>b</span>\n      </li>\n    </ul>\n  </li>\n</ul>\n<span>done</span>\n',
+    );
+  });
+
+  it('searches the directories in order and leaves unknown names to the data', () => {
+    const a = project({ 'Card.braceml': `p 'from a'` });
+    const b = project({ 'Card.braceml': `p 'from b'`, 'Note.braceml': `p 'note'`, 'page.braceml': `Card\nNote\nBadge` });
+    const render = compileHtmlFile(join(b, 'page.braceml'), { components: [a, b] });
+    const Badge = compileHtmlFunction(`b 'badge'`);
+    expect(render({ Badge, Card: () => 'ignored' })).toBe('<p>from a</p>\n<p>note</p>\n<b>badge</b>\n');
+    expect(() => render()).toThrow("Component 'Badge' is not defined");
+  });
+
+  it('makes the page async when a component awaits', async () => {
+    const dir = project({ 'User.braceml': `p '{(await load()).name}'`, 'page.braceml': `main > User load={load}` });
+    const result = compileHtmlFile(join(dir, 'page.braceml'), { components: dir })({ load: async () => ({ name: 'Ada' }) });
+    await expect(result).resolves.toBe('<main>\n  <p>Ada</p>\n</main>\n');
+  });
+
+  it('reports errors in the component file', () => {
+    const dir = project({ 'Bad.braceml': `p 'ok'\np '{a +}'`, 'page.braceml': `Bad` });
+    expect(() => compileHtmlFile(join(dir, 'page.braceml'), { components: dir })).toThrow(/Bad\.braceml:2:3/);
+  });
+
+  it('works with a resolver that gives no filename', () => {
+    const sources: Record<string, string> = { Item: `li '{n}'\nif n < 3 {\n  Item n={n + 1}\n}` };
+    const render = compileHtmlFunction(`ul {\n  Item n={1}\n}`, {
+      resolveComponent: (name) => (name in sources ? { source: sources[name] } : null),
+    });
+    expect(render()).toBe('<ul>\n  <li>1</li>\n  <li>2</li>\n  <li>3</li>\n</ul>\n');
+  });
+
+  it('bundles components into one module from the CLI', async () => {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const dir = project({ 'Card.braceml': `section > h2 '{title}'`, 'page.braceml': `Card title={t}` });
+    const out = join(dir, 'page.mjs');
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', ...args], { cwd: root, encoding: 'utf8' });
+    const ok = run(join(dir, 'page.braceml'), '--module', '--components', dir, '-o', out);
+    expect(ok.stderr).toBe('');
+    expect(ok.status).toBe(0);
+    const mod = await import(pathToFileURL(out).href);
+    expect(mod.default({ t: 'Hi' })).toBe('<section>\n  <h2>Hi</h2>\n</section>\n');
+    const bad = run(join(dir, 'page.braceml'), '--components', dir);
+    expect(bad.status).toBe(1);
+    expect(bad.stderr.trim()).toBe('--components works only with --module.');
   });
 });

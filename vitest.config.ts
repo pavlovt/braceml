@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@braceml/core': pkg('core'),
       '@braceml/convert': pkg('convert'),
+      '@braceml/html/node': fileURLToPath(new URL('./packages/html/src/node.ts', import.meta.url)),
       '@braceml/html': pkg('html'),
       '@braceml/prettier-plugin': pkg('prettier-plugin'),
       '@braceml/svelte': pkg('svelte'),

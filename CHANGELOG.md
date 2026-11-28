@@ -18,6 +18,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   Blocks, snippets, `@const`, `@html`, `await` and `{expressions}` work as in Svelte. Names are read from the data,
   output is HTML-escaped, and upper-case tags call components passed in the data. `compileHtml` stays static.
   (html, cli) ([d1fe36a])
+- Components from files in the html target: `compileHtmlFile(path, { components })` from `@braceml/html/node`
+  resolves `Layout` to `Layout.braceml` in the given directories and compiles it into the same render function,
+  with its attributes as data and its children as the `children` snippet. `compileHtmlFileModule` and
+  `braceml page.braceml --module --components <dir>` bundle the components into one standalone module. A
+  `resolveComponent` option does the same for sources that aren't files. Components can be nested and
+  recursive, and a page becomes async when a component awaits. The language guide has a "Coming from Nunjucks
+  or Pug" table. (html, cli)
 - Svelte attachments: `div {@attach tooltip(text)}` in an element head, read like the spread `{...props}`
   because a children block can't start with `@attach`. An element may have several, also inside
   `tag(` … `)`. The svelte target prints them; the html and react targets report them as Svelte-only. The
