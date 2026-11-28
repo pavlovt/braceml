@@ -1,0 +1,29 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "playground",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "braceml-playground", "dev", "--port", "5173", "--strictPort"],
+      "port": 5173
+    },
+    {
+      "name": "site",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "8081", "--directory", "D:/work/pavlovt.github.io"],
+      "port": 8081
+    },
+    {
+      "name": "cms-api",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "D:/work/brace-cms", "--filter", "@brace-cms/api", "dev"],
+      "port": 4000
+    },
+    {
+      "name": "cms-admin",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--dir", "D:/work/brace-cms", "--filter", "@brace-cms/admin", "dev", "--strictPort"],
+      "port": 5180
+    }
+  ]
+}
