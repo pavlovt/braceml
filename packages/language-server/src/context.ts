@@ -10,7 +10,7 @@ export type Context =
   | { kind: 'none' };
 
 const NONE: Context = { kind: 'none' };
-const HEADER_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'else', 'then', 'catch']);
+const HEADER_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'switch', 'case', 'else', 'then', 'catch']);
 const SELECTOR = /[A-Za-z0-9:_-]*(?:[.#][^\s.#{}'"()=>]*)*/y;
 const VALUE_STOP = /[\s{}'"()>]/;
 
@@ -33,12 +33,14 @@ class Scanner {
 
   /** i on a quote; false when the string doesn't end before the cursor */
   private skipString(): boolean {
-    const quote = this.s[this.i++];
+    const single = this.s[this.i];
+    // a `'''` string ends at the next `'''`
+    const quote = this.s.startsWith(single.repeat(3), this.i) ? single.repeat(3) : single;
+    this.i += quote.length;
     while (!this.done) {
-      const c = this.s[this.i];
-      if (c === '\\') this.i += 2;
-      else if (c === quote) {
-        this.i++;
+      if (this.s[this.i] === '\\') this.i += 2;
+      else if (this.s.startsWith(quote, this.i)) {
+        this.i += quote.length;
         return true;
       } else this.i++;
     }

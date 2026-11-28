@@ -27,6 +27,16 @@ describe('react output', () => {
     expect(render(`a href="/u/{id}" 'x'`, { id: 7 })).toBe('<a href="/u/7">x</a>');
   });
 
+  it('renders switch blocks', () => {
+    const source = "switch s { case 'a', 'b' { p 'ab' } case 'c' { p 'c' } default { p 'other' } }";
+    expect(['a', 'b', 'c', 'z'].map((s) => render(source, { s }))).toEqual(['<p>ab</p>', '<p>ab</p>', '<p>c</p>', '<p>other</p>']);
+    expect(render("switch s { case 1 { p 'one' } }", { s: 2 })).toBe('');
+  });
+
+  it('keeps line breaks in multi-line text inside pre', () => {
+    expect(render("pre > code '''\n  a {x}\n    b\n  '''", { x: 1 })).toBe('<pre><code>a 1\n  b</code></pre>');
+  });
+
   it('keeps a falsy class out of className', () => {
     expect(render(`p.a class:on={on} class={extra} 'x'`, { on: false, extra: undefined })).toBe('<p class="a">x</p>');
   });

@@ -1,4 +1,4 @@
-import { BraceMLError, extractLineOffsets, markLines, VOID_ELEMENTS } from '@braceml/core';
+import { BraceMLError, extractLineOffsets, markLines, switchToIf, VOID_ELEMENTS } from '@braceml/core';
 import type { Attribute, ElementNode, Node, SpecialTag, SnippetBlock, Template } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -166,6 +166,12 @@ function interpolate(value: string): string {
   return '`' + out + '`';
 }
 
+/**
+ * JSX drops line breaks in text, so multi-line text inside pre or textarea is
+ * printed as a string. Text with entities or tags stays JSX text, which reads them.
+ */
+const keepsLineBreaks = (value: string) => value.includes('\n') && !/[<&]/.test(value);
+
 const isDeclaration = (node: Node) => node.type === 'Snippet' || (node.type === 'Special' && node.kind === 'const');
 
 export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
@@ -177,6 +183,8 @@ export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
 
 class JsxPrinter {
   readonly uses = { Fragment: false, Await: false };
+  /** above 0 while printing inside pre or textarea */
+  private inPre = 0;
   private readonly indentUnit: string;
 
   constructor(private readonly opts: JsxPrinterOptions) {
@@ -221,6 +229,7 @@ class JsxPrinter {
       const node = nodes[0];
       if (node.type === 'Element') return this.mark(this.printElement(node, depth), node);
       if (node.type === 'If') return this.mark(this.printIf(node, depth, '', ''), node);
+      if (node.type === 'Switch') return this.mark(this.printIf(switchToIf(node), depth, '', ''), node);
       if (node.type === 'Each') return this.mark(this.printEach(node, depth, '', ''), node);
       if (node.type === 'Await' || node.type === 'Key') return this.printNode(node, depth);
       if (node.type === 'Special' && node.kind === 'render') return [`${pad}${this.renderExpression(node)}`];
@@ -285,15 +294,20 @@ class JsxPrinter {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
+        if (this.inPre && keepsLineBreaks(node.value)) return [`${pad}{${interpolate(node.value)}}`];
         return [pad + this.printText(node.value)];
       case 'Comment':
         return [`${pad}{/* ${node.value} */}`];
+      case 'Doctype':
+        return this.fail("'doctype' is not supported by the 'react' target", node.loc.start);
       case 'Element':
         return this.printElement(node, depth);
       case 'Special':
         return [pad + this.printSpecial(node)];
       case 'If':
         return this.printIf(node, depth, '{', '}');
+      case 'Switch':
+        return this.printIf(switchToIf(node), depth, '{', '}');
       case 'Each':
         return this.printEach(node, depth, '{', '}');
       case 'Await': {
@@ -520,12 +534,16 @@ class JsxPrinter {
 
     if (isVoid) this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
 
+    const preserve = this.inPre > 0 || /^(pre|textarea)$/i.test(el.name);
+    if (preserve) this.inPre++;
     const lines = this.printSiblings(children, depth + 1);
+    if (preserve) this.inPre--;
     if (props.length) return [`${pad}${open}`, ...props, `${pad}>`, ...lines, `${pad}</${el.name}>`];
 
-    const preserve = /^(pre|textarea)$/i.test(el.name);
     if (children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
-      return [`${pad}${open}>${children[0].value}</${el.name}>`];
+      const { value } = children[0];
+      if (preserve && keepsLineBreaks(value)) return [`${pad}${open}>{${interpolate(value)}}</${el.name}>`];
+      return [`${pad}${open}>${value}</${el.name}>`];
     }
     return [`${pad}${open}>`, ...lines, `${pad}</${el.name}>`];
   }

@@ -69,7 +69,10 @@ class Converter {
       const { data } = node as DefaultTreeAdapterMap['commentNode'];
       return data.includes('*/') ? data.split('\n').map((l) => `// ${l.trim()}`) : [`/* ${data.trim()} */`];
     }
-    if (node.nodeName === '#documentType') return [`'<!doctype html>'`];
+    if (node.nodeName === '#documentType') {
+      const { name } = node as DefaultTreeAdapterMap['documentType'];
+      return [`doctype ${name || 'html'}`];
+    }
     return this.element(node as Element);
   }
 
@@ -106,6 +109,10 @@ class Converter {
 
     if (PRESERVE.has(el.tagName)) {
       const raw = (el.tagName === 'script' || el.tagName === 'style' ? (s: string) => s : escapeText)(serializeRaw(all));
+      // the formatter indents the lines of a triple-quoted string, which keeps its text
+      if (/^(pre|textarea)$/.test(el.tagName) && raw.includes('\n') && !raw.includes("'''")) {
+        return [`${head} '''`, ...raw.replace(/\\/g, '\\\\').split('\n'), "'''"];
+      }
       return [`${head} ${quote(raw)}`];
     }
 

@@ -74,12 +74,21 @@ describe('html render functions', () => {
     const branch = `if n > 1 { p 'many' } else if n === 1 { p 'one' } else { p 'none' }`;
     expect([0, 1, 2].map((n) => render(branch, { n }))).toEqual(['<p>none</p>\n', '<p>one</p>\n', '<p>many</p>\n']);
     expect(render(`key k { p 'x' }`, { k: 1 })).toBe('<p>x</p>\n');
+    const choice = `switch s { case 'a', 'b' { p 'ab' } default { p 'other' } }`;
+    expect(['b', 'z'].map((s) => render(choice, { s }))).toEqual(['<p>ab</p>\n', '<p>other</p>\n']);
+    expect(render(`switch s { default { p 'always' } }`, { s: 1 })).toBe('<p>always</p>\n');
   });
 
   it('renders snippets and @const', () => {
     const source = `snippet row(user) {\n  td '{user.name}'\n}\ntable > tbody {\n  each users as user {\n    @const label = user.name.toUpperCase()\n    tr {\n      @render row(user)\n      td '{label}'\n    }\n  }\n}`;
     expect(render(source, { users: [{ name: 'Ada' }] })).toBe(
       '<table>\n  <tbody>\n    <tr>\n      <td>Ada</td>\n      <td>ADA</td>\n    </tr>\n  </tbody>\n</table>\n',
+    );
+  });
+
+  it('adds no whitespace inside pre', () => {
+    expect(render("div > pre > code '''\n  a {x}\n    b\n  '''", { x: '<' })).toBe(
+      '<div>\n  <pre><code>a &lt;\n  b</code></pre>\n</div>\n',
     );
   });
 

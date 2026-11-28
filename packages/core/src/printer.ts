@@ -1,6 +1,7 @@
 import type { Attribute, ElementNode, Node, Template } from './ast.js';
 import { BraceMLError } from './errors.js';
 import { extractLineOffsets, markLines } from './sourcemap.js';
+import { switchToIf } from './walk.js';
 import type { LineOffsets } from './sourcemap.js';
 
 /**
@@ -49,17 +50,30 @@ class MarkupPrinter {
     }
   }
 
+  /** above 0 while printing a subtree on one line, which adds no whitespace */
+  private inline = 0;
+
   printNodes(nodes: Node[], depth: number): string[] {
     const lines: string[] = [];
     for (const node of nodes) {
       const printed = this.printNode(node, depth);
-      lines.push(...(this.opts.track ? markLines(printed, node.loc.start) : printed));
+      lines.push(...(this.opts.track && !this.inline ? markLines(printed, node.loc.start) : printed));
     }
     return lines;
   }
 
   private pad(depth: number): string {
-    return this.indentUnit.repeat(depth);
+    return this.inline ? '' : this.indentUnit.repeat(depth);
+  }
+
+  /** children printed on one line, with exactly the whitespace their text contains */
+  private printInline(nodes: Node[], depth: number): string {
+    this.inline++;
+    try {
+      return this.printNodes(nodes, depth).join('');
+    } finally {
+      this.inline--;
+    }
   }
 
   private printNode(node: Node, depth: number): string[] {
@@ -69,11 +83,19 @@ class MarkupPrinter {
         return [pad + node.value];
       case 'Comment':
         return [`${pad}<!-- ${node.value} -->`];
+      case 'Doctype':
+        if (this.opts.target !== 'html') {
+          this.fail(`'doctype' is not supported by the '${this.opts.target}' target. Put it in app.html.`, node.loc.start);
+        }
+        return [pad + doctype(node.value)];
       case 'Element':
         return this.printElement(node, depth);
       case 'Special':
         this.svelteOnly(`'@${node.kind}'`, node.loc.start);
         return [`${pad}{@${node.kind}${node.expression ? ' ' + node.expression : ''}}`];
+      case 'Switch':
+        this.svelteOnly("'switch' block", node.loc.start);
+        return this.printNode(switchToIf(node), depth);
       case 'If': {
         this.svelteOnly("'if' block", node.loc.start);
         const out: string[] = [];
@@ -177,13 +199,27 @@ class MarkupPrinter {
       this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
     }
 
-    const preserve = /^(pre|textarea)$/i.test(el.name);
-    if (children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
+    // whitespace inside pre and textarea is content, and text next to other nodes has exactly
+    // the spaces its quotes contain, so nothing may be added there
+    if (this.inline || /^(pre|textarea)$/i.test(el.name) || mixedContent(children)) {
+      return [`${pad}${open}>${this.printInline(children, depth + 1)}</${el.name}>`];
+    }
+    if (children.length === 1 && children[0].type === 'Text' && !children[0].value.includes('\n')) {
       return [`${pad}${open}>${children[0].value}</${el.name}>`];
     }
 
     return [`${pad}${open}>`, ...this.printNodes(children, depth + 1), `${pad}</${el.name}>`];
   }
+}
+
+/** text with sibling nodes: the html and svelte targets print such children on one line */
+export function mixedContent(children: Node[]): boolean {
+  return children.length > 1 && children.some((c) => c.type === 'Text');
+}
+
+/** `doctype html` prints `<!DOCTYPE html>`; other values are printed as written. */
+export function doctype(value: string): string {
+  return `<!DOCTYPE ${value.toLowerCase() === 'html' ? 'html' : value}>`;
 }
 
 function escapeAttr(value: string): string {

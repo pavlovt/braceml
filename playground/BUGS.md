@@ -27,23 +27,6 @@ pointing at code the user never wrote. The playground uses double-quoted text th
 Expected: the lexer skips quotes inside `{…}` in text, or reports an unbalanced `{` in
 the text at the BraceML position.
 
-### 3. Text next to an inline element gets an extra space
-
-```
-p {
-  'No closing tags, and '
-  strong 'text is always quoted'
-  '.'
-}
-```
-
-The HTML and Svelte output put each child on its own line, so the browser shows
-"text is always quoted ." with a space before the period. Text written as `'.'` should
-not gain whitespace. This affects every sentence that mixes text and inline elements,
-including translated messages next to links.
-
-Expected: no whitespace is added between text and inline siblings.
-
 ### 4. No type-checking for BraceML templates
 
 `svelte-check` parses `<template lang="braceml">` as Svelte and reports
@@ -80,6 +63,15 @@ Expected: the expression is kept as written, e.g. `class={on ? "a" : "b"}` when 
 no selector classes and `class="tab {tabClass(tab === "design")}"` when there are (Svelte
 accepts double quotes inside `{…}` in a quoted attribute), with no entity escaping inside
 `{…}`.
+
+## Fixed
+
+### 3. Text next to an inline element gets an extra space
+
+`p { 'No closing tags, and ' strong 'text is always quoted' '.' }` printed each child on
+its own line, so the browser showed a space before the period. The html and svelte
+targets now print an element whose children mix text and other nodes on one line
+(fixture `inline-text`).
 
 ## Not BraceML
 

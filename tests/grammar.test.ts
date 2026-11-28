@@ -165,6 +165,22 @@ describe('TextMate grammar', () => {
     expect(tokens.some(([t, s]) => t === 'Hello' && s === 'string.quoted.single.braceml')).toBe(true);
   });
 
+  it('highlights a triple-quoted string across lines', async () => {
+    const tokens = await tokenize(["pre '''", "  It's here", "  '''", 'p']);
+    expect(tokens.some(([t, s]) => t.includes("It's here") && s === 'string.quoted.triple.braceml')).toBe(true);
+    expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
+  });
+
+  it('highlights the /- marker as a comment', async () => {
+    const tokens = await tokenize(["/-p 'x'"]);
+    expect(tokens.find(([t]) => t === '/-')?.[1]).toBe('comment.block.node.braceml');
+  });
+
+  it('highlights doctype as a keyword', async () => {
+    const tokens = await tokenize(['doctype html', 'html {', '}']);
+    expect(tokens.find(([t]) => t === 'doctype')?.[1]).toBe('keyword.other.doctype.braceml');
+  });
+
   it('highlights an attachment in an element head, not a children block', async () => {
     const tokens = await tokenize(["div {@attach tooltip('hi')} 'x'"]);
     const scopeOf = (text: string) => tokens.find(([t]) => t === text)?.[1];

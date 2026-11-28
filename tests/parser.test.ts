@@ -70,3 +70,80 @@ describe('await short forms', () => {
     expect(compileSvelte("await p then v { p '{v}' }")).toBe('{#await p then v}\n  <p>{v}</p>\n{/await}\n');
   });
 });
+
+describe('doctype', () => {
+  it('is a node with the rest of the line as its value', () => {
+    const [node] = parse('doctype html\np "x"').children;
+    expect(node).toMatchObject({ type: 'Doctype', value: 'html' });
+  });
+
+  it('requires a value', () => {
+    expect(() => parse('doctype\np "x"')).toThrow("'doctype' requires a value");
+  });
+});
+
+describe('switch', () => {
+  it('reads cases with several values and a default', () => {
+    const [node] = parse("switch s {\n  case 'a', f(1, 2) { p 'x' }\n  default { p 'y' }\n}").children;
+    expect(node).toMatchObject({
+      type: 'Switch',
+      subject: 's',
+      cases: [{ tests: ["'a'", 'f(1, 2)'] }, { tests: null }],
+    });
+  });
+
+  it('leaves the SVG element alone', () => {
+    expect(parse('svg > switch { g }').children[0]).toMatchObject({ children: [{ type: 'Element', name: 'switch' }] });
+    expect(parse('svg > switch(\n  id=a\n)').children[0]).toMatchObject({ children: [{ type: 'Element', name: 'switch' }] });
+  });
+
+  it('keeps a comment after the last case for the formatter', () => {
+    const [node] = parse("switch s {\n  case 1 { p 'x' }\n  // end\n}", { keepComments: true }).children;
+    expect(node).toMatchObject({ cases: [{ children: [{ type: 'Element' }, { type: 'Comment', style: 'line' }] }] });
+  });
+
+  it('reports misplaced parts', () => {
+    expect(() => parse("switch s {\n  p 'x'\n}")).toThrow("Expected 'case', 'default' or '}'");
+    expect(() => parse('switch s {\n}')).toThrow("needs at least one 'case' or 'default'");
+    expect(() => parse('switch s {\n  default { }\n  case 1 { }\n}')).toThrow("'default' must be the last case");
+    expect(() => parse('switch s {\n  case { }\n}')).toThrow("'case' requires one or more values");
+    expect(() => parse("case 1 { p 'x' }")).toThrow("'case' outside a 'switch' block");
+  });
+});
+
+describe('triple-quoted text', () => {
+  const text = (source: string) => (parse(source).children[0] as { children: { value: string }[] }).children[0].value;
+
+  it('removes the indentation of the closing quotes', () => {
+    expect(text("pre '''\n    a\n      b\n\n    c\n    '''")).toBe('a\n  b\n\nc');
+    expect(text('p """\n  say "hi"\n  """')).toBe('say "hi"');
+  });
+
+  it('needs no escape for the quote, and keeps backslash escapes', () => {
+    expect(text("p '''It's'''")).toBe("It's");
+    expect(text("p '''a \\''' b'''")).toBe("a ''' b");
+  });
+
+  it('reports misplaced lines', () => {
+    expect(() => parse("p '''x\n  '''")).toThrow("Text after ''' must start on the next line");
+    expect(() => parse("p '''\n  a'''")).toThrow("The closing ''' must be on its own line");
+    expect(() => parse("p '''\n  a\n b\n  '''")).toThrow("This line is indented less than the closing '''");
+    expect(() => parse("p '''\n  a")).toThrow('Unterminated string');
+  });
+});
+
+describe('node comments', () => {
+  it('drop the next node with its children and branches', () => {
+    const ast = parse("/-if a {\n  p 'x'\n} else {\n  p 'y'\n}\np 'z'");
+    expect(ast.children).toMatchObject([{ type: 'Element', name: 'p' }]);
+  });
+
+  it('are kept for the formatter', () => {
+    const [comment] = parse("/-p 'x'", { keepComments: true }).children;
+    expect(comment).toMatchObject({ type: 'Comment', style: 'node', node: { type: 'Element', name: 'p' } });
+  });
+
+  it('require a node', () => {
+    expect(() => parse('div {\n  /-\n}')).toThrow("Expected a node after '/-'");
+  });
+});

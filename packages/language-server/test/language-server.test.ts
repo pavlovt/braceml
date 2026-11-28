@@ -217,6 +217,9 @@ describe('hover', () => {
     expect(hover('e|ach items as item {\n}')).toContain('{#each');
     expect(hover('if a {\n} el|se {\n}')).toContain('`if`');
     expect(hover('await p {\n} th|en v {\n}')).toContain('{:then');
+    expect(hover('doc|type html')).toContain('<!DOCTYPE html>');
+    expect(hover("swi|tch s {\n  case 1 {\n  }\n}")).toContain('`===`');
+    expect(hover("switch s {\n  ca|se 1 {\n  }\n}")).toContain('A `switch` case');
   });
 
   it('explains special tags', () => {

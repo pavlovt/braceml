@@ -166,6 +166,22 @@ label {
 }
 ```
 
+The output has exactly the spaces inside the quotes. When an element's children mix text
+with other nodes, the html and svelte targets print them on one line, so this sentence
+gets no space before the period:
+
+```svelte braceml
+p {
+  'No closing tags, and '
+  strong 'text is always quoted'
+  '.'
+}
+```
+
+```html
+<p>No closing tags, and <strong>text is always quoted</strong>.</p>
+```
+
 ### Tailwind
 
 Use the `class` attribute. Tailwind scans source files and doesn't detect classes written
@@ -317,6 +333,20 @@ the AST:
 |---------------|--------------------------------------------------------------|
 | `// text`     | Removed. It is a source-only comment.                        |
 | `/* text */`  | `<!-- text -->` in HTML and Svelte, `{/* text */}` in React. |
+| `/-` node     | Removes the node after it, with its children, `else` branches and multi-line head. |
+
+`/-` comments out a whole node without finding its closing `}`:
+
+```svelte braceml
+ul {
+  li 'Home'
+  /-if beta {
+    li 'Beta'
+  } else {
+    li 'Stable'
+  }
+}
+```
 
 ### 2. Elements
 
@@ -406,6 +436,22 @@ group.
 | `input type=text`            | No body: void or empty element. |
 | `div {}`                     | Explicit empty element (easy-html style). |
 
+#### 2.5 Doctype
+
+`doctype` at the start of a node takes the rest of the line. `doctype html` prints
+`<!DOCTYPE html>`, and any other value is printed as written:
+
+```svelte braceml
+doctype html
+html lang=en {
+  head > title 'Home'
+  body > main 'Hello'
+}
+```
+
+A doctype belongs to a whole page, so it is supported by the html target only. In
+SvelteKit, the doctype is in `app.html`.
+
 ### 3. Text
 
 Text is always quoted: `'...'` or `"..."`. To use the same quote inside a string,
@@ -414,6 +460,33 @@ escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
 Text is emitted **as is**, so it may contain entities (`&nbsp;`) and inline markup. In the
 `svelte` and `react` targets and in html render functions, `{expr}` inside text is an
 expression.
+
+#### 3.1 Triple-quoted text
+
+`'''…'''` and `"""…"""` need no escape for the quote character, so `p '''It's "here"'''`
+works on one line. Across lines, they keep the text's own indentation:
+
+```svelte braceml
+pre > code '''
+  const x = 1
+  if (x)
+    run()
+  '''
+```
+
+- The text starts on the line after the opening quotes.
+- The indentation of the closing quotes, which must be on their own line, is removed from
+  every line, so the text above starts at `const`. A line indented less than the closing
+  quotes is an error.
+- Blank lines are kept. Backslash escapes work as in other strings.
+
+The formatter moves the lines and the closing quotes one level deeper than the line the
+string starts on, which doesn't change the text.
+
+Whitespace inside `pre` and `textarea` is content, so the html and svelte targets print
+their whole subtree on one line, adding no whitespace. The react target prints
+multi-line text inside them as a string, because JSX would drop the line breaks. Text that
+contains entities or tags stays JSX text.
 
 ### 4. Control flow
 
@@ -496,6 +569,31 @@ the block it is in.
 | `@const total = a + b` | `{@const total = a + b}` | `const total = a + b;`      |
 | `@debug user`          | `{@debug user}`          | `{console.log({ user })}`   |
 
+#### 4.7 switch
+
+Renders the first `case` with a value equal (`===`) to the subject, or `default`:
+
+```svelte braceml
+switch status {
+  case 'loading' {
+    Spinner
+  }
+  case 'error', 'offline' {
+    p.error 'Try again'
+  }
+  default {
+    p 'Done'
+  }
+}
+```
+
+- A `case` takes one or more values, separated by commas. `default` is optional and must
+  be the last case.
+- The svelte and react targets print an `if` chain (`{#if}` and `? :`), so the subject is
+  evaluated once per case. Use a plain name or a `@const` when it has side effects.
+- SVG has a `<switch>` element. `switch` followed by an expression is the block; `switch {`
+  and `switch(` … `)` are the element.
+
 ### 5. Targets
 
 #### 5.1 html
@@ -505,6 +603,9 @@ and for frameworks that use attribute syntax, such as Vue and Angular.
 
 - Control-flow blocks, special tags and `{expr}` attribute values are errors.
 - Void elements are printed without a closing tag (`<input type="email">`).
+- An element whose children mix text with other nodes, and everything inside `pre` and
+  `textarea`, is printed on one line, so the output has only the whitespace the text
+  contains. The svelte target does the same.
 
 ##### Render functions
 
@@ -559,7 +660,8 @@ render({ users: [{ name: 'Ada' }] });
 
 This target produces Svelte 5 markup.
 
-- Blocks map to `{#if}`, `{#each}`, `{#await}`, `{#key}` and `{#snippet}`.
+- Blocks map to `{#if}`, `{#each}`, `{#await}`, `{#key}` and `{#snippet}`. `switch`
+  becomes an `{#if}` chain.
 - Components without children are self-closing (`<Spinner />`).
 - In `.svelte` files, put the markup in `<template lang="braceml">` and use the
   preprocessor from `@braceml/svelte`.
@@ -576,8 +678,8 @@ This target produces a JSX expression.
 - Quoted values with `{expr}` become template literals.
 - `class:name` and `style:name` merge into `className` and `style`. `bind:this` becomes
   `ref`. Other Svelte directives are errors, and so are names that aren't valid in JSX.
-- `if` becomes a conditional expression and `each` becomes `.map()`. An `each` without a
-  key is keyed by position.
+- `if` and `switch` become conditional expressions and `each` becomes `.map()`. An `each`
+  without a key is keyed by position.
 - `key` becomes a keyed `Fragment`. `await` becomes the `Await` component from
   `@braceml/react`.
 - `snippet` and `@const` become `const` declarations in the enclosing function. A snippet

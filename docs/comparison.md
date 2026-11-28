@@ -162,12 +162,12 @@ Notes:
 
 | Feature | Nunjucks | Pug | Slim/Haml | Marko | Angular | Vue | BraceML |
 |---|---|---|---|---|---|---|---|
-| `doctype` | in HTML | `doctype html` | `doctype html` / `!!!` | in HTML | — | — | ✗ (parse error) |
+| `doctype` | in HTML | `doctype html` | `doctype html` / `!!!` | in HTML | — | — | ✓ `doctype html` (html target) |
 | Void elements without closing tag | in HTML | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Self-closing empty elements (`<path/>`) | in HTML | `path/` | ✓ | ✓ | ✓ | ✓ | ✗ (prints `<path></path>`) |
 | XML mode | ✓ (no HTML knowledge) | `doctype xml` | ✓ | ✗ | ✗ | ✗ | ✗ |
 | Processing instructions, CDATA | in text | in text | in text | ✗ | ✗ | ✗ | ~ raw text |
-| Whitespace control | `{%-` `-%}` | none (a known pain point) | `<` `>` markers / `'` | ✓ | `preserveWhitespaces` | condense | ✗ (bug 3) |
+| Whitespace control | `{%-` `-%}` | none (a known pain point) | `<` `>` markers / `'` | ✓ | `preserveWhitespaces` | condense | ✓ only the spaces inside quotes |
 | Pretty or minified output | — | `pretty` option (deprecated) | option | — | — | — | indent only |
 | Escaping of `{expr}` output | autoescape | `#{}` escaped, `!{}` raw | `=` / `==` | ✓ | ✓ | ✓ | by the target framework; escaped by html render functions |
 
@@ -177,7 +177,7 @@ Notes:
 |---|---|---|---|---|---|---|---|
 | Text syntax | free text | after tag, `\|`, `.` block | after tag, `\|` | `--` | free text | free text | always quoted |
 | Inline element inside text | HTML | `#[strong x]` | HTML | HTML | HTML | HTML | raw HTML in the string |
-| Multi-line text | ✓ | `.` block | `\|` block | ✓ | ✓ | ✓ | ~ strings may span lines, no dedent |
+| Multi-line text | ✓ | `.` block | `\|` block | ✓ | ✓ | ✓ | ✓ `'''` strings, indentation removed |
 | Raw / verbatim block | `{% raw %}` | `.` block | filters | ✓ | `ngNonBindable` | `v-pre` | text is printed as written |
 | Embedded languages (Markdown) | filter tag | `:markdown-it` | `:markdown` | ✗ | ✗ | ✗ | ✗ (planned, C5a) |
 | i18n markers | extensions | ✗ | ✗ | ✗ | `i18n` attribute | plugins | passthrough attributes |
@@ -191,7 +191,7 @@ Notes:
 | Loop over object entries | `for k, v in obj` | `each v, k in obj` | Ruby | `for of / in` | ✗ | `(v, k) in obj` | ~ `each Object.entries(o) as [k, v]` |
 | Loop metadata (`first`, `last`, `count`) | `loop.*` | ✗ | Ruby | ✗ | `$first` `$last` `$count` … | ✗ | ~ index only |
 | Numeric range | `range(n)` | ✗ | Ruby | `for from to` | ✗ | `v-for="n in 10"` | ~ `each { length: n }, i` (roadmap 2.2) |
-| switch / case | ✗ (if chains) | `case` / `when` | Ruby | ✗ | `@switch` / `@case` | ✗ | ✗ |
+| switch / case | ✗ (if chains) | `case` / `when` | Ruby | ✗ | `@switch` / `@case` | ✗ | ✓ `switch` / `case` |
 | while | ✗ | `while` | Ruby | `while` | ✗ | ✗ | ✗ |
 | Async | `asyncEach` | ✗ | ✗ | `await` tag | `@defer`, `async` pipe | `Suspense` | ✓ `await` |
 | Local variable | `set` | `- var x` | Ruby | `const`, `let` | `@let` | ✗ | ✓ `@const` |
@@ -255,7 +255,7 @@ language server, **grammar** the VS Code grammar, **conv** the HTML converter.
 
 ### Tier 1: small language additions for every target
 
-#### C1. `doctype`
+#### C1. `doctype`. Done, in the next release
 
 ```braceml
 doctype html
@@ -277,7 +277,7 @@ other value is printed as `<!DOCTYPE value>`.
 |---|---|---|---|---|---|---|
 | prints it | error: use `app.html` | error | keeps the line | completion | keyword | reads `<!DOCTYPE>` |
 
-#### C2. Whitespace between text and inline elements (playground bug 3)
+#### C2. Whitespace between text and inline elements (playground bug 3). Done, in the next release
 
 ```svelte braceml
 p {
@@ -303,7 +303,7 @@ this way.
 Fixture outputs that mix text and elements change, so `pnpm fixtures:update` and a review
 of each changed file are part of the work.
 
-#### C3. Comment out a node: `/-`
+#### C3. Comment out a node: `/-`. Done, in the next release
 
 ```braceml
 ul {
@@ -327,7 +327,7 @@ line with `//`.
 The formatter needs the node in the AST (as a `comment` with the parsed node) so it can
 format and keep it, while the printers skip it.
 
-#### C4. `switch`
+#### C4. `switch`. Done, in the next release
 
 ```braceml
 switch status {
@@ -348,7 +348,7 @@ The subject is evaluated once per `case` in the Svelte output. That only matters
 expression with side effects, and the spec should say so. A future Angular target prints
 `@switch` directly.
 
-#### C5. Indented multi-line strings
+#### C5. Indented multi-line strings. Done, in the next release
 
 ```braceml
 pre > code '''
@@ -772,10 +772,9 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
 
 ## Order
 
-1. **C1 `doctype`, C2 whitespace, C3 `/-`.** Small, every target, no new concepts. C2
-   closes playground bug 3.
-2. **C4 `switch`, C5 multi-line strings, then C5a Markdown blocks.** Language additions;
-   they need spec agreement first, as roadmap.md item 3 does. C5a needs C5.
+1. **C1–C5 are done**, in the next release. They are specified in `docs/language.md`.
+2. **C5a Markdown blocks**, now that C5 is in. It adds a package and a dependency, so it
+   needs its own approval.
 3. **C7 file components, then C8 integrations.** C6 is done, so the `html` target is a
    runtime template engine; these two make it practical for whole sites.
 4. **C9 XML mode** (most useful after C6) and **C10** at any point.

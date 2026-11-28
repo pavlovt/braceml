@@ -92,6 +92,23 @@ describe('format', () => {
     expect(format(source)).toBe(source);
   });
 
+  it('formats switch blocks', () => {
+    expect(format("switch s { case 'a',  'b' { p 'x' } // c\n default { p 'y' } }")).toBe(
+      "switch s {\n  case 'a', 'b' {\n    p 'x'\n  }\n  default {\n    // c\n    p 'y'\n  }\n}\n",
+    );
+  });
+
+  it('re-indents triple-quoted text without changing it', () => {
+    expect(format("div {\npre > code '''\n      a\n        b\n      '''\n}")).toBe(
+      "div {\n  pre > code '''\n    a\n      b\n    '''\n}\n",
+    );
+    expect(format("div {\n'''\nx\n'''\n}")).toBe("div {\n  '''\n    x\n    '''\n}\n");
+  });
+
+  it('formats a node after /-', () => {
+    expect(format("div {\n/- if a {\n p 'x'\n }\n}")).toBe("div {\n  /-if a {\n    p 'x'\n  }\n}\n");
+  });
+
   it('leaves multi-line text alone', () => {
     const source = `pre 'a\n    b'\n`;
     expect(format(source)).toBe(source);
@@ -163,8 +180,9 @@ describe('htmlToBraceml', () => {
 
   it('keeps doctype, comments, scripts and pre', () => {
     const output = htmlToBraceml('<!doctype html><html><head><script>if (a < b) {}</script></head><body><!-- hi --><pre>a\n  b</pre></body></html>');
-    expect(output).toContain(`'<!doctype html>'`);
+    expect(output).toContain('doctype html');
     expect(output).toContain(`/* hi */`);
+    expect(output).toContain("    pre '''\n      a\n        b\n      '''");
     expect(compileHtml(output)).toContain('<pre>a\n  b</pre>');
     expect(compileHtml(output)).toContain('if (a < b) {}');
   });

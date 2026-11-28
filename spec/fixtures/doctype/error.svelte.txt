@@ -1,0 +1,1 @@
+'doctype' is not supported by the 'svelte' target. Put it in app.html.

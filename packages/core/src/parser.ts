@@ -2,6 +2,7 @@ import type {
   Attribute,
   AwaitBlock,
   CommentNode,
+  DoctypeNode,
   EachBlock,
   ElementNode,
   ElementSyntax,
@@ -11,6 +12,7 @@ import type {
   Node,
   SnippetBlock,
   SpecialTag,
+  SwitchBlock,
   Template,
   TextNode,
 } from './ast.js';
@@ -253,6 +255,11 @@ class Parser {
         nodes.push(this.parseBlockComment());
         continue;
       }
+      if (this.startsWith('/-')) {
+        const comment = this.parseNodeComment();
+        if (this.keepComments) nodes.push(comment);
+        continue;
+      }
       if (this.peek() === '}') {
         if (openOffset === null) this.error("Unexpected '}'");
         this.pos++;
@@ -270,6 +277,16 @@ class Parser {
     return { type: 'Comment', value: this.src.slice(start + 2, end).trim(), style: 'block', loc: { start, end: this.pos } };
   }
 
+  /** `/-` drops the node after it, with its children and branches */
+  private parseNodeComment(): CommentNode {
+    const start = this.pos;
+    this.pos += 2;
+    this.skipInlineSpace();
+    if (this.eof() || /[\s}]/.test(this.peek())) this.error("Expected a node after '/-'", start);
+    const node = this.parseNode();
+    return { type: 'Comment', value: '', style: 'node', node, loc: { start, end: node.loc.end } };
+  }
+
   private lineComment(loc: Loc): CommentNode {
     return { type: 'Comment', value: this.src.slice(loc.start + 2, loc.end).trim(), style: 'line', loc };
   }
@@ -280,6 +297,12 @@ class Parser {
     if (c === '@') return this.parseSpecial();
 
     const word = this.peekWord();
+    if (word === 'doctype' && this.atKeyword(word)) return this.parseDoctype();
+    // `switch x {` is a block; `switch {` and `switch(` are SVG's <switch>
+    if (word === 'switch' && /^switch[ \t]+[^\s{]/.test(this.src.slice(this.pos, this.pos + 9))) return this.parseSwitch();
+    if ((word === 'case' || word === 'default') && this.atKeyword(word)) {
+      this.error(`'${word}' outside a 'switch' block`);
+    }
     if (BLOCK_KEYWORDS.has(word) && this.atKeyword(word)) {
       switch (word) {
         case 'if':
@@ -310,6 +333,7 @@ class Parser {
   private parseText(): TextNode {
     const start = this.pos;
     const quote = this.peek();
+    if (this.startsWith(quote.repeat(3))) return this.parseTripleText();
     this.pos++;
     let value = '';
     while (!this.eof()) {
@@ -333,6 +357,57 @@ class Parser {
       this.pos++;
     }
     this.error('Unterminated string', start);
+  }
+
+  /**
+   * `'''…'''` or `"""…"""`. On one line it is plain text in which the quote
+   * needs no escape. Across lines, the text starts on the line after the
+   * opening quotes and the indentation of the closing quotes is removed from
+   * every line.
+   */
+  private parseTripleText(): TextNode {
+    const start = this.pos;
+    const delimiter = this.peek().repeat(3);
+    this.pos += 3;
+    const bodyStart = this.pos;
+    let end = -1;
+    for (let i = bodyStart; i < this.src.length; i++) {
+      if (this.src[i] === '\\') i++;
+      else if (this.src.startsWith(delimiter, i)) {
+        end = i;
+        break;
+      }
+    }
+    if (end === -1) this.error('Unterminated string', start);
+    this.pos = end + 3;
+    const raw = this.src.slice(bodyStart, end);
+    const unescape = (s: string) => s.replace(/\\([\\'"])/g, '$1');
+    if (!raw.includes('\n')) return { type: 'Text', value: unescape(raw), loc: { start, end: this.pos } };
+
+    const lines = raw.split('\n');
+    if (lines[0].trim()) this.error(`Text after ${delimiter} must start on the next line`, bodyStart);
+    const indent = lines[lines.length - 1];
+    if (indent.trim()) this.error(`The closing ${delimiter} must be on its own line`, end);
+    let offset = bodyStart + lines[0].length + 1;
+    const body = lines.slice(1, -1).map((line) => {
+      const lineStart = offset;
+      offset += line.length + 1;
+      if (!line.trim()) return '';
+      if (!line.startsWith(indent)) this.error(`This line is indented less than the closing ${delimiter}`, lineStart);
+      return line.slice(indent.length);
+    });
+    return { type: 'Text', value: unescape(body.join('\n')), loc: { start, end: this.pos } };
+  }
+
+  // --------------------------------------------------------------- doctype
+
+  private parseDoctype(): DoctypeNode {
+    const start = this.pos;
+    this.pos += 'doctype'.length;
+    this.skipInlineSpace();
+    const value = this.readLineExpression();
+    if (!value) this.error("'doctype' requires a value, e.g. 'doctype html'", start);
+    return { type: 'Doctype', value, loc: { start, end: this.pos } };
   }
 
   // --------------------------------------------------------------- special
@@ -399,6 +474,45 @@ class Parser {
       break;
     }
     return { type: 'If', branches, loc: { start, end: this.pos } };
+  }
+
+  private parseSwitch(): SwitchBlock {
+    const start = this.pos;
+    this.pos += 'switch'.length;
+    const subject = this.readHeader('switch');
+    const open = this.pos;
+    this.expect('{');
+    const cases: SwitchBlock['cases'] = [];
+    for (;;) {
+      if (this.lookaheadKeyword('case')) {
+        const at = this.pos;
+        const header = this.readHeader('case');
+        const tests = splitTopLevel(header);
+        if (!header || tests.some((t) => !t)) this.error("'case' requires one or more values, e.g. case 'a', 'b'", at);
+        if (cases.at(-1)?.tests === null) this.error("'default' must be the last case", at);
+        cases.push({ tests, children: this.parseBlockBody() });
+        continue;
+      }
+      if (this.lookaheadKeyword('default')) {
+        const at = this.pos;
+        if (this.readHeader('default')) this.error("'default' takes no value", at);
+        if (cases.at(-1)?.tests === null) this.error("A 'switch' can have only one 'default'", at);
+        cases.push({ tests: null, children: this.parseBlockBody() });
+        continue;
+      }
+      // a comment after the last case stays in it
+      const comments: Loc[] = [];
+      this.skipped = comments;
+      this.skipSpaceAndLineComments();
+      this.skipped = null;
+      if (this.keepComments && cases.length) cases[cases.length - 1].children.push(...comments.map((loc) => this.lineComment(loc)));
+      if (this.eof()) this.error("Unclosed '{'", open);
+      if (this.peek() !== '}') this.error("Expected 'case', 'default' or '}' in a 'switch' block");
+      this.pos++;
+      break;
+    }
+    if (cases.length === 0) this.error("A 'switch' needs at least one 'case' or 'default'", start);
+    return { type: 'Switch', subject, cases, loc: { start, end: this.pos } };
   }
 
   private parseEach(): EachBlock {
@@ -703,6 +817,26 @@ function findTopLevelWord(text: string, word: string): number {
     }
   }
   return -1;
+}
+
+/** splits on commas that are not inside brackets or strings */
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
+    } else if (c === '(' || c === '[' || c === '{') depth++;
+    else if (c === ')' || c === ']' || c === '}') depth--;
+    else if (c === ',' && depth === 0) {
+      parts.push(text.slice(from, i).trim());
+      from = i + 1;
+    }
+  }
+  parts.push(text.slice(from).trim());
+  return parts;
 }
 
 function lastTopLevelComma(text: string): number {

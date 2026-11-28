@@ -1,0 +1,16 @@
+switch status {
+  case 'loading' {
+    p 'Loading'
+  }
+  case 'error', 'offline' {
+    p.error 'Try again'
+  }
+  default {
+    p 'Done'
+  }
+}
+svg viewBox="0 0 10 10" {
+  switch {
+    text systemLanguage=en 'Hello'
+  }
+}

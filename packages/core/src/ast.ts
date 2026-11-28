@@ -8,7 +8,9 @@ export type Node =
   | ElementNode
   | TextNode
   | CommentNode
+  | DoctypeNode
   | IfBlock
+  | SwitchBlock
   | EachBlock
   | AwaitBlock
   | KeyBlock
@@ -57,8 +59,20 @@ export interface TextNode {
 export interface CommentNode {
   type: 'Comment';
   value: string;
-  /** `line` is a `//` comment, which only exists with the keepComments option */
-  style?: 'line' | 'block';
+  /**
+   * `line` is a `//` comment and `node` a `/-` comment that drops `node`. Both
+   * only exist with the keepComments option.
+   */
+  style?: 'line' | 'block' | 'node';
+  /** the node a `/-` comment drops */
+  node?: Node;
+  loc: Loc;
+}
+
+/** `doctype html`; html targets only */
+export interface DoctypeNode {
+  type: 'Doctype';
+  value: string;
   loc: Loc;
 }
 
@@ -66,6 +80,14 @@ export interface IfBlock {
   type: 'If';
   /** last branch may have test === null (else) */
   branches: { test: string | null; children: Node[] }[];
+  loc: Loc;
+}
+
+export interface SwitchBlock {
+  type: 'Switch';
+  subject: string;
+  /** `tests === null` is the `default` case, which comes last */
+  cases: { tests: string[] | null; children: Node[] }[];
   loc: Loc;
 }
 

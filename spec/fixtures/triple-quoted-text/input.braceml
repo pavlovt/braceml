@@ -1,0 +1,13 @@
+div {
+  pre > code '''
+    const x = 1
+    if (x)
+
+      run()
+    '''
+  p '''It's "quoted"'''
+  p '''
+    Two lines,
+    one paragraph.
+    '''
+}

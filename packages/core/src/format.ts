@@ -56,6 +56,21 @@ class Formatter {
     return this.src.slice(node.loc.start, node.loc.end).trimEnd();
   }
 
+  /**
+   * A string as written. A multi-line `'''` string is re-indented one level
+   * deeper than the line it starts on, which keeps its value.
+   */
+  private text(node: Node, depth: number): string {
+    const raw = this.slice(node);
+    const delimiter = raw.slice(0, 3);
+    if ((delimiter !== "'''" && delimiter !== '"""') || !raw.includes('\n')) return raw;
+    const lines = raw.split('\n');
+    const indent = lines[lines.length - 1].slice(0, -3);
+    const inner = this.pad(depth + 1);
+    const body = lines.slice(1, -1).map((line) => (line.trim() ? inner + line.slice(indent.length) : ''));
+    return [delimiter, ...body, inner + delimiter].join('\n');
+  }
+
   printList(nodes: Node[], depth: number): string[] {
     const lines: string[] = [];
     nodes.forEach((node, i) => {
@@ -75,9 +90,16 @@ class Formatter {
     const pad = this.pad(depth);
     const close = `${pad}}`;
     switch (node.type) {
-      case 'Text':
       case 'Comment':
+        if (node.style === 'node' && node.node) {
+          const [first, ...rest] = this.printNode(node.node, depth);
+          return [`${pad}/-${first.slice(pad.length)}`, ...rest];
+        }
         return [pad + this.slice(node)];
+      case 'Text':
+        return [pad + this.text(node, depth)];
+      case 'Doctype':
+        return [`${pad}doctype ${node.value}`];
       case 'Special':
         return [`${pad}@${node.kind}${node.expression ? ' ' + node.expression : ''}`];
       case 'Element':
@@ -90,6 +112,15 @@ class Formatter {
           else out.push(`${pad}} else {`);
           out.push(...this.printList(b.children, depth + 1));
         });
+        return [...out, close];
+      }
+      case 'Switch': {
+        const inner = this.pad(depth + 1);
+        const out = [`${pad}switch ${node.subject} {`];
+        for (const c of node.cases) {
+          out.push(c.tests === null ? `${inner}default {` : `${inner}case ${c.tests.join(', ')} {`);
+          out.push(...this.printList(c.children, depth + 2), `${inner}}`);
+        }
         return [...out, close];
       }
       case 'Each': {
@@ -134,7 +165,7 @@ class Formatter {
     let suffix = '';
     let after: string[] = [];
     if (syntax.body === 'text') {
-      suffix = ` ${this.slice(children[0] as { loc: { start: number; end: number } })}`;
+      suffix = ` ${this.text(children[0], depth)}`;
     } else if (syntax.body === 'chain') {
       const [first, ...rest] = this.printNode(children[0], depth);
       suffix = ` > ${first.slice(pad.length)}`;

@@ -1,4 +1,16 @@
-import type { Node, Template } from './ast.js';
+import type { IfBlock, Node, SwitchBlock, Template } from './ast.js';
+
+/**
+ * A `switch` as the `if` chain the targets print: each case compares the
+ * subject with `===`, so the subject is evaluated once per case.
+ */
+export function switchToIf(node: SwitchBlock): IfBlock {
+  const branches = node.cases.map((c, i) => ({
+    test: c.tests === null ? (i === 0 ? 'true' : null) : c.tests.map((t) => `(${node.subject}) === (${t})`).join(' || '),
+    children: c.children,
+  }));
+  return { type: 'If', branches, loc: node.loc };
+}
 
 /** Depth-first visit of every node. Return `false` from the visitor to skip a node's children. */
 export function walk(root: Template | Node[], visit: (node: Node) => void | false): void {
@@ -15,6 +27,8 @@ function childLists(node: Node): Node[][] {
       return node.children ? [node.children] : [];
     case 'If':
       return node.branches.map((b) => b.children);
+    case 'Switch':
+      return node.cases.map((c) => c.children);
     case 'Each':
       return node.fallback ? [node.children, node.fallback] : [node.children];
     case 'Await':

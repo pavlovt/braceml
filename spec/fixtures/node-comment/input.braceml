@@ -1,0 +1,13 @@
+ul {
+  li 'Home'
+  /-li 'Old link'
+  /- if beta {
+    li 'Beta'
+  } else {
+    li 'Stable'
+  }
+  /-input(
+    type=text
+  )
+  li 'About'
+}

@@ -1,4 +1,4 @@
-import { BraceMLError, VOID_ELEMENTS, walk } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
 import type { Attribute, ElementNode, Node, Template } from '@braceml/core';
 
 /**
@@ -188,6 +188,10 @@ function* expressionsOf(node: Node): Generator<string> {
     case 'If':
       for (const b of node.branches) if (b.test) yield b.test;
       break;
+    case 'Switch':
+      yield node.subject;
+      for (const c of node.cases) if (c.tests) yield* c.tests;
+      break;
     case 'Each':
       yield node.collection;
       break;
@@ -284,12 +288,16 @@ class RenderCompiler {
     this.emit(close);
   }
 
+  /** above 0 while printing a subtree on one line, which adds no whitespace */
+  private inline = 0;
+
+  /** one line of output; inside an inline subtree, no line break is added */
   private line(parts: Part[]): void {
-    this.emit(`$$out += ${joinParts([...parts, { lit: '\n' }])};`);
+    this.emit(`$$out += ${joinParts(this.inline ? parts : [...parts, { lit: '\n' }])};`);
   }
 
   private pad(depth: number): string {
-    return this.indentUnit.repeat(depth);
+    return this.inline ? '' : this.indentUnit.repeat(depth);
   }
 
   private get await(): string {
@@ -321,6 +329,8 @@ class RenderCompiler {
         return this.line([{ lit: pad }, ...this.textParts(node.value, node.loc.start)]);
       case 'Comment':
         return this.line([{ lit: `${pad}<!-- ${node.value} -->` }]);
+      case 'Doctype':
+        return this.line([{ lit: pad + doctype(node.value) }]);
       case 'Element':
         return node.component ? this.printComponent(node, depth) : this.printElement(node, depth);
       case 'Special':
@@ -342,6 +352,8 @@ class RenderCompiler {
             return this.emit(`console.log({ ${node.expression} });`);
         }
         return;
+      case 'Switch':
+        return this.printNode(switchToIf(node), depth);
       case 'If': {
         node.branches.forEach((b, i) => {
           const head = b.test === null ? 'else {' : `${i === 0 ? 'if' : 'else if'} (${this.expr(b.test, node.loc.start)}) {`;
@@ -421,9 +433,18 @@ class RenderCompiler {
     }
     if (isVoid) this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
 
+    // whitespace inside pre and textarea is content, and text next to other nodes has exactly
+    // the spaces its quotes contain, so nothing may be added there
+    if (this.inline || /^(pre|textarea)$/i.test(el.name) || mixedContent(children)) {
+      this.inline++;
+      this.emit(`$$out += ${joinParts([{ lit: pad }, ...open, { lit: '>' }])};`);
+      this.block('{', () => this.printNodes(children, depth + 1));
+      this.inline--;
+      return this.line([{ lit: `</${el.name}>` }]);
+    }
+
     const only = children[0];
-    const preserve = /^(pre|textarea)$/i.test(el.name);
-    if (children.length === 1 && only.type === 'Text' && (preserve || !only.value.includes('\n'))) {
+    if (children.length === 1 && only.type === 'Text' && !only.value.includes('\n')) {
       return this.line([{ lit: pad }, ...open, { lit: '>' }, ...this.textParts(only.value, only.loc.start), { lit: `</${el.name}>` }]);
     }
 

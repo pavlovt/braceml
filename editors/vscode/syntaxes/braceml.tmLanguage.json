@@ -20,6 +20,9 @@
           "include": "#special"
         },
         {
+          "include": "#doctype"
+        },
+        {
           "include": "#block-keyword"
         },
         {
@@ -43,6 +46,10 @@
           "match": "//.*$"
         },
         {
+          "name": "comment.block.node.braceml",
+          "match": "/-"
+        },
+        {
           "name": "comment.block.braceml",
           "begin": "/\\*",
           "end": "\\*/"
@@ -51,6 +58,19 @@
     },
     "string": {
       "patterns": [
+        {
+          "name": "string.quoted.triple.braceml",
+          "begin": "('''|\"\"\")",
+          "end": "\\1",
+          "patterns": [
+            {
+              "include": "#escape"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
         {
           "name": "string.quoted.single.braceml",
           "begin": "'",
@@ -137,8 +157,19 @@
         }
       }
     },
+    "doctype": {
+      "match": "(?:^|(?<=[{};]))\\s*\\b(doctype)\\b(?=\\s)(.*?)(?=\\}|$)",
+      "captures": {
+        "1": {
+          "name": "keyword.other.doctype.braceml"
+        },
+        "2": {
+          "name": "string.unquoted.doctype.braceml"
+        }
+      }
+    },
     "block-keyword": {
-      "begin": "(?:^|(?<=[{};]))\\s*\\b(if|each|await|key|snippet)\\b(?=\\s)",
+      "begin": "(?:^|(?<=[{};]))\\s*\\b(if|each|await|key|snippet|switch(?=\\s+[^\\s{])|case|default)\\b(?=\\s)",
       "beginCaptures": {
         "1": {
           "name": "keyword.control.flow.braceml"

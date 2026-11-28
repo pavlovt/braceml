@@ -1,0 +1,15 @@
+div {
+  p {
+    'No closing tags, and '
+    strong 'text is always quoted'
+    '.'
+  }
+  label {
+    input type=checkbox
+    ' Remember me'
+  }
+  ul {
+    li 'One'
+    li 'Two'
+  }
+}

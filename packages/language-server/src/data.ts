@@ -37,12 +37,24 @@ export const BLOCKS: Keyword[] = [
     snippet: 'snippet ${1:name}(${2:args}) {\n\t$0\n}',
     doc: 'Declares reusable markup. Render it with `@render`.\n\n```braceml\nsnippet row(user) { }\n```\n\nSvelte: `{#snippet row(user)}…{/snippet}`',
   },
+  {
+    label: 'switch',
+    snippet: "switch ${1:value} {\n\tcase ${2:'a'} {\n\t\t$0\n\t}\n\tdefault {\n\t}\n}",
+    doc: "Renders the first case whose value equals the subject (`===`), or `default`.\n\n```braceml\nswitch status { case 'ok' { } case 'error', 'offline' { } default { } }\n```\n\nSvelte: an `{#if}` chain",
+  },
+  {
+    label: 'doctype',
+    snippet: 'doctype ${1:html}',
+    doc: 'Prints a document type declaration. Runs to the end of the line. HTML only.\n\n```braceml\ndoctype html\n```\n\nHTML: `<!DOCTYPE html>`',
+  },
 ];
 
 export const CONTINUATIONS: Record<string, string> = {
   else: 'Runs when the `if` conditions are false, or when an `each` list is empty.',
   then: 'Runs when the `await` promise resolves.\n\nSvelte: `{:then value}`',
   catch: 'Runs when the `await` promise rejects.\n\nSvelte: `{:catch error}`',
+  case: 'A `switch` case. Runs when one of its comma-separated values equals the subject (`===`).',
+  default: 'Runs when no `switch` case matches. It must be the last case.',
 };
 
 export const SPECIALS: Keyword[] = [
