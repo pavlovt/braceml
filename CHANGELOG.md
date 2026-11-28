@@ -13,6 +13,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- Render functions in the html target: `compileHtmlFunction(source)` compiles a template to `(data) => html`, and
+  `compileHtmlModule(source)` returns the same function as a standalone ES module (`braceml page.braceml --module`).
+  Blocks, snippets, `@const`, `@html`, `await` and `{expressions}` work as in Svelte. Names are read from the data,
+  output is HTML-escaped, and upper-case tags call components passed in the data. `compileHtml` stays static.
+  (html, cli) ([d1fe36a])
 - Svelte attachments: `div {@attach tooltip(text)}` in an element head, read like the spread `{...props}`
   because a children block can't start with `@attach`. An element may have several, also inside
   `tag(` … `)`. The svelte target prints them; the html and react targets report them as Svelte-only. The
@@ -193,3 +198,4 @@ The first version. It was not published to npm.
 [c852ef9]: https://github.com/pavlovt/braceml/commit/c852ef9
 [f0b7d21]: https://github.com/pavlovt/braceml/commit/f0b7d21
 [0f793e8]: https://github.com/pavlovt/braceml/commit/0f793e8
+[d1fe36a]: https://github.com/pavlovt/braceml/commit/d1fe36a
