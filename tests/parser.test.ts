@@ -71,6 +71,53 @@ describe('await short forms', () => {
   });
 });
 
+describe('unique attributes', () => {
+  const at = (source: string) => {
+    try {
+      parse(source);
+    } catch (err) {
+      return { message: (err as BraceMLError).reason, column: (err as BraceMLError).column };
+    }
+    return null;
+  };
+
+  it('rejects a repeated name at its second occurrence', () => {
+    expect(at("a href=/ title=x href=/home 'Home'")).toEqual({
+      message: "Duplicate attribute 'href'. An element can have each attribute only once.",
+      column: 18,
+    });
+    expect(at('input disabled disabled')?.column).toBe(16);
+    expect(at('Card title="a" title={b}')?.message).toContain("'title'");
+  });
+
+  it('counts #id as an id attribute', () => {
+    expect(at("a#home id=start 'x'")).toEqual({
+      message: "Duplicate attribute 'id': the element already has #home.",
+      column: 8,
+    });
+  });
+
+  it('merges selector classes with one class attribute, but not two', () => {
+    expect(at(".a class=b 'x'")).toBeNull();
+    expect(at(".a class=b class={c} 'x'")?.message).toContain("'class'");
+  });
+
+  it('counts directives by their full name', () => {
+    expect(at('div class:on={a} class:off={b}')).toBeNull();
+    expect(at('div class:on={a} class:on={b}')?.message).toContain("'class:on'");
+    expect(at('div style:color=red style:color=blue')?.message).toContain("'style:color'");
+  });
+
+  it('lets on: and use: directives repeat, as Svelte does', () => {
+    expect(at('button on:click={a} on:click={b} use:tip use:tip')).toBeNull();
+  });
+
+  it('does not count spreads and attachments, and compares names exactly', () => {
+    expect(at('div {...a} {...b} ...c {@attach x} {@attach y} id=z')).toBeNull();
+    expect(at('Button onclick={a} onClick={b}')).toBeNull();
+  });
+});
+
 describe('doctype', () => {
   it('is a node with the rest of the line as its value', () => {
     const [node] = parse('doctype html\np "x"').children;

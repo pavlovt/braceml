@@ -717,6 +717,21 @@ class Parser {
       el.attributes.push(this.parseAttribute());
     }
 
+    // as in XML, a name appears once; Svelte runs every on: and use: directive, so those may repeat
+    const seen = new Set(el.id === null ? [] : ['id']);
+    for (const a of el.attributes) {
+      if ((a.kind !== 'static' && a.kind !== 'expression') || /^(on|use):/.test(a.name)) continue;
+      if (seen.has(a.name)) {
+        this.error(
+          a.name === 'id' && el.id !== null
+            ? `Duplicate attribute 'id': the element already has #${el.id}.`
+            : `Duplicate attribute '${a.name}'. An element can have each attribute only once.`,
+          a.loc.start,
+        );
+      }
+      seen.add(a.name);
+    }
+
     if (this.keepComments) syntax.groupComments = groupComments.map((loc) => this.src.slice(loc.start, loc.end).trimEnd());
     el.loc.end = this.pos;
     return el;

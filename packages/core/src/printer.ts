@@ -53,6 +53,9 @@ class MarkupPrinter {
   /** above 0 while printing a subtree on one line, which adds no whitespace */
   private inline = 0;
 
+  /** true inside `svg` and outside `foreignObject`, where the svelte target self-closes */
+  private inSvg = false;
+
   printNodes(nodes: Node[], depth: number): string[] {
     const lines: string[] = [];
     for (const node of nodes) {
@@ -185,12 +188,23 @@ class MarkupPrinter {
   }
 
   private printElement(el: ElementNode, depth: number): string[] {
+    const outer = this.inSvg;
+    const svg = outer || el.name === 'svg';
+    this.inSvg = svg && el.name !== 'foreignObject';
+    try {
+      return this.printElementIn(el, depth, svg);
+    } finally {
+      this.inSvg = outer;
+    }
+  }
+
+  private printElementIn(el: ElementNode, depth: number, svg: boolean): string[] {
     const pad = this.pad(depth);
     const open = `<${el.name}${this.printAttributes(el)}`;
     const children = el.children ?? [];
 
     if (children.length === 0) {
-      if (el.component && this.opts.target === 'svelte') return [`${pad}${open} />`];
+      if ((el.component || svg) && this.opts.target === 'svelte') return [`${pad}${open} />`];
       if (VOID_ELEMENTS.has(el.name.toLowerCase())) return [`${pad}${open}>`];
       return [`${pad}${open}></${el.name}>`];
     }

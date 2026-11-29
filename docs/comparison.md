@@ -3,7 +3,8 @@
 This page compares BraceML with the template languages it is most often measured against,
 lists the features they have and BraceML lacks, and turns the ones that fit into a
 roadmap. The Svelte-specific gaps are tracked separately in [roadmap.md](roadmap.md). This
-page is about the language as a whole, the `html` target, XML and new framework targets.
+page is about the language as a whole, the `html` target, rules borrowed from XML and new
+framework targets.
 
 Written against `@braceml/core` 0.4, plus the html render functions (C6) and components
 from files (C7) that are in the next release. Statements about BraceML were checked by compiling with
@@ -25,12 +26,12 @@ the CLI; statements about other languages describe their documented behavior.
 Every proposal below is judged against these goals:
 
 1. **An HTML replacement.** Anything you can write in HTML you can write in BraceML, and
-   `braceml convert` gets you there from existing HTML.
+`braceml convert` gets you there from existing HTML.
 2. **One syntax for several frameworks.** The same template compiles to HTML, Svelte 5 and
-   React. Control flow and expressions belong to the target framework. BraceML doesn't add a
-   runtime or its own expression language.
+React. Control flow and expressions belong to the target framework. BraceML doesn't add a
+runtime or its own expression language.
 3. **No guessing.** Text is quoted, `{` has one meaning, and indentation doesn't matter, so
-   a template can be pasted, reformatted or written by an LLM without changing its meaning.
+a template can be pasted, reformatted or written by an LLM without changing its meaning.
 
 Two consequences follow. A feature that only makes sense with BraceML's own runtime, such as
 filters, sandboxing or template inheritance, has to earn its place in the `html` target
@@ -57,7 +58,7 @@ alone. A feature that every target can print, such as `switch`, fits naturally.
 
 A list of users with an empty state:
 
-```svelte braceml
+```svelte
 ul {
   each users as user (user.id) {
     li '{user.name}'
@@ -145,14 +146,14 @@ Blade:
 Notes:
 
 - Pug and BraceML are the only two without closing tags *and* without HTML tag syntax.
-  Pug pays for it with significant indentation and three ways to write text (`li text`,
-  `| text`, `li.` + block). BraceML has one: a quoted string.
+Pug pays for it with significant indentation and three ways to write text (`li text`,
+`| text`, `li.` + block). BraceML has one: a quoted string.
 - Angular's control flow is braces after a keyword, like BraceML. The `@for … @empty`
-  block is BraceML's `each … else` with different words. This is why an Angular target is
-  cheap (see [Angular and Vue targets](#angular-and-vue-targets)).
+block is BraceML's `each … else` with different words. This is why an Angular target is
+cheap (see [Angular and Vue targets](#angular-and-vue-targets)).
 - templ shows that braces around children work without quoting text, but then text and
-  code are told apart by the Go parser. BraceML can't do that across three targets, which is
-  why text stays quoted.
+code are told apart by the Go parser. BraceML can't do that across three targets, which is
+why text stays quoted.
 
 ## Feature matrix
 
@@ -164,8 +165,8 @@ Notes:
 |---|---|---|---|---|---|---|---|
 | `doctype` | in HTML | `doctype html` | `doctype html` / `!!!` | in HTML | — | — | ✓ `doctype html` (html target) |
 | Void elements without closing tag | in HTML | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Self-closing empty elements (`<path/>`) | in HTML | `path/` | ✓ | ✓ | ✓ | ✓ | ✗ (prints `<path></path>`) |
-| XML mode | ✓ (no HTML knowledge) | `doctype xml` | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Self-closing empty elements (`<path/>`) | in HTML | `path/` | ✓ | ✓ | ✓ | ✓ | ~ inside `svg` in the svelte target (C10) |
+| XML mode | ✓ (no HTML knowledge) | `doctype xml` | ✓ | ✗ | ✗ | ✗ | ✗ (out of scope, see [XML](#xml)) |
 | Processing instructions, CDATA | in text | in text | in text | ✗ | ✗ | ✗ | ~ raw text |
 | Whitespace control | `{%-` `-%}` | none (a known pain point) | `<` `>` markers / `'` | ✓ | `preserveWhitespaces` | condense | ✓ only the spaces inside quotes |
 | Pretty or minified output | — | `pretty` option (deprecated) | option | — | — | — | indent only |
@@ -236,16 +237,16 @@ Notes:
 These are worth keeping in mind before borrowing anything:
 
 - **No indentation rules.** Pug, Slim and Haml break when a block is pasted at the wrong
-  depth. BraceML's meaning doesn't change with indentation, and the formatter fixes it.
+depth. BraceML's meaning doesn't change with indentation, and the formatter fixes it.
 - **Text is unambiguous.** Pug decides whether `p foo` is text by position, and needs `|`
-  for text after an element. In BraceML every string is quoted, so there is one rule.
+for text after an element. In BraceML every string is quoted, so there is one rule.
 - **Typos are errors.** An unknown tag fails to compile, which catches `p {name}`. Pug
-  happily emits `<name>`.
+happily emits `<name>`.
 - **One template, three frameworks.** Pug, Slim and Haml are tied to one runtime. Marko
-  and templ are tied to their own framework.
+and templ are tied to their own framework.
 - **The tools exist.** A converter from HTML, a formatter, source maps, a language server
-  and `llms.txt` for assistants. Most of the indentation languages have only some of these,
-  and few have a converter.
+and `llms.txt` for assistants. Most of the indentation languages have only some of these,
+and few have a converter.
 
 ## Roadmap
 
@@ -279,7 +280,7 @@ other value is printed as `<!DOCTYPE value>`.
 
 #### C2. Whitespace between text and inline elements (playground bug 3). Done, in the next release
 
-```svelte braceml
+```svelte
 p {
   'No closing tags, and '
   strong 'text is always quoted'
@@ -371,7 +372,7 @@ the closing `'''` from every line, and the newline after the opening quotes. Ins
 
 #### C5a. Markdown blocks
 
-````braceml
+```braceml
 article.prose > markdown '''
   # Hello {user.name}
 
@@ -381,7 +382,7 @@ article.prose > markdown '''
   const x = { a: 1 }
   ```
   '''
-````
+```
 
 Long prose is where BraceML is weakest: every sentence with a link or a bold word becomes
 quoted strings and inline elements, which is also where playground bug 3 shows. Svelte has
@@ -394,17 +395,17 @@ compile time, then reads that HTML into ordinary BraceML nodes with the parser
 `@braceml/convert` already has. The result is printed like any other markup:
 
 - Every target works, with no Markdown code at run time: Svelte gets markup and React gets
-  JSX. Escaping, the formatter and source maps behave as for other nodes.
+JSX. Escaping, the formatter and source maps behave as for other nodes.
 - `{expr}` is an expression in prose only, never in code spans or fenced code blocks,
-  because the Markdown is parsed first and its code is known. Documentation examples are
-  full of `{ }`, so this matters.
+because the Markdown is parsed first and its code is known. Documentation examples are
+full of `{ }`, so this matters.
 - Raw HTML in the Markdown passes through, as text is printed as written today.
 - No components inside the Markdown (MDX's complexity). Use BraceML around it: a `markdown`
-  block, a `Callout { … }`, then another `markdown` block.
+block, a `Callout { … }`, then another `markdown` block.
 - The Markdown parser is an option, `markdown: (source) => html`, so `@braceml/core` stays
-  free of dependencies. A small `@braceml/markdown` package supplies markdown-it as the
-  default, and the Svelte preprocessor, the React Vite plugin and the CLI accept it.
-  Without the option, a `markdown` node is an error that names the package.
+free of dependencies. A small `@braceml/markdown` package supplies markdown-it as the
+default, and the Svelte preprocessor, the React Vite plugin and the CLI accept it.
+Without the option, a `markdown` node is an error that names the package.
 
 | html | svelte | react | fmt | LS | grammar | conv |
 |---|---|---|---|---|---|---|
@@ -446,9 +447,9 @@ written to a file by the CLI, so no BraceML code runs in production.
 Decisions this needs:
 
 - **Scope.** Data is available as plain names (`users`, not `data.users`), compiled with
-  a destructured parameter list from the names the template uses.
+a destructured parameter list from the names the template uses.
 - **Trust.** Expressions are JavaScript, so templates must be trusted, as with Pug and EJS.
-  BraceML doesn't try to be Liquid. The docs say so.
+BraceML doesn't try to be Liquid. The docs say so.
 - **Await.** `await` makes the function async. A template without it stays synchronous.
 
 | html | svelte | react | fmt | LS | grammar | conv |
@@ -466,7 +467,7 @@ table, are in `docs/language.md` 5.1. Components are compiled into the page's mo
 it still needs no BraceML code at run time, and a page becomes async when a component it
 uses awaits.
 
-```svelte braceml
+```svelte
 // layout.braceml
 html lang=en {
   head { title '{title}' }
@@ -476,7 +477,7 @@ html lang=en {
 }
 ```
 
-```svelte braceml
+```svelte
 // page.braceml
 Layout title="Home" {
   h1 'Hello'
@@ -501,45 +502,52 @@ file, compiling it and passing it in.
 With C6 and C7: an Eleventy plugin for `.braceml` pages and an Express / Hono view engine.
 Each is a small package. brace-cms (Hono) is the first user to test it against.
 
-### Tier 3: XML
+### Tier 3: rules borrowed from XML
 
-See [XML](#xml) below for the reasoning.
+BraceML doesn't support XML as an output format. It borrows the few XML rules that make
+HTML templates safer. See [XML](#xml) below for what was considered and why the rest stays
+out.
 
-#### C9. An XML mode for the `html` target
+#### C9. Unique attributes. Done, in the next release
+
+Specified in `docs/language.md` 2.2.
+
+XML requires every attribute name to appear once on an element. HTML only says so: a
+browser keeps the first value and drops the rest without a warning. BraceML used to pass
+duplicates through:
 
 ```braceml
-?xml version="1.0" encoding="UTF-8"
-urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" {
-  each pages as page {
-    url {
-      loc '{page.url}'
-      lastmod '{page.updated}'
-    }
-  }
-}
+a#home id=start href=/ href=/home 'Home'
 ```
 
-An option, `compileHtml(source, { xml: true })` (and `-t xml` in the CLI), rather than a
-new package:
+printed `<a id="home" id="start" href="/" href="/home">`. The Svelte compiler then rejected
+it (`attribute_duplicate`) and pointed at the generated markup, and the html target shipped
+it.
 
-- No tag-name check, because XML vocabularies are open. `allowUnknownTags` is implied.
-- Empty elements self-close (`<loc/>`), and nothing is treated as void.
-- `?name …` at the start of a node is a processing instruction, so `?xml version="1.0"`
-  prints `<?xml version="1.0"?>`.
-- A bare `&` or `<` in text is an error. Text stays "printed as written", so entities and
-  `<![CDATA[…]]>` still work, but the output is always well-formed.
+The parser makes a repeated attribute name an error in every target, at the second
+occurrence:
+
+- `#id` counts as an `id` attribute, so `a#home id=start` is an error.
+- Selector classes and one `class` attribute still merge, as now. A second `class`
+attribute is an error.
+- Directives count by their full name: `class:on` twice is an error, `class:on` next to
+`class:off` is not.
+- `on:` and `use:` directives may repeat, because Svelte runs each handler and action.
+- Spreads (`{...props}`) and attachments aren't counted, because their names are only
+known at run time.
 
 | html | svelte | react | fmt | LS | grammar | conv |
 |---|---|---|---|---|---|---|
-| the option | none | none | `?` nodes | none in XML files | `?` nodes, `.bxml`? | an `--xml` input mode |
+| through the parser | through the parser | through the parser | none | a diagnostic, through the parser | none | none |
 
-Together with C6 this covers sitemaps, RSS and Atom feeds, SVG files and EPUB XHTML.
+The formatter parses too, so it reports the duplicate instead of reformatting the file.
 
-#### C10. Self-closing SVG in the Svelte target
+#### C10. Self-closing SVG in the Svelte target. Done, in the next release
 
-Smaller and independent of C9: inside `svg`, the Svelte target prints empty elements as
-`<path d="…" />` instead of `<path d="…"></path>`, which is how Svelte code is usually
-written. Output only; both forms mean the same.
+Specified in `docs/language.md` 5.2. Inside `svg`, the Svelte target prints empty elements as `<path d="…" />` instead of
+`<path d="…"></path>`, which is how SVG is written in XML and in Svelte code. Output only;
+both forms mean the same. Inside `foreignObject` the content is HTML again, so the usual
+rules apply there.
 
 ### Tier 4: new targets
 
@@ -554,24 +562,24 @@ work beyond what is listed. Both targets print HTML-like markup, so they build o
 #### C10a. Groundwork for both targets
 
 1. **Target hooks in the markup printer.** `printer.ts` decides target behavior with
-   `svelteOnly()` checks and inline Svelte syntax. Move each per-target decision (how a
-   block, a special tag, an expression attribute, a directive and text interpolation are
-   printed) behind one `MarkupDialect` object, with the html and svelte dialects holding
-   today's code. Behavior doesn't change.
-   *Done when:* every fixture passes unchanged and `pnpm typecheck` is clean.
+`svelteOnly()` checks and inline Svelte syntax. Move each per-target decision (how a
+block, a special tag, an expression attribute, a directive and text interpolation are
+printed) behind one `MarkupDialect` object, with the html and svelte dialects holding
+today's code. Behavior doesn't change.
+*Done when:* every fixture passes unchanged and `pnpm typecheck` is clean.
 2. **A shared interpolation splitter.** `splitInterpolation(value)` in core returns the
-   literal and `{expr}` parts of a text or quoted attribute value. It skips quotes and
-   braces inside an expression, so it also gives playground bug 2 a fix point. React keeps
-   its own `interpolate()` for now; switching it over is a separate cleanup.
-   *Done when:* unit tests cover nested braces, strings and template literals in
-   expressions, and a `'` inside `{…}`.
+literal and `{expr}` parts of a text or quoted attribute value. It skips quotes and
+braces inside an expression, so it also gives playground bug 2 a fix point. React keeps
+its own `interpolate()` for now; switching it over is a separate cleanup.
+*Done when:* unit tests cover nested braces, strings and template literals in
+expressions, and a `'` inside `{…}`.
 3. **`@html` on the parent.** Angular (`[innerHTML]`) and Vue (`v-html`) both need the rule
-   the React target already has: `@html` must be the only child of an HTML element, and is
-   printed as an attribute on it. The dialect gets a hook for it.
+the React target already has: `@html` must be the only child of an HTML element, and is
+printed as an attribute on it. The dialect gets a hook for it.
 4. **A fixture harness that knows more targets.** `tests/fixtures.test.ts` and
-   `scripts/update-fixtures.ts` read the target list from one place, and each target can
-   register a validity check, like the existing Svelte compile check.
-   *Done when:* adding a target is one line in each file.
+`scripts/update-fixtures.ts` read the target list from one place, and each target can
+register a validity check, like the existing Svelte compile check.
+*Done when:* adding a target is one line in each file.
 
 #### C11. Angular target
 
@@ -582,28 +590,28 @@ work beyond what is listed. Both targets print HTML-like markup, so they build o
 **Printing**, following the mapping table:
 
 - Blocks: `if` → `@if (…) { } @else if (…) { } @else { }`. `each` →
-  `@for (x of xs; track key; let i = $index) { } @empty { }`. Angular requires `track`,
-  so an `each` without a key tracks `$index`, as the React target keys by position.
-  `@for` can't destructure, so an array or object pattern is an error that suggests
-  `@let` inside the loop. `switch` (C4) → `@switch`.
+`@for (x of xs; track key; let i = $index) { } @empty { }`. Angular requires `track`,
+so an `each` without a key tracks `$index`, as the React target keys by position.
+`@for` can't destructure, so an array or object pattern is an error that suggests
+`@let` inside the loop. `switch` (C4) → `@switch`.
 - `snippet row(user) { }` → `<ng-template #row let-user="user">`, and
-  `@render row(u)` → `<ng-container *ngTemplateOutlet="row; context: { user: u }" />`.
-  Parameters are matched to context keys by name, so the call stays positional in
-  BraceML. Typed parameters are an error for now. `@render children()` →
-  `<ng-content />`.
+`@render row(u)` → `<ng-container *ngTemplateOutlet="row; context: { user: u }" />`.
+Parameters are matched to context keys by name, so the call stays positional in
+BraceML. Typed parameters are an error for now. `@render children()` →
+`<ng-content />`.
 - `@const y = e` → `@let y = e;`, and `@html raw` → `[innerHTML]="raw"`.
 - `await`, `key`, `@debug`, spreads, `{@attach}`, `use:`, `transition:` and `svelte:*`
-  elements are errors that name the Angular equivalent where there is one.
+elements are errors that name the Angular equivalent where there is one.
 - Text: `'Hi {name}'` → `Hi {{ name }}`. A literal `{`, `}` or `@` in text is printed as
-  `&#123;`, `&#125;` or `&#64;`, which Angular 17+ requires.
+`&#123;`, `&#125;` or `&#64;`, which Angular 17+ requires.
 - Attributes: `x={e}` → `[x]="e"`, `x="a {e}"` → `x="a {{ e }}"`, `class:on={c}` →
-  `[class.on]="c"`, `style:color={v}` → `[style.color]="v"`, and `class={e}` →
-  `[class]="e"` next to the static `class`, which Angular merges. `onclick={fn}` and
-  `bind:value={v}` are errors that suggest `(click)="fn($event)"` and `[(ngModel)]="v"`.
-  Angular's own `(event)`, `[prop]` and `[(model)]` attributes pass through unchanged, as
-  in the html target.
+`[class.on]="c"`, `style:color={v}` → `[style.color]="v"`, and `class={e}` →
+`[class]="e"` next to the static `class`, which Angular merges. `onclick={fn}` and
+`bind:value={v}` are errors that suggest `(click)="fn($event)"` and `[(ngModel)]="v"`.
+Angular's own `(event)`, `[prop]` and `[(model)]` attributes pass through unchanged, as
+in the html target.
 - Components: Angular templates use selectors (`app-card`), which are already valid
-  lower-case custom-element names. An upper-case tag is an error suggesting the selector.
+lower-case custom-element names. An upper-case tag is an error suggesting the selector.
 
 **Integration.** Angular's builder has no template preprocessor hook, so the first version
 generates files. A new CLI command, `braceml build <dir> -t angular [--watch]`, writes
@@ -637,28 +645,28 @@ Vue 3 template syntax.
 blocks, which is the main difference from every other target:
 
 - `if` / `else if` / `else` → `v-if` / `v-else-if` / `v-else` on the branch's element when
-  the branch is exactly one element, otherwise on a `<template>` around it. The printer
-  emits the branches as adjacent siblings, which Vue requires.
+the branch is exactly one element, otherwise on a `<template>` around it. The printer
+emits the branches as adjacent siblings, which Vue requires.
 - `each xs as x, i (x.id)` → `v-for="(x, i) in xs"` with `:key="x.id"`, on the single
-  child element or on a `<template>`. Vue can destructure, so array and object patterns
-  work. The `else` branch → a following `<template v-if="!xs?.length">`, which evaluates
-  the collection twice; the guide says so.
+child element or on a `<template>`. Vue can destructure, so array and object patterns
+work. The `else` branch → a following `<template v-if="!xs?.length">`, which evaluates
+the collection twice; the guide says so.
 - `key x` → `:key="x"` on its single child element, and an error with several children.
 - `svelte:element this={tag}` → `<component :is="tag">`.
 - A snippet that is a component's child → `<template #name="{ a, b }">`, matching
-  positional parameters to slot props by name. `@render children()` → `<slot />`, and
-  `@render name()` → `<slot name="name" />`, with identifier arguments passed as
-  `v-bind="{ a, b }"`. A snippet used locally has no Vue equivalent and is an error that
-  suggests a component.
+positional parameters to slot props by name. `@render children()` → `<slot />`, and
+`@render name()` → `<slot name="name" />`, with identifier arguments passed as
+`v-bind="{ a, b }"`. A snippet used locally has no Vue equivalent and is an error that
+suggests a component.
 - `@html raw` → `v-html="raw"`. `await`, `@const`, `@debug`, `{@attach}`, `use:` and
-  `transition:` are errors.
+`transition:` are errors.
 - Text: `'Hi {name}'` → `Hi {{ name }}`.
-- Attributes: `x={e}` → `:x="e"`, `x="/u/{id}"` → ``:x="`/u/${id}`"``, `onclick={fn}` →
-  `@click="fn"`, `{...props}` → `v-bind="props"`, `class={e}` → `:class="e"` (Vue takes the
-  same objects and arrays as Svelte 5), `class:on={c}` and `style:color={v}` merged into
-  `:class` and `:style` objects, `bind:value` / `bind:checked` / `bind:group` → `v-model`,
-  and `bind:this={el}` → `ref="el"`. Vue's own `@click`, `:x` and `v-*` attributes pass
-  through unchanged.
+- Attributes: `x={e}` → `:x="e"`, `x="/u/{id}"` → `:x="`/u/${id}`"`, `onclick={fn}` →
+`@click="fn"`, `{...props}` → `v-bind="props"`, `class={e}` → `:class="e"` (Vue takes the
+same objects and arrays as Svelte 5), `class:on={c}` and `style:color={v}` merged into
+`:class` and `:style` objects, `bind:value` / `bind:checked` / `bind:group` → `v-model`,
+and `bind:this={el}` → `ref="el"`. Vue's own `@click`, `:x` and `v-*` attributes pass
+through unchanged.
 
 **Files.** `fileKind()` and `findTemplates()` in `templates.ts` learn `.vue`, with the same
 `<template lang="braceml">` pattern as Svelte, so `braceml fmt`, the Prettier plugin and the
@@ -687,35 +695,41 @@ maps. Both come after their target is released.
 ### Tier 5: tools learned from others
 
 - **Type-checking** (Angular strict templates, Marko, templ): already planned as
-  `braceml check` in [roadmap.md](roadmap.md) 4.1. The same mirror-and-map approach applies
-  to Vue (`vue-tsc`) and Angular (`ngc`) once those targets exist.
+`braceml check` in [roadmap.md](roadmap.md) 4.1. The same mirror-and-map approach applies
+to Vue (`vue-tsc`) and Angular (`ngc`) once those targets exist.
 - **Error recovery in the language server.** One parse error currently hides the rest of
-  the file. Marko and Angular report several. The parser could resync at the next line
-  that starts a node.
+the file. Marko and Angular report several. The parser could resync at the next line
+that starts a node.
 - **A "Coming from …" page** for Nunjucks, Pug and HTML users, with a table per language
-  like the Svelte table in `llms.txt`. Documentation only, and it makes C7's choice visible.
+like the Svelte table in `llms.txt`. Documentation only, and it makes C7's choice visible.
 
 ## XML
 
-**Should BraceML have XML features?** Yes, but as an output mode of the `html` target (C9),
-not as a separate language.
+**Should BraceML support XML?** No. BraceML is an HTML replacement, and an XML output mode
+would be a second set of printing rules in both html printers, with its own syntax for
+processing instructions. Instead, BraceML borrows the XML rules that make HTML templates
+safer (C9, C10).
 
-For:
+Most of what XML could offer is already there:
 
-- The syntax already fits. Tag names may contain `:` (namespaces such as `atom:link`), case
-  is kept (`linearGradient`, `foreignObject` compile correctly today), and attribute names
-  with `:` (`xmlns:xlink`, `xlink:href`) pass through.
-- KDL shows that a brace-based syntax is a pleasant way to write tree documents. It was
-  designed as an XML alternative.
-- The useful XML outputs are generated from data: sitemaps, RSS and Atom feeds, SVG icons,
-  EPUB. That is the same need as C6, so the two together are worth more than either.
+| XML feature | In BraceML |
+|---|---|
+| Every element is closed, and a malformed document is an error, not repaired | ✓ braces always close, and the parser stops on an error |
+| Case-sensitive names | ✓ `linearGradient` and `foreignObject` are kept as written |
+| Namespaced names (`atom:link`, `xlink:href`, `xmlns:x`) | ✓ pass through |
+| Entities and `<![CDATA[…]]>` | ✓ text is printed as written |
+| `xml:space="preserve"` | ✓ whitespace inside `pre`, `textarea` and quotes is kept |
+| `XInclude` | ✓ components (C7) |
+| Unique attribute names | ✓ (C9) |
+| Self-closing empty elements (`<path/>`) | ✓ for SVG in the svelte target (C10) |
 
-Against, and therefore out of scope:
+Out of scope:
 
-- DTDs, schemas and validation. Use an XML tool on the output.
-- Entity declarations, XSLT, XPath, XInclude.
-- Mixed-namespace authoring helpers, beyond writing `xmlns:` attributes yourself.
-- XML inside the Svelte and React targets. Inline SVG already works there.
+- An XML output mode, `<?xml?>` and other processing instructions. Sitemaps and feeds
+can be written with any XML tool, or as a JS template string.
+- Rejecting a bare `&` or `<` in text. Text is printed as written so that it can hold
+entities and inline HTML, and browsers accept a lone `&`.
+- DTDs, schemas, entity declarations, XSLT and XPath.
 
 ## Angular and Vue targets
 
@@ -749,14 +763,14 @@ table only lists what BraceML itself must translate.
 Things to watch:
 
 - **Escaping.** Since Angular 17, a literal `{`, `}` or `@` in a template must be written as
-  an entity. The Angular target must escape them in text, because BraceML text may contain
-  them freely.
+an entity. The Angular target must escape them in text, because BraceML text may contain
+them freely.
 - **Expressions.** Angular expressions are a TypeScript subset with pipes. BraceML passes
-  them through, so `'{date | date:"short"}'` works with no BraceML support for pipes.
+them through, so `'{date | date:"short"}'` works with no BraceML support for pipes.
 - **Integration.** Angular has no template preprocessor hook, so the simplest integration
-  is generated `.component.html` files, written by a CLI watch mode and git-ignored. Vue's
-  SFC compiler takes `<template lang="…">` for languages it knows, and a Vite transform
-  before `@vitejs/plugin-vue` handles the rest, like `@braceml/react/vite` does.
+is generated `.component.html` files, written by a CLI watch mode and git-ignored. Vue's
+SFC compiler takes `<template lang="…">` for languages it knows, and a Vite transform
+before `@vitejs/plugin-vue` handles the rest, like `@braceml/react/vite` does.
 
 Which first: Angular's mapping is closer (blocks, snippets and `@let` all have
 equivalents), but Vue users already accept a non-HTML template syntax, since Pug in `.vue`
@@ -781,10 +795,12 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
 
 1. **C1–C5 are done**, in the next release. They are specified in `docs/language.md`.
 2. **C5a Markdown blocks**, now that C5 is in. It adds a package and a dependency, so it
-   needs its own approval.
+needs its own approval.
 3. **C7 file components, then C8 integrations.** C6 is done, so the `html` target is a
-   runtime template engine; these two make it practical for whole sites.
-4. **C9 XML mode** (most useful after C6) and **C10** at any point.
+runtime template engine; these two make it practical for whole sites.
+4. **C9 unique attributes** and **C10 self-closing SVG** are done, in the next
+release.
 5. **C10a groundwork, then C11 Angular, then C12 Vue**, one target at a time. Angular goes
-   first because its blocks map one to one, which tests the printer hooks on the easy
-   case; Vue then adds the directive-on-element mapping. C13 follows each release.
+first because its blocks map one to one, which tests the printer hooks on the easy
+case; Vue then adds the directive-on-element mapping. C13 follows each release.
+

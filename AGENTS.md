@@ -103,6 +103,8 @@ write `onClick`. `bind:value` is an error: use `value={v} onchange={fn}`.
 - An unquoted text or expression child (`p {x}`). Quote it: `p '{x}'`.
 - Two bodies on one element (`p 'a' { }`). Use a children block with two text nodes.
 - A dot inside a selector class (`.w-1.5`). Use `class="w-1.5"`.
+- The same attribute twice (`a#home id=x`, two `class=`). Each name may appear once;
+  only `on:` and `use:` directives may repeat.
 - A space before a multi-line group (`input (`). Write `input(`.
 - Text on the same line as an element becomes that element's body: `input ' Name'` is an error.
   Put sibling text on its own line.

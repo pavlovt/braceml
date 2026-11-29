@@ -45,6 +45,12 @@ describe('diagnostics', () => {
     expect(d.range).toEqual({ start: { line: 0, character: 3 }, end: { line: 0, character: 7 } });
   });
 
+  it('marks the second of two attributes with the same name', () => {
+    const [d] = getDiagnostics(braceml("a href=/ href=/home 'Home'"));
+    expect(d.message).toContain("Duplicate attribute 'href'");
+    expect(d.range).toEqual({ start: { line: 0, character: 9 }, end: { line: 0, character: 13 } });
+  });
+
   it('reports errors from the printer', () => {
     const [d] = getDiagnostics(braceml("input ' Name'"));
     expect(d.message).toContain('void element');

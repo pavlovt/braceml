@@ -36,6 +36,15 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   Built with Tailwind, shadcn-svelte and Paraglide (English and Bulgarian). BraceML issues it turned up are
   listed in `playground/BUGS.md`. ([c597e44])
 
+### Changed
+
+- An attribute name may appear only once on an element, as in XML: a repeat is an error at its second
+  occurrence, so the editor marks it instead of Svelte reporting it in the generated markup or the browser
+  dropping it. `#id` counts as `id`; selector classes still merge with one `class` attribute; `on:` and `use:`
+  directives may repeat. (core, language-server)
+- The svelte target self-closes elements without children inside `svg` (`<path d="…" />`), except inside
+  `foreignObject`, whose content is HTML. (core, svelte)
+
 ### Docs
 
 - `docs/comparison.md` compares BraceML with Nunjucks, Pug, Slim/Haml, Marko, templ, Handlebars, Liquid, Blade,
@@ -44,6 +53,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   ([0f793e8])
 - `docs/roadmap.md` lists the Svelte and SvelteKit features BraceML doesn't support yet, with proposed syntax,
   the affected targets and tools, and an order. ([f0b7d21])
+- `docs/comparison.md` no longer plans an XML mode. Tier 3 borrows two XML rules instead: unique attribute names
+  (C9) and self-closing SVG in the Svelte target (C10). The XML section lists the XML features BraceML already has.
 - A "Related projects" section in the README and the language guide lists the projects that write their
   templates in BraceML: the playground, brace-store, brace-cms and Kvesto. ([c852ef9])
 

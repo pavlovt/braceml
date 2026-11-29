@@ -410,6 +410,17 @@ canvas(
 The class attribute is merged with the selector classes, so `.a class="b"` becomes
 `class="a b"`.
 
+Each attribute name may appear only once on an element, as in XML. A repeated name is an
+error at its second occurrence, in every target:
+
+- `#id` counts as an `id` attribute, so `a#home id=start` is an error.
+- Selector classes and one `class` attribute merge. A second `class` attribute is an error.
+- Directives count by their full name: `class:on` twice is an error, `class:on` next to
+`class:off` is not.
+- `on:` and `use:` directives may repeat, because Svelte runs each one.
+- Spreads and attachments are not counted.
+- Names are compared exactly, so `onclick` and `onClick` are different attributes.
+
 #### 2.3 Multi-line heads
 
 Wrap attributes in parentheses to spread them over several lines. The `(` must
@@ -728,6 +739,9 @@ This target produces Svelte 5 markup.
 - Blocks map to `{#if}`, `{#each}`, `{#await}`, `{#key}` and `{#snippet}`. `switch`
   becomes an `{#if}` chain.
 - Components without children are self-closing (`<Spinner />`).
+- Inside `svg`, elements without children are self-closing too (`<path d="…" />`), as SVG
+  is usually written. The content of `foreignObject` is HTML, so the HTML rule applies
+  there again: `<div></div>`.
 - In `.svelte` files, put the markup in `<template lang="braceml">` and use the
   preprocessor from `@braceml/svelte`.
 

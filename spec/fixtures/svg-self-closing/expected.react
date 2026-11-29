@@ -1,0 +1,18 @@
+<>
+  <span className="icon">
+    <svg viewBox="0 0 24 24">
+      <path d="M4 12h16"></path>
+      <g className="dots">
+        {points.map((p, $index) => (
+          <circle key={$index} cx={p.x} cy={p.y} r="1"></circle>
+        ))}
+      </g>
+      <g></g>
+      <foreignObject width="24" height="24">
+        <div className="label"></div>
+      </foreignObject>
+    </svg>
+  </span>
+  <svg className="empty"></svg>
+  <span></span>
+</>
