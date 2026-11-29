@@ -2,11 +2,11 @@
 
 BraceML is a brace-based template language. You write elements the way you write SCSS
 rules: `{ }` wraps an element's children. It compiles to plain HTML, Svelte 5, React,
-Angular and Vue.
+Angular, Vue and Astro.
 
 This page teaches the language first and then gives the full reference. For framework
-setup, see the [Svelte](svelte.md), [React](react.md), [Angular](angular.md) and
-[Vue](vue.md) guides. To render pages on a server with Express, NestJS, Hono or Eleventy,
+setup, see the [Svelte](svelte.md), [React](react.md), [Angular](angular.md),
+[Vue](vue.md) and [Astro](astro.md) guides. To render pages on a server with Express, NestJS, Hono or Eleventy,
 see the [server guide](server.md).
 
 **Version:** 0.1 (draft)
@@ -46,7 +46,7 @@ npx @braceml/cli page.braceml
 ```
 
 To use BraceML in an app, follow the [Svelte](svelte.md), [React](react.md),
-[Angular](angular.md) or [Vue](vue.md) guide. For server-rendered pages, follow the
+[Angular](angular.md), [Vue](vue.md) or [Astro](astro.md) guide. For server-rendered pages, follow the
 [server guide](server.md).
 
 ## Concepts
@@ -883,6 +883,32 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
   elements and `doctype` are errors.
 - In `.vue` files, put the markup in `<template lang="braceml">` and use the Vite plugin
   from `@braceml/vue/vite`. `braceml check` type-checks them with `vue-tsc`.
+
+#### 5.6 astro
+
+This target produces the markup of an `.astro` component, the part after the frontmatter.
+See the [Astro guide](astro.md).
+
+- Blocks become expressions, as in the react target: `if` and `switch` a `? :` chain,
+  `each` `.map()` without keys, `@const` and snippets `const`s in a function around the
+  rest. `await` becomes an async function that Astro awaits; its pending branch isn't
+  rendered. `key` and `@debug` are errors.
+- Attribute names stay as written. `x="a {e}"` becomes a template literal, because Astro
+  doesn't read `{…}` inside quotes. Selector classes, `class={e}` and `class:x` merge into
+  `class:list`, and `style:x` into a `style` object.
+- `@html raw` becomes `<Fragment set:html={raw} />` anywhere, or `set:html` on its parent
+  when it is the only child. `doctype html` prints `<!DOCTYPE html>`.
+- `@render children()` and `@render name()` become `<slot />` and `<slot name="name" />`,
+  and `@render name(a)` `Astro.slots.render('name', [a])`. A snippet in a component becomes
+  a slot: plain content in `<Fragment slot>`, or, with parameters, a function in
+  `<template slot>`. A snippet elsewhere is a local function. Generic snippets are errors.
+- `svelte:element this={tag}` becomes a dynamic tag.
+- Astro's `client:*`, `server:*`, `set:*`, `is:*`, `define:vars`, `class:list`, `slot` and
+  `transition:*` pass through. Event handlers on elements, `bind:`, `use:`, `{@attach}` and
+  `ref` are errors, because the markup is never hydrated; on a component, an island, event
+  props pass through.
+- In `.astro` files, put the markup in `<template lang="braceml">` and add the integration
+  from `@braceml/astro`.
 
 ### 6. Errors
 

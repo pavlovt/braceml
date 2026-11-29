@@ -17,7 +17,7 @@
 # BraceML — reference for AI assistants
 
 > BraceML is a brace-based HTML template language. `{ }` wraps an element's children.
-> Text is always quoted. It compiles to HTML, Svelte 5, React, Angular and Vue. Full spec:
+> Text is always quoted. It compiles to HTML, Svelte 5, React, Angular, Vue and Astro. Full spec:
 > https://github.com/pavlovt/braceml/blob/main/docs/language.md
 
 ## Rules
@@ -146,6 +146,27 @@ Angular expressions, so pipes work: `'{d | date}'`.
 
 Type-check with `braceml check`: it builds the templates, runs `ngc` and reports errors at the
 `.braceml` file.
+
+## In an .astro file
+
+```astro
+---
+const posts = await getCollection('blog');
+---
+<template lang="braceml">
+  ul {
+    each posts as post {
+      li > a href="/blog/{post.id}/" '{post.data.title}'
+    }
+  }
+</template>
+```
+
+Needs `integrations: [braceml()]` with `braceml` from `@braceml/astro`. Blocks become
+expressions; `class:x` becomes `class:list`, `@html x` `<Fragment set:html={x} />`,
+`@render children()` `<slot />`, and a snippet in a component a slot. Astro's `client:*`,
+`set:*` and `transition:*` pass through. Event handlers on elements, `bind:`, `key` and
+`@debug` are errors: the markup is rendered on the server only.
 
 ## On a server (Express, NestJS, Hono, Eleventy)
 

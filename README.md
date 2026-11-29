@@ -316,6 +316,33 @@ button (click)="count.set(count() + 1)" 'Clicked {count()} times'
 
 See the [Angular guide](docs/angular.md) for setup, syntax and troubleshooting.
 
+## Use with Astro
+
+Add the integration, and write the markup of `.astro` components in BraceML:
+
+```js
+// astro.config.mjs
+import braceml from '@braceml/astro';
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({ integrations: [braceml()] });
+```
+
+```astro
+---
+const posts = await getCollection('blog');
+---
+<template lang="braceml">
+  ul {
+    each posts as post {
+      li > a href="/blog/{post.id}/" '{post.data.title}'
+    }
+  }
+</template>
+```
+
+See the [Astro guide](docs/astro.md) for setup, islands and syntax.
+
 ## Use on a server
 
 BraceML pages render on a server too, like Nunjucks or Pug, with layouts and components
@@ -397,6 +424,7 @@ Projects that write their templates in BraceML:
 - [Using BraceML with React](docs/react.md)
 - [Using BraceML with Angular](docs/angular.md)
 - [Using BraceML with Vue](docs/vue.md)
+- [Using BraceML with Astro](docs/astro.md)
 - [Using BraceML on a server](docs/server.md): Express, NestJS, Hono and Eleventy
 - [Coming from HTML, Nunjucks or Pug](docs/coming-from.md)
 - [Guide for AI assistants](docs/llms.txt)

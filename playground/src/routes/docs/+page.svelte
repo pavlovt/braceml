@@ -11,6 +11,7 @@
 		{ name: 'React', file: 'react.md' },
 		{ name: 'Angular', file: 'angular.md' },
 		{ name: 'Vue', file: 'vue.md' },
+		{ name: 'Astro', file: 'astro.md' },
 		{ name: 'Express, NestJS, Hono, Eleventy', file: 'server.md' },
 	];
 </script>

@@ -5,8 +5,8 @@ proposed for each one, what it touches and the order to do them in. They were wr
 Svelte 5.57.3 and `@braceml/core` 0.4 by compiling one BraceML snippet per feature to
 Svelte and then compiling that with `svelte/compiler`. All of them are done except 4.2.
 
-Sections 5–9 are the next work, for every target: open bugs, migrating existing projects,
-editor support and a review of the other targets.
+Sections 5–10 are the next work, for every target: open bugs, migrating existing projects,
+editor support, a review of the other targets and class values that mean the same everywhere.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -289,6 +289,57 @@ syntax or an error for each. Known candidates: Vue `v-slot` on the default slot,
 `<Teleport>` and `<KeepAlive>`; Angular `@defer` and `@empty`; React `Suspense` with
 `await`. Each target then gets its own section here.
 
+## 10. Class values: clsx semantics in every target
+
+With 5.1 done, `class={…}` reaches each target as written. What the value may be still depends on
+the target. [clsx](https://github.com/lukeed/clsx) accepts strings, numbers, arrays and objects,
+nested to any depth, and drops falsy values: `clsx('a', on && 'b', { c: x }, ['d', [e]])`. Most
+targets already do this:
+
+| target | `class={…}` prints | strings, arrays, objects, nested |
+|---|---|---|
+| svelte | `class={e}` | yes (Svelte 5.16 uses clsx) |
+| vue | `:class="e"` | yes |
+| astro | `class:list={[…]}` | yes (clsx) |
+| html, server | `$$cls(e)` in `render.ts` | yes |
+| angular | `[class]="e"` | strings, arrays of strings, objects and Sets; nested arrays and falsy array entries to check |
+| react | `className={e}` or `[…].filter(Boolean).join(' ')` | strings only: an object prints `[object Object]`, a nested array a comma |
+
+Proposal: make clsx semantics part of the language and fix the two targets that differ.
+
+- **Spec.** `docs/language.md` says what the server target already does, for every target:
+  `class` takes a string, an array or an object, nested, merged with selector classes and
+  `class:` directives; falsy values are dropped. One fixture, `class-values`, covers a string,
+  `on && 'b'`, an object, a nested array, and each of them next to selector classes.
+- **react.** Add a `cx` export of about ten lines to `@braceml/react` (the same function as
+  `$$cls`), auto-imported the way `Await` is in `compiler.ts`. `printClass` prints
+  `className={cx('a', e, on && 'b')}` whenever an item is an expression. A plain string
+  attribute and `class:` alone could keep today's output, but one code path is simpler and
+  the output reads better than `.filter(Boolean).join(' ')`. Update the table in
+  `docs/react.md`.
+- **angular.** Check `[class]` with a nested array and with `false` / `null` entries. If
+  Angular rejects them, document the limit and report an error only where it shows in the
+  source (an array literal with a nested array); don't add a runtime helper to Angular, which
+  doesn't need one for the common cases.
+
+What not to take:
+
+- **tailwind-merge** (what `cn` from [SGLara/cn](https://github.com/SGLara/cn) and shadcn add
+  on top of clsx). It is about 7 kB, tied to the Tailwind version and its config, and would
+  have to run in every target, including the server renderer. Users who want it already have
+  it: `class={cn('p-4', props.class)}` works in every target, because the expression is passed
+  through. Document this in `docs/language.md`, with one caveat: selector classes are joined
+  outside `cn`, so `.p-4 class={cn('p-2')}` keeps both. Put every class inside `cn` when you use it.
+- **Compile-time folding** of literal objects (`class={{ on: x }}` into `class:on={x}`). It
+  needs a JavaScript expression parser in core, saves a few bytes, and `class:` already
+  exists for the static case.
+- **New syntax** such as a `cn` keyword or a class list in the selector. `class:` and
+  `class={…}` cover it.
+
+Risk: React output changes for every element with `class={…}` or `class:`, so every react
+fixture with those regenerates. Review that diff; the rendered class strings must not change
+except where the old output was `[object Object]`.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -306,4 +357,5 @@ syntax or an error for each. Known candidates: Vue `v-slot` on the default slot,
 6. 6 for Svelte, then 9 (so the Vue, Angular and React converters know what they can't
    convert), then 6 for the other frameworks.
 7. 7 and 4.2, alongside 6.
-8. 8 last.
+8. 10 at any point: it is small and independent of the others.
+9. 8 last.

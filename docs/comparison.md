@@ -842,7 +842,7 @@ const posts = await getCollection('blog');
    server (with the Astro rules) and the VS Code grammar work in `.astro` files. `-t astro`
    in the CLI.
    *Done when:* format, diagnostics and grammar tests cover an `.astro` file.
-6. **Docs.** `docs/astro.md` in the shape of the other guides, section 5.6 in
+6. **Docs.** Done. `docs/astro.md` in the shape of the other guides, section 5.6 in
    `docs/language.md`, `llms.txt`, the README, the playground's docs page, CHANGELOG and
    changesets.
 
@@ -1068,8 +1068,8 @@ release.
    built one target at a time. Angular goes
 first because its blocks map one to one, which tests the printer hooks on the easy
 case; Vue then adds the directive-on-element mapping. C13 follows each release.
-6. **C15 Astro**, starting with islands, which need only docs and an example, then the
-   astro target. Its plan starts by checking the mapping against Astro 7.
+6. **C15 Astro is done**, in the next release: islands, the astro target, the integration
+   and the tools.
 7. **Tier 5.** The "Coming from …" page, error recovery, C16 `braceml check` and C13 (the
    same check for Vue and Angular) are done, in the next release.
 
