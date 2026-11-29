@@ -1,0 +1,12 @@
+import { cx } from '@braceml/react';
+
+<>
+  <p className={cx('a')}>String</p>
+  <p className={cx(on && 'b')}>Falsy dropped</p>
+  <p className={cx({ active: on, 'is-off': !on })}>Object</p>
+  <p className={cx(['a', [on && 'b', { c: on }]])}>Nested</p>
+  <p className={cx('card', on && 'b')}>Falsy with a selector class</p>
+  <p className={cx('card', { active: on })}>Object with a selector class</p>
+  <p className={cx('card', ['a', ['b']])}>Nested with a selector class</p>
+  <p className={cx('card', on && 'active', ['a'])}>With a directive</p>
+</>

@@ -391,7 +391,7 @@ class Parser {
 
   private parseNode(): Node {
     const c = this.peek();
-    if (c === "'" || c === '"') return this.parseText();
+    if (c === "'" || c === '"' || this.atTextLanguage()) return this.parseText();
     if (c === '@') return this.parseSpecial();
 
     const word = this.peekWord();
@@ -428,10 +428,22 @@ class Parser {
 
   // ------------------------------------------------------------------ text
 
+  /** at `html`, `js` or `md` right before a quote, which names the language of the text */
+  private atTextLanguage(): boolean {
+    return /^(?:html|js|md)['"]/.test(this.src.slice(this.pos, this.pos + 5));
+  }
+
   private parseText(): TextNode {
     const start = this.pos;
+    const lang = /^(html|js|md)(?=['"])/.exec(this.src.slice(this.pos, this.pos + 5))?.[1] as TextNode['lang'];
+    if (lang) this.pos += lang.length;
+    const node = this.parseQuotedText(start);
+    return lang ? { ...node, lang } : node;
+  }
+
+  private parseQuotedText(start: number): TextNode {
     const quote = this.peek();
-    if (this.startsWith(quote.repeat(3))) return this.parseTripleText();
+    if (this.startsWith(quote.repeat(3))) return this.parseTripleText(start);
     this.pos++;
     let value = '';
     while (!this.eof()) {
@@ -488,8 +500,7 @@ class Parser {
    * opening quotes and the indentation of the closing quotes is removed from
    * every line.
    */
-  private parseTripleText(): TextNode {
-    const start = this.pos;
+  private parseTripleText(start: number): TextNode {
     const delimiter = this.peek().repeat(3);
     this.pos += 3;
     const bodyStart = this.pos;
@@ -838,7 +849,7 @@ class Parser {
         syntax.body = 'block';
         break;
       }
-      if (c === "'" || c === '"') {
+      if (c === "'" || c === '"' || this.atTextLanguage()) {
         if (grouped) this.error("Missing ')' before the text", groupOpen);
         el.children = [this.parseText()];
         syntax.body = 'text';
@@ -849,7 +860,7 @@ class Parser {
         this.pos++;
         this.skipInlineSpace();
         const n = this.peek();
-        if (n === "'" || n === '"') el.children = [this.parseText()];
+        if (n === "'" || n === '"' || this.atTextLanguage()) el.children = [this.parseText()];
         else if (TAG_START.test(n) || n === '.' || n === '#') el.children = [this.parseElement()];
         else if (/^@(render|html)(?![\w$])/.test(this.src.slice(this.pos, this.pos + 8))) el.children = [this.parseSpecial()];
         else this.error("Expected an element, text, '@render' or '@html' after '>'");

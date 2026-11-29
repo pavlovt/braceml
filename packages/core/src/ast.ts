@@ -54,6 +54,8 @@ export interface TextNode {
   type: 'Text';
   /** unescaped text */
   value: string;
+  /** the language named before the quotes, `js'''…'''`, which only editors use */
+  lang?: 'html' | 'js' | 'md';
   loc: Loc;
 }
 

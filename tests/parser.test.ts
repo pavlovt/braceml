@@ -264,6 +264,25 @@ describe('triple-quoted text', () => {
   });
 });
 
+describe('a language name before a text', () => {
+  const first = (source: string) => parse(source).children[0] as any;
+
+  it('names the language of a text as a node, a body and after >', () => {
+    expect(first("md'''\n  # Hi\n  '''")).toMatchObject({ type: 'Text', value: '# Hi', lang: 'md' });
+    expect(first(`p js"a = {n}"`).children[0]).toMatchObject({ value: 'a = {n}', lang: 'js' });
+    expect(first("li > html'<b>x</b>'").children[0]).toMatchObject({ value: '<b>x</b>', lang: 'html' });
+    expect(first("p js'x'").attributes).toEqual([]);
+  });
+
+  it('keeps other names and a name followed by a space', () => {
+    expect(first("p js 'x'").attributes).toMatchObject([{ name: 'js', value: null }]);
+    expect(first("p js 'x'").children[0].lang).toBeUndefined();
+    expect(first("html 'x'")).toMatchObject({ type: 'Element', name: 'html' });
+    expect(first("p css'x'").attributes).toMatchObject([{ name: 'css' }]);
+    expect(first("p 'x'").children[0]).not.toHaveProperty('lang');
+  });
+});
+
 describe('node comments', () => {
   it('drop the next node with its children and branches', () => {
     const ast = parse("/-if a {\n  p 'x'\n} else {\n  p 'y'\n}\np 'z'");

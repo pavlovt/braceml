@@ -196,6 +196,11 @@ BraceML's `name={expression}` becomes a property binding:
 Names with a dash, and every name inside `svg`, are bound as attributes, because they
 aren't DOM properties.
 
+`[class]` accepts a string, an object or an array of class names. It doesn't accept
+everything the other targets do: a falsy array entry becomes a class (`"false"`), a nested
+array is joined with commas, and a bare `false` throws in development. Write
+`class={on ? 'b' : ''}` or `class={{ b: on }}` rather than `class={on && 'b'}`.
+
 ### Events, two-way binding and references
 
 Angular's own syntax passes through as you write it: `(event)`, `[prop]`, `[(model)]`,

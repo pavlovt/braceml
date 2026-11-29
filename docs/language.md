@@ -426,6 +426,21 @@ canvas(
 The class attribute is merged with the selector classes, so `.a class="b"` becomes
 `class="a b"`.
 
+`class={…}` takes what [clsx](https://github.com/lukeed/clsx) takes, in every target: a
+string, an array, or an object whose keys are classes when their values are truthy, nested to
+any depth. Falsy values are dropped. The value merges with the selector classes and the
+`class:` directives:
+
+```braceml
+button.btn class={[size, { active: on }, busy && 'busy']} class:wide={full} 'Save'
+```
+
+To merge Tailwind classes with [tailwind-merge](https://github.com/dcastil/tailwind-merge),
+call it in the expression: `class={cn('p-4', props.class)}`. Selector classes are joined
+outside the call, so `.p-4 class={cn('p-2')}` keeps both; put every class inside `cn` when
+you use it. Angular has limits, listed in [5.4](#54-angular). On a component, `class` is a
+prop, and the component decides what it accepts.
+
 Each attribute name may appear only once on an element, as in XML. A repeated name is an
 error at its second occurrence, in every target:
 
@@ -525,6 +540,33 @@ pre > code '''
 
 The formatter moves the lines and the closing quotes one level deeper than the line the
 string starts on, which doesn't change the text.
+
+#### 3.2 A language name before a text
+
+`html`, `js` or `md` written right before the opening quotes, with no space, says what the
+text contains. Editors highlight the text as that language. The compiler drops the name, so
+the output is the same as without it:
+
+```svelte braceml
+pre > code js'''
+  const total = items.length;
+  '''
+.help md'''
+  Press **Save** to keep your changes.
+  '''
+```
+
+- It works on every quote form (`js'a = 1'`, `html"""`, …) and wherever a text can go: as a
+  node, as an element's body and after `>`. It is mostly useful on multi-line text.
+- Only these three names are read this way. With a space, the name is what it was before:
+  `p js 'a'` is a `p` with a boolean attribute `js` and a text, and `html 'x'` is an `<html>`
+  element. Without a space, `p js'a'` and `html'x'` are texts, so an attribute or a prop
+  named `html`, `js` or `md` right before a text needs a space or a value.
+- `{…}` balanced on one line is still an expression inside the text, in the targets that read
+  expressions (section 3). JS such as `if (x) { run() }` on one line prints the value of
+  `run()` there. Put the braces on separate lines, or write `&#123;` and `&#125;`.
+- Backticks are not a quote form, because a template in a .jsx or .tsx file is a
+  `` braceml`…` `` tagged template, which ends at the first backtick.
 
 Whitespace inside `pre` and `textarea` is content, so the html and svelte targets print
 their whole subtree on one line, adding no whitespace. The react target prints
@@ -793,6 +835,9 @@ This target produces Svelte 5 markup.
 - Blocks map to `{#if}`, `{#each}`, `{#await}`, `{#key}` and `{#snippet}`. `switch`
   becomes an `{#if}` chain.
 - Components without children are self-closing (`<Spinner />`).
+- `class={e}` on an element becomes `class={[e]}`, with the selector classes first in the
+  array, because Svelte prints a bare `false` as the class `false`. On a component it stays
+  `class={e}`.
 - Inside `svg`, elements without children are self-closing too (`<path d="…" />`), as SVG
   is usually written. The content of `foreignObject` is HTML, so the HTML rule applies
   there again: `<div></div>`.
@@ -810,7 +855,8 @@ This target produces a JSX expression.
   `onclick` to `onClick`). A `style` string becomes an object. On a component, only
   `class` is renamed.
 - Quoted values with `{expr}` become template literals.
-- `class:name` and `style:name` merge into `className` and `style`. `bind:this` becomes
+- `class={e}` and `class:name` become `className={cx(…)}`, with `cx` from `@braceml/react`,
+  which joins class values as clsx does. `style:name` merges into `style`. `bind:this` becomes
   `ref`. Other Svelte directives are errors, and so are names that aren't valid in JSX.
 - `{@attach fn}` becomes `ref={fn}`. Several attachments, or attachments with `bind:this`,
   become one ref callback that runs each and cleans each up.
@@ -847,7 +893,11 @@ This target produces an Angular 17+ template. See the [Angular guide](angular.md
   or `selectordinal`, is printed as it is.
 - `x={e}` becomes `[x]="e"`, and `x="a {e}"` becomes `x="a {{ e }}"`. Names with a dash,
   and all names inside `svg`, are bound as `attr.x`. `class={e}`, `class:x` and `style:x`
-  become `[class]`, `[class.x]` and `[style.x]`.
+  become `[class]`, `[class.x]` and `[style.x]`. `[class]` takes a string, an object, or an
+  array of class names, but not every clsx value: a falsy array entry becomes a class
+  (`"false"`), a nested array is joined with commas, an array entry with a space is dropped,
+  and a bare `false` throws in development. Write `on ? 'b' : ''` or `{ b: on }` instead of
+  `on && 'b'`.
 - Angular's own `(event)`, `[prop]`, `[(model)]`, `*directive` and `#ref` pass through.
   `onclick={fn}` and `bind:` are errors that suggest them.
 - `await`, `key`, `@debug`, spreads, `{@attach}`, `use:`, `transition:`, `svelte:` elements,

@@ -6,7 +6,7 @@ export interface JsxPrinterOptions {
   source: string;
   filename?: string;
   /** local names of the helpers the output refers to */
-  names?: { Fragment?: string; Await?: string };
+  names?: { Fragment?: string; Await?: string; cx?: string };
   /** record which source node each output line came from */
   track?: boolean;
 }
@@ -15,7 +15,7 @@ export interface JsxOutput {
   /** a single JavaScript expression */
   code: string;
   /** helpers the expression needs in scope */
-  uses: { Fragment: boolean; Await: boolean };
+  uses: { Fragment: boolean; Await: boolean; cx: boolean };
   /** the source offset of each output line; only with the track option */
   offsets?: (number | null)[];
 }
@@ -186,7 +186,7 @@ export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
  * JSX-like, so expressions, blocks and snippets print the same way.
  */
 export class JsxPrinter {
-  readonly uses = { Fragment: false, Await: false };
+  readonly uses = { Fragment: false, Await: false, cx: false };
   /** the target name used in error messages */
   protected readonly target: string = 'react';
   /** whether `each` puts a key on what it repeats */
@@ -219,6 +219,11 @@ export class JsxPrinter {
   protected await(): string {
     this.uses.Await = true;
     return this.opts.names?.Await ?? 'Await';
+  }
+
+  protected cx(): string {
+    this.uses.cx = true;
+    return this.opts.names?.cx ?? 'cx';
   }
 
   /** nodes as one expression */
@@ -419,11 +424,13 @@ export class JsxPrinter {
   protected printClass(el: ElementNode, attrs: Attribute[]): string | null {
     const items: string[] = [];
     let statics = el.classes.join(' ');
+    // an interpolated class='a {b}', which is a string already
+    let text: string | null = null;
     for (const a of attrs) {
       if (!('name' in a)) continue;
       if (a.name === 'class') {
         if (a.kind === 'expression') items.push(a.expression);
-        else if (a.value?.includes('{')) items.push(interpolate(a.value));
+        else if (a.value?.includes('{')) items.push((text = interpolate(a.value)));
         else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
       } else if (a.name.startsWith('class:')) {
         const name = a.name.slice('class:'.length);
@@ -432,9 +439,10 @@ export class JsxPrinter {
       }
     }
     if (items.length === 0) return statics ? `className=${quoteAttr(statics)}` : null;
-    if (items.length === 1 && !statics && !items[0].includes('&&')) return `className={${items[0]}}`;
+    if (text !== null && items.length === 1 && !statics) return `className={${text}}`;
+    // cx applies strings, arrays and objects as clsx does, like class={…} in the other targets
     if (statics) items.unshift(singleQuote(statics));
-    return `className={[${items.join(', ')}].filter(Boolean).join(' ')}`;
+    return `className={${this.cx()}(${items.join(', ')})}`;
   }
 
   protected printStyle(el: ElementNode, attrs: Attribute[]): string | null {

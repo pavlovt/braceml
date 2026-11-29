@@ -1,0 +1,12 @@
+pre > code js'''
+  const total = items.length;
+  '''
+.help md'''
+  Press **Save** to keep your changes.
+  '''
+p {
+  html'<b>Bold</b> text'
+  ' and more'
+}
+p js"x = {n}"
+p js 'An attribute, then a text'

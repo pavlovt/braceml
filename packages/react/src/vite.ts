@@ -6,6 +6,7 @@ import { compileJsx } from './compiler.js';
 const RUNTIME = '@braceml/react';
 const FRAGMENT = '__BraceML_Fragment';
 const AWAIT = '__BraceML_Await';
+const CX = '__BraceML_cx';
 
 export interface BraceMLPluginOptions {
   indent?: string;
@@ -51,7 +52,7 @@ export function transformBraceML(code: string, filename: string, options: BraceM
   if (tags.size === 0) return null;
 
   const pieces: MappedPiece[] = [];
-  const uses = { Fragment: false, Await: false };
+  const uses = { Fragment: false, Await: false, cx: false };
   let last = 0;
 
   visit(program, (node) => {
@@ -73,11 +74,12 @@ export function transformBraceML(code: string, filename: string, options: BraceM
       filename,
       indent: options.indent,
       allowUnknownTags: options.allowUnknownTags,
-      names: { Fragment: FRAGMENT, Await: AWAIT },
+      names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX },
       track: true,
     });
     uses.Fragment ||= output.uses.Fragment;
     uses.Await ||= output.uses.Await;
+    uses.cx ||= output.uses.cx;
     pieces.push({ start: last, end: node.start });
     pieces.push({ code: `(\n${output.code})`, offsets: [null, ...output.offsets!.slice(0, -1), null] });
     last = node.end;
@@ -87,7 +89,8 @@ export function transformBraceML(code: string, filename: string, options: BraceM
 
   const imports: string[] = [];
   if (uses.Fragment) imports.push(`import { Fragment as ${FRAGMENT} } from 'react';`);
-  if (uses.Await) imports.push(`import { Await as ${AWAIT} } from '${RUNTIME}';`);
+  const runtime = [uses.Await && `Await as ${AWAIT}`, uses.cx && `cx as ${CX}`].filter(Boolean);
+  if (runtime.length) imports.push(`import { ${runtime.join(', ')} } from '${RUNTIME}';`);
   if (imports.length) pieces.unshift({ code: imports.join(' ') + ' ', offsets: [null] });
   return joinWithMap(code, pieces, filename);
 }

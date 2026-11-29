@@ -34,7 +34,8 @@
    `p 'Hello {name}'`. Writing `p {name}` is WRONG. Quotes inside `{…}` don't end the
    text: `p '{ok ? 'yes' : 'no'}'`. For multi-line text, use `'''` with
    the text on the next lines and the closing `'''` on its own line; its indentation is
-   removed from every line.
+   removed from every line. `js'''`, `html'''` or `md'''`, with no space before the quotes,
+   only tells editors how to highlight the text: `pre > code js'''`.
 5. `{` opens an expression ONLY right after `=` (or as a spread `{...props}`, or an
    attachment `{@attach fn}`). Anywhere else `{` opens children, except inside `tag(` … `)`,
    where `{src}` is the shorthand for `src={src}`: `img({src} {alt})`.
@@ -51,6 +52,8 @@
    whole node.
 10. Svelte directives pass through: `bind:value={v}`, `class:on={b}`, `use:act`,
     `onclick={fn}`.
+11. `class={…}` takes a string, an array or an object, nested, as clsx does, in every
+    target: `class={['a', { on: x }, busy && 'busy']}`. Falsy values are dropped.
 
 ## Svelte ↔ BraceML
 
@@ -142,7 +145,8 @@ Write `x.component.braceml` and run `braceml build src -t angular --watch`, whic
 `(click)="save()"`, `[(ngModel)]="v"`; `onclick={fn}` and `bind:value` are errors.
 `x={e}` becomes `[x]="e"`. Components are written by their selector (`app-card`), never as
 upper-case tags. `each` can't destructure, and generic snippets are errors. Expressions are
-Angular expressions, so pipes work: `'{d | date}'`.
+Angular expressions, so pipes work: `'{d | date}'`. `[class]` doesn't drop falsy array
+entries: write `class={{ b: on }}`, not `class={on && 'b'}`.
 
 Type-check with `braceml check`: it builds the templates, runs `ngc` and reports errors at the
 `.braceml` file.

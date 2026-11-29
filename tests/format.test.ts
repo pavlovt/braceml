@@ -110,6 +110,12 @@ describe('format', () => {
     expect(format("div {\n'''\nx\n'''\n}")).toBe("div {\n  '''\n    x\n    '''\n}\n");
   });
 
+  it('keeps a language name before a text', () => {
+    expect(format("div {\npre > code js'''\n      a()\n      '''\n}")).toBe("div {\n  pre > code js'''\n    a()\n    '''\n}\n");
+    expect(format("div {\nmd'''\n# x\n'''\nhtml'<b>y</b>'\n}")).toBe("div {\n  md'''\n    # x\n    '''\n  html'<b>y</b>'\n}\n");
+    expect(format("p js'a'")).toBe("p js'a'\n");
+  });
+
   it('formats a node after /-', () => {
     expect(format("div {\n/- if a {\n p 'x'\n }\n}")).toBe("div {\n  /-if a {\n    p 'x'\n  }\n}\n");
   });

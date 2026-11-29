@@ -1,5 +1,7 @@
+import { cx } from '@braceml/react';
+
 <>
-  <button className={on ? "blue" : "white"}>Save</button>
-  <button className={['tab', tabClass(tab === "design")].filter(Boolean).join(' ')}>Design</button>
-  <p className={['note', `a ${x ? "b" : "c"}`].filter(Boolean).join(' ')}>Text</p>
+  <button className={cx(on ? "blue" : "white")}>Save</button>
+  <button className={cx('tab', tabClass(tab === "design"))}>Design</button>
+  <p className={cx('note', `a ${x ? "b" : "c"}`)}>Text</p>
 </>

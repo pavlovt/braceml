@@ -61,14 +61,16 @@ class Formatter {
    * deeper than the line it starts on, which keeps its value.
    */
   private text(node: Node, depth: number): string {
-    const raw = this.slice(node);
+    // a language name before the quotes, `js'''`, stays on the first line
+    const lang = node.type === 'Text' ? (node.lang ?? '') : '';
+    const raw = this.slice(node).slice(lang.length);
     const delimiter = raw.slice(0, 3);
-    if ((delimiter !== "'''" && delimiter !== '"""') || !raw.includes('\n')) return raw;
+    if ((delimiter !== "'''" && delimiter !== '"""') || !raw.includes('\n')) return lang + raw;
     const lines = raw.split('\n');
     const indent = lines[lines.length - 1].slice(0, -3);
     const inner = this.pad(depth + 1);
     const body = lines.slice(1, -1).map((line) => (line.trim() ? inner + line.slice(indent.length) : ''));
-    return [delimiter, ...body, inner + delimiter].join('\n');
+    return [lang + delimiter, ...body, inner + delimiter].join('\n');
   }
 
   printList(nodes: Node[], depth: number): string[] {

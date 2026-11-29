@@ -68,3 +68,15 @@ export function updated(file: string): void {
   const root = [...mirrors.keys()].filter((r) => file.startsWith(r + sep)).sort((a, b) => b.length - a.length)[0];
   if (root && !file.includes(`${sep}${MIRROR}${sep}`)) mirrors.get(root)!.update(relative(root, file));
 }
+
+type Labelled = { label: string | { label: string } };
+const labelOf = (item: Labelled) => (typeof item.label === 'string' ? item.label : item.label.label);
+
+/**
+ * The forwarded completion items that the original file doesn't already get from other
+ * extensions. VS Code merges every provider's list without removing duplicates.
+ */
+export function notListed<T extends Labelled>(forwarded: T[], original: Labelled[]): T[] {
+  const listed = new Set(original.map(labelOf));
+  return forwarded.filter((item) => !listed.has(labelOf(item)));
+}

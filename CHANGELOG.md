@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- A language name before a text, with no space: `pre > code js'''`, `html'<b>x</b>'`, `.help md'''`. VS Code
+  highlights the text as JavaScript, HTML or Markdown, with `{…}` interpolation on top; the compiler drops the
+  name, and the formatter keeps it. `p js'x'` was a boolean attribute `js` and a text, and `html'x'` an `<html>`
+  element; with a space they still are. (core, VS Code extension)
 - Render functions in the html target: `compileHtmlFunction(source)` compiles a template to `(data) => html`, and
   `compileHtmlModule(source)` returns the same function as a standalone ES module (`braceml page.braceml --module`).
   Blocks, snippets, `@const`, `@html`, `await` and `{expressions}` work as in Svelte. Names are read from the data,
@@ -93,7 +97,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   Astro 7. (astro, react, core, cli, language-server, VS Code extension) ([fef92c3])
 - Completion and hover inside expressions in `.svelte` and `.vue` files, in VS Code: the extension compiles the
   editor's text into the `braceml check` copy of the project, asks the Svelte or Vue extension about the same
-  place in the compiled file, and maps the answer back. `braceml.forwardExpressions` turns it off.
+  place in the compiled file, and maps the answer back. `braceml.forwardExpressions` turns it off. Items the
+  original file already gets from other extensions aren't listed a second time (roadmap 4.4).
   `generatedPosition` from `@braceml/core` maps a BraceML offset to the compiled file. In a SvelteKit project the
   copy's `tsconfig.json` now extends the project's, so editors and `svelte-check` read the same config.
   (VS Code extension, core, cli, language-server) ([641a6aa])
@@ -102,6 +107,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- `class={…}` takes a string, an array or an object, nested, as clsx does, in every target, and falsy values
+  are dropped. The react target prints `className={cx('a', e)}` for `class={e}` and `class:x`, with `cx` from
+  `@braceml/react`, so an object no longer prints `[object Object]` and a nested array no longer a comma. The
+  svelte target prints `class={['a', e]}` on an element, because Svelte prints a bare `false` as a class.
+  Angular's `[class]` doesn't drop falsy array entries; `docs/angular.md` lists its limits. (core, react)
 - The language server reports every syntax error in a template, not only the first: after an error the parser
   skips the broken node and goes on at the next line. `parse(source, { errors })` collects the errors in an array
   instead of throwing the first one. (core, language-server)
@@ -126,14 +136,21 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `Tabs.Root` is a member component, as Bits UI and shadcn-svelte write them; it compiled to `Tabs` with the
   class `Root`. A class on a component can't start with an upper-case letter now. The Angular error suggests
   `<app-tabs-root>`. (core, angular)
-- The svelte target prints `class={expr}` as written: `"` inside it came out as `&quot;`, which Svelte
-  rejected. With selector classes it prints `class="tab {expr}"`. Since the value is no longer quoted, Svelte
-  applies object and array classes (`class={{ active: on }}`) instead of printing `[object Object]`. (core)
+- The svelte target prints the expression in `class={expr}` as written: `"` inside it came out as `&quot;`,
+  which Svelte rejected. (core)
 - A bare spread reads a member chain with calls and indexes, so SvelteKit's remote form fields work without
   braces: `input ...form.fields.title.as('text')` printed `{...form.fields.title.as} ('text')`. (core)
 
 ### Docs
 
+- `docs/roadmap.md` 4.4 records duplicate completion items in forwarded expressions in `.svelte` files, and
+  4.5 plans a language name before a text (`html'''`, `js'''`, `md'''`) for highlighting.
+- `docs/roadmap.md` section 10 plans clsx semantics for `class={…}` in every target: a `cx` helper in the react
+  target, which prints `[object Object]` for an object today, a check of Angular's `[class]`, and `cn()` with
+  tailwind-merge left to the user's own expression.
+- `docs/roadmap.md` section 11 plans embedded templates in the Prettier plugin (`.vue`, `.svelte`, `.astro`,
+  `.jsx`, `.tsx`) by wrapping the host parsers, and Tailwind class sorting through
+  `prettier-plugin-tailwindcss/sorter`.
 - Svelte, Vue and React islands in an Astro site: the Svelte, Vue and React guides show the setup, and
   `examples/astro-islands` is an Astro 7 page with one BraceML island per framework.
 - `docs/comparison.md` plans `braceml check` for Svelte (C16): a mirror of the project with compiled templates,
@@ -170,6 +187,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Infrastructure
 
+- `examples/sveltekit` turns off the Svelte extension's TypeScript diagnostics in its `.vscode/settings.json`,
+  as the playground does, so its BraceML templates don't show a false `Expected token }` error.
 - A workflow deploys the playground to GitHub Pages at `/braceml/`, and CI builds it. ([c597e44])
 - Publish to npm with trusted publishing instead of a token. The release workflow is split into the jobs
   Changesets recommends: select-mode, version (opens the Version Packages PR), pack (builds and packs with

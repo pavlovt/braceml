@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { forward, updated } from '../editors/vscode/src/mirror.js';
+import { forward, notListed, updated } from '../editors/vscode/src/mirror.js';
 
 const base = fileURLToPath(new URL('./.forward-tmp/', import.meta.url));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -55,5 +55,13 @@ describe('forwarding an expression to the compiled copy', () => {
     writeFileSync(join(dir, 'src', 'data.ts'), 'export const a = 2;\n');
     updated(join(dir, 'src', 'data.ts'));
     expect(readFileSync(join(dir, '.braceml-check', 'src', 'data.ts'), 'utf8')).toBe('export const a = 2;\n');
+  });
+});
+
+describe('merging forwarded completion items', () => {
+  it('drops items the original file already lists, by label', () => {
+    const forwarded = [{ label: 'count' }, { label: { label: 'caches', description: 'lib.dom' } }, { label: 'user' }];
+    const original = [{ label: 'count' }, { label: 'caches' }];
+    expect(notListed(forwarded, original)).toEqual([{ label: 'user' }]);
   });
 });

@@ -1,0 +1,1 @@
+<Card> is a component. Angular templates use its selector, such as <app-card>

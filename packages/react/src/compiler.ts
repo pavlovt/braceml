@@ -18,7 +18,7 @@ export interface CompileReactOptions {
 /** Compiles BraceML to one JSX expression, and reports the helpers it needs. */
 export function compileJsx(
   source: string,
-  options: CompileReactOptions & { names?: { Fragment?: string; Await?: string }; track?: boolean } = {},
+  options: CompileReactOptions & { names?: { Fragment?: string; Await?: string; cx?: string }; track?: boolean } = {},
 ): JsxOutput {
   const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
   return printJsx(ast, { source, filename: options.filename, indent: options.indent, names: options.names, track: options.track });
@@ -32,6 +32,7 @@ export function compileReact(source: string, options: CompileReactOptions = {}):
   const { code, uses } = compileJsx(source, options);
   const imports: string[] = [];
   if (uses.Fragment) imports.push("import { Fragment } from 'react';");
-  if (uses.Await) imports.push("import { Await } from '@braceml/react';");
+  const runtime = [uses.Await && 'Await', uses.cx && 'cx'].filter(Boolean);
+  if (runtime.length) imports.push(`import { ${runtime.join(', ')} } from '@braceml/react';`);
   return imports.length ? `${imports.join('\n')}\n\n${code}` : code;
 }

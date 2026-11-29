@@ -5,8 +5,11 @@
  */
 import { CompletionItem, CompletionList, Hover, Position, Range, Uri, commands, workspace } from 'vscode';
 import type { CompletionContext, Disposable, MarkdownString, MarkedString, TextDocument } from 'vscode';
-import { forward, updated } from './mirror.js';
+import { forward, notListed, updated } from './mirror.js';
 import type { Forwarded } from './mirror.js';
+
+/** original files whose completion request comes from provideCompletion itself */
+const asking = new Set<string>();
 
 const enabled = () => workspace.getConfiguration('braceml').get<boolean>('forwardExpressions', true);
 
@@ -57,10 +60,23 @@ export async function provideCompletion(
   position: Position,
   context: CompletionContext,
 ): Promise<CompletionList | null> {
+  const key = document.uri.toString();
+  // asked below for the items other extensions give the original file: add nothing to them
+  if (asking.has(key)) return new CompletionList([]);
   const t = await target(document, position);
   if (!t) return null;
-  const list = await commands.executeCommand<CompletionList>('vscode.executeCompletionItemProvider', t.uri, t.at, context.triggerCharacter);
-  const items = (list?.items ?? []).map((item) => {
+  asking.add(key);
+  let list: CompletionList | undefined;
+  let original: CompletionList | undefined;
+  try {
+    [list, original] = await Promise.all([
+      commands.executeCommand<CompletionList>('vscode.executeCompletionItemProvider', t.uri, t.at, context.triggerCharacter),
+      commands.executeCommand<CompletionList>('vscode.executeCompletionItemProvider', document.uri, position, context.triggerCharacter),
+    ]);
+  } finally {
+    asking.delete(key);
+  }
+  const items = notListed(list?.items ?? [], original?.items ?? []).map((item) => {
     const copy = new CompletionItem(item.label, item.kind);
     Object.assign(copy, item);
     const range = item.range;

@@ -1,0 +1,8 @@
+p class={'a'} 'String'
+p class={on && 'b'} 'Falsy dropped'
+p class={{ active: on, 'is-off': !on }} 'Object'
+p class={['a', [on && 'b', { c: on }]]} 'Nested'
+p.card class={on && 'b'} 'Falsy with a selector class'
+p.card class={{ active: on }} 'Object with a selector class'
+p.card class={['a', ['b']]} 'Nested with a selector class'
+p.card class:active={on} class={['a']} 'With a directive'

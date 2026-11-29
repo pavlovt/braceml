@@ -3,10 +3,11 @@
 Sections 1–4 list the Svelte 5 and SvelteKit features that BraceML didn't support, the syntax
 proposed for each one, what it touches and the order to do them in. They were written against
 Svelte 5.57.3 and `@braceml/core` 0.4 by compiling one BraceML snippet per feature to
-Svelte and then compiling that with `svelte/compiler`. All of them are done except 4.2.
+Svelte and then compiling that with `svelte/compiler`. All of them are done.
 
-Sections 5–10 are the next work, for every target: open bugs, migrating existing projects,
-editor support, a review of the other targets and class values that mean the same everywhere.
+Sections 5–11 are the next work, for every target: open bugs, migrating existing projects,
+editor support, a review of the other targets, class values that mean the same everywhere,
+and the Prettier plugin.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -181,6 +182,58 @@ React 19 ref callbacks have the same shape as an attachment (they get the elemen
 return a cleanup), so `div {@attach fn}` could print `ref={fn}`. An element has one ref, so
 several attachments, or an attachment with `bind:this`, would need a merged callback.
 
+### 4.4 Duplicate completion items in forwarded expressions. Done, in the next release
+
+In a `.svelte` file, completion inside an expression listed each item twice (`count`,
+`count`, `caches`, `caches`, …). The forwarded request asks every provider on the compiled
+copy, and VS Code also asks the Svelte extension and others, such as svelte-autoimport, on
+the original file. The two lists are merged without deduplication. Now
+`editors/vscode/src/forward.ts` also asks for completions on the original file, at the same
+time, and drops forwarded items with a label it already has. While that request runs, the
+BraceML middleware answers it with an empty list, so it doesn't forward again. The code is
+the same for Vue.
+
+### 4.5 A language name before a text: `html'''`, `js'''`, `md'''`. Done, in the next release
+
+Done as proposed, in spec section 3.2, with the fixture `text-language`. Text nodes carry
+`lang`. Besides the attribute case below, `html'x'` without a space used to be an `<html>`
+element with a text; it is now a text, and `html 'x'` is still the element.
+
+A name written right before the opening quotes, with no space, says what the text contains,
+and editors highlight it as that language:
+
+```braceml
+pre > code js'''
+  const total = items.length;
+  '''
+.help md'''
+  Press **Save** to keep your changes.
+  '''
+```
+
+It works on every quote form (`js'a = 1'`, `html"""` …), but is mostly useful on multi-line
+text. The compiler drops the name, so the output is unchanged. Only `html`, `js` and `md` are
+recognized; any other name stays what it is today.
+
+Today `p js'a = 1'` parses as a boolean attribute `js` followed by the text, so this changes
+the meaning of an attribute named `html`, `js` or `md` written directly against its text.
+None of them is an HTML attribute, and the formatter prints `p js 'a = 1'`, which keeps
+its meaning (an attribute, then text), so only unformatted templates are affected. A
+component prop with one of these names must be written with a space or a value.
+
+Backticks (``js`…` ``) aren't planned: in a .jsx or .tsx file the template is a
+``braceml`…` `` tagged template, which ends at the first backtick.
+
+This is a syntax change: update docs/language.md and docs/llms.txt, add a fixture, then the
+parser; the grammar embeds `text.html.basic`, `source.js` and `text.html.markdown`, keeping
+`{…}` interpolation on top. A `{…}` balanced on one line is still an expression inside the
+text, so JS such as `if (x) { run() }` on one line needs a different form; the docs should
+say so next to `js'''`.
+
+Highlighting every text as JS without a name isn't planned: prose would be read as code, so
+`it's` opens a JS string to the end of the line, `https://` starts a comment, `/` can start
+a regex, and words such as `if`, `for`, `new` and `this` get keyword colors mid-sentence.
+
 ## 5. Silent miscompiles. Done, in the next release
 
 These were open in `playground/BUGS.md`. BraceML accepted the template and printed markup the
@@ -289,7 +342,19 @@ syntax or an error for each. Known candidates: Vue `v-slot` on the default slot,
 `<Teleport>` and `<KeepAlive>`; Angular `@defer` and `@empty`; React `Suspense` with
 `await`. Each target then gets its own section here.
 
-## 10. Class values: clsx semantics in every target
+## 10. Class values: clsx semantics in every target. Done, in the next release
+
+Done as proposed, with two findings. The svelte target printed `class="tab {e}"` next to
+selector classes, a string, so objects and arrays didn't apply there either, and Svelte prints
+a bare `false` as the class `false`. It now prints `class={[e]}` on an element, with the
+selector classes first in the array; a component keeps `class={e}`, its own prop. Angular
+22's `[class]` turns each array entry into a class with `String()`, so `false` becomes the
+class `false`, a nested array is joined with commas, and an entry with a space is dropped; a
+bare `false` throws in development. That is documented in `docs/angular.md`, with no error:
+whether a value is falsy is only known at run time. The fixtures are `class-values` and
+`class-values-components`.
+
+The proposal was:
 
 With 5.1 done, `class={…}` reaches each target as written. What the value may be still depends on
 the target. [clsx](https://github.com/lukeed/clsx) accepts strings, numbers, arrays and objects,
@@ -340,6 +405,69 @@ Risk: React output changes for every element with `class={…}` or `class:`, so 
 fixture with those regenerates. Review that diff; the rendered class strings must not change
 except where the old output was `[object Object]`.
 
+## 11. Prettier plugin: embedded templates and class sorting
+
+### 11.1 Embedded templates
+
+`@braceml/prettier-plugin` formats `.braceml` files only. `braceml fmt` and the language server
+also format the templates in `.svelte`, `.vue`, `.astro`, `.jsx` and `.tsx` files, but a
+project that formats on save with Prettier leaves those templates alone. Tested with Prettier
+3.9:
+
+| file | what happens today | what's needed |
+|---|---|---|
+| `.vue` | Prettier's Vue printer finds the `braceml` language from `lang="braceml"` and formats the block, but the output isn't indented under `<template>`: the printer joins lines with `literalline`, which drops the surrounding indentation | print with `hardline` (or pass `baseIndent`), and add a test |
+| `.svelte` | `prettier-plugin-svelte` decides; it only embeds `lang="pug"`, so the block is most likely left as it is (to check) | wrap its parser |
+| `.astro` | `prettier-plugin-astro` decides (to check) | wrap its parser |
+| `.jsx`, `.tsx` | Prettier embeds only `css`, `graphql`, `html` and `markdown` template literals; `` braceml`…` `` is kept verbatim and there's no hook for plugins | wrap `babel`, `babel-ts` and `typescript` |
+
+Wrapping a parser means what `prettier-plugin-tailwindcss` does: export a parser with the same
+name (`svelte`, `astro`, `babel`, `typescript`, `babel-ts`), built from the original one, whose
+`preprocess` runs `formatTemplates(text, kind, …)` before the original parser runs. Prettier
+keeps template-literal text and unknown blocks verbatim, so the formatted BraceML survives.
+
+- `prettier-plugin-svelte` and `prettier-plugin-astro` become optional peer dependencies; the
+  plugin wraps them only when they're installed.
+- Prettier uses the last plugin that defines a parser name, so `@braceml/prettier-plugin` must
+  be listed after the Svelte and Astro plugins. The Tailwind plugin wraps the same parsers;
+  chain them (import the Tailwind plugin's parser as the original when it's installed) instead
+  of asking users to choose. Document the order in the plugin's README.
+- Limit: the templates are formatted before Prettier reprints the file. When Prettier changes
+  the indentation around a `` braceml` `` literal, the template keeps its old indentation
+  until the next run. If that shows up in practice, wrap the printer as well and format the
+  templates in the printed output.
+- Tests: one per file kind in `tests/`, including a file with two templates, and the
+  Tailwind plugin listed before ours.
+
+### 11.2 Sorting Tailwind classes
+
+`prettier-plugin-tailwindcss` sorts classes in HTML, Svelte, Vue, JSX and others, but it
+can't see inside BraceML, so `.p-4.flex` and `class="p-4 flex"` stay unsorted. Since 0.7 it
+exports a sorter (`createSorter` from `prettier-plugin-tailwindcss/sorter`) that loads the
+project's Tailwind config or stylesheet, v3 or v4, and sorts class lists. The BraceML plugin
+can use it:
+
+- **When.** Only when `prettier-plugin-tailwindcss` is installed and the Tailwind plugin is
+  in the Prettier config, so projects without Tailwind see no change. Prettier 3 allows an
+  async `parse`, which is where `await createSorter({ filepath, … })` goes; the
+  `tailwindStylesheet` and `tailwindConfig` options are passed through.
+- **What is sorted.**
+  - Selector classes: `.p-4.flex` becomes `.flex.p-4`.
+  - A string attribute: `class="p-4 flex"`, with selector classes and the attribute sorted
+    together as one list only if the formatter already merges them (otherwise each on its own).
+  - String literals inside `class={…}`: `class={['p-4 flex', on && 'bg-red-500']}`,
+    `class={{ 'p-4 flex': x }}` and `class={cn('p-4 flex', …)}`, like the Tailwind plugin's
+    `tailwindFunctions` option. This needs a light scan for quoted strings in the
+    expression, not a JavaScript parser; a literal containing `{` (a template expression)
+    is left alone.
+  - Not sorted: `class:name={…}` directives, whose order doesn't matter, and quoted text.
+- **Where it runs.** In `format()` as an optional `sortClasses(lists)` callback in
+  `FormatOptions`, so `braceml fmt --sort-classes` and the language server can use it later
+  and core doesn't depend on Tailwind. `format()` checks that the AST is unchanged after
+  formatting; with sorting on, that check has to compare classes as sets.
+- **Embedded templates.** Comes for free once 11.1 runs `formatTemplates` with the same
+  options.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -357,5 +485,6 @@ except where the old output was `[object Object]`.
 6. 6 for Svelte, then 9 (so the Vue, Angular and React converters know what they can't
    convert), then 6 for the other frameworks.
 7. 7 and 4.2, alongside 6.
-8. 10 at any point: it is small and independent of the others.
-9. 8 last.
+8. 10, 4.4 and 4.5 (done).
+9. 11.1, then 11.2. Neither depends on the others.
+10. 8 last.

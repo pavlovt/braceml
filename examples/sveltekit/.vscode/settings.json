@@ -1,0 +1,5 @@
+{
+  // every component uses a BraceML template, which the Svelte extension can't parse (docs/svelte.md);
+  // run `pnpm check` (braceml check) for type errors instead
+  "svelte.plugin.typescript.diagnostics.enable": false
+}

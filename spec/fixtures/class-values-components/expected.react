@@ -1,0 +1,6 @@
+import { cx } from '@braceml/react';
+
+<>
+  <Card className={cx(on && 'b')} />
+  <Card className={cx('card', ['a'])} />
+</>

@@ -58,8 +58,8 @@ React names directly.
 | BraceML                       | JSX                                      |
 |-------------------------------|------------------------------------------|
 | `.a.b` or `class="a b"`       | `className="a b"`                        |
-| `.a class={x}`                | `className={['a', x].filter(Boolean).join(' ')}` |
-| `class:on={b}`                | added to `className` when `b` is truthy  |
+| `.a class={x}`                | `className={cx('a', x)}`                 |
+| `class:on={b}`                | `className={cx(b && 'on')}`              |
 | `for=email`                   | `htmlFor="email"`                        |
 | `tabindex=1`, `readonly`      | `tabIndex="1"`, `readOnly`               |
 | `onclick={f}`, `onkeydown={f}`| `onClick={f}`, `onKeyDown={f}`           |
@@ -69,6 +69,10 @@ React names directly.
 | `style:width="{w}px"`         | added to the `style` object              |
 | `bind:this={ref}`             | `ref={ref}`                              |
 | `{@attach fn}`                | `ref={fn}`                               |
+
+`cx` comes from `@braceml/react`, and the compiler imports it. It joins class values as
+[clsx](https://github.com/lukeed/clsx) does: `class={{ active: on }}` and
+`class={['a', on && 'b']}` work as in the other targets, and falsy values are dropped.
 
 ### Attachments
 

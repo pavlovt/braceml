@@ -307,8 +307,17 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
             const expression = copy(attr.expression, attr);
-            if (!merged.length) parts.push(`class={${expression}}`);
-            else merged.push(`{${expression}}`);
+            if (el.component) {
+              // a prop: the component decides what its class may be
+              if (!merged.length) parts.push(`class={${expression}}`);
+              else merged.push(`{${expression}}`);
+            } else {
+              // always in an array: Svelte applies clsx to arrays and objects, but prints a
+              // bare `false` as the class "false"
+              const statics = el.classes.length ? `'${el.classes.join(' ')}', ` : '';
+              parts.push(`class={[${statics}${expression}]}`);
+              merged.length = 0;
+            }
           }
         }
         if (merged.length) parts.push(`class="${merged.join(' ')}"`);

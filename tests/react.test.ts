@@ -2,25 +2,34 @@ import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { describe, expect, it } from 'vitest';
-import { Await, braceml } from '@braceml/react';
+import { Await, braceml, cx } from '@braceml/react';
 import { compileJsx } from '@braceml/react/compiler';
 import { transformBraceML } from '@braceml/react/vite';
 
 /** Compiles a template and renders it with `scope` as its variables. */
 function render(source: string, scope: Record<string, unknown> = {}): string {
-  const { code } = compileJsx(source, { names: { Await: 'Await' } });
+  const { code } = compileJsx(source, { names: { Await: 'Await', cx: 'cx' } });
   const js = transformSync(`const output = (${code});`, {
     loader: 'jsx',
     jsxFactory: 'createElement',
     jsxFragment: 'Fragment',
   }).code;
-  const names = ['createElement', 'Fragment', 'Await', ...Object.keys(scope)];
+  const names = ['createElement', 'Fragment', 'Await', 'cx', ...Object.keys(scope)];
   const fn = new Function(...names, `${js}
 return output;`);
-  return renderToStaticMarkup(fn(createElement, Fragment, Await, ...Object.values(scope)));
+  return renderToStaticMarkup(fn(createElement, Fragment, Await, cx, ...Object.values(scope)));
 }
 
 describe('react output', () => {
+  it('applies class values as clsx does', () => {
+    const scope = { on: false, yes: true };
+    expect(render(`p class={{ active: yes, off: on }} 'x'`, scope)).toBe('<p class="active">x</p>');
+    expect(render(`p.card class={['a', [on && 'b', { c: yes }], 0, null]} 'x'`, scope)).toBe('<p class="card a c">x</p>');
+    expect(render(`p.card class={on && 'b'} class:sel={yes} 'x'`, scope)).toBe('<p class="card sel">x</p>');
+    expect(render(`p class={on && 'b'} 'x'`, scope)).toBe('<p class="">x</p>');
+    expect(cx('a', 1, 0n, true, false, undefined, ['b', ['c']], { d: 1, e: 0 })).toBe('a 1 b c d');
+  });
+
   it('renders attributes the way React expects', () => {
     expect(render(`label.a for=x class="b {c}" 'Hi'`, { c: 'd' })).toBe('<label class="a b d" for="x">Hi</label>');
     expect(render(`p style="color: red" style:width="{w}px" 'x'`, { w: 3 })).toBe('<p style="color:red;width:3px">x</p>');
@@ -107,6 +116,13 @@ describe('vite plugin', () => {
     expect(out).toContain('// braceml`not me`');
     expect(out).toContain(`import { Fragment as __BraceML_Fragment } from 'react';`);
     expect(() => transformSync(out, { loader: 'tsx' })).not.toThrow();
+  });
+
+  it('imports cx under its own name for class values', () => {
+    const code = `import { braceml } from '@braceml/react';\nconst a = braceml\`await p { p.a class={x} 'x' }\`;`;
+    const out = transformBraceML(code, '/a.jsx')!.code;
+    expect(out).toContain(`import { Await as __BraceML_Await, cx as __BraceML_cx } from '@braceml/react';`);
+    expect(out).toContain(`className={__BraceML_cx('a', x)}`);
   });
 
   it('follows an import alias and leaves other tags alone', () => {

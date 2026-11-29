@@ -55,7 +55,10 @@
         "scopeName": "source.braceml",
         "path": "./syntaxes/braceml.tmLanguage.json",
         "embeddedLanguages": {
-          "meta.embedded.expression.braceml": "javascript"
+          "meta.embedded.expression.braceml": "javascript",
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.html": "html",
+          "meta.embedded.block.markdown": "markdown"
         }
       },
       {

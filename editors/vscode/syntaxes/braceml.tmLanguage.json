@@ -62,6 +62,60 @@
     "string": {
       "patterns": [
         {
+          "comment": "js'''…''': a text in JavaScript, with {…} interpolation on top",
+          "begin": "(?<![\\w$:.#-])(js)('''|\"\"\"|'|\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.language.braceml" },
+            "2": { "name": "punctuation.definition.string.begin.braceml" }
+          },
+          "end": "\\2",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.braceml" }
+          },
+          "contentName": "meta.embedded.block.javascript",
+          "patterns": [
+            { "include": "#escape" },
+            { "include": "#interpolation" },
+            { "include": "source.js" }
+          ]
+        },
+        {
+          "comment": "html'''…''': a text in HTML, with {…} interpolation on top",
+          "begin": "(?<![\\w$:.#-])(html)('''|\"\"\"|'|\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.language.braceml" },
+            "2": { "name": "punctuation.definition.string.begin.braceml" }
+          },
+          "end": "\\2",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.braceml" }
+          },
+          "contentName": "meta.embedded.block.html",
+          "patterns": [
+            { "include": "#escape" },
+            { "include": "#interpolation" },
+            { "include": "text.html.basic" }
+          ]
+        },
+        {
+          "comment": "md'''…''': a text in Markdown, with {…} interpolation on top",
+          "begin": "(?<![\\w$:.#-])(md)('''|\"\"\"|'|\")",
+          "beginCaptures": {
+            "1": { "name": "storage.type.language.braceml" },
+            "2": { "name": "punctuation.definition.string.begin.braceml" }
+          },
+          "end": "\\2",
+          "endCaptures": {
+            "0": { "name": "punctuation.definition.string.end.braceml" }
+          },
+          "contentName": "meta.embedded.block.markdown",
+          "patterns": [
+            { "include": "#escape" },
+            { "include": "#interpolation" },
+            { "include": "text.html.markdown" }
+          ]
+        },
+        {
           "name": "string.quoted.triple.braceml",
           "begin": "('''|\"\"\")",
           "end": "\\1",

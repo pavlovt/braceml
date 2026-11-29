@@ -1,6 +1,8 @@
+import { cx } from '@braceml/react';
+
 <ul>
   {users.length > 0 ? users.map((user, i) => (
-    <li key={user.id} className={[user.selected && 'active'].filter(Boolean).join(' ')}>{i + 1}. {user.name}</li>
+    <li key={user.id} className={cx(user.selected && 'active')}>{i + 1}. {user.name}</li>
   )) : (
     <li>Empty</li>
   )}

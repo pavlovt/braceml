@@ -223,6 +223,19 @@ describe('TextMate grammar', () => {
     expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
   });
 
+  it('highlights a text after a language name as that language', async () => {
+    const tokens = await tokenize(["pre > code js'''", '  x = null {n}', "  '''", "md'# Hi'", "p js 'a'", 'p']);
+    expect(tokens).toContainEqual(['js', 'storage.type.language.braceml']);
+    expect(tokens).toContainEqual(['null', 'constant.language.null.js']);
+    expect(tokens).toContainEqual(['{', 'punctuation.section.embedded.begin.braceml']);
+    expect(tokens).toContainEqual(['md', 'storage.type.language.braceml']);
+    expect(tokens).toContainEqual(['# Hi', 'meta.embedded.block.markdown']);
+    // with a space, js is an attribute
+    expect(tokens.filter(([t]) => t === 'js').length).toBe(2);
+    expect(tokens.find(([t]) => t === "'a'" || t === 'a')?.[1]).toMatch(/^string\.quoted\.single/);
+    expect(tokens[tokens.length - 1]).toEqual(['p', 'entity.name.tag.braceml']);
+  });
+
   it('highlights the /- marker as a comment', async () => {
     const tokens = await tokenize(["/-p 'x'"]);
     expect(tokens.find(([t]) => t === '/-')?.[1]).toBe('comment.block.node.braceml');

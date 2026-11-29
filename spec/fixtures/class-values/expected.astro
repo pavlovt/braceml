@@ -1,0 +1,8 @@
+<p class:list={['a']}>String</p>
+<p class:list={[on && 'b']}>Falsy dropped</p>
+<p class:list={[{ active: on, 'is-off': !on }]}>Object</p>
+<p class:list={[['a', [on && 'b', { c: on }]]]}>Nested</p>
+<p class:list={['card', on && 'b']}>Falsy with a selector class</p>
+<p class:list={['card', { active: on }]}>Object with a selector class</p>
+<p class:list={['card', ['a', ['b']]]}>Nested with a selector class</p>
+<p class:list={['card', ['a'], { active: on }]}>With a directive</p>
