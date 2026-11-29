@@ -1,0 +1,1 @@
+'bind:value' is not supported by the 'astro' target. Astro markup is rendered on the server only. Use an island for two-way binding

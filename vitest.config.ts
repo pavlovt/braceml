@@ -12,6 +12,7 @@ export default defineConfig({
       '@braceml/html': pkg('html'),
       '@braceml/prettier-plugin': pkg('prettier-plugin'),
       '@braceml/angular': pkg('angular'),
+      '@braceml/astro': pkg('astro'),
       '@braceml/vue/vite': fileURLToPath(new URL('./packages/vue/src/vite.ts', import.meta.url)),
       '@braceml/vue': pkg('vue'),
       '@braceml/eleventy': pkg('eleventy'),

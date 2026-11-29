@@ -1,0 +1,15 @@
+import { Fragment } from 'react';
+
+<section className="card">
+  {children}
+  <footer>
+    {footer()}
+  </footer>
+  <ul>
+    {items.map((item, $index) => (
+      <Fragment key={$index}>
+        {row(item)}
+      </Fragment>
+    ))}
+  </ul>
+</section>

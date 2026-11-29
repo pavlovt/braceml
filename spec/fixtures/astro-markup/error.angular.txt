@@ -1,0 +1,1 @@
+'doctype' is not supported by the 'angular' target. Put it in index.html

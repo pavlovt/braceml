@@ -14,6 +14,9 @@ importers:
       '@angular/compiler':
         specifier: ^22.3.0
         version: 22.3.0
+      '@astrojs/compiler':
+        specifier: ^4.0.0
+        version: 4.0.0
       '@changesets/cli':
         specifier: ^3.0.3
         version: 3.0.3
@@ -331,6 +334,15 @@ importers:
       '@braceml/core':
         specifier: workspace:^
         version: link:../core
+
+  packages/astro:
+    dependencies:
+      '@braceml/core':
+        specifier: workspace:^
+        version: link:../core
+      '@braceml/react':
+        specifier: workspace:^
+        version: link:../react
 
   packages/cli:
     dependencies:
@@ -801,6 +813,9 @@ packages:
   '@astrojs/compiler-rs@0.5.3':
     resolution: {integrity: sha512-rNSAYm5IcRJMpNm+cSMaaPNCmzCXIdiz67kcBwC1qN8eTmO48wEJ6hZdlGq60+0HIHwUlncfaMxti1Fk2uJu7w==}
     engines: {node: '>=22.12.0'}
+
+  '@astrojs/compiler@4.0.0':
+    resolution: {integrity: sha512-eouss7G8ygdZqHuke033VMcVw5HTZUu+PXd/h06DGDUg/jt5btPYPqh66ENWw/mU78rBrf/oeC4oqoBwMtDMNA==}
 
   '@astrojs/internal-helpers@0.13.2':
     resolution: {integrity: sha512-SWiNS+OMrhwWYzJENTekHUyUCMKB+tdU6D4v1ZNIU1ZHh2mScQ8WIs0J6AJ8KPXkIrs9+EZU7Rm2CstfThyVnw==}
@@ -6798,6 +6813,8 @@ snapshots:
   '@astrojs/compiler-rs@0.5.3':
     dependencies:
       '@astrojs/compiler-binding': 0.5.3
+
+  '@astrojs/compiler@4.0.0': {}
 
   '@astrojs/internal-helpers@0.13.2':
     dependencies:

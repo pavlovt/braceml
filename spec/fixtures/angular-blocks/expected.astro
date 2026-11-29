@@ -1,0 +1,30 @@
+{items.length > 0 ? (
+  (() => {
+    const total = items.length;
+    return (
+      <>
+        <p>{total} items</p>
+        <ul>
+          {items.length > 0 ? items.map((item, i) => (
+            <li>{i}: {item.name}</li>
+          )) : (
+            <li>None</li>
+          )}
+        </ul>
+      </>
+    );
+  })()
+) : loading ? (
+  <p>Loading</p>
+) : (
+  <p>Empty</p>
+)}
+{(mode) === ('grid') ? (
+  <p>Grid</p>
+) : (
+  <p>List</p>
+)}
+{tags.map((tag) => (
+  <span>{tag}</span>
+))}
+<div class="content" set:html={body} />

@@ -1,0 +1,15 @@
+<DataTable rows={rows}>
+  <p>Default content</p>
+  <Fragment slot="header">
+    <th>Name</th>
+  </Fragment>
+  <template slot="row">
+    {(item, index) => (
+      <td>{index}: {item.name}</td>
+    )}
+  </template>
+</DataTable>
+<footer>
+  <slot />
+  <Fragment set:html={Astro.slots.render('actions', [item, index])} />
+</footer>

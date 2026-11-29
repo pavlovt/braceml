@@ -20,8 +20,9 @@ describe.each(readdirSync(root))('fixture %s', (name) => {
       });
       // <target>.no-check marks output the target's own compiler can't take, such as Vue syntax
       if (check && !existsSync(join(dir, `${target}.no-check`))) {
-        it(`${target}: ${check.description}`, () => {
-          expect(() => check.run(readFileSync(expectedFile, 'utf8'), dir, name)).not.toThrow();
+        it(`${target}: ${check.description}`, async () => {
+          // throws, or rejects, when the output isn't valid
+          await check.run(readFileSync(expectedFile, 'utf8'), dir, name);
         });
       }
     }

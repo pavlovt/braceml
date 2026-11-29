@@ -1,0 +1,50 @@
+{
+  "name": "@braceml/astro",
+  "version": "0.4.0",
+  "description": "BraceML for Astro: compiler for .astro components",
+  "keywords": [
+    "braceml",
+    "template",
+    "html",
+    "template-language",
+    "astro",
+    "astro-integration"
+  ],
+  "license": "MIT",
+  "author": "pavlovt",
+  "homepage": "https://github.com/pavlovt/braceml#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pavlovt/braceml.git",
+    "directory": "packages/astro"
+  },
+  "bugs": "https://github.com/pavlovt/braceml/issues",
+  "type": "module",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "dependencies": {
+    "@braceml/core": "workspace:^",
+    "@braceml/react": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

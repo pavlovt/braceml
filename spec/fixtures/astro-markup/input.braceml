@@ -1,0 +1,35 @@
+doctype html
+html lang=en {
+  head {
+    title '{title}'
+  }
+  body.page class={theme} class:wide={wide} style:color={color} {
+    a href="/posts/{post.slug}" {...linkProps} 'Read'
+    Counter client:load start={3}
+    p set:text={motto}
+    div {
+      span 'Before'
+      @html post.html
+      span 'After'
+    }
+    await post.comments then comments {
+      ul {
+        each comments as c {
+          li '{c.text}'
+        }
+      }
+    } catch error {
+      p.error '{error.message}'
+    }
+    Card title=x {
+      p 'Body'
+      snippet footer() {
+        small 'Footer'
+      }
+      snippet row(item) {
+        li '{item.name}'
+      }
+    }
+    svelte:element this={level} class=heading 'Title'
+  }
+}

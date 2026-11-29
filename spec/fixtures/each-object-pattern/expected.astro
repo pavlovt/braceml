@@ -1,0 +1,10 @@
+<ul>
+  {items.map(({ id, name }) => (
+    <li>{name}</li>
+  ))}
+  {items.length > 0 ? items.map(({ id, tags: [first] }, i) => (
+    <li>{i}: {first}</li>
+  )) : (
+    <li>None</li>
+  )}
+</ul>

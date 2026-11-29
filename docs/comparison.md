@@ -825,6 +825,10 @@ const posts = await getCollection('blog');
    for each row of the table, and a validity check in `tests/targets.ts` that runs each
    `expected.astro` through `@astrojs/compiler` (a new dev dependency).
    *Done when:* all fixtures pass and every `expected.astro` compiles.
+   Done. The astro printer extends the react one, which now names its target in errors and
+   can leave out keys. A function slot is used only for a snippet with parameters; one
+   without is plain content in `<Fragment slot>`, which `<slot name>` renders. Generic
+   snippets are errors, because Astro's compiler reads `<T,>` in markup as a tag.
 4. **Vite plugin and integration.** `@braceml/astro/vite` and the integration, with source
    maps, and hot reload in `astro dev`.
    *Done when:* a test transforms an `.astro` file and maps a line back, and an

@@ -1,0 +1,9 @@
+<header class="flex">
+  <slot name="languages" />
+</header>
+<div class="body" set:html={post.body} />
+<ul>
+  <li>
+    <Fragment set:html={Astro.slots.render('item', [x])} />
+  </li>
+</ul>

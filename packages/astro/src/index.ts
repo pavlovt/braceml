@@ -1,0 +1,233 @@
+import { doctype, extractLineOffsets, parse, splitList, splitSnippetSignature, walk } from '@braceml/core';
+import type { Attribute, ElementNode, LineOffsets, Node, SpecialTag, Template } from '@braceml/core';
+import { interpolate, JsxPrinter, quoteAttr, singleQuote } from '@braceml/react/compiler';
+import type { JsxPrinterOptions } from '@braceml/react/compiler';
+
+export interface CompileAstroOptions {
+  filename?: string;
+  /** indentation unit, default two spaces */
+  indent?: string;
+  /** accept any lower-case tag name (default false) */
+  allowUnknownTags?: boolean;
+}
+
+/** Compiles BraceML to the markup of an `.astro` component, the part after the frontmatter. */
+export function compileAstro(source: string, options: CompileAstroOptions = {}): string {
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  return printAstro(ast, { source, filename: options.filename, indent: options.indent }).code;
+}
+
+/** Prints an AST as Astro markup; with `track`, also the source offset of each line. */
+export function printAstro(ast: Template, options: JsxPrinterOptions): LineOffsets {
+  const printer = new AstroPrinter(ast, options);
+  const code = printer.printRoot(ast.children) + '\n';
+  return options.track ? extractLineOffsets(code) : { code, offsets: [] };
+}
+
+/** Astro's own attributes, which pass through: `client:load`, `set:html`, `is:raw`, `transition:name`… */
+const ASTRO_ATTRIBUTE = /^(client|server|set|is|transition):|^(define:vars|class:list|slot)$/;
+
+/** Svelte directives with no Astro equivalent, and what to write instead */
+const UNSUPPORTED: Record<string, string> = {
+  bind: 'Astro markup is rendered on the server only. Use an island for two-way binding',
+  use: 'Astro markup is rendered on the server only. Use a <script> or an island',
+  on: 'Astro markup is rendered on the server only. Use a <script> or an island',
+  in: 'Use transition:name for view transitions',
+  out: 'Use transition:name for view transitions',
+  animate: 'Use transition:name for view transitions',
+  let: 'Pass a function as a slot',
+};
+
+const NAME = 'astro';
+
+/**
+ * Astro markup is JSX-like, so this is the react printer with Astro's attributes, slots and
+ * directives, no keys, and `await` as an async expression, which Astro awaits.
+ */
+class AstroPrinter extends JsxPrinter {
+  protected override readonly target = NAME;
+  protected override readonly keyed = false;
+  /** snippets declared in the template; `@render` of any other name renders a slot */
+  private readonly snippets = new Set<string>();
+
+  constructor(ast: Template, options: JsxPrinterOptions) {
+    super(options);
+    walk(ast, (node) => {
+      if (node.type !== 'Snippet') return;
+      const { name, generics } = splitSnippetSignature(node.signature);
+      // Astro's compiler reads `<T,>` in markup as a tag
+      if (generics !== null) this.fail(`A generic snippet is not supported by the '${NAME}' target. Remove '<…>' from '${name}'`, node.loc.start);
+      this.snippets.add(name);
+    });
+  }
+
+  /** the whole template: markup, with declarations in an expression around the rest */
+  printRoot(nodes: Node[]): string {
+    return this.printSiblings(nodes, 0).join('\n');
+  }
+
+  protected override printNodeLines(node: Node, depth: number): string[] {
+    const pad = this.pad(depth);
+    switch (node.type) {
+      case 'Doctype':
+        return [pad + doctype(node.value)];
+      case 'Comment':
+        return [`${pad}<!-- ${node.value} -->`];
+      case 'Key':
+        return this.fail(`'key' block is not supported by the '${NAME}' target. Astro renders once, on the server`, node.loc.start);
+      case 'Await': {
+        // Astro awaits a promise in an expression; like html render functions, the pending branch isn't shown
+        const value = node.thenValue ?? '$value';
+        const error = node.catchError ?? '$error';
+        const then = node.then ? this.printValue(node.then, depth + 3) : [`${this.pad(depth + 3)}null`];
+        const body = [
+          `${pad}{(async () => {`,
+          `${this.pad(depth + 1)}try {`,
+          `${this.pad(depth + 2)}const ${value} = await ${node.expression};`,
+          `${this.pad(depth + 2)}return (`,
+          ...then,
+          `${this.pad(depth + 2)});`,
+        ];
+        if (node.catch) {
+          body.push(`${this.pad(depth + 1)}} catch (${error}) {`, `${this.pad(depth + 2)}return (`, ...this.printValue(node.catch, depth + 3), `${this.pad(depth + 2)});`);
+        } else {
+          body.push(`${this.pad(depth + 1)}} finally {`);
+        }
+        body.push(`${this.pad(depth + 1)}}`, `${pad}})()}`);
+        return body;
+      }
+      default:
+        return super.printNodeLines(node, depth);
+    }
+  }
+
+  protected override renderExpression(node: SpecialTag): string {
+    const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
+    if (!call || this.snippets.has(call[1])) return node.expression;
+    const [, name, , list] = call;
+    const args = splitList(list);
+    const slot = name === 'children' ? 'default' : name;
+    if (args.length) return `<Fragment set:html={Astro.slots.render(${singleQuote(slot)}, [${args.join(', ')}])} />`;
+    return slot === 'default' ? '<slot />' : `<slot name=${quoteAttr(slot)} />`;
+  }
+
+  protected override printSpecial(node: SpecialTag): string {
+    switch (node.kind) {
+      case 'render': {
+        const printed = this.renderExpression(node);
+        return printed.startsWith('<') ? printed : `{${printed}}`;
+      }
+      case 'html':
+        return `<Fragment set:html={${node.expression}} />`;
+      case 'debug':
+        return this.fail(`'@debug' is not supported by the '${NAME}' target`, node.loc.start);
+      default:
+        return super.printSpecial(node);
+    }
+  }
+
+  protected override printElement(el: ElementNode, depth: number, key: string | null = null): string[] {
+    if (el.name === 'svelte:element') return this.printDynamic(el, depth);
+    if (!el.component) return super.printElement(el, depth, key);
+    // snippets passed to a component become slots, `children` the default one. A snippet with
+    // parameters is a function in <template slot>, which Astro.slots.render calls with its
+    // arguments; one without is plain content in <Fragment slot>, which <slot> renders
+    const snippets = (el.children ?? []).filter((n) => n.type === 'Snippet');
+    if (!snippets.length) return super.printElement(el, depth, key);
+    const pad = this.pad(depth);
+    const inner = this.pad(depth + 1);
+    const rest = (el.children ?? []).filter((n) => n.type !== 'Snippet');
+    const slots = snippets.flatMap((s) => {
+      const { name, params } = splitSnippetSignature(s.signature);
+      if (!params) {
+        if (name === 'children') return this.printSiblings(s.children, depth + 1);
+        return [`${inner}<Fragment slot=${quoteAttr(name)}>`, ...this.printSiblings(s.children, depth + 2), `${inner}</Fragment>`];
+      }
+      if (name === 'children') return this.printArrow('{', params, s.children, depth + 1, '}');
+      return [`${inner}<template slot=${quoteAttr(name)}>`, ...this.printArrow('{', params, s.children, depth + 2, '}'), `${inner}</template>`];
+    });
+    const open = `<${el.name}${this.printAttributes(el, null, null)}>`;
+    return [`${pad}${open}`, ...this.printSiblings(rest, depth + 1), ...slots, `${pad}</${el.name}>`];
+  }
+
+  /** `svelte:element this={tag}` as a dynamic tag, which Astro needs in an upper-case variable */
+  private printDynamic(el: ElementNode, depth: number): string[] {
+    const pad = this.pad(depth);
+    const tag = el.attributes.find((a) => 'name' in a && a.name === 'this');
+    if (!tag || tag.kind !== 'expression') return this.fail("'svelte:element' needs this={tag}", el.loc.start);
+    const inner: ElementNode = { ...el, name: 'Tag$', attributes: el.attributes.filter((a) => a !== tag) };
+    return [
+      `${pad}{(() => {`,
+      `${this.pad(depth + 1)}const Tag$ = ${tag.expression};`,
+      `${this.pad(depth + 1)}return (`,
+      ...super.printElement(inner, depth + 2),
+      `${this.pad(depth + 1)});`,
+      `${pad}})()}`,
+    ];
+  }
+
+  protected override printAttributes(el: ElementNode, _key: string | null, html: string | null): string {
+    const parts: string[] = [];
+    if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
+    const classes = this.printClassList(el);
+    if (classes) parts.push(classes);
+    const style = this.printStyle(el, el.attributes);
+    if (style) parts.push(style);
+
+    for (const a of el.attributes) {
+      if (a.kind === 'spread') {
+        parts.push(`{...${a.expression}}`);
+        continue;
+      }
+      if (a.kind === 'attach') {
+        this.fail(`'{@attach}' is not supported by the '${NAME}' target. Astro markup is rendered on the server only. Use a <script> or an island`, a.loc.start);
+      }
+      if ((a.name === 'class' || a.name.startsWith('class:')) && a.name !== 'class:list') continue;
+      if (a.name === 'style' || a.name.startsWith('style:')) continue;
+      parts.push(this.printAttribute(el, a));
+    }
+    if (html !== null) parts.push(`set:html={${html}}`);
+    return parts.length ? ' ' + parts.join(' ') : '';
+  }
+
+  private printAttribute(el: ElementNode, a: Extract<Attribute, { name: string }>): string {
+    const { name } = a;
+    const colon = name.indexOf(':');
+    if (!ASTRO_ATTRIBUTE.test(name)) {
+      if (colon !== -1 && UNSUPPORTED[name.slice(0, colon)]) {
+        this.fail(`'${name}' is not supported by the '${NAME}' target. ${UNSUPPORTED[name.slice(0, colon)]}`, a.loc.start);
+      }
+      if (name === 'ref') this.fail(`'ref' is not supported by the '${NAME}' target. Astro markup is rendered on the server only`, a.loc.start);
+      // an island gets its event props; an element is never hydrated
+      if (/^on[a-z]+$/i.test(name) && a.kind === 'expression' && !el.component) {
+        this.fail(`'${name}={…}' is not supported by the '${NAME}' target. Astro markup is rendered on the server only. Use a <script> or an island`, a.loc.start);
+      }
+    }
+    if (a.kind === 'expression') return `${name}={${a.expression}}`;
+    if (a.value === null) return name;
+    if (a.value.includes('{')) return `${name}={${interpolate(a.value)}}`;
+    return `${name}=${quoteAttr(a.value)}`;
+  }
+
+  /** selector classes, `class` and `class:name` as `class`, or as `class:list` when any is an expression */
+  private printClassList(el: ElementNode): string | null {
+    const items: string[] = [];
+    const entries: string[] = [];
+    let statics = el.classes.join(' ');
+    for (const a of el.attributes) {
+      if (!('name' in a)) continue;
+      if (a.name === 'class') {
+        if (a.kind === 'expression') items.push(a.expression);
+        else if (a.value?.includes('{')) items.push(interpolate(a.value));
+        else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
+      } else if (a.name.startsWith('class:') && a.name !== 'class:list') {
+        const name = a.name.slice('class:'.length);
+        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${a.kind === 'expression' ? a.expression : name}`);
+      }
+    }
+    if (!items.length && !entries.length) return statics ? `class=${quoteAttr(statics)}` : null;
+    if (statics) items.unshift(singleQuote(statics));
+    if (entries.length) items.push(`{ ${entries.join(', ')} }`);
+    return `class:list={[${items.join(', ')}]}`;
+  }
+}

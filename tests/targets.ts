@@ -5,10 +5,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseTemplate } from '@angular/compiler';
+import { transform as astroTransform } from '@astrojs/compiler';
 import { transformSync } from 'esbuild';
 import { compile as svelteCompile } from 'svelte/compiler';
 import { compileTemplate } from '@vue/compiler-sfc';
 import { compileAngular } from '../packages/angular/src/index.js';
+import { compileAstro } from '../packages/astro/src/index.js';
 import { compileHtml } from '../packages/html/src/index.js';
 import { compileReact } from '../packages/react/src/compiler.js';
 import { compileSvelte } from '../packages/svelte/src/index.js';
@@ -17,7 +19,7 @@ import { compileVue } from '../packages/vue/src/index.js';
 export interface FixtureTarget {
   compile(source: string, options: { filename: string }): string;
   /** throws if an `expected.<target>` file isn't valid for the target's own compiler */
-  check?: { description: string; run(output: string, dir: string, name: string): void };
+  check?: { description: string; run(output: string, dir: string, name: string): void | Promise<void> };
 }
 
 export const targets: Record<string, FixtureTarget> = {
@@ -61,6 +63,19 @@ export const targets: Record<string, FixtureTarget> = {
       run(template, _dir, name) {
         const { errors } = compileTemplate({ source: template, filename: `${name}.vue`, id: name });
         if (errors.length) throw new Error(errors.map(String).join('\n'));
+      },
+    },
+  },
+  astro: {
+    compile: compileAstro,
+    check: {
+      description: 'output is compiled by the Astro compiler',
+      async run(markup, _dir, name) {
+        const { code, diagnostics } = await astroTransform(markup, { filename: `${name}.astro` });
+        const errors = diagnostics.filter((d) => d.severity === 1);
+        if (errors.length) throw new Error(errors.map((d) => d.text).join('\n'));
+        // the compiler copies expressions as they are, so check that the result is valid code
+        transformSync(code, { loader: 'ts' });
       },
     },
   },

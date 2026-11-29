@@ -3,6 +3,9 @@ import { printJsx } from './print.js';
 import type { JsxOutput } from './print.js';
 
 export type { JsxOutput };
+export type { JsxPrinterOptions } from './print.js';
+/** for targets that print JSX-like markup, such as astro */
+export { camelCase, interpolate, isDeclaration, JsxPrinter, keepsLineBreaks, quoteAttr, singleQuote } from './print.js';
 
 export interface CompileReactOptions {
   filename?: string;

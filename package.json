@@ -17,6 +17,7 @@
   "devDependencies": {
     "@11ty/eleventy": "^3.1.8",
     "@angular/compiler": "^22.3.0",
+    "@astrojs/compiler": "^4.0.0",
     "@changesets/cli": "^3.0.3",
     "@jridgewell/trace-mapping": "^0.3.31",
     "@types/express": "^5.0.6",

@@ -1,0 +1,11 @@
+<section class="card">
+  <slot />
+  <footer>
+    <slot name="footer" />
+  </footer>
+  <ul>
+    {items.map((item) => (
+      <Fragment set:html={Astro.slots.render('row', [item])} />
+    ))}
+  </ul>
+</section>

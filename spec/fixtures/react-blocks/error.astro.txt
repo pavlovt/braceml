@@ -1,0 +1,1 @@
+'key' block is not supported by the 'astro' target. Astro renders once, on the server

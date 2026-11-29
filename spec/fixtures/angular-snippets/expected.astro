@@ -1,0 +1,21 @@
+{(() => {
+  const row = (user, index) => (
+    <li>{index}: {user.name}</li>
+  );
+  const empty = () => (
+    <p>Nothing here</p>
+  );
+  return (
+    <>
+      <ul>
+        {users.map((u, i) => (
+          row(u, i)
+        ))}
+      </ul>
+      {empty()}
+      <section class="card">
+        <slot />
+      </section>
+    </>
+  );
+})()}

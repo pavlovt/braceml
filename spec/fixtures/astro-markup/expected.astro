@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title>{title}</title>
+  </head>
+  <body class:list={['page', theme, { wide: wide }]} style={{ color: color }}>
+    <a href={`/posts/${post.slug}`} {...linkProps}>Read</a>
+    <Counter client:load start={3} />
+    <p set:text={motto}></p>
+    <div>
+      <span>Before</span>
+      <Fragment set:html={post.html} />
+      <span>After</span>
+    </div>
+    {(async () => {
+      try {
+        const comments = await post.comments;
+        return (
+          <ul>
+            {comments.map((c) => (
+              <li>{c.text}</li>
+            ))}
+          </ul>
+        );
+      } catch (error) {
+        return (
+          <p class="error">{error.message}</p>
+        );
+      }
+    })()}
+    <Card title="x">
+      <p>Body</p>
+      <Fragment slot="footer">
+        <small>Footer</small>
+      </Fragment>
+      <template slot="row">
+        {(item) => (
+          <li>{item.name}</li>
+        )}
+      </template>
+    </Card>
+    {(() => {
+      const Tag$ = level;
+      return (
+        <Tag$ class="heading">Title</Tag$>
+      );
+    })()}
+  </body>
+</html>

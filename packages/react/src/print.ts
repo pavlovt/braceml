@@ -129,19 +129,19 @@ const UNSUPPORTED_DIRECTIVES: Record<string, string> = {
   let: 'Pass a function as a prop',
 };
 
-const camelCase = (name: string) => name.replace(/-+([a-zA-Z0-9])/g, (_, c: string) => c.toUpperCase());
+export const camelCase = (name: string) => name.replace(/-+([a-zA-Z0-9])/g, (_, c: string) => c.toUpperCase());
 
-function singleQuote(value: string): string {
+export function singleQuote(value: string): string {
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
 }
 
-function quoteAttr(value: string): string {
+export function quoteAttr(value: string): string {
   if (value.includes('"') && !value.includes("'")) return `'${value}'`;
   return `"${value.replace(/"/g, '&quot;')}"`;
 }
 
 /** Turns a quoted value such as `/users/{id}` into a JavaScript expression. */
-function interpolate(value: string): string {
+export function interpolate(value: string): string {
   const whole = /^\{([^{}]*)\}$/.exec(value);
   if (whole) return whole[1].trim();
   let out = '';
@@ -170,9 +170,9 @@ function interpolate(value: string): string {
  * JSX drops line breaks in text, so multi-line text inside pre or textarea is
  * printed as a string. Text with entities or tags stays JSX text, which reads them.
  */
-const keepsLineBreaks = (value: string) => value.includes('\n') && !/[<&]/.test(value);
+export const keepsLineBreaks = (value: string) => value.includes('\n') && !/[<&]/.test(value);
 
-const isDeclaration = (node: Node) => node.type === 'Snippet' || (node.type === 'Special' && node.kind === 'const');
+export const isDeclaration = (node: Node) => node.type === 'Snippet' || (node.type === 'Special' && node.kind === 'const');
 
 export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
   const printer = new JsxPrinter(options);
@@ -181,34 +181,42 @@ export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
   return { code, uses: printer.uses };
 }
 
-class JsxPrinter {
+/**
+ * Prints an AST as one JSX expression. The astro target extends it: Astro markup is
+ * JSX-like, so expressions, blocks and snippets print the same way.
+ */
+export class JsxPrinter {
   readonly uses = { Fragment: false, Await: false };
+  /** the target name used in error messages */
+  protected readonly target: string = 'react';
+  /** whether `each` puts a key on what it repeats */
+  protected readonly keyed: boolean = true;
   /** above 0 while printing inside pre or textarea */
-  private inPre = 0;
-  private readonly indentUnit: string;
+  protected inPre = 0;
+  protected readonly indentUnit: string;
 
-  constructor(private readonly opts: JsxPrinterOptions) {
+  constructor(protected readonly opts: JsxPrinterOptions) {
     this.indentUnit = opts.indent ?? '  ';
   }
 
-  private fail(message: string, offset: number): never {
+  protected fail(message: string, offset: number): never {
     throw new BraceMLError(message, this.opts.source, offset, this.opts.filename);
   }
 
-  private mark(lines: string[], node: Node): string[] {
+  protected mark(lines: string[], node: Node): string[] {
     return this.opts.track ? markLines(lines, node.loc.start) : lines;
   }
 
-  private pad(depth: number): string {
+  protected pad(depth: number): string {
     return this.indentUnit.repeat(depth);
   }
 
-  private fragment(): string {
+  protected fragment(): string {
     this.uses.Fragment = true;
     return this.opts.names?.Fragment ?? 'Fragment';
   }
 
-  private await(): string {
+  protected await(): string {
     this.uses.Await = true;
     return this.opts.names?.Await ?? 'Await';
   }
@@ -222,7 +230,7 @@ class JsxPrinter {
     return this.printExpression(nodes, depth);
   }
 
-  private printExpression(nodes: Node[], depth: number): string[] {
+  protected printExpression(nodes: Node[], depth: number): string[] {
     const pad = this.pad(depth);
     if (nodes.length === 0) return [`${pad}null`];
     if (nodes.length === 1) {
@@ -238,7 +246,7 @@ class JsxPrinter {
   }
 
   /** `const` declarations followed by `return`; key goes on the returned root */
-  private printStatements(nodes: Node[], depth: number, key: string | null): string[] {
+  protected printStatements(nodes: Node[], depth: number, key: string | null): string[] {
     const pad = this.pad(depth);
     const out: string[] = [];
     const rest = nodes.filter((n) => !isDeclaration(n));
@@ -252,12 +260,12 @@ class JsxPrinter {
   }
 
   /** the name, and the arrow function's start: `<T,>` for a generic snippet, which a `.tsx` file needs */
-  private snippetParts(node: SnippetBlock): [string, string, string] {
+  protected snippetParts(node: SnippetBlock): [string, string, string] {
     const { name, generics, params } = splitSnippetSignature(node.signature);
     return [name, params, generics === null ? '' : `<${generics},>`];
   }
 
-  private printArrow(prefix: string, params: string, nodes: Node[], depth: number, suffix: string, key: string | null = null): string[] {
+  protected printArrow(prefix: string, params: string, nodes: Node[], depth: number, suffix: string, key: string | null = null): string[] {
     const pad = this.pad(depth);
     if (nodes.some(isDeclaration)) {
       return [`${pad}${prefix}(${params}) => {`, ...this.printStatements(nodes, depth + 1, key), `${pad}}${suffix}`];
@@ -266,12 +274,12 @@ class JsxPrinter {
     return [`${pad}${prefix}(${params}) => (`, ...value, `${pad})${suffix}`];
   }
 
-  private printSnippet(node: SnippetBlock, depth: number): string[] {
+  protected printSnippet(node: SnippetBlock, depth: number): string[] {
     const [name, params, generics] = this.snippetParts(node);
     return this.printArrow(`const ${name} = ${generics}`, params, node.children, depth, ';');
   }
 
-  private printKeyed(nodes: Node[], depth: number, key: string): string[] {
+  protected printKeyed(nodes: Node[], depth: number, key: string): string[] {
     if (nodes.length === 1 && nodes[0].type === 'Element') return this.mark(this.printElement(nodes[0], depth, key), nodes[0]);
     const pad = this.pad(depth);
     const tag = this.fragment();
@@ -279,7 +287,7 @@ class JsxPrinter {
   }
 
   /** nodes as JSX children */
-  private printSiblings(nodes: Node[], depth: number): string[] {
+  protected printSiblings(nodes: Node[], depth: number): string[] {
     if (nodes.some(isDeclaration)) {
       const pad = this.pad(depth);
       return [`${pad}{(() => {`, ...this.printStatements(nodes, depth + 1, null), `${pad}})()}`];
@@ -287,11 +295,11 @@ class JsxPrinter {
     return nodes.flatMap((node) => this.printNode(node, depth));
   }
 
-  private printNode(node: Node, depth: number): string[] {
+  protected printNode(node: Node, depth: number): string[] {
     return this.mark(this.printNodeLines(node, depth), node);
   }
 
-  private printNodeLines(node: Node, depth: number): string[] {
+  protected printNodeLines(node: Node, depth: number): string[] {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
@@ -300,7 +308,7 @@ class JsxPrinter {
       case 'Comment':
         return [`${pad}{/* ${node.value} */}`];
       case 'Doctype':
-        return this.fail("'doctype' is not supported by the 'react' target", node.loc.start);
+        return this.fail(`'doctype' is not supported by the '${this.target}' target`, node.loc.start);
       case 'Element':
         return this.printElement(node, depth);
       case 'Special':
@@ -333,31 +341,31 @@ class JsxPrinter {
   }
 
   /** JSX drops whitespace at the ends of a line, so make it explicit */
-  private printText(value: string): string {
+  protected printText(value: string): string {
     const [, before, text, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(value)!;
     return `${before ? "{' '}" : ''}${text}${after && text ? "{' '}" : ''}`;
   }
 
-  private renderExpression(node: SpecialTag): string {
+  protected renderExpression(node: SpecialTag): string {
     // children is a value in React, not a function
     if (/^children\s*(\?\.)?\s*\(\s*\)$/.test(node.expression)) return 'children';
     return node.expression;
   }
 
-  private printSpecial(node: SpecialTag): string {
+  protected printSpecial(node: SpecialTag): string {
     switch (node.kind) {
       case 'render':
         return `{${this.renderExpression(node)}}`;
       case 'debug':
         return node.expression ? `{console.log({ ${node.expression} })}` : '{(() => { debugger; })()}';
       case 'html':
-        return this.fail("'@html' must be the only child of an HTML element in the 'react' target", node.loc.start);
+        return this.fail(`'@html' must be the only child of an HTML element in the '${this.target}' target`, node.loc.start);
       case 'const':
         return this.fail("'@const' is misplaced", node.loc.start);
     }
   }
 
-  private printIf(node: Extract<Node, { type: 'If' }>, depth: number, open: string, close: string): string[] {
+  protected printIf(node: Extract<Node, { type: 'If' }>, depth: number, open: string, close: string): string[] {
     const pad = this.pad(depth);
     const out: string[] = [];
     let hasElse = false;
@@ -374,13 +382,13 @@ class JsxPrinter {
     return out;
   }
 
-  private printEach(node: Extract<Node, { type: 'Each' }>, depth: number, open: string, close: string): string[] {
+  protected printEach(node: Extract<Node, { type: 'Each' }>, depth: number, open: string, close: string): string[] {
     const pad = this.pad(depth);
     const collection = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
     // like Svelte, an each block without a key is keyed by position
-    const index = node.index ?? (node.key === null ? '$index' : null);
+    const index = node.index ?? (this.keyed && node.key === null ? '$index' : null);
     const params = [node.pattern || '$item', index].filter(Boolean).join(', ');
-    const key = node.key ?? index!;
+    const key = this.keyed ? (node.key ?? index!) : null;
     // Svelte also loops over array-likes such as `{ length: 3 }`, which have no .map
     const map = !node.pattern || node.collection.startsWith('{') ? `Array.from(${node.collection}, ` : `${collection}.map(`;
     if (!node.fallback) {
@@ -393,12 +401,12 @@ class JsxPrinter {
     ];
   }
 
-  private attributeName(el: ElementNode, a: Extract<Attribute, { name: string }>): string {
+  protected attributeName(el: ElementNode, a: Extract<Attribute, { name: string }>): string {
     const { name } = a;
     const colon = name.indexOf(':');
     if (colon !== -1 && !(name in ATTRIBUTE_NAMES)) {
       const hint = UNSUPPORTED_DIRECTIVES[name.slice(0, colon)];
-      if (hint) this.fail(`'${name}' is not supported by the 'react' target. ${hint}`, a.loc.start);
+      if (hint) this.fail(`'${name}' is not supported by the '${this.target}' target. ${hint}`, a.loc.start);
     }
     if (el.component) return name;
     if (name in ATTRIBUTE_NAMES) return ATTRIBUTE_NAMES[name];
@@ -408,7 +416,7 @@ class JsxPrinter {
     return name;
   }
 
-  private printClass(el: ElementNode, attrs: Attribute[]): string | null {
+  protected printClass(el: ElementNode, attrs: Attribute[]): string | null {
     const items: string[] = [];
     let statics = el.classes.join(' ');
     for (const a of attrs) {
@@ -429,7 +437,7 @@ class JsxPrinter {
     return `className={[${items.join(', ')}].filter(Boolean).join(' ')}`;
   }
 
-  private printStyle(el: ElementNode, attrs: Attribute[]): string | null {
+  protected printStyle(el: ElementNode, attrs: Attribute[]): string | null {
     const entries: string[] = [];
     const property = (name: string) => {
       if (name.startsWith('--')) return singleQuote(name);
@@ -470,7 +478,7 @@ class JsxPrinter {
    * and may return a cleanup, as an attachment does, so one attachment is the ref itself.
    * Several, or one next to bind:this, become a callback that runs each and cleans each up.
    */
-  private printRef(attrs: Attribute[]): { at: Attribute; code: string } | null {
+  protected printRef(attrs: Attribute[]): { at: Attribute; code: string } | null {
     const attachments: string[] = [];
     let bound: string | null = null;
     let at: Attribute | null = null;
@@ -484,7 +492,7 @@ class JsxPrinter {
     }
     if (!at) return null;
     const own = attrs.find((a) => 'name' in a && a.name === 'ref');
-    if (own) this.fail("An element has one ref in the 'react' target. Use 'ref', 'bind:this' or '{@attach}', not both", own.loc.start);
+    if (own) this.fail(`An element has one ref in the '${this.target}' target. Use 'ref', 'bind:this' or '{@attach}', not both`, own.loc.start);
     if (attachments.length === 0) return { at, code: `ref={${bound}}` };
     if (attachments.length === 1 && bound === null) return { at, code: `ref={${attachments[0]}}` };
     // bind:this takes a ref object or a callback ref
@@ -500,7 +508,7 @@ class JsxPrinter {
     return { at, code: `ref={($node) => { ${body.join(' ')} }}` };
   }
 
-  private printAttributes(el: ElementNode, key: string | null, html: string | null): string {
+  protected printAttributes(el: ElementNode, key: string | null, html: string | null): string {
     const parts: string[] = [];
     const attrs = el.attributes;
     const ref = this.printRef(attrs);
@@ -528,7 +536,7 @@ class JsxPrinter {
       }
       const name = this.attributeName(el, a);
       if (!/^[A-Za-z_$][\w$-]*$/.test(name)) {
-        this.fail(`'${name}' is not a valid attribute in the 'react' target`, a.loc.start);
+        this.fail(`'${name}' is not a valid attribute in the '${this.target}' target`, a.loc.start);
       }
       if (a.kind === 'expression') parts.push(`${name}={${a.expression}}`);
       else if (a.value === null) parts.push(name);
@@ -539,9 +547,9 @@ class JsxPrinter {
     return parts.length ? ' ' + parts.join(' ') : '';
   }
 
-  private printElement(el: ElementNode, depth: number, key: string | null = null): string[] {
+  protected printElement(el: ElementNode, depth: number, key: string | null = null): string[] {
     const pad = this.pad(depth);
-    if (el.name.includes(':')) this.fail(`<${el.name}> is not supported by the 'react' target`, el.loc.start);
+    if (el.name.includes(':')) this.fail(`<${el.name}> is not supported by the '${this.target}' target`, el.loc.start);
 
     let children = el.children ?? [];
     const isVoid = VOID_ELEMENTS.has(el.name.toLowerCase());

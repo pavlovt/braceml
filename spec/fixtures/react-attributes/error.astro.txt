@@ -1,0 +1,1 @@
+'onsubmit={…}' is not supported by the 'astro' target. Astro markup is rendered on the server only. Use a <script> or an island

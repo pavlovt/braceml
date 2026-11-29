@@ -1,0 +1,11 @@
+section.card {
+  @render children()
+  footer {
+    @render footer()
+  }
+  ul {
+    each items as item {
+      @render row(item)
+    }
+  }
+}
