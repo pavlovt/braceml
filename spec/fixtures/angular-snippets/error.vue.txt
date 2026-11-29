@@ -1,0 +1,1 @@
+A snippet is only supported as a direct child of a component in the 'vue' target. Move 'row' into a component

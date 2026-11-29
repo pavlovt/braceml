@@ -1,0 +1,285 @@
+import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, switchToIf, walk } from '@braceml/core';
+import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Template } from '@braceml/core';
+
+export interface CompileAngularOptions {
+  filename?: string;
+  /** indentation unit, default two spaces */
+  indent?: string;
+  /** accept any lower-case tag name (default false) */
+  allowUnknownTags?: boolean;
+}
+
+/** Compiles BraceML to an Angular 17+ template (`@let` needs Angular 18.1). */
+export function compileAngular(source: string, options: CompileAngularOptions = {}): string {
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  return printMarkup(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
+}
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/** Angular's own binding syntax, which passes through unchanged */
+const ANGULAR_ATTRIBUTE = /^(\[|\(|\*|#|@|let-)/;
+
+/** Svelte directives with no Angular equivalent, and what to write instead */
+const DIRECTIVE_HINTS: Record<string, string> = {
+  on: "Write (click)=\"handler($event)\"",
+  use: 'Use an attribute directive',
+  transition: 'Use Angular animations',
+  in: 'Use Angular animations',
+  out: 'Use Angular animations',
+  animate: 'Use Angular animations',
+  let: "Use let- on an ng-template",
+};
+
+const NAME = "'angular'";
+
+/** an i18n ICU message such as `{count, plural, =0 {none} other {many}}`, which Angular reads itself */
+const ICU = /^\s*[\w$.]+(\(\))?\s*,\s*(plural|select|selectordinal)\s*,/;
+
+/** `Hi {name}` as Angular text, with the characters Angular 17+ reserves escaped */
+function text(value: string): string {
+  return splitInterpolation(value)
+    .map((p) =>
+      p.kind === 'expression'
+        ? ICU.test(p.value)
+          ? `{${p.value}}`
+          : `{{ ${p.value.trim()} }}`
+        : p.value.replace(/[{}@]/g, (c) => ({ '{': '&#123;', '}': '&#125;', '@': '&#64;' })[c]!),
+    )
+    .join('');
+}
+
+/** a quoted attribute value with `{expr}` parts as Angular interpolation */
+function interpolated(value: string): string {
+  return splitInterpolation(value)
+    .map((p) => (p.kind === 'expression' ? `{{ ${p.value.trim()} }}` : p.value))
+    .join('');
+}
+
+const hasExpression = (value: string) => splitInterpolation(value).some((p) => p.kind === 'expression');
+
+/** `row(a, b)` as the name and its parameter list */
+function snippetParts(signature: string): [string, string] {
+  const open = signature.indexOf('(');
+  return [signature.slice(0, open).trim(), signature.slice(open + 1, signature.lastIndexOf(')'))];
+}
+
+/** an upper-case name as a selector: `UserCard` → `app-user-card` */
+function selector(name: string): string {
+  return 'app-' + name.replace(/(?<=[a-z0-9])([A-Z])/g, '-$1').toLowerCase();
+}
+
+/** The Angular dialect for one template; it needs the template to match `@render` arguments to snippet parameters. */
+export function angularDialect(ast: Template): MarkupDialect {
+  const snippets = new Map<string, string[]>();
+  walk(ast, (node) => {
+    if (node.type === 'Snippet') {
+      const [name, params] = snippetParts(node.signature);
+      snippets.set(name, splitList(params));
+    }
+  });
+
+  const unsupported = (ctx: MarkupContext, what: string, offset: number, hint?: string): never =>
+    ctx.fail(`${what} is not supported by the ${NAME} target${hint ? `. ${hint}` : ''}`, offset);
+
+  const attribute = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
+    if (a.kind === 'spread') return unsupported(ctx, 'A spread attribute', a.loc.start, 'Bind each input on its own');
+    if (a.kind === 'attach') return unsupported(ctx, "'{@attach}'", a.loc.start, 'Use an attribute directive');
+    const { name } = a;
+    const expression = a.kind === 'expression' ? a.expression : null;
+    const value = a.kind === 'static' ? a.value : null;
+
+    if (ANGULAR_ATTRIBUTE.test(name)) {
+      return expression === null ? (value === null ? name : `${name}=${quoteAttr(value)}`) : `${name}=${quoteAttr(expression)}`;
+    }
+
+    const colon = name.indexOf(':');
+    if (colon !== -1) {
+      const prefix = name.slice(0, colon);
+      const rest = name.slice(colon + 1);
+      if (prefix === 'class' || prefix === 'style') {
+        if (expression !== null) return `[${prefix}.${rest}]=${quoteAttr(expression)}`;
+        if (value === null) return `[${prefix}.${rest}]=${quoteAttr(rest)}`;
+        if (prefix === 'style') {
+          if (hasExpression(value)) return `style.${rest}=${quoteAttr(interpolated(value))}`;
+          return `[style.${rest}]=${quoteAttr(`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`)}`;
+        }
+        return unsupported(ctx, `A quoted '${name}' value`, a.loc.start, `Write ${name}={condition}`);
+      }
+      if (prefix === 'bind') {
+        const bound = expression ?? rest;
+        const hint =
+          rest === 'this'
+            ? 'Use a template reference variable such as #el'
+            : ['value', 'checked', 'group'].includes(rest)
+              ? `Write [(ngModel)]="${bound}"`
+              : `Write [(${rest})]="${bound}"`;
+        return unsupported(ctx, `'${name}'`, a.loc.start, hint);
+      }
+      if (DIRECTIVE_HINTS[prefix]) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
+    }
+
+    // aria-*, data-* and SVG attributes are attributes, not properties
+    const target = (/-/.test(name) && !el.name.includes('-')) || ctx.inSvg ? `attr.${name}` : name;
+    if (expression !== null) {
+      if (/^on[a-z]+$/.test(name)) {
+        const handler = /^[\w$.]+$/.test(expression.trim()) ? expression.trim() : 'handler';
+        return unsupported(ctx, `'${name}={…}'`, a.loc.start, `Write (${name.slice(2)})="${handler}($event)"`);
+      }
+      return `[${target}]=${quoteAttr(expression)}`;
+    }
+    if (value === null) return name;
+    if (hasExpression(value)) return `${target}=${quoteAttr(interpolated(value))}`;
+    return `${name}=${quoteAttr(value)}`;
+  };
+
+  return {
+    name: 'angular',
+
+    selfClosing: (el) => el.name === 'ng-container' || el.name === 'ng-content',
+
+    elementName(el, ctx) {
+      if (el.component) {
+        ctx.fail(`<${el.name}> is a component. Angular templates use its selector, such as <${selector(el.name)}>`, el.loc.start);
+      }
+      if (el.name.includes(':')) unsupported(ctx, `<${el.name}>`, el.loc.start);
+      return el.name;
+    },
+
+    printText: (value) => text(value),
+
+    innerHtml: (expression) => `[innerHTML]=${quoteAttr(expression)}`,
+
+    printAttributes(el, ctx) {
+      const parts: string[] = [];
+      if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
+
+      // selector classes and a static class merge; a class={…} binding sits next to them
+      const statics = [...el.classes];
+      let binding: string | null = null;
+      for (const a of el.attributes) {
+        if (!('name' in a) || a.name !== 'class') continue;
+        if (a.kind === 'expression') binding = `[class]=${quoteAttr(a.expression)}`;
+        else if (a.value) statics.push(hasExpression(a.value) ? interpolated(a.value) : a.value);
+      }
+      if (statics.length) parts.push(`class=${quoteAttr(statics.join(' '))}`);
+      if (binding) parts.push(binding);
+
+      for (const a of el.attributes) {
+        if ('name' in a && a.name === 'class') continue;
+        const printed = attribute(ctx, el, a);
+        if (printed) parts.push(printed);
+      }
+      return parts;
+    },
+
+    printBlock(node, depth, ctx) {
+      const pad = ctx.pad(depth);
+      const body = (nodes: Parameters<MarkupContext['printNodes']>[0]) => ctx.printNodes(nodes, depth + 1);
+      switch (node.type) {
+        case 'Doctype':
+          return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
+
+        case 'If': {
+          const out: string[] = [];
+          node.branches.forEach((b, i) => {
+            if (i === 0) out.push(`${pad}@if (${b.test}) {`);
+            else if (b.test !== null) out.push(`${pad}} @else if (${b.test}) {`);
+            else out.push(`${pad}} @else {`);
+            out.push(...body(b.children));
+          });
+          out.push(`${pad}}`);
+          return out;
+        }
+
+        case 'Switch': {
+          // @case takes one value, so a case with several becomes an @if chain
+          if (node.cases.some((c) => c.tests !== null && c.tests.length > 1)) {
+            return this.printBlock(switchToIf(node), depth, ctx);
+          }
+          const inner = ctx.pad(depth + 1);
+          const out = [`${pad}@switch (${node.subject}) {`];
+          for (const c of node.cases) {
+            out.push(c.tests === null ? `${inner}@default {` : `${inner}@case (${c.tests[0]}) {`);
+            out.push(...ctx.printNodes(c.children, depth + 2), `${inner}}`);
+          }
+          out.push(`${pad}}`);
+          return out;
+        }
+
+        case 'Each': {
+          const pattern = node.pattern || '$item';
+          if (!IDENTIFIER.test(pattern)) {
+            ctx.fail(
+              `'@for' can't destructure '${pattern}' in the ${NAME} target. Write 'each ${node.collection} as item' and '@const' inside the loop`,
+              node.loc.start,
+            );
+          }
+          // Angular requires track; like Svelte, an each without a key is keyed by position
+          const track = node.key === null || node.key === node.index ? '$index' : node.key;
+          const index = node.index && node.index !== '$index' ? `; let ${node.index} = $index` : '';
+          const out = [`${pad}@for (${pattern} of ${node.collection}; track ${track}${index}) {`, ...body(node.children)];
+          if (node.fallback) out.push(`${pad}} @empty {`, ...body(node.fallback));
+          out.push(`${pad}}`);
+          return out;
+        }
+
+        case 'Await':
+          return unsupported(ctx, "'await' block", node.loc.start, "Use '@if (promise | async; as value)' in an Angular template");
+
+        case 'Key':
+          return unsupported(ctx, "'key' block", node.loc.start);
+
+        case 'Snippet': {
+          const [name, params] = snippetParts(node.signature);
+          const names = splitList(params);
+          const bad = names.find((p) => !IDENTIFIER.test(p));
+          if (bad) {
+            ctx.fail(`Snippet parameter '${bad}' is not supported by the ${NAME} target. Use plain names`, node.loc.start);
+          }
+          const lets = names.map((p) => ` let-${p}="${p}"`).join('');
+          return [`${pad}<ng-template #${name}${lets}>`, ...body(node.children), `${pad}</ng-template>`];
+        }
+
+        case 'Special':
+          switch (node.kind) {
+            case 'const': {
+              if (!/^[A-Za-z_$][\w$]*\s*=/.test(node.expression)) {
+                ctx.fail(`'@let' can't destructure in the ${NAME} target. Declare one name per '@const'`, node.loc.start);
+              }
+              return [`${pad}@let ${node.expression};`];
+            }
+            case 'render': {
+              const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
+              if (!call) {
+                return ctx.fail(`'@render ${node.expression}' must call a snippet by name in the ${NAME} target`, node.loc.start);
+              }
+              const [, name, , list] = call;
+              const args = splitList(list);
+              if (name === 'children') {
+                if (args.length) ctx.fail("'@render children()' takes no arguments in the 'angular' target", node.loc.start);
+                return [`${pad}<ng-content />`];
+              }
+              if (args.length === 0) return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(name)} />`];
+              const params = snippets.get(name);
+              if (!params) {
+                return ctx.fail(
+                  `'@render ${name}(…)' needs a snippet named '${name}' in this template, so the ${NAME} target can match its arguments to the parameters by name`,
+                  node.loc.start,
+                );
+              }
+              if (args.length > params.length) {
+                ctx.fail(`Snippet '${name}' takes ${params.length} argument(s), not ${args.length}`, node.loc.start);
+              }
+              const context = args.map((arg, i) => `${params[i]}: ${arg}`).join(', ');
+              return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(`${name}; context: { ${context} }`)} />`];
+            }
+            case 'html':
+              return ctx.fail(`'@html' must be the only child of an HTML element in the ${NAME} target`, node.loc.start);
+            case 'debug':
+              return unsupported(ctx, "'@debug'", node.loc.start);
+          }
+      }
+    },
+  };
+}

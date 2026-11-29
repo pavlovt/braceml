@@ -1,0 +1,7 @@
+<ul>
+  @for (user of users; track user.id; let i = $index) {
+    <li [class.active]="user.selected">{{ i + 1 }}. {{ user.name }}</li>
+  } @empty {
+    <li>Empty</li>
+  }
+</ul>

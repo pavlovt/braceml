@@ -28,6 +28,10 @@ describe('errors', () => {
   it('allows unknown tags when asked', () => {
     expect(compileSvelte('foo', { allowUnknownTags: true })).toBe('<foo></foo>\n');
   });
+
+  it("accepts Vue's built-in component element", () => {
+    expect(() => parse('component :is="view"')).not.toThrow();
+  });
 });
 
 describe('expressions', () => {

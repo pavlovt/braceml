@@ -1,0 +1,6 @@
+<a class="link kind-{{ kind }}" href="/users/{{ id }}" [title]="name" attr.aria-label="Open {{ name }}" [class.active]="on" [style.color]="color">Go</a>
+<input [disabled]="busy" value="x">
+<svg viewBox="0 0 4 4">
+  <circle [attr.cx]="x" attr.cy="{{ y }}" r="2"></circle>
+</svg>
+<p>Sum: {{ a + b }}, {{ x ? '}' : '{' }}</p>

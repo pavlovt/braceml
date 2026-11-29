@@ -1,0 +1,65 @@
+/**
+ * The targets the fixtures in spec/fixtures cover, shared by tests/fixtures.test.ts
+ * and scripts/update-fixtures.ts. Adding a target is one entry here.
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseTemplate } from '@angular/compiler';
+import { transformSync } from 'esbuild';
+import { compile as svelteCompile } from 'svelte/compiler';
+import { compileTemplate } from '@vue/compiler-sfc';
+import { compileAngular } from '../packages/angular/src/index.js';
+import { compileHtml } from '../packages/html/src/index.js';
+import { compileReact } from '../packages/react/src/compiler.js';
+import { compileSvelte } from '../packages/svelte/src/index.js';
+import { compileVue } from '../packages/vue/src/index.js';
+
+export interface FixtureTarget {
+  compile(source: string, options: { filename: string }): string;
+  /** throws if an `expected.<target>` file isn't valid for the target's own compiler */
+  check?: { description: string; run(output: string, dir: string, name: string): void };
+}
+
+export const targets: Record<string, FixtureTarget> = {
+  html: { compile: compileHtml },
+  svelte: {
+    compile: compileSvelte,
+    check: {
+      description: 'output is accepted by the Svelte 5 compiler',
+      run(markup, dir, name) {
+        if (existsSync(join(dir, 'svelte.no-compile'))) return;
+        // optional script.svelte.js declares the identifiers a fixture uses
+        const scriptFile = join(dir, 'script.svelte.js');
+        const script = existsSync(scriptFile) ? readFileSync(scriptFile, 'utf8') : '';
+        svelteCompile(`<script>${script}</script>\n${markup}`, { filename: `${name}.svelte` });
+      },
+    },
+  },
+  react: {
+    compile: compileReact,
+    check: {
+      description: 'output is valid JSX',
+      run: (code) => void transformSync(code, { loader: 'jsx' }),
+    },
+  },
+  angular: {
+    compile: compileAngular,
+    check: {
+      description: 'output is parsed by the Angular template parser',
+      run(template, _dir, name) {
+        const { errors } = parseTemplate(template, `${name}.component.html`, {});
+        if (errors?.length) throw new Error(errors.map(String).join('\n'));
+      },
+    },
+  },
+  vue: {
+    compile: compileVue,
+    check: {
+      description: 'output is compiled by the Vue template compiler',
+      run(template, _dir, name) {
+        const { errors } = compileTemplate({ source: template, filename: `${name}.vue`, id: name });
+        if (errors.length) throw new Error(errors.map(String).join('\n'));
+      },
+    },
+  },
+};

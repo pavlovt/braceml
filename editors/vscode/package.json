@@ -2,7 +2,7 @@
   "name": "braceml-vscode",
   "private": true,
   "displayName": "BraceML",
-  "description": "Syntax highlighting, snippets, diagnostics and completion for BraceML, including <template lang=\"braceml\"> in Svelte files",
+  "description": "Syntax highlighting, snippets, diagnostics and completion for BraceML, including <template lang=\"braceml\"> in Svelte and Vue files",
   "version": "0.1.0",
   "publisher": "pavlovt",
   "license": "MIT",
@@ -21,6 +21,7 @@
   "keywords": [
     "braceml",
     "svelte",
+    "vue",
     "template",
     "html"
   ],
@@ -39,6 +40,9 @@
       },
       {
         "id": "svelte"
+      },
+      {
+        "id": "vue"
       }
     ],
     "grammars": [
@@ -55,6 +59,16 @@
         "path": "./syntaxes/braceml-svelte.injection.json",
         "injectTo": [
           "source.svelte"
+        ],
+        "embeddedLanguages": {
+          "source.braceml": "braceml"
+        }
+      },
+      {
+        "scopeName": "braceml.vue.injection",
+        "path": "./syntaxes/braceml-vue.injection.json",
+        "injectTo": [
+          "source.vue"
         ],
         "embeddedLanguages": {
           "source.braceml": "braceml"
@@ -93,6 +107,10 @@
       {
         "language": "svelte",
         "path": "./snippets/braceml.code-snippets"
+      },
+      {
+        "language": "vue",
+        "path": "./snippets/braceml.code-snippets"
       }
     ],
     "configuration": {
@@ -123,6 +141,7 @@
   "activationEvents": [
     "onLanguage:braceml",
     "onLanguage:svelte",
+    "onLanguage:vue",
     "onLanguage:javascriptreact",
     "onLanguage:typescriptreact"
   ]

@@ -1,4 +1,7 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
@@ -22,5 +25,34 @@ describe('braceml CLI with a missing input file', () => {
     expect(status).not.toBe(0);
     expect(stderr).toContain('EISDIR');
     expect(stderr).not.toContain("Can't read");
+  });
+});
+
+describe('braceml build', () => {
+  it('writes x.component.html next to each x.component.braceml', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    mkdirSync(join(dir, 'app'));
+    writeFileSync(join(dir, 'app', 'list.component.braceml'), "ul { each xs as x { li '{x}' } }\n");
+    writeFileSync(join(dir, 'app', 'notes.braceml'), "p 'not a component'\n");
+    const { status } = run('build', dir, '-t', 'angular');
+    expect(status).toBe(0);
+    expect(readFileSync(join(dir, 'app', 'list.component.html'), 'utf8')).toBe(
+      '<ul>\n  @for (x of xs; track $index) {\n    <li>{{ x }}</li>\n  }\n</ul>\n',
+    );
+    expect(existsSync(join(dir, 'app', 'notes.html'))).toBe(false);
+  });
+
+  it('reports an error per file and exits 1', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    writeFileSync(join(dir, 'bad.component.braceml'), 'Card\n');
+    const { status, stderr } = run('build', dir, '-t', 'angular');
+    expect(status).toBe(1);
+    expect(stderr).toContain('Angular templates use its selector');
+  });
+
+  it('needs the angular target', () => {
+    const { status, stderr } = run('build', '.');
+    expect(status).toBe(1);
+    expect(stderr.trim()).toBe('braceml build works only with -t angular.');
   });
 });

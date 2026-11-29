@@ -1,0 +1,1 @@
+'@const' is not supported by the 'vue' target. Use a computed value in <script setup>

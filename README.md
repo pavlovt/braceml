@@ -2,7 +2,7 @@
 
 **HTML templates without the boilerplate.** BraceML is a brace-based template language.
 `{ }` wraps an element's children, the way SCSS wraps CSS rules. It compiles to plain
-HTML, Svelte 5 and React.
+HTML, Svelte 5, React, Angular and Vue.
 
 **See it in a real app:** [brace-store](https://github.com/pavlovt/brace-store) is a
 SvelteKit storefront built twice, in BraceML and in HTML, so you can compare them side by
@@ -270,18 +270,65 @@ export function Counter() {
 
 See the [React guide](docs/react.md) for setup, syntax and troubleshooting.
 
+## Use with Vue
+
+```sh
+npm i -D @braceml/vue
+```
+
+```js
+// vite.config.js
+import vue from '@vitejs/plugin-vue';
+import { braceml } from '@braceml/vue/vite';
+
+export default {
+  plugins: [braceml(), vue()],
+};
+```
+
+```vue
+<script setup>
+import { ref } from 'vue';
+const count = ref(0);
+</script>
+
+<template lang="braceml">
+  button onclick={() => count++} 'Clicked {count} times'
+</template>
+```
+
+See the [Vue guide](docs/vue.md) for setup, syntax and troubleshooting.
+
+## Use with Angular
+
+Write `x.component.braceml` next to each component, and generate the `x.component.html`
+it loads with `templateUrl`:
+
+```sh
+npx @braceml/cli build src -t angular --watch
+```
+
+```svelte braceml
+// counter.component.braceml
+button (click)="count.set(count() + 1)" 'Clicked {count()} times'
+```
+
+See the [Angular guide](docs/angular.md) for setup, syntax and troubleshooting.
+
 ## Command line
 
 ```sh
 npx @braceml/cli page.braceml                     # HTML to stdout
 npx @braceml/cli page.braceml -t svelte -o page.svelte
 npx @braceml/cli page.braceml -t react
+npx @braceml/cli page.braceml -t vue
+npx @braceml/cli build src -t angular --watch           # x.component.html per x.component.braceml
 npx @braceml/cli fmt src/App.svelte src/page.braceml   # format in place
 npx @braceml/cli fmt --check src/App.tsx               # for CI
 npx @braceml/cli convert page.html -o page.braceml
 ```
 
-`fmt` formats `.braceml` files and the templates in `.svelte`, `.jsx` and `.tsx` files. For
+`fmt` formats `.braceml` files and the templates in `.svelte`, `.vue`, `.jsx` and `.tsx` files. For
 Tailwind projects, add `--class-attribute` to `convert`.
 
 ## AI coding agents
@@ -305,6 +352,8 @@ instructions stay untouched and running the command again updates it. For Claude
 | [brace-store](https://github.com/pavlovt/brace-store) | A SvelteKit storefront built twice, in BraceML and in HTML |
 | [todo-react](examples/todo-react) | A todo app in React |
 | [todo-svelte](examples/todo-svelte) | The same todo app in Svelte |
+| [todo-vue](examples/todo-vue) | The same todo app in Vue, with a named slot |
+| [todo-angular](examples/todo-angular) | The same todo app in Angular, with generated templates |
 | [sveltekit](examples/sveltekit) | A small SvelteKit app |
 
 ## Related projects
@@ -323,6 +372,8 @@ Projects that write their templates in BraceML:
 - [Language guide and reference](docs/language.md)
 - [Using BraceML with Svelte](docs/svelte.md)
 - [Using BraceML with React](docs/react.md)
+- [Using BraceML with Angular](docs/angular.md)
+- [Using BraceML with Vue](docs/vue.md)
 - [Guide for AI assistants](docs/llms.txt)
 - [Svelte and SvelteKit support roadmap](docs/roadmap.md)
 

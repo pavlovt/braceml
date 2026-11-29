@@ -1,0 +1,16 @@
+<>
+  <DataTable rows={rows}
+    header={() => (
+      <th>Name</th>
+    )}
+    row={(item, index) => (
+      <td>{index}: {item.name}</td>
+    )}
+  >
+    <p>Default content</p>
+  </DataTable>
+  <footer>
+    {children}
+    {actions(item, index)}
+  </footer>
+</>

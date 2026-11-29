@@ -1,0 +1,8 @@
+li.todo class:done={todo.done} {
+  label {
+    input type=checkbox checked={todo.done} (change)="toggle.emit()"
+    ' '
+    @render children()
+  }
+  button type=button aria-label="Delete {todo.text}" (click)="delete.emit()" 'Delete'
+}

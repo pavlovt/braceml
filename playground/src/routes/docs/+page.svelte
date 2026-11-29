@@ -4,6 +4,14 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// setup guides for each framework, on GitHub
+	const guides = [
+		{ name: 'Svelte', file: 'svelte.md' },
+		{ name: 'React', file: 'react.md' },
+		{ name: 'Angular', file: 'angular.md' },
+		{ name: 'Vue', file: 'vue.md' },
+	];
 </script>
 
 <template lang="braceml">
@@ -22,6 +30,12 @@
 		}
 
 		article class="prose min-w-0 max-w-3xl flex-1 dark:prose-invert prose-pre:bg-muted prose-pre:text-foreground prose-code:before:content-none prose-code:after:content-none" {
+			nav class="not-prose mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" aria-label={m.docs_guides()} {
+				span class="font-semibold" '{m.docs_guides()}:'
+				each guides as guide (guide.file) {
+					a href="https://github.com/pavlovt/braceml/blob/main/docs/{guide.file}" class="text-muted-foreground underline hover:text-foreground" '{guide.name}'
+				}
+			}
 			if getLocale() !== baseLocale {
 				p class="not-prose mb-6 rounded-md border bg-muted/50 px-4 py-2 text-sm" lang=bg '{m.docs_english_only()}'
 			}

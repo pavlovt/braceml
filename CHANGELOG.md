@@ -35,6 +35,21 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   to BraceML converter, moved here from pavlovt.github.io; and `docs/language.md` rendered as a docs page.
   Built with Tailwind, shadcn-svelte and Paraglide (English and Bulgarian). BraceML issues it turned up are
   listed in `playground/BUGS.md`. ([c597e44])
+- An Angular target: `@braceml/angular` compiles to Angular 17+ templates with `@if`, `@for` (tracked by key, or
+  by `$index`), `@switch`, `@let`, `ng-template` snippets rendered with `ngTemplateOutlet`, `<ng-content />`
+  for `@render children()`, `[x]` bindings and `{{ }}` interpolation, and `&#123;`, `&#125;` and `&#64;` for the
+  characters Angular reserves in text. i18n ICU messages (`{count, plural, …}`, `select`) are printed as they
+  are. Angular's own `(event)`, `[prop]` and `#ref` syntax passes through, and
+  Svelte-only features are errors that name the Angular form. `braceml build <dir> -t angular [--watch]` writes
+  `x.component.html` next to each `x.component.braceml`, and `-t angular` compiles one file.
+  `examples/todo-angular` is the todo app in Angular 22. (angular, cli)
+- A Vue target: `@braceml/vue` compiles to Vue 3 templates, with `v-if`/`v-else-if`/`v-else` and `v-for` on the
+  branch's element or on a `<template>`, `:x` bindings, `@click` for `onclick`, `v-model` for `bind:value`,
+  merged `:class` and `:style`, `v-html`, `<component :is>` (`component` is now a known tag), and snippets passed to a component as named slots.
+  `@braceml/vue/vite` compiles `<template lang="braceml">` in `.vue` files before the Vue plugin, with source
+  maps and hot reload. `braceml fmt`, the Prettier plugin, the language server (with the Vue rules) and the VS
+  Code extension work in `.vue` files, and `-t vue` compiles one file. `examples/todo-vue` is the todo app in
+  Vue. (vue, core, cli, language-server)
 
 ### Changed
 
@@ -57,6 +72,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   (C9) and self-closing SVG in the Svelte target (C10). The XML section lists the XML features BraceML already has.
 - A "Related projects" section in the README and the language guide lists the projects that write their
   templates in BraceML: the playground, brace-store, brace-cms and Kvesto. ([c852ef9])
+- `docs/angular.md` and `docs/vue.md` are full guides to the new targets, like the Svelte guide: setup, writing
+  templates, bindings, components and slots, blocks, i18n (Angular), options, troubleshooting and limitations.
+  `docs/language.md` specifies the targets in sections 5.4 and 5.5, and says how to write a literal brace. The
+  docs page of the playground links the Svelte, React, Angular and Vue guides above the language guide. `docs/llms.txt`, and so the reference `braceml agents` writes, covers `.vue` files and
+  Angular components. `docs/comparison.md` marks C10a, C11 and C12 done.
 
 ### Infrastructure
 
@@ -69,6 +89,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - Release with changesets/action v2, so git tags and GitHub releases are created again. v1 couldn't read the
   publish output of @changesets/cli v3, so 0.4.0 reached npm without tags or releases (they were added by
   hand). ([0685f80])
+- The markup printer takes a `MarkupDialect` for each target, so html, svelte, angular and vue share one printer;
+  html and svelte output is unchanged. `splitInterpolation()` and `splitList()` in core split `{expr}` text and
+  argument lists while skipping strings and template literals. The fixture targets and their validity checks
+  (Svelte compile, JSX parse, Angular `parseTemplate`, Vue `compileTemplate`) are listed once in
+  `tests/targets.ts`. `@angular/compiler` and `@vue/compiler-sfc` are new dev dependencies. (core)
 
 ## [0.4.0] - 2026-11-23
 

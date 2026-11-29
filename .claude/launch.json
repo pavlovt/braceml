@@ -8,6 +8,18 @@
       "port": 5173
     },
     {
+      "name": "todo-angular",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "braceml-example-todo-angular", "dev", "--port", "4200"],
+      "port": 4200
+    },
+    {
+      "name": "todo-vue",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "braceml-example-todo-vue", "dev", "--port", "5174", "--strictPort"],
+      "port": 5174
+    },
+    {
       "name": "site",
       "runtimeExecutable": "python",
       "runtimeArgs": ["-m", "http.server", "8081", "--directory", "D:/work/pavlovt.github.io"],

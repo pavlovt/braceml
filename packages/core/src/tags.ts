@@ -9,6 +9,8 @@ export const KNOWN_TAGS = new Set(
     'output p param picture pre progress q rp rt ruby s samp script search section select slot small ' +
     'source span strong style sub summary sup table tbody td template textarea tfoot th thead time ' +
     'title tr track u ul var video wbr ' +
+    // Vue's built-in dynamic component element
+    'component ' +
     // SVG
     'svg g defs symbol use path rect circle ellipse line polyline polygon text tspan textpath image ' +
     'clippath mask pattern marker lineargradient radialgradient stop filter foreignobject desc ' +

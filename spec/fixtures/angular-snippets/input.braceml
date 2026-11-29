@@ -1,0 +1,15 @@
+snippet row(user, index) {
+  li '{index}: {user.name}'
+}
+snippet empty() {
+  p 'Nothing here'
+}
+ul {
+  each users as u, i (u.id) {
+    @render row(u, i)
+  }
+}
+@render empty()
+section.card {
+  @render children()
+}

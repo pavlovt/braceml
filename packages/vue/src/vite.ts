@@ -1,0 +1,83 @@
+import { joinWithMap, parse, printMarkupTracked } from '@braceml/core';
+import type { MappedPiece } from '@braceml/core';
+import { vueDialect } from './index.js';
+
+export interface BraceMLPluginOptions {
+  /** value of the `lang` attribute to look for, default `braceml` */
+  lang?: string;
+  indent?: string;
+  allowUnknownTags?: boolean;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Replaces `<template lang="braceml">…</template>` in a .vue file with a plain
+ * `<template>` holding Vue markup, or returns null if there is none.
+ */
+export function transformVue(code: string, filename: string, options: BraceMLPluginOptions = {}) {
+  const lang = options.lang ?? 'braceml';
+  if (!code.includes('<template')) return null;
+  const pattern = new RegExp(`<template\\b([^>]*)\\blang=["']${escapeRegExp(lang)}["']([^>]*)>([\\s\\S]*?)<\\/template>`, 'g');
+
+  const pieces: MappedPiece[] = [];
+  let last = 0;
+  for (const match of code.matchAll(pattern)) {
+    const innerStart = match.index + match[0].indexOf('>') + 1;
+    // keep offsets, and so line numbers in error messages, pointing at the .vue file
+    const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[3];
+    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
+    const { code: markup, offsets } = printMarkupTracked(ast, {
+      target: vueDialect(ast),
+      source: padded,
+      filename,
+      indent: options.indent,
+    });
+    const attrs = (match[1] + match[2]).replace(/\s+/g, ' ').trimEnd();
+    pieces.push(
+      { start: last, end: match.index },
+      { code: `<template${attrs}>\n`, offsets: [null] },
+      { code: markup, offsets },
+      { code: '</template>', offsets: [null] },
+    );
+    last = match.index + match[0].length;
+  }
+  if (last === 0) return null;
+  pieces.push({ start: last, end: code.length });
+  return joinWithMap(code, pieces, filename);
+}
+
+/**
+ * Vite plugin. Compiles `<template lang="braceml">` in .vue files. Put it
+ * before the Vue plugin.
+ *
+ * ```js
+ * // vite.config.js
+ * import vue from '@vitejs/plugin-vue';
+ * import { braceml } from '@braceml/vue/vite';
+ * export default { plugins: [braceml(), vue()] };
+ * ```
+ */
+export function braceml(options: BraceMLPluginOptions = {}) {
+  return {
+    name: 'braceml-vue',
+    enforce: 'pre' as const,
+    transform(code: string, id: string) {
+      const filename = id.split('?')[0];
+      // only the whole .vue file; Vue's own sub-requests (?vue&type=…) come after this one
+      if (!filename.endsWith('.vue') || id.includes('?') || filename.includes('/node_modules/')) return null;
+      return transformVue(code, filename, options);
+    },
+    // the Vue plugin re-reads a changed file for hot updates, so it must see compiled markup too
+    handleHotUpdate(ctx: { file: string; read: () => string | Promise<string> }) {
+      if (!ctx.file.endsWith('.vue')) return;
+      const read = ctx.read;
+      ctx.read = async () => {
+        const code = await read();
+        return transformVue(code, ctx.file, options)?.code ?? code;
+      };
+    },
+  };
+}

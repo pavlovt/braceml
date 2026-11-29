@@ -1,5 +1,6 @@
 import { BraceMLError, parse, printMarkup, walk } from '@braceml/core';
 import { compileJsx } from '@braceml/react/compiler';
+import { vueDialect } from '@braceml/vue';
 import type { Template } from '@braceml/core';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { DiagnosticSeverity } from 'vscode-languageserver';
@@ -34,7 +35,7 @@ function checkRegion({ source, target }: Region, options: DiagnosticOptions): Pr
     const ast = parse(source, { allowUnknownTags: options.allowUnknownTags });
     // the printer rejects things the parser accepts, such as a void element with a body
     if (target === 'react') compileJsx(source, { allowUnknownTags: options.allowUnknownTags });
-    else printMarkup(ast, { target: 'svelte', source });
+    else printMarkup(ast, { target: target === 'vue' ? vueDialect(ast) : 'svelte', source });
     return lint(ast, source);
   } catch (err) {
     if (!(err instanceof BraceMLError)) throw err;

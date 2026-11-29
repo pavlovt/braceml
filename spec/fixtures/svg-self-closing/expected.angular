@@ -1,0 +1,16 @@
+<span class="icon">
+  <svg viewBox="0 0 24 24">
+    <path d="M4 12h16"></path>
+    <g class="dots">
+      @for (p of points; track $index) {
+        <circle [attr.cx]="p.x" [attr.cy]="p.y" r="1"></circle>
+      }
+    </g>
+    <g></g>
+    <foreignObject width="24" height="24">
+      <div class="label"></div>
+    </foreignObject>
+  </svg>
+</span>
+<svg class="empty"></svg>
+<span></span>

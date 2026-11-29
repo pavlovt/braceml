@@ -1,0 +1,15 @@
+<ng-template #row let-user="user" let-index="index">
+  <li>{{ index }}: {{ user.name }}</li>
+</ng-template>
+<ng-template #empty>
+  <p>Nothing here</p>
+</ng-template>
+<ul>
+  @for (u of users; track u.id; let i = $index) {
+    <ng-container *ngTemplateOutlet="row; context: { user: u, index: i }" />
+  }
+</ul>
+<ng-container *ngTemplateOutlet="empty" />
+<section class="card">
+  <ng-content />
+</section>

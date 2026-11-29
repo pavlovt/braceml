@@ -1,0 +1,1 @@
+'await' block is not supported by the 'angular' target. Use '@if (promise | async; as value)' in an Angular template

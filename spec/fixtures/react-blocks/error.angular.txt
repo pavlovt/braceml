@@ -1,0 +1,1 @@
+'@for' can't destructure '[id, name]' in the 'angular' target. Write 'each rows.filter(Boolean) as item' and '@const' inside the loop

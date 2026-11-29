@@ -1,0 +1,13 @@
+a.link(
+  href="/users/{id}"
+  title={name}
+  aria-label="Open {name}"
+  class="kind-{kind}"
+  class:active={on}
+  style:color={color}
+) 'Go'
+input disabled={busy} value=x
+svg viewBox="0 0 4 4" {
+  circle cx={x} cy="{y}" r=2
+}
+p "Sum: {a + b}, {x ? '}' : '{'}"

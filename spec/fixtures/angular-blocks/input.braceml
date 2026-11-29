@@ -1,0 +1,29 @@
+if items.length > 0 {
+  @const total = items.length
+  p '{total} items'
+  ul {
+    each items as item, i (item.id) {
+      li '{i}: {item.name}'
+    } else {
+      li 'None'
+    }
+  }
+} else if loading {
+  p 'Loading'
+} else {
+  p 'Empty'
+}
+switch mode {
+  case 'grid' {
+    p 'Grid'
+  }
+  default {
+    p 'List'
+  }
+}
+each tags as tag {
+  span '{tag}'
+}
+div.content {
+  @html body
+}

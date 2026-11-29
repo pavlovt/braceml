@@ -1,10 +1,12 @@
 # The BraceML language
 
 BraceML is a brace-based template language. You write elements the way you write SCSS
-rules: `{ }` wraps an element's children. It compiles to plain HTML, Svelte 5 and React.
+rules: `{ }` wraps an element's children. It compiles to plain HTML, Svelte 5, React,
+Angular and Vue.
 
 This page teaches the language first and then gives the full reference. For framework
-setup, see the [Svelte guide](svelte.md) and the [React guide](react.md).
+setup, see the [Svelte](svelte.md), [React](react.md), [Angular](angular.md) and
+[Vue](vue.md) guides.
 
 **Version:** 0.1 (draft)
 
@@ -42,8 +44,8 @@ npx @braceml/cli page.braceml
 </main>
 ```
 
-To use BraceML in an app, follow the [Svelte guide](svelte.md) or the
-[React guide](react.md).
+To use BraceML in an app, follow the [Svelte](svelte.md), [React](react.md),
+[Angular](angular.md) or [Vue](vue.md) guide.
 
 ## Concepts
 
@@ -131,7 +133,8 @@ if loading {
 ```
 
 The expressions are JavaScript. Plain `compileHtml` has no expressions, so blocks work in
-the `svelte` and `react` targets and in the html target's render functions (section 5.1).
+the `svelte`, `react`, `angular` and `vue` targets and in the html target's render functions
+(section 5.1).
 
 ## Cookbook
 
@@ -220,8 +223,9 @@ await load() {
 
 ### Vue and Angular templates
 
-The `html` target leaves framework attributes alone, so you can write Vue and Angular
-templates and hand the output to their compilers:
+The `angular` and `vue` targets (sections 5.4 and 5.5) translate blocks, text and
+attributes for you, and pass their own framework's attribute syntax through. The `html`
+target leaves both kinds alone, so it works for Vue and Angular templates too:
 
 ```svelte braceml
 button @click="save()" :disabled="busy" 'Vue'
@@ -318,6 +322,8 @@ the AST:
 | `html`   | `@braceml/html`   | available |
 | `svelte` | `@braceml/svelte` | available |
 | `react`  | `@braceml/react`  | available |
+| `angular`| `@braceml/angular`| available |
+| `vue`    | `@braceml/vue`    | available |
 
 ### 1. Lexical rules
 
@@ -469,8 +475,8 @@ Text is always quoted: `'...'` or `"..."`. To use the same quote inside a string
 escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
 
 Text is emitted **as is**, so it may contain entities (`&nbsp;`) and inline markup. In the
-`svelte` and `react` targets and in html render functions, `{expr}` inside text is an
-expression.
+`svelte`, `react`, `angular` and `vue` targets and in html render functions, `{expr}` inside
+text is an expression. For a literal brace in those targets, write `&#123;` or `&#125;`.
 
 #### 3.1 Triple-quoted text
 
@@ -768,6 +774,57 @@ This target produces a JSX expression.
   an HTML element.
 - Whitespace at the ends of a text node is kept. Line breaks between nodes are not, as
   in JSX.
+
+#### 5.4 angular
+
+This target produces an Angular 17+ template. See the [Angular guide](angular.md).
+
+- `if`, `each` and `switch` become `@if`, `@for` and `@switch`. `else` on an `each` becomes
+  `@empty`. A `case` with several values makes the `switch` an `@if` chain.
+- An `each` without a key tracks `$index`. `@for` can't destructure, so an array pattern is
+  an error.
+- `snippet row(user)` becomes `<ng-template #row let-user="user">`, and `@render row(u)` an
+  `ngTemplateOutlet` with the context `{ user: u }`: arguments are matched to the
+  snippet's parameters by name. `@render children()` becomes `<ng-content />`.
+- `@const` becomes `@let` (Angular 18.1). `@html` becomes `[innerHTML]` on its parent and
+  must be its only child.
+- `'Hi {name}'` becomes `Hi {{ name }}`. A literal `{`, `}` or `@` in text is printed as an
+  entity. An ICU message, a `{…}` that starts with a name, a comma and `plural`, `select`
+  or `selectordinal`, is printed as it is.
+- `x={e}` becomes `[x]="e"`, and `x="a {e}"` becomes `x="a {{ e }}"`. Names with a dash,
+  and all names inside `svg`, are bound as `attr.x`. `class={e}`, `class:x` and `style:x`
+  become `[class]`, `[class.x]` and `[style.x]`.
+- Angular's own `(event)`, `[prop]`, `[(model)]`, `*directive` and `#ref` pass through.
+  `onclick={fn}` and `bind:` are errors that suggest them.
+- `await`, `key`, `@debug`, spreads, `{@attach}`, `use:`, `transition:`, `svelte:` elements,
+  `doctype` and upper-case tags are errors. Components are written by their selector.
+- `braceml build <dir> -t angular` writes `x.component.html` next to each
+  `x.component.braceml`.
+
+#### 5.5 vue
+
+This target produces a Vue 3 template. See the [Vue guide](vue.md).
+
+- `if`, `else if` and `else` become `v-if`, `v-else-if` and `v-else`, and `each` becomes
+  `v-for` with `:key`. The directive goes on the branch's element when there is exactly
+  one, and on a `<template>` around the branch otherwise. `switch` becomes a `v-if` chain.
+- `else` on an `each` becomes a following `v-if="!xs?.length"`. `key` puts `:key` on its
+  only element. `svelte:element this={tag}` becomes `<component :is="tag">`.
+- A snippet that is a direct child of a component becomes `<template #name="{ a }">`.
+  `@render children()` becomes `<slot />`, and `@render name(a)` becomes
+  `<slot name="name" v-bind="{ a }" />`, so arguments must be names. Other snippets are
+  errors. Vue's `component` element is a known tag, so `component :is="view"` works too.
+- `@html` becomes `v-html` on its parent and must be its only child.
+- `'Hi {name}'` becomes `Hi {{ name }}`.
+- `x={e}` becomes `:x="e"`, `x="a {e}"` a template literal, `onclick={fn}` `@click="fn"`
+  and `{...props}` `v-bind="props"`. `class`, `class:x`, `style` and `style:x` merge into
+  `class`, `:class`, `style` and `:style`. `bind:value`, `bind:checked` and `bind:group`
+  become `v-model`, `bind:x` on a component `v-model:x`, and `bind:this` `ref`.
+- Vue's own `@event`, `:prop`, `v-*` and `#slot` attributes pass through.
+- `await`, `@const`, `@debug`, `{@attach}`, `use:`, `transition:`, other `svelte:`
+  elements and `doctype` are errors.
+- In `.vue` files, put the markup in `<template lang="braceml">` and use the Vite plugin
+  from `@braceml/vue/vite`.
 
 ### 6. Errors
 

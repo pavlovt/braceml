@@ -1,27 +1,37 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { compileAngular } from '@braceml/angular';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
 import { compileReact } from '@braceml/react/compiler';
 import { compileSvelte } from '@braceml/svelte';
+import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
+       braceml build <dir> -t angular [--watch]
        braceml convert <file.html> [options]
        braceml agents [file]              Add the BraceML reference to AGENTS.md
 
 Compile options:
-  -t, --target <html|svelte|react>   Output target (default: html)
+  -t, --target <html|svelte|react|angular|vue>
+                                     Output target (default: html)
   -o, --out <file>                   Write to a file instead of stdout
   --module                           With -t html: output an ES module that
                                      exports a render(data) function
   --components <dir>                 With --module: compile Name.braceml from
                                      <dir> into the module for each <Name> tag
                                      (repeat to search several directories)
+
+Build options:
+  -t angular                         Write x.component.html next to each
+                                     x.component.braceml under <dir>
+  --watch                            Rebuild a file when it changes
 
 Format options:
   --check                            Report unformatted files and change nothing
@@ -41,6 +51,7 @@ const { values, positionals } = parseArgs({
     out: { type: 'string', short: 'o' },
     check: { type: 'boolean' },
     module: { type: 'boolean' },
+    watch: { type: 'boolean' },
     components: { type: 'string', multiple: true },
     'class-attribute': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
@@ -76,7 +87,7 @@ function formatFiles(files: string[]): number {
   for (const file of files) {
     const kind = fileKind(file);
     if (!kind) {
-      console.error(`Can't format '${file}'. Use a .braceml, .svelte, .jsx or .tsx file.`);
+      console.error(`Can't format '${file}'. Use a .braceml, .svelte, .vue, .jsx or .tsx file.`);
       return 1;
     }
     const text = read(file);
@@ -94,10 +105,10 @@ function formatFiles(files: string[]): number {
 }
 
 function compile(file: string): number {
-  const compilers = { html: compileHtml, svelte: compileSvelte, react: compileReact } as const;
+  const compilers = { html: compileHtml, svelte: compileSvelte, react: compileReact, angular: compileAngular, vue: compileVue } as const;
   const target = values.target as keyof typeof compilers;
   if (!(target in compilers)) {
-    console.error(`Unknown target '${values.target}'. Use html, svelte or react.`);
+    console.error(`Unknown target '${values.target}'. Use html, svelte, react, angular or vue.`);
     return 1;
   }
   if (values.components && !values.module) {
@@ -117,6 +128,48 @@ function compile(file: string): number {
   return 0;
 }
 
+const COMPONENT_TEMPLATE = /\.component\.braceml$/;
+
+/** every x.component.braceml under dir, skipping node_modules and dot directories */
+function componentTemplates(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === 'node_modules' || entry.name.startsWith('.') ? [] : componentTemplates(path);
+    return COMPONENT_TEMPLATE.test(entry.name) ? [path] : [];
+  });
+}
+
+/** compiles one template next to itself; returns false and prints the error if it fails */
+function buildFile(file: string): boolean {
+  const out = file.replace(/\.braceml$/, '.html');
+  try {
+    writeFileSync(out, compileAngular(readFileSync(file, 'utf8'), { filename: file }));
+    console.log(`Wrote ${out}`);
+    return true;
+  } catch (err) {
+    if (!(err instanceof BraceMLError)) throw err;
+    console.error(err.message);
+    return false;
+  }
+}
+
+function build(dir: string): number {
+  if (values.target !== 'angular') {
+    console.error('braceml build works only with -t angular.');
+    return 1;
+  }
+  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  const failed = componentTemplates(dir).filter((file) => !buildFile(file)).length;
+  if (!values.watch) return failed ? 1 : 0;
+
+  console.log(`Watching ${dir} for changes to .component.braceml files`);
+  watch(dir, { recursive: true }, (_event, name) => {
+    const file = name && join(dir, name.toString());
+    if (file && COMPONENT_TEMPLATE.test(file) && existsSync(file) && !/(^|[\\/])node_modules[\\/]/.test(file)) buildFile(file);
+  });
+  return 0;
+}
+
 function agents(file = 'AGENTS.md'): number {
   const reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -133,7 +186,8 @@ function main(): number {
     return 0;
   }
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents'].includes(command)) return compile(command);
+  if (command === 'build' && rest.length === 1) return build(rest[0]);
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build'].includes(command)) return compile(command);
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }

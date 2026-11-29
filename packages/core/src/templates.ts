@@ -1,7 +1,7 @@
 import { format } from './format.js';
 import type { FormatOptions } from './format.js';
 
-export type FileKind = 'braceml' | 'svelte' | 'jsx';
+export type FileKind = 'braceml' | 'svelte' | 'vue' | 'jsx';
 
 /** BraceML source inside a file. */
 export interface TemplateRegion {
@@ -10,6 +10,7 @@ export interface TemplateRegion {
   source: string;
 }
 
+/** `<template lang="braceml">` in a .svelte or .vue file */
 const SVELTE_TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>([\s\S]*?)<\/template>/g;
 const JSX_TEMPLATE = /\bbraceml\s*`/g;
 
@@ -17,6 +18,7 @@ const JSX_TEMPLATE = /\bbraceml\s*`/g;
 export function fileKind(filename: string): FileKind | null {
   if (filename.endsWith('.braceml')) return 'braceml';
   if (filename.endsWith('.svelte')) return 'svelte';
+  if (filename.endsWith('.vue')) return 'vue';
   if (/\.[jt]sx$/.test(filename)) return 'jsx';
   return null;
 }
@@ -24,7 +26,7 @@ export function fileKind(filename: string): FileKind | null {
 /** .braceml files are one region; other files have one per template. */
 export function findTemplates(text: string, kind: FileKind): TemplateRegion[] {
   if (kind === 'braceml') return [{ start: 0, source: text }];
-  if (kind === 'svelte') {
+  if (kind === 'svelte' || kind === 'vue') {
     return [...text.matchAll(SVELTE_TEMPLATE)].map((m) => ({
       start: m.index + m[0].indexOf('>') + 1,
       source: m[1],

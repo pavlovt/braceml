@@ -1,0 +1,1 @@
+'{@attach}' is not supported by the 'vue' target. Use a custom directive (v-name)

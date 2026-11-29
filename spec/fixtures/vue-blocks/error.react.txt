@@ -1,0 +1,1 @@
+<svelte:element> is not supported by the 'react' target

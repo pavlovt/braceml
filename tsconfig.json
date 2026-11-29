@@ -28,6 +28,15 @@
       "@braceml/html": [
         "./packages/html/src/index.ts"
       ],
+      "@braceml/angular": [
+        "./packages/angular/src/index.ts"
+      ],
+      "@braceml/vue": [
+        "./packages/vue/src/index.ts"
+      ],
+      "@braceml/vue/vite": [
+        "./packages/vue/src/vite.ts"
+      ],
       "@braceml/svelte": [
         "./packages/svelte/src/index.ts"
       ],

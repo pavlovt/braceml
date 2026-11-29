@@ -2,7 +2,9 @@
 
 - `pnpm test` runs everything; `pnpm fixtures:update` regenerates spec/fixtures expected outputs (review the diff).
 - Language changes: update docs/language.md, add a fixture, then the parser in packages/core/src/parser.ts.
-- Targets print the AST; html and svelte share packages/core/src/printer.ts.
+- Targets print the AST; html, svelte, angular and vue share packages/core/src/printer.ts, each through a
+  `MarkupDialect` (html and svelte in printer.ts, the others in their packages). react has its own JSX printer.
+- A new target is one entry in tests/targets.ts, which the fixture tests and `pnpm fixtures:update` both read.
 - Every user-visible change adds a line under `## Unreleased` in the root CHANGELOG.md (Added, Changed, Fixed,
   Docs, Infrastructure), naming the package, as well as a changeset for the packages' own changelogs. Commit links
   are added for earlier commits, since a commit can't name its own hash. When the Version Packages PR is merged,
@@ -15,7 +17,7 @@
 # BraceML — reference for AI assistants
 
 > BraceML is a brace-based HTML template language. `{ }` wraps an element's children.
-> Text is always quoted. It compiles to HTML, Svelte 5 and React. Full spec:
+> Text is always quoted. It compiles to HTML, Svelte 5, React, Angular and Vue. Full spec:
 > https://github.com/pavlovt/braceml/blob/main/docs/language.md
 
 ## Rules
@@ -97,6 +99,39 @@ export function Users({ users }) {
 Needs `braceml()` from `@braceml/react/vite` before `react()` in the Vite config. Write
 `{x}`, never `${x}`. `class` and `onclick` are converted for HTML elements. On a component,
 write `onClick`. `bind:value` is an error: use `value={v} onchange={fn}`.
+
+## In a .vue file
+
+```vue
+<script setup>
+defineProps({ items: Array });
+</script>
+
+<template lang="braceml">
+  ul {
+    each items as item (item.id) {
+      li '{item.name}'
+    }
+  }
+</template>
+```
+
+Needs `braceml()` from `@braceml/vue/vite` before `vue()` in the Vite config. `onclick={fn}`
+becomes `@click`, `bind:value={v}` becomes `v-model`, and Vue's own `@click`, `:x` and `v-*`
+attributes pass through. A snippet is only allowed as a direct child of a component, where
+it becomes a slot: `snippet row(item) { }` is `<template #row="{ item }">`. `@render row(item)`
+is `<slot name="row" v-bind="{ item }" />`, so arguments must be names. `@const`, `await`
+and `@debug` are errors.
+
+## In an Angular component
+
+Write `x.component.braceml` and run `braceml build src -t angular --watch`, which writes the
+`x.component.html` the component loads with `templateUrl`. Blocks become `@if`, `@for` and
+`@switch`; `@const` becomes `@let`. Use Angular syntax for events and two-way binding:
+`(click)="save()"`, `[(ngModel)]="v"`; `onclick={fn}` and `bind:value` are errors.
+`x={e}` becomes `[x]="e"`. Components are written by their selector (`app-card`), never as
+upper-case tags. `each` can't destructure. Expressions are Angular expressions, so pipes
+work: `'{d | date}'`.
 
 ## Common mistakes
 

@@ -1,0 +1,1 @@
+'@for' can't destructure '[id, label]' in the 'angular' target. Write 'each rows as item' and '@const' inside the loop

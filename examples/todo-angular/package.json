@@ -1,0 +1,27 @@
+{
+  "name": "braceml-example-todo-angular",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "templates": "braceml build src -t angular",
+    "watch": "braceml build src -t angular --watch",
+    "dev": "braceml build src -t angular && ng serve",
+    "build": "braceml build src -t angular && ng build"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "rxjs": "^7.8.2",
+    "tslib": "^2.9.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@braceml/cli": "workspace:^",
+    "typescript": "~6.0.0"
+  }
+}

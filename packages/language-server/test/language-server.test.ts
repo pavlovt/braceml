@@ -25,6 +25,13 @@ describe('regions', () => {
     expect(doc.getText().slice(region.start, region.start + 5)).toBe("p 'x'");
     expect(rest).toEqual([]);
   });
+
+  it('checks templates in a Vue file against the vue target', () => {
+    const vue = TextDocument.create('file:///a.vue', 'vue', 1, `<template lang="braceml">\n  snippet row() { p }\n</template>`);
+    const [d] = getDiagnostics(vue);
+    expect(d.message).toContain("only supported as a direct child of a component in the 'vue' target");
+    expect(d.range.start.line).toBe(1);
+  });
 });
 
 describe('diagnostics', () => {

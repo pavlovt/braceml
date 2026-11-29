@@ -1,0 +1,24 @@
+if user {
+  h2 '{user.name}'
+  p '{user.email}'
+} else {
+  p 'Signed out'
+}
+ul {
+  each rows as [id, label], i {
+    li '{i}: {label}'
+    li.sep
+  } else {
+    li 'No rows'
+  }
+}
+key route {
+  section.page {
+    @html content
+  }
+}
+svelte:element this={tag} class="box" 'Dynamic'
+label {
+  input type=checkbox bind:checked={agreed}
+  ' I agree'
+}

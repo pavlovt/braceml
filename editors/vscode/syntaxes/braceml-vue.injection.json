@@ -1,0 +1,65 @@
+{
+  "scopeName": "braceml.vue.injection",
+  "injectionSelector": "L:source.vue -comment -string",
+  "patterns": [
+    {
+      "include": "#template"
+    }
+  ],
+  "repository": {
+    "template": {
+      "begin": "(<)(template)\\b(?=[^>]*\\blang\\s*=\\s*[\"']braceml[\"'])",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.vue"
+        },
+        "2": {
+          "name": "entity.name.tag.vue"
+        }
+      },
+      "end": "(</)(template)(>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.vue"
+        },
+        "2": {
+          "name": "entity.name.tag.vue"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.vue"
+        }
+      },
+      "patterns": [
+        {
+          "match": "([\\w:-]+)(=)(\"[^\"]*\"|'[^']*')",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.vue"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.vue"
+            },
+            "3": {
+              "name": "string.quoted.vue"
+            }
+          }
+        },
+        {
+          "begin": "(>)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.end.vue"
+            }
+          },
+          "end": "(?=</template>)",
+          "contentName": "source.braceml",
+          "patterns": [
+            {
+              "include": "source.braceml"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

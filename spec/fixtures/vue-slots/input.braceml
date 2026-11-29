@@ -1,0 +1,13 @@
+DataTable rows={rows} {
+  snippet header() {
+    th 'Name'
+  }
+  snippet row(item, index) {
+    td '{index}: {item.name}'
+  }
+  p 'Default content'
+}
+footer {
+  @render children()
+  @render actions(item, index)
+}

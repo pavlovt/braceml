@@ -559,7 +559,12 @@ Neither target changes the language, so the parser, the formatter and the gramma
 work beyond what is listed. Both targets print HTML-like markup, so they build on
 `printer.ts` like html and svelte, not on the JSX printer.
 
-#### C10a. Groundwork for both targets
+#### C10a. Groundwork for both targets. Done, in the next release
+
+`MarkupDialect` and `MarkupContext` in `printer.ts`, `splitInterpolation` and `splitList` in
+`interpolation.ts`, and the target registry in `tests/targets.ts`. A fixture can skip a
+target's validity check with a `<target>.no-check` file, as `framework-passthrough` does for
+Angular, whose parser rejects Vue's `:disabled`.
 
 1. **Target hooks in the markup printer.** `printer.ts` decides target behavior with
 `svelteOnly()` checks and inline Svelte syntax. Move each per-target decision (how a
@@ -581,7 +586,13 @@ printed as an attribute on it. The dialect gets a hook for it.
 register a validity check, like the existing Svelte compile check.
 *Done when:* adding a target is one line in each file.
 
-#### C11. Angular target
+#### C11. Angular target. Done, in the next release
+
+Specified in `docs/language.md` 5.4, with `docs/angular.md` and `examples/todo-angular`.
+Additions to the plan below: names inside `svg` are bound as `attr.x`, because SVG
+attributes aren't properties; `@render x()` without arguments needs no snippet in the same
+template, so a `TemplateRef` input works; and the language server still checks `.braceml`
+files with the Svelte rules.
 
 **Package.** `@braceml/angular`, exporting `compileAngular(source, options)` with the usual
 `filename`, `indent` and `allowUnknownTags` options. Output is Angular 17+ template syntax.
@@ -633,7 +644,13 @@ nothing, because `.braceml` files are already supported.
 *Done when:* all fixtures pass, every `expected.angular` parses, and a sample Angular app
 built with `ng build` renders a list, a form and a component with a projected template.
 
-#### C12. Vue target
+#### C12. Vue target. Done, in the next release
+
+Specified in `docs/language.md` 5.5, with `docs/vue.md` and `examples/todo-vue`.
+Additions to the plan below: a snippet named `children` becomes `#default`, `bind:x` on a
+component becomes `v-model:x`, and the Vite plugin wraps the Vue plugin's hot-update read,
+so hot reload sees compiled markup. The Prettier plugin needed no change: Prettier's Vue
+printer already hands `<template lang="braceml">` to it by language name.
 
 **Package.** `@braceml/vue`, exporting `compileVue(source, options)`, and
 `@braceml/vue/vite`, a plugin that runs before `@vitejs/plugin-vue` and replaces
@@ -800,7 +817,8 @@ needs its own approval.
 runtime template engine; these two make it practical for whole sites.
 4. **C9 unique attributes** and **C10 self-closing SVG** are done, in the next
 release.
-5. **C10a groundwork, then C11 Angular, then C12 Vue**, one target at a time. Angular goes
+5. **C10a groundwork, C11 Angular and C12 Vue are done**, in the next release. They were
+   built one target at a time. Angular goes
 first because its blocks map one to one, which tests the printer hooks on the easy
 case; Vue then adds the directive-on-element mapping. C13 follows each release.
 

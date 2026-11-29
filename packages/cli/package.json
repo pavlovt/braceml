@@ -34,11 +34,13 @@
     "braceml": "./dist/index.js"
   },
   "dependencies": {
+    "@braceml/angular": "workspace:^",
     "@braceml/convert": "workspace:^",
     "@braceml/core": "workspace:^",
     "@braceml/html": "workspace:^",
     "@braceml/react": "workspace:^",
-    "@braceml/svelte": "workspace:^"
+    "@braceml/svelte": "workspace:^",
+    "@braceml/vue": "workspace:^"
   },
   "publishConfig": {
     "access": "public"

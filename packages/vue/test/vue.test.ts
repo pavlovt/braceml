@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest';
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import { compileVue } from '@braceml/vue';
+import { transformVue } from '@braceml/vue/vite';
+
+const vue = (source: string) => compileVue(source).trimEnd();
+
+describe('compileVue', () => {
+  it('puts v-for and v-if on a <template> when a branch has several nodes', () => {
+    expect(vue("each xs as x (x.id) {\n  dt '{x.k}'\n  dd '{x.v}'\n}")).toBe(
+      '<template v-for="x in xs" :key="x.id">\n  <dt>{{ x.k }}</dt>\n  <dd>{{ x.v }}</dd>\n</template>',
+    );
+  });
+
+  it('uses a <template> when the element already has a v-if', () => {
+    expect(vue('if a { p v-if="b" }')).toBe('<template v-if="a">\n  <p v-if="b"></p>\n</template>');
+  });
+
+  it('parenthesizes the collection in the empty check', () => {
+    expect(vue("each xs.filter(f) as x { p } else { p 'none' }")).toContain('<p v-if="!(xs.filter(f))?.length">none</p>');
+  });
+
+  it('merges class and style directives into bindings', () => {
+    expect(vue('p.a class={c} class:is-on={on} style:--gap="{g}px"')).toBe(
+      `<p class="a" :class="[c, { 'is-on': on }]" :style="{ '--gap': \`\${g}px\` }"></p>`,
+    );
+  });
+
+  it('binds component props with v-model:name', () => {
+    expect(vue('Dialog bind:open={show}')).toBe('<Dialog v-model:open="show" />');
+  });
+
+  it('passes a snippet named children as the default slot', () => {
+    expect(vue("Card {\n  snippet children() {\n    p 'x'\n  }\n}")).toContain('<template #default>');
+  });
+
+  it.each([
+    ['snippet row() { p }', "A snippet is only supported as a direct child of a component in the 'vue' target"],
+    ['key k { p\n p }', "A 'key' block must contain exactly one element in the 'vue' target"],
+    ['if a { @const b = a }', "'@const' is not supported by the 'vue' target. Use a computed value in <script setup>"],
+    ['@debug x', "'@debug' is not supported by the 'vue' target"],
+    ['await p { }', "'await' block is not supported by the 'vue' target. Use <Suspense>"],
+    ['div use:tip', "'use:tip' is not supported by the 'vue' target. Use a custom directive (v-name)"],
+    ['div transition:fade', "'transition:fade' is not supported by the 'vue' target. Use <Transition>"],
+    ['div bind:clientWidth={w}', "'bind:clientWidth' is not supported by the 'vue' target"],
+    ['@render row(items[0])', "'@render' arguments must be variable names in the 'vue' target"],
+    ['svelte:head { title }', "<svelte:head> is not supported by the 'vue' target"],
+  ])('reports %s', (source, message) => {
+    expect(() => compileVue(source)).toThrow(message);
+  });
+});
+
+describe('vite plugin', () => {
+  const file = [
+    '<script setup>',
+    "const items = ['a'];",
+    '</script>',
+    '',
+    '<template lang="braceml">',
+    '  ul {',
+    "    each items as item { li '{item}' }",
+    '  }',
+    '</template>',
+    '',
+    '<style scoped>li { color: red; }</style>',
+  ].join('\n');
+
+  it('replaces <template lang="braceml"> with compiled markup and keeps the rest', () => {
+    const result = transformVue(file, '/src/List.vue')!;
+    expect(result.code).toBe(
+      [
+        '<script setup>',
+        "const items = ['a'];",
+        '</script>',
+        '',
+        '<template>',
+        '<ul>',
+        '  <li v-for="item in items">{{ item }}</li>',
+        '</ul>',
+        '</template>',
+        '',
+        '<style scoped>li { color: red; }</style>',
+      ].join('\n'),
+    );
+  });
+
+  it('maps generated lines back to the .vue file', () => {
+    const { code, map } = transformVue(file, '/src/List.vue')!;
+    const line = code.split('\n').findIndex((l) => l.includes('v-for')) + 1;
+    const pos = originalPositionFor(new TraceMap(map), { line, column: 2 });
+    expect(pos.line).toBe(7);
+  });
+
+  it('reports errors at their line in the .vue file', () => {
+    expect(() => transformVue('<template lang="braceml">\n  p {name}\n</template>', '/src/Bad.vue')).toThrow(/Bad\.vue:2/);
+  });
+
+  it('leaves files without a BraceML template alone', () => {
+    expect(transformVue('<template><p>hi</p></template>', '/src/Plain.vue')).toBeNull();
+  });
+});

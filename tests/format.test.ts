@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as prettier from 'prettier';
-import { format, formatTemplates, parse } from '@braceml/core';
+import { fileKind, format, formatTemplates, parse } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml } from '@braceml/html';
 import plugin from '@braceml/prettier-plugin';
@@ -131,6 +131,12 @@ describe('formatTemplates', () => {
     );
   });
 
+  it('formats blocks in a Vue file', () => {
+    const file = `<template lang="braceml">\n p 'x'\n</template>\n\n<script setup>\nconst  a = 1\n</script>\n`;
+    expect(fileKind('App.vue')).toBe('vue');
+    expect(formatTemplates(file, 'vue')).toBe(`<template lang="braceml">\n  p 'x'\n</template>\n\n<script setup>\nconst  a = 1\n</script>\n`);
+  });
+
   it('formats tagged templates in a JSX file', () => {
     const file = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return braceml`', "  p 'x'", '  `;', '}', ''].join('\n');
     const expected = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return braceml`', "    p 'x'", '  `;', '}', ''].join('\n');
@@ -147,6 +153,12 @@ describe('prettier plugin', () => {
   it('formats with Prettier options', async () => {
     const output = await prettier.format(`div {\np 'x'\n}`, { parser: 'braceml', plugins: [plugin], tabWidth: 4 });
     expect(output).toBe(`div {\n    p 'x'\n}\n`);
+  });
+
+  it('formats <template lang="braceml"> in .vue files through the Vue parser', async () => {
+    const source = `<template lang="braceml">\nul {\n      li 'a'\n }\n</template>\n`;
+    const output = await prettier.format(source, { parser: 'vue', plugins: [plugin] });
+    expect(output).toBe(`<template lang="braceml">\nul {\n  li 'a'\n}\n</template>\n`);
   });
 
   it('finds the parser from the file name', async () => {

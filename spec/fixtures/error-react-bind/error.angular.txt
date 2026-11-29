@@ -1,0 +1,1 @@
+'bind:value' is not supported by the 'angular' target. Write [(ngModel)]="email"

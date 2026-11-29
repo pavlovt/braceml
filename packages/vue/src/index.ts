@@ -1,0 +1,283 @@
+import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, switchToIf, walk } from '@braceml/core';
+import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
+
+export interface CompileVueOptions {
+  filename?: string;
+  /** indentation unit, default two spaces */
+  indent?: string;
+  /** accept any lower-case tag name (default false) */
+  allowUnknownTags?: boolean;
+}
+
+/** Compiles BraceML to a Vue 3 template. */
+export function compileVue(source: string, options: CompileVueOptions = {}): string {
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  return printMarkup(ast, { target: vueDialect(ast), source, filename: options.filename, indent: options.indent });
+}
+
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/** Vue's own attribute syntax, which passes through unchanged */
+const VUE_ATTRIBUTE = /^(@|:|v-|#)/;
+
+/** Svelte directives with no Vue equivalent, and what to write instead */
+const DIRECTIVE_HINTS: Record<string, string> = {
+  on: 'Write onclick={handler}',
+  use: 'Use a custom directive (v-name)',
+  transition: 'Use <Transition>',
+  in: 'Use <Transition>',
+  out: 'Use <Transition>',
+  animate: 'Use <TransitionGroup>',
+  let: 'Use a snippet with parameters',
+};
+
+const NAME = "'vue'";
+
+/** `{{ expr }}` for each expression in text */
+function text(value: string): string {
+  return splitInterpolation(value)
+    .map((p) => (p.kind === 'expression' ? `{{ ${p.value.trim()} }}` : p.value))
+    .join('');
+}
+
+/** a quoted value as a JavaScript expression: `/u/{id}` → `` `/u/${id}` `` */
+function literal(value: string): string {
+  const parts = splitInterpolation(value);
+  if (parts.length === 1 && parts[0].kind === 'expression') return parts[0].value.trim();
+  if (parts.every((p) => p.kind === 'text')) return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  const body = parts
+    .map((p) => (p.kind === 'expression' ? `\${${p.value.trim()}}` : p.value.replace(/[\\`]|\$(?=\{)/g, (c) => '\\' + c)))
+    .join('');
+  return '`' + body + '`';
+}
+
+const hasExpression = (value: string) => splitInterpolation(value).some((p) => p.kind === 'expression');
+
+/** an object key, quoted unless it is an identifier */
+const key = (name: string) => (IDENTIFIER.test(name) ? name : `'${name}'`);
+
+/** `row(a, b)` as the name and its parameter list */
+function snippetParts(signature: string): [string, string[]] {
+  const open = signature.indexOf('(');
+  return [signature.slice(0, open).trim(), splitList(signature.slice(open + 1, signature.lastIndexOf(')')))];
+}
+
+/** expressions and object entries for a :class or :style binding */
+function binding(expressions: string[], entries: string[]): string | null {
+  const items = [...expressions];
+  if (entries.length) items.push(`{ ${entries.join(', ')} }`);
+  if (items.length === 0) return null;
+  return items.length === 1 ? items[0] : `[${items.join(', ')}]`;
+}
+
+/** The Vue dialect for one template; it needs the template to know which snippets are component children. */
+export function vueDialect(ast: Template): MarkupDialect {
+  const slots = new Set<SnippetBlock>();
+  walk(ast, (node) => {
+    if (node.type === 'Element' && node.component) {
+      for (const child of node.children ?? []) if (child.type === 'Snippet') slots.add(child);
+    }
+  });
+
+  const unsupported = (ctx: MarkupContext, what: string, offset: number, hint?: string): never =>
+    ctx.fail(`${what} is not supported by the ${NAME} target${hint ? `. ${hint}` : ''}`, offset);
+
+  /** nodes with a directive: on the element when there is exactly one, otherwise on a <template> */
+  const withDirective = (ctx: MarkupContext, nodes: Node[], depth: number, extra: string[]): string[] => {
+    const [only] = nodes;
+    const free = (el: ElementNode) =>
+      !el.attributes.some((a) => 'name' in a && /^(v-if|v-else|v-else-if|v-for|key|:key)$/.test(a.name));
+    if (nodes.length === 1 && only.type === 'Element' && free(only)) return ctx.printElement(only, depth, extra);
+    const pad = ctx.pad(depth);
+    return [`${pad}<template ${extra.join(' ')}>`, ...ctx.printNodes(nodes, depth + 1), `${pad}</template>`];
+  };
+
+  const attribute = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
+    if (a.kind === 'spread') return `v-bind=${quoteAttr(a.expression)}`;
+    if (a.kind === 'attach') return unsupported(ctx, "'{@attach}'", a.loc.start, 'Use a custom directive (v-name)');
+    const { name } = a;
+    const expression = a.kind === 'expression' ? a.expression : null;
+
+    if (VUE_ATTRIBUTE.test(name)) {
+      if (a.kind === 'expression') return `${name}=${quoteAttr(a.expression)}`;
+      return a.value === null ? name : `${name}=${quoteAttr(a.value)}`;
+    }
+    if (el.name === 'svelte:element' && name === 'this') {
+      return a.kind === 'expression' ? `:is=${quoteAttr(a.expression)}` : `is=${quoteAttr(a.value ?? '')}`;
+    }
+
+    const colon = name.indexOf(':');
+    if (colon !== -1) {
+      const prefix = name.slice(0, colon);
+      const rest = name.slice(colon + 1);
+      if (prefix === 'bind') {
+        const value = expression ?? rest;
+        if (rest === 'this') {
+          if (!IDENTIFIER.test(value)) ctx.fail(`'bind:this' needs a variable name in the ${NAME} target`, a.loc.start);
+          return `ref=${quoteAttr(value)}`;
+        }
+        if (['value', 'checked', 'group'].includes(rest)) return `v-model=${quoteAttr(value)}`;
+        if (el.component) return `v-model:${rest}=${quoteAttr(value)}`;
+        return unsupported(ctx, `'${name}'`, a.loc.start, `Write :${rest}="${value}" and an event handler`);
+      }
+      if (DIRECTIVE_HINTS[prefix]) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
+    }
+
+    if (a.kind === 'expression') {
+      if (/^on[a-z]+$/.test(name)) return `@${name.slice(2)}=${quoteAttr(a.expression)}`;
+      return `:${name}=${quoteAttr(a.expression)}`;
+    }
+    if (a.value === null) return name;
+    if (hasExpression(a.value)) return `:${name}=${quoteAttr(literal(a.value))}`;
+    return `${name}=${quoteAttr(a.value)}`;
+  };
+
+  return {
+    name: 'vue',
+
+    selfClosing: (el, inSvg) => el.component || inSvg,
+
+    elementName(el, ctx) {
+      if (el.name === 'svelte:element') return 'component';
+      if (el.name.includes(':')) unsupported(ctx, `<${el.name}>`, el.loc.start);
+      return el.name;
+    },
+
+    printText: (value) => text(value),
+
+    innerHtml: (expression) => `v-html=${quoteAttr(expression)}`,
+
+    printAttributes(el, ctx) {
+      const parts: string[] = [];
+      if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
+
+      // class and class:name merge into class and :class; style and style:name into style and :style
+      const classes = [...el.classes];
+      const classExpressions: string[] = [];
+      const classEntries: string[] = [];
+      const styles: string[] = [];
+      const styleExpressions: string[] = [];
+      const styleEntries: string[] = [];
+      const rest: Attribute[] = [];
+
+      for (const a of el.attributes) {
+        if (!('name' in a)) {
+          rest.push(a);
+          continue;
+        }
+        const value = a.kind === 'expression' ? a.expression : a.value;
+        if (a.name === 'class') {
+          if (a.kind === 'expression') classExpressions.push(a.expression);
+          else if (a.value && hasExpression(a.value)) classExpressions.push(literal(a.value));
+          else if (a.value) classes.push(a.value);
+        } else if (a.name.startsWith('class:')) {
+          const name = a.name.slice('class:'.length);
+          classEntries.push(`${key(name)}: ${a.kind === 'expression' ? a.expression : a.value === null ? name : literal(a.value)}`);
+        } else if (a.name === 'style') {
+          if (a.kind === 'expression') styleExpressions.push(a.expression);
+          else if (a.value && hasExpression(a.value)) styleExpressions.push(literal(a.value));
+          else if (a.value) styles.push(a.value);
+        } else if (a.name.startsWith('style:')) {
+          const name = a.name.slice('style:'.length);
+          styleEntries.push(`${key(name)}: ${a.kind === 'expression' ? a.expression : value === null ? name : literal(a.value!)}`);
+        } else rest.push(a);
+      }
+
+      if (classes.length) parts.push(`class=${quoteAttr(classes.join(' '))}`);
+      const classBinding = binding(classExpressions, classEntries);
+      if (classBinding) parts.push(`:class=${quoteAttr(classBinding)}`);
+      if (styles.length) parts.push(`style=${quoteAttr(styles.join('; '))}`);
+      const styleBinding = binding(styleExpressions, styleEntries);
+      if (styleBinding) parts.push(`:style=${quoteAttr(styleBinding)}`);
+
+      for (const a of rest) {
+        const printed = attribute(ctx, el, a);
+        if (printed) parts.push(printed);
+      }
+      return parts;
+    },
+
+    printBlock(node, depth, ctx) {
+      const pad = ctx.pad(depth);
+      switch (node.type) {
+        case 'Doctype':
+          return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
+
+        case 'If':
+          return node.branches.flatMap((b, i) => {
+            const directive = i === 0 ? `v-if=${quoteAttr(b.test!)}` : b.test !== null ? `v-else-if=${quoteAttr(b.test)}` : 'v-else';
+            return withDirective(ctx, b.children, depth, [directive]);
+          });
+
+        case 'Switch':
+          return this.printBlock(switchToIf(node), depth, ctx);
+
+        case 'Each': {
+          const pattern = node.pattern || '$item';
+          const alias = node.index ? `(${pattern}, ${node.index})` : IDENTIFIER.test(pattern) ? pattern : `(${pattern})`;
+          const extra = [`v-for=${quoteAttr(`${alias} in ${node.collection}`)}`];
+          if (node.key !== null) extra.push(`:key=${quoteAttr(node.key)}`);
+          const out = withDirective(ctx, node.children, depth, extra);
+          if (node.fallback) {
+            const collection = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
+            out.push(...withDirective(ctx, node.fallback, depth, [`v-if=${quoteAttr(`!${collection}?.length`)}`]));
+          }
+          return out;
+        }
+
+        case 'Key': {
+          const [only, ...others] = node.children.filter((n) => n.type !== 'Comment');
+          if (only?.type !== 'Element' || others.length) {
+            return ctx.fail(`A 'key' block must contain exactly one element in the ${NAME} target`, node.loc.start);
+          }
+          return ctx.printElement(only, depth, [`:key=${quoteAttr(node.expression)}`]);
+        }
+
+        case 'Await':
+          return unsupported(ctx, "'await' block", node.loc.start, 'Use <Suspense> with an async component');
+
+        case 'Snippet': {
+          const [name, params] = snippetParts(node.signature);
+          if (!slots.has(node)) {
+            ctx.fail(
+              `A snippet is only supported as a direct child of a component in the ${NAME} target. Move '${name}' into a component`,
+              node.loc.start,
+            );
+          }
+          const bad = params.find((p) => !IDENTIFIER.test(p));
+          if (bad) ctx.fail(`Snippet parameter '${bad}' is not supported by the ${NAME} target. Use plain names`, node.loc.start);
+          const slot = name === 'children' ? 'default' : name;
+          const props = params.length ? `=${quoteAttr(`{ ${params.join(', ')} }`)}` : '';
+          return [`${pad}<template #${slot}${props}>`, ...ctx.printNodes(node.children, depth + 1), `${pad}</template>`];
+        }
+
+        case 'Special':
+          switch (node.kind) {
+            case 'render': {
+              const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
+              if (!call) return ctx.fail(`'@render ${node.expression}' must call a snippet by name in the ${NAME} target`, node.loc.start);
+              const [, name, , list] = call;
+              const args = splitList(list);
+              const bad = args.find((arg) => !IDENTIFIER.test(arg));
+              if (bad) {
+                ctx.fail(
+                  `'@render' arguments must be variable names in the ${NAME} target, because they become slot props of the same name. Use '@const' for '${bad}'`,
+                  node.loc.start,
+                );
+              }
+              const attrs = [];
+              if (name !== 'children') attrs.push(`name=${quoteAttr(name)}`);
+              if (args.length) attrs.push(`v-bind=${quoteAttr(`{ ${args.join(', ')} }`)}`);
+              return [`${pad}<slot${attrs.map((a) => ' ' + a).join('')} />`];
+            }
+            case 'html':
+              return ctx.fail(`'@html' must be the only child of an HTML element in the ${NAME} target`, node.loc.start);
+            case 'const':
+              return unsupported(ctx, "'@const'", node.loc.start, 'Use a computed value in <script setup>');
+            case 'debug':
+              return unsupported(ctx, "'@debug'", node.loc.start);
+          }
+      }
+    },
+  };
+}

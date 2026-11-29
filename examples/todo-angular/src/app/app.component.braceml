@@ -1,0 +1,40 @@
+main.app {
+  h1 'Todos'
+
+  form.new-todo (ngSubmit)="add()" {
+    input(
+      name=text
+      [ngModel]="text()"
+      (ngModelChange)="text.set($event)"
+      placeholder="What needs doing?"
+      aria-label="New todo"
+    )
+    button type=submit disabled={!text().trim()} 'Add'
+  }
+
+  snippet label(todo) {
+    span class:done={todo.done} '{todo.text}'
+  }
+
+  ul.todos {
+    each visible() as todo (todo.id) {
+      app-todo-item [todo]="todo" (toggle)="toggle(todo.id)" (delete)="remove(todo.id)" {
+        @render label(todo)
+      }
+    } else {
+      li.todo 'Nothing here'
+    }
+  }
+
+  .toolbar {
+    span '{remaining()} left'
+    .filters {
+      each filters as name (name) {
+        button type=button class:selected={name === filter()} (click)="filter.set(name)" '{name}'
+      }
+    }
+    if remaining() < todos().length {
+      button type=button (click)="clearDone()" 'Clear done'
+    }
+  }
+}

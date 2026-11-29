@@ -1,0 +1,27 @@
+@if (items.length > 0) {
+  @let total = items.length;
+  <p>{{ total }} items</p>
+  <ul>
+    @for (item of items; track item.id; let i = $index) {
+      <li>{{ i }}: {{ item.name }}</li>
+    } @empty {
+      <li>None</li>
+    }
+  </ul>
+} @else if (loading) {
+  <p>Loading</p>
+} @else {
+  <p>Empty</p>
+}
+@switch (mode) {
+  @case ('grid') {
+    <p>Grid</p>
+  }
+  @default {
+    <p>List</p>
+  }
+}
+@for (tag of tags; track $index) {
+  <span>{{ tag }}</span>
+}
+<div class="content" [innerHTML]="body"></div>

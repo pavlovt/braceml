@@ -1,0 +1,1 @@
+'doctype' is not supported by the 'vue' target. Put it in index.html

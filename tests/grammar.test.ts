@@ -116,7 +116,50 @@ async function tokenizeMarkdown(lines: string[]) {
   return out;
 }
 
+async function tokenizeVue(lines: string[]) {
+  await oniguruma.loadWASM(readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm')).buffer).catch(() => {});
+  const url = new URL('../editors/vscode/syntaxes/braceml-vue.injection.json', import.meta.url);
+  const sources: Record<string, unknown> = {
+    'source.braceml': vsctm.parseRawGrammar(readFileSync(grammarPath, 'utf8'), grammarPath.pathname),
+    'source.js': JS_STUB,
+    'source.vue': vsctm.parseRawGrammar(
+      JSON.stringify({ scopeName: 'source.vue', patterns: [{ match: '\\bplain\\b', name: 'markup.plain' }] }),
+      'vue.json',
+    ),
+    'braceml.vue.injection': vsctm.parseRawGrammar(readFileSync(url, 'utf8'), url.pathname),
+  };
+  const registry = new vsctm.Registry({
+    onigLib: Promise.resolve({
+      createOnigScanner: (s: string[]) => new oniguruma.OnigScanner(s),
+      createOnigString: (s: string) => new oniguruma.OnigString(s),
+    }),
+    loadGrammar: async (scope: string) => (sources[scope] ?? null) as never,
+    getInjections: (scope: string) => (scope === 'source.vue' ? ['braceml.vue.injection'] : []),
+  });
+  const grammar = (await registry.loadGrammar('source.vue'))!;
+  let state = vsctm.INITIAL;
+  const out: [string, string][] = [];
+  for (const line of lines) {
+    const r = grammar.tokenizeLine(line, state);
+    for (const t of r.tokens) {
+      const text = line.slice(t.startIndex, t.endIndex);
+      if (text.trim()) out.push([text.trim(), t.scopes[t.scopes.length - 1]]);
+    }
+    state = r.ruleStack;
+  }
+  return out;
+}
+
 describe('TextMate grammar', () => {
+  it('highlights <template lang="braceml"> in Vue files', async () => {
+    const tokens = await tokenizeVue(['<template lang="braceml">', '  if open {', "    p 'Hi'", '  }', '</template>', 'plain']);
+    const scopesOf = (text: string) => tokens.filter(([t]) => t === text).map(([, s]) => s);
+    expect(scopesOf('if')).toEqual(['keyword.control.flow.braceml']);
+    expect(scopesOf('p')).toEqual(['entity.name.tag.braceml']);
+    // the template ends at </template>
+    expect(scopesOf('plain')).toEqual(['markup.plain']);
+  });
+
   it('highlights braceml code blocks in Markdown', async () => {
     const tokens = await tokenizeMarkdown(['plain', '```braceml', 'if open {', "  p 'Hi'", '}', '```', 'if plain']);
     const scopesOf = (text: string) => tokens.filter(([t]) => t === text).map(([, s]) => s);
