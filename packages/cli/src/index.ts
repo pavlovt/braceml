@@ -16,8 +16,8 @@ import { check, findProjectRoot } from './check.js';
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch]
-       braceml check [dir] [--watch]      Type-check a Svelte or Vue project with
-                                          svelte-check or vue-tsc
+       braceml check [dir] [--watch]      Type-check a Svelte, Vue or Angular project
+                                          with svelte-check, vue-tsc or ngc
        braceml convert <file.html> [options]
        braceml agents [file]              Add the BraceML reference to AGENTS.md
 
@@ -190,7 +190,7 @@ function agents(file = 'AGENTS.md'): number {
 
 function checkProject(dir = '.'): Promise<number> {
   const root = findProjectRoot(dir);
-  if (!root) throw new CliError(`No Svelte or Vue project (svelte.config.js, or a package.json that depends on svelte or vue) found in '${dir}' or above it.`);
+  if (!root) throw new CliError(`No Svelte, Vue or Angular project (svelte.config.js, angular.json, or a package.json that depends on svelte or vue) found in '${dir}' or above it.`);
   const args = [
     ...(values.threshold ? ['--threshold', values.threshold] : []),
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),

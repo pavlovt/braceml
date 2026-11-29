@@ -1,16 +1,19 @@
 /**
  * `braceml check`: type-checks a project's BraceML templates with the project's own
  * checker. svelte-check and vue-tsc don't run preprocessors, so they run on a copy of
- * the project in which every `<template lang="braceml">` block is compiled, and each
- * diagnostic is reported at the BraceML source.
+ * the project in which every `<template lang="braceml">` block is compiled. Angular reads
+ * the `.component.html` files `braceml build` writes, so ngc runs on the project itself.
+ * Each diagnostic is reported at the BraceML source.
  */
 import { spawn, spawnSync } from 'node:child_process';
+import type { StdioOptions } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { Segment } from '@braceml/core';
+import { compileAngularWithMap } from '@braceml/angular';
 import { compileSvelteFile } from '@braceml/svelte';
 import { transformVue } from '@braceml/vue/vite';
 
@@ -27,7 +30,7 @@ const SKIP_PATHS = [join('.svelte-kit', 'output')];
 const KIT_TSCONFIG = 'tsconfig.braceml.json';
 const TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
 
-export type ProjectKind = 'svelte' | 'vue';
+export type ProjectKind = 'svelte' | 'vue' | 'angular';
 
 export interface CheckOptions {
   watch?: boolean;
@@ -45,7 +48,7 @@ interface Mirrored {
 
 /** the file types each kind compiles, and how */
 type Compile = (source: string, filename: string) => { code: string; segments: Segment[][] } | null;
-const COMPILERS: Record<ProjectKind, { extension: string; compile: Compile }> = {
+const COMPILERS: Record<'svelte' | 'vue', { extension: string; compile: Compile }> = {
   svelte: { extension: '.svelte', compile: (source, filename) => compileSvelteFile(source, { filename }) },
   vue: { extension: '.vue', compile: (source, filename) => transformVue(source, filename) },
 };
@@ -58,6 +61,7 @@ function dependencies(dir: string): Record<string, string> | null {
 
 /** what kind of project `dir` is, or null when it is none braceml check knows */
 export function projectKind(dir: string): ProjectKind | null {
+  if (existsSync(join(dir, 'angular.json'))) return 'angular';
   if (['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'].some((f) => existsSync(join(dir, f)))) return 'svelte';
   const deps = dependencies(dir);
   if (!deps) return null;
@@ -67,7 +71,7 @@ export function projectKind(dir: string): ProjectKind | null {
   return null;
 }
 
-/** the nearest directory at or above `from` that is a Svelte or Vue project */
+/** the nearest directory at or above `from` that is a Svelte, Vue or Angular project */
 export function findProjectRoot(from: string): string | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
     if (projectKind(dir)) return dir;
@@ -75,7 +79,16 @@ export function findProjectRoot(from: string): string | null {
   }
 }
 
-class Mirror {
+/** where the checker's positions are in the BraceML source */
+interface SourceMapper {
+  readonly root: string;
+  /** BraceML errors found while compiling, by file relative to the root */
+  readonly compileErrors: Map<string, BraceMLError>;
+  /** a file the checker named, and a 0-based position in it, as a file and 1-based position in the source */
+  locate(name: string, line: number, character: number): { rel: string; line: number; column: number };
+}
+
+class Mirror implements SourceMapper {
   readonly dir: string;
   readonly files = new Map<string, Mirrored>();
   /** BraceML errors found while compiling, reported like the checker's own */
@@ -83,7 +96,7 @@ class Mirror {
 
   constructor(
     readonly root: string,
-    private readonly kind: ProjectKind,
+    private readonly kind: 'svelte' | 'vue',
   ) {
     this.dir = join(root, MIRROR);
     mkdirSync(this.dir, { recursive: true });
@@ -178,10 +191,9 @@ class Mirror {
     return { line: line + 1, column: character + 1 };
   }
 
-  /** a path the checker printed, relative to the project */
-  relative(name: string): string {
-    const path = isAbsolute(name) ? name : join(this.dir, name);
-    return relative(this.dir, path);
+  locate(name: string, line: number, character: number): { rel: string; line: number; column: number } {
+    const rel = relative(this.dir, isAbsolute(name) ? name : join(this.dir, name));
+    return { rel, ...this.position(rel, line, character) };
   }
 
   /** keeps the copy up to date while the checker watches it */
@@ -203,7 +215,7 @@ class Report {
   private readonly files = new Set<string>();
 
   constructor(
-    private readonly mirror: Mirror,
+    private readonly mirror: SourceMapper,
     private readonly tool: string,
     private readonly log: (line: string) => void,
   ) {}
@@ -217,9 +229,8 @@ class Report {
 
   /** a diagnostic at a 0-based line and character of a file in the mirror */
   add(error: boolean, name: string, line: number, character: number, message: string): void {
-    const rel = this.mirror.relative(name);
-    const at = this.mirror.position(rel, line, character);
-    this.print(error ? 'Error' : 'Warn', rel, at.line, at.column, message);
+    const at = this.mirror.locate(name, line, character);
+    this.print(error ? 'Error' : 'Warn', at.rel, at.line, at.column, message);
   }
 
   summary(): void {
@@ -263,14 +274,17 @@ function svelteKitSync(root: string): void {
 }
 
 /** runs a checker on the mirror and feeds each line of its output to `onLine` */
-function run(mirror: Mirror, args: string[], onLine: (line: string) => void): Promise<number | null> {
+function run(cwd: string, args: string[], onLine: (line: string) => void, stderr = false): Promise<number | null> {
   return new Promise((done, fail) => {
-    const child = spawn(process.execPath, args, { cwd: mirror.dir, stdio: ['ignore', 'pipe', 'inherit'] });
+    const stdio: StdioOptions = ['ignore', 'pipe', stderr ? 'pipe' : 'inherit'];
+    const child = spawn(process.execPath, args, { cwd, stdio, env: { ...process.env, FORCE_COLOR: '0' } });
+    // ngc prints its diagnostics to stderr
+    if (stderr) createInterface({ input: child.stderr! }).on('line', onLine);
     // a checker in watch mode would outlive braceml check
     const stop = () => child.kill();
     process.on('exit', stop);
     child.on('error', fail);
-    createInterface({ input: child.stdout }).on('line', onLine);
+    createInterface({ input: child.stdout! }).on('line', onLine);
     child.on('close', (code) => {
       process.off('exit', stop);
       done(code);
@@ -303,7 +317,7 @@ async function checkSvelte(mirror: Mirror, report: Report, options: CheckOptions
   }
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
 
-  const code = await run(mirror, args, (line) => {
+  const code = await run(mirror.dir, args, (line) => {
     const body = line.replace(/^\d+ /, '');
     if (body.startsWith('START')) report.start();
     else if (body.startsWith('COMPLETED')) report.summary();
@@ -337,7 +351,7 @@ async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): 
     pending = null;
   };
   report.start();
-  const code = await run(mirror, args, (line) => {
+  const code = await run(mirror.dir, args, (line) => {
     const d = TSC_DIAGNOSTIC.exec(line);
     if (d) {
       flush();
@@ -356,6 +370,92 @@ async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): 
   return code !== 0 || report.failed ? 1 : 0;
 }
 
+/** every x.component.braceml under the project, as its BraceML source and the template's source map */
+class AngularTemplates implements SourceMapper {
+  readonly compileErrors = new Map<string, BraceMLError>();
+  private readonly maps = new Map<string, { braceml: string; source: string; segments: Segment[][] }>();
+
+  constructor(readonly root: string) {}
+
+  /** writes x.component.html next to each x.component.braceml, as `braceml build` does */
+  build(): void {
+    this.compileErrors.clear();
+    this.maps.clear();
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const path = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          if (!SKIP.has(entry.name) && !entry.name.startsWith('.')) walk(path);
+        } else if (entry.name.endsWith('.component.braceml')) {
+          const braceml = relative(this.root, path);
+          const source = readFileSync(path, 'utf8');
+          try {
+            const { code, segments } = compileAngularWithMap(source, { filename: path });
+            const html = path.replace(/\.braceml$/, '.html');
+            if (!existsSync(html) || readFileSync(html, 'utf8') !== code) writeFileSync(html, code);
+            this.maps.set(relative(this.root, html), { braceml, source, segments });
+          } catch (err) {
+            if (!(err instanceof BraceMLError)) throw err;
+            this.compileErrors.set(braceml, err);
+          }
+        }
+      }
+    };
+    walk(this.root);
+  }
+
+  locate(name: string, line: number, character: number): { rel: string; line: number; column: number } {
+    const rel = relative(this.root, isAbsolute(name) ? name : join(this.root, name));
+    const map = this.maps.get(rel);
+    const offset = map ? originalOffset(map.segments, line, character) : null;
+    if (!map || offset === null) return { rel, line: line + 1, column: character + 1 };
+    return { rel: map.braceml, ...positionAt(map.source, offset) };
+  }
+}
+
+/** the tsconfig the Angular build uses, from angular.json */
+function angularTsconfig(root: string): string {
+  const config = JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8'));
+  for (const project of Object.values<{ architect?: { build?: { options?: { tsConfig?: string } } } }>(config.projects ?? {})) {
+    const tsconfig = project.architect?.build?.options?.tsConfig;
+    if (tsconfig) return tsconfig;
+  }
+  return existsSync(join(root, 'tsconfig.app.json')) ? 'tsconfig.app.json' : 'tsconfig.json';
+}
+
+/** `src/app/app.component.html:12:23 - error TS2322: Type 'string' is not assignable…` */
+const NGC_DIAGNOSTIC = /^(\S.*?):(\d+):(\d+) - (error|warning) ((?:TS|NG)-?\d+): (.*)$/;
+const ANSI = /\x1b\[[0-9;]*m/g;
+
+async function checkAngular(templates: AngularTemplates, report: Report, options: CheckOptions): Promise<number> {
+  const ngc = bin(templates.root, '@angular/compiler-cli', 'ngc', '@angular/compiler-cli');
+  const args = [ngc, '-p', angularTsconfig(templates.root), '--noEmit', ...(options.args ?? [])];
+  const once = async () => {
+    templates.build();
+    report.start();
+    const code = await run(templates.root, args, (line) => {
+      const d = NGC_DIAGNOSTIC.exec(line.replace(ANSI, ''));
+      if (d) report.add(d[4] === 'error', d[1], Number(d[2]) - 1, Number(d[3]) - 1, `${d[6]} (${d[5].toLowerCase()})`);
+    }, true);
+    report.summary();
+    return code !== 0 || report.failed ? 1 : 0;
+  };
+  if (!options.watch) return once();
+
+  // ngc has no watch mode that reads the templates again, so the whole check runs again on a
+  // change. The watcher starts first, so a change during the first run isn't missed.
+  let timer: NodeJS.Timeout | undefined;
+  let running = Promise.resolve(0);
+  watch(templates.root, { recursive: true }, (_event, name) => {
+    const rel = name?.toString() ?? '';
+    if (!/\.(braceml|ts|json)$/.test(rel) || SKIP.has(rel.split(/[\\/]/)[0])) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => (running = running.then(once)), 200);
+  });
+  running = once();
+  return new Promise(() => {});
+}
+
 /**
  * Checks the project at `root`. Resolves with the checker's exit code, or, with `watch`,
  * keeps running.
@@ -363,7 +463,11 @@ async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): 
 export function check(root: string, options: CheckOptions = {}): Promise<number> {
   const log = options.log ?? ((line: string) => console.log(line));
   const kind = projectKind(root);
-  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte or Vue project.`));
+  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue or Angular project.`));
+  if (kind === 'angular') {
+    const templates = new AngularTemplates(root);
+    return checkAngular(templates, new Report(templates, 'ngc', log), options);
+  }
   if (kind === 'svelte') svelteKitSync(root);
   const mirror = new Mirror(root, kind);
   mirror.sync();

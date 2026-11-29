@@ -141,3 +141,61 @@ describe('braceml check in a Vue project', () => {
     expect(output).toContain('vue-tsc found 0 errors and 0 warnings');
   }, 60_000);
 });
+
+describe('braceml check in an Angular project', () => {
+  // inside the Angular example, so the project resolves @angular/* from its node_modules
+  const ngBase = fileURLToPath(new URL('../examples/todo-angular/.check-tmp/', import.meta.url));
+  afterAll(() => rmSync(ngBase, { recursive: true, force: true }));
+
+  function ngProject(name: string, template: string): string {
+    const dir = join(ngBase, name);
+    const files: Record<string, string> = {
+      'angular.json': JSON.stringify({ projects: { app: { architect: { build: { options: { tsConfig: 'tsconfig.json' } } } } } }),
+      'tsconfig.json': JSON.stringify({
+        compilerOptions: { strict: true, target: 'ES2022', module: 'preserve', moduleResolution: 'bundler', skipLibCheck: true },
+        angularCompilerOptions: { strictTemplates: true },
+        files: ['src/main.ts'],
+      }),
+      'src/main.ts': "import { AppComponent } from './app.component';\nexport { AppComponent };\n",
+      'src/app.component.ts': [
+        "import { Component, Input } from '@angular/core';",
+        '',
+        "@Component({ selector: 'app-title', template: '<h2>{{ text }}</h2>' })",
+        'export class TitleComponent {',
+        '  @Input({ required: true }) text!: string;',
+        '}',
+        '',
+        "@Component({ selector: 'app-root', templateUrl: './app.component.html', imports: [TitleComponent] })",
+        'export class AppComponent {',
+        '  count = 0;',
+        '}',
+        '',
+      ].join('\n'),
+      'src/app.component.braceml': template,
+    };
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(join(dir, file, '..'), { recursive: true });
+      writeFileSync(join(dir, file), text);
+    }
+    return dir;
+  }
+
+  it('builds the templates, runs ngc and reports errors at the .braceml source', async () => {
+    const dir = ngProject('errors', ["div {", "  p 'Clicked {cuont} times'", '  app-title text={count}', '}', ''].join('\n'));
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain(`${join(dir, 'src', 'app.component.braceml')}:2:15\nError: Property 'cuont' does not exist`);
+    expect(output).toContain(`${join(dir, 'src', 'app.component.braceml')}:3:13\nError: Type 'number' is not assignable to type 'string'`);
+    expect(output).toContain('ngc found 2 errors and 0 warnings in 1 file');
+    expect(existsSync(join(dir, 'src', 'app.component.html'))).toBe(true);
+  }, 60_000);
+
+  it('exits with 0 for a clean project and reports BraceML syntax errors', async () => {
+    const clean = await run(ngProject('clean', "app-title text={'n: ' + count}\n"));
+    expect(clean.code).toBe(0);
+    expect(clean.output).toContain('ngc found 0 errors and 0 warnings');
+    const broken = await run(ngProject('broken', 'div {\n'));
+    expect(broken.code).toBe(1);
+    expect(broken.output).toMatch(/app\.component\.braceml:1:5\nError: Unclosed '\{' \(braceml\)/);
+  }, 60_000);
+});

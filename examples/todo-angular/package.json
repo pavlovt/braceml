@@ -6,7 +6,8 @@
     "templates": "braceml build src -t angular",
     "watch": "braceml build src -t angular --watch",
     "dev": "braceml build src -t angular && ng serve",
-    "build": "braceml build src -t angular && ng build"
+    "build": "braceml build src -t angular && ng build",
+    "check": "braceml check"
   },
   "dependencies": {
     "@angular/common": "^22.3.0",

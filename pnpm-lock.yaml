@@ -298,6 +298,9 @@ importers:
 
   packages/cli:
     dependencies:
+      '@angular/compiler-cli':
+        specifier: '>=17'
+        version: 22.3.0(@angular/compiler@22.3.0)(typescript@6.0.3)
       '@braceml/angular':
         specifier: workspace:^
         version: link:../angular

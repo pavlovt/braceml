@@ -43,10 +43,14 @@
     "@braceml/vue": "workspace:^"
   },
   "peerDependencies": {
+    "@angular/compiler-cli": ">=17",
     "svelte-check": ">=4",
     "vue-tsc": ">=2"
   },
   "peerDependenciesMeta": {
+    "@angular/compiler-cli": {
+      "optional": true
+    },
     "svelte-check": {
       "optional": true
     },
