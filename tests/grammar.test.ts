@@ -116,17 +116,18 @@ async function tokenizeMarkdown(lines: string[]) {
   return out;
 }
 
-async function tokenizeVue(lines: string[]) {
+/** tokenizes a .vue or .astro file, with a stub for the host language and the BraceML injection */
+async function tokenizeVue(lines: string[], host: 'vue' | 'astro' = 'vue') {
   await oniguruma.loadWASM(readFileSync(require.resolve('vscode-oniguruma/release/onig.wasm')).buffer).catch(() => {});
-  const url = new URL('../editors/vscode/syntaxes/braceml-vue.injection.json', import.meta.url);
+  const url = new URL(`../editors/vscode/syntaxes/braceml-${host}.injection.json`, import.meta.url);
   const sources: Record<string, unknown> = {
     'source.braceml': vsctm.parseRawGrammar(readFileSync(grammarPath, 'utf8'), grammarPath.pathname),
     'source.js': JS_STUB,
-    'source.vue': vsctm.parseRawGrammar(
-      JSON.stringify({ scopeName: 'source.vue', patterns: [{ match: '\\bplain\\b', name: 'markup.plain' }] }),
-      'vue.json',
+    [`source.${host}`]: vsctm.parseRawGrammar(
+      JSON.stringify({ scopeName: `source.${host}`, patterns: [{ match: '\\bplain\\b', name: 'markup.plain' }] }),
+      `${host}.json`,
     ),
-    'braceml.vue.injection': vsctm.parseRawGrammar(readFileSync(url, 'utf8'), url.pathname),
+    [`braceml.${host}.injection`]: vsctm.parseRawGrammar(readFileSync(url, 'utf8'), url.pathname),
   };
   const registry = new vsctm.Registry({
     onigLib: Promise.resolve({
@@ -134,9 +135,9 @@ async function tokenizeVue(lines: string[]) {
       createOnigString: (s: string) => new oniguruma.OnigString(s),
     }),
     loadGrammar: async (scope: string) => (sources[scope] ?? null) as never,
-    getInjections: (scope: string) => (scope === 'source.vue' ? ['braceml.vue.injection'] : []),
+    getInjections: (scope: string) => (scope === `source.${host}` ? [`braceml.${host}.injection`] : []),
   });
-  const grammar = (await registry.loadGrammar('source.vue'))!;
+  const grammar = (await registry.loadGrammar(`source.${host}`))!;
   let state = vsctm.INITIAL;
   const out: [string, string][] = [];
   for (const line of lines) {
@@ -151,6 +152,14 @@ async function tokenizeVue(lines: string[]) {
 }
 
 describe('TextMate grammar', () => {
+  it('highlights <template lang="braceml"> in Astro files', async () => {
+    const tokens = await tokenizeVue(['---', '---', '<template lang="braceml">', '  each posts as post {', "    li '{post.title}'", '  }', '</template>', 'plain'], 'astro');
+    const scopesOf = (text: string) => tokens.filter(([t]) => t === text).map(([, s]) => s);
+    expect(scopesOf('each')).toEqual(['keyword.control.flow.braceml']);
+    expect(scopesOf('li')).toEqual(['entity.name.tag.braceml']);
+    expect(scopesOf('plain')).toEqual(['markup.plain']);
+  });
+
   it('highlights <template lang="braceml"> in Vue files', async () => {
     const tokens = await tokenizeVue(['<template lang="braceml">', '  if open {', "    p 'Hi'", '  }', '</template>', 'plain']);
     const scopesOf = (text: string) => tokens.filter(([t]) => t === text).map(([, s]) => s);

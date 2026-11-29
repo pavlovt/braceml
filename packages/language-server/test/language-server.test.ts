@@ -26,6 +26,13 @@ describe('regions', () => {
     expect(rest).toEqual([]);
   });
 
+  it('checks templates in an Astro file against the astro target', () => {
+    const astro = TextDocument.create('file:///a.astro', 'astro', 1, `---\n---\n<template lang="braceml">\n  button onclick={go} 'Go'\n</template>`);
+    const [d] = getDiagnostics(astro);
+    expect(d.message).toContain("is not supported by the 'astro' target. Astro markup is rendered on the server only");
+    expect(d.range.start.line).toBe(3);
+  });
+
   it('checks templates in a Vue file against the vue target', () => {
     const vue = TextDocument.create('file:///a.vue', 'vue', 1, `<template lang="braceml">\n  snippet row() { p }\n</template>`);
     const [d] = getDiagnostics(vue);

@@ -1,7 +1,7 @@
 {
   "name": "@braceml/language-server",
   "version": "0.4.0",
-  "description": "BraceML language server: diagnostics, completion and hover for .braceml files and Svelte template blocks",
+  "description": "BraceML language server: diagnostics, completion and hover for .braceml files and template blocks in Svelte, Vue and Astro files",
   "keywords": [
     "braceml",
     "language-server",
@@ -41,6 +41,7 @@
     }
   },
   "dependencies": {
+    "@braceml/astro": "workspace:^",
     "@braceml/core": "workspace:^",
     "@braceml/react": "workspace:^",
     "@braceml/vue": "workspace:^",

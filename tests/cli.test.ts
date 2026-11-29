@@ -56,3 +56,13 @@ describe('braceml build', () => {
     expect(stderr.trim()).toBe('braceml build works only with -t angular.');
   });
 });
+
+describe('braceml -t astro', () => {
+  it('compiles a file to Astro markup', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-astro-'));
+    writeFileSync(join(dir, 'list.braceml'), "ul { each posts as post { li '{post.title}' } }\n");
+    const { status, stdout } = run(join(dir, 'list.braceml'), '-t', 'astro');
+    expect(status).toBe(0);
+    expect(stdout).toBe('<ul>\n  {posts.map((post) => (\n    <li>{post.title}</li>\n  ))}\n</ul>\n');
+  });
+});

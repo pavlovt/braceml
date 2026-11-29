@@ -17,6 +17,7 @@ export function activate(context: ExtensionContext): Promise<void> {
         { scheme: 'file', language: 'braceml' },
         { scheme: 'file', language: 'svelte' },
         { scheme: 'file', language: 'vue' },
+        { scheme: 'file', language: 'astro' },
         { scheme: 'file', language: 'javascriptreact' },
         { scheme: 'file', language: 'typescriptreact' },
       ],

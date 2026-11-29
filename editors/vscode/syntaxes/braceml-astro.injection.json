@@ -1,0 +1,65 @@
+{
+  "scopeName": "braceml.astro.injection",
+  "injectionSelector": "L:source.astro -comment -string",
+  "patterns": [
+    {
+      "include": "#template"
+    }
+  ],
+  "repository": {
+    "template": {
+      "begin": "(<)(template)\\b(?=[^>]*\\blang\\s*=\\s*[\"']braceml[\"'])",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.astro"
+        },
+        "2": {
+          "name": "entity.name.tag.astro"
+        }
+      },
+      "end": "(</)(template)(>)",
+      "endCaptures": {
+        "1": {
+          "name": "punctuation.definition.tag.begin.astro"
+        },
+        "2": {
+          "name": "entity.name.tag.astro"
+        },
+        "3": {
+          "name": "punctuation.definition.tag.end.astro"
+        }
+      },
+      "patterns": [
+        {
+          "match": "([\\w:-]+)(=)(\"[^\"]*\"|'[^']*')",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.astro"
+            },
+            "2": {
+              "name": "punctuation.separator.key-value.astro"
+            },
+            "3": {
+              "name": "string.quoted.astro"
+            }
+          }
+        },
+        {
+          "begin": "(>)",
+          "beginCaptures": {
+            "1": {
+              "name": "punctuation.definition.tag.end.astro"
+            }
+          },
+          "end": "(?=</template>)",
+          "contentName": "source.braceml",
+          "patterns": [
+            {
+              "include": "source.braceml"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -8,12 +8,13 @@ export interface Region {
   start: number;
   source: string;
   /** the target its code compiles for */
-  target: 'svelte' | 'vue' | 'react';
+  target: 'svelte' | 'vue' | 'react' | 'astro';
 }
 
 export function documentKind(document: TextDocument): FileKind {
   if (document.languageId === 'svelte') return 'svelte';
   if (document.languageId === 'vue') return 'vue';
+  if (document.languageId === 'astro') return 'astro';
   if (document.languageId === 'javascriptreact' || document.languageId === 'typescriptreact') return 'jsx';
   return 'braceml';
 }
@@ -21,7 +22,7 @@ export function documentKind(document: TextDocument): FileKind {
 /** .braceml files are one region; other files have one per template. */
 export function findRegions(document: TextDocument): Region[] {
   const kind = documentKind(document);
-  const target = kind === 'jsx' ? 'react' : kind === 'vue' ? 'vue' : 'svelte';
+  const target = kind === 'jsx' ? 'react' : kind === 'vue' || kind === 'astro' ? kind : 'svelte';
   return findTemplates(document.getText(), kind).map((region) => ({ ...region, target }));
 }
 

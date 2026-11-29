@@ -2,7 +2,7 @@
   "name": "braceml-vscode",
   "private": true,
   "displayName": "BraceML",
-  "description": "Syntax highlighting, snippets, diagnostics and completion for BraceML, including <template lang=\"braceml\"> in Svelte and Vue files",
+  "description": "Syntax highlighting, snippets, diagnostics and completion for BraceML, including <template lang=\"braceml\"> in Svelte, Vue and Astro files",
   "version": "0.1.0",
   "publisher": "pavlovt",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "braceml",
     "svelte",
     "vue",
+    "astro",
     "template",
     "html"
   ],
@@ -43,6 +44,9 @@
       },
       {
         "id": "vue"
+      },
+      {
+        "id": "astro"
       }
     ],
     "grammars": [
@@ -69,6 +73,16 @@
         "path": "./syntaxes/braceml-vue.injection.json",
         "injectTo": [
           "source.vue"
+        ],
+        "embeddedLanguages": {
+          "source.braceml": "braceml"
+        }
+      },
+      {
+        "scopeName": "braceml.astro.injection",
+        "path": "./syntaxes/braceml-astro.injection.json",
+        "injectTo": [
+          "source.astro"
         ],
         "embeddedLanguages": {
           "source.braceml": "braceml"
@@ -111,6 +125,10 @@
       {
         "language": "vue",
         "path": "./snippets/braceml.code-snippets"
+      },
+      {
+        "language": "astro",
+        "path": "./snippets/braceml.code-snippets"
       }
     ],
     "configuration": {
@@ -147,6 +165,7 @@
     "onLanguage:braceml",
     "onLanguage:svelte",
     "onLanguage:vue",
+    "onLanguage:astro",
     "onLanguage:javascriptreact",
     "onLanguage:typescriptreact"
   ]

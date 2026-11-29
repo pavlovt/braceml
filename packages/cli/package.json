@@ -35,6 +35,7 @@
   },
   "dependencies": {
     "@braceml/angular": "workspace:^",
+    "@braceml/astro": "workspace:^",
     "@braceml/convert": "workspace:^",
     "@braceml/core": "workspace:^",
     "@braceml/html": "workspace:^",

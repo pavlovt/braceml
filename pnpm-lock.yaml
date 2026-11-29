@@ -370,6 +370,9 @@ importers:
       '@braceml/angular':
         specifier: workspace:^
         version: link:../angular
+      '@braceml/astro':
+        specifier: workspace:^
+        version: link:../astro
       '@braceml/convert':
         specifier: workspace:^
         version: link:../convert
@@ -429,6 +432,9 @@ importers:
 
   packages/language-server:
     dependencies:
+      '@braceml/astro':
+        specifier: workspace:^
+        version: link:../astro
       '@braceml/core':
         specifier: workspace:^
         version: link:../core

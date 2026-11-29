@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, watch, writeFileSync } from 'nod
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { compileAngular } from '@braceml/angular';
+import { compileAstro } from '@braceml/astro';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
@@ -22,7 +23,7 @@ const HELP = `Usage: braceml <file.braceml> [options]
        braceml agents [file]              Add the BraceML reference to AGENTS.md
 
 Compile options:
-  -t, --target <html|svelte|react|angular|vue>
+  -t, --target <html|svelte|react|angular|vue|astro>
                                      Output target (default: html)
   -o, --out <file>                   Write to a file instead of stdout
   --module                           With -t html: output an ES module that
@@ -97,7 +98,7 @@ function formatFiles(files: string[]): number {
   for (const file of files) {
     const kind = fileKind(file);
     if (!kind) {
-      console.error(`Can't format '${file}'. Use a .braceml, .svelte, .vue, .jsx or .tsx file.`);
+      console.error(`Can't format '${file}'. Use a .braceml, .svelte, .vue, .astro, .jsx or .tsx file.`);
       return 1;
     }
     const text = read(file);
@@ -115,10 +116,10 @@ function formatFiles(files: string[]): number {
 }
 
 function compile(file: string): number {
-  const compilers = { html: compileHtml, svelte: compileSvelte, react: compileReact, angular: compileAngular, vue: compileVue } as const;
+  const compilers = { html: compileHtml, svelte: compileSvelte, react: compileReact, angular: compileAngular, vue: compileVue, astro: compileAstro } as const;
   const target = values.target as keyof typeof compilers;
   if (!(target in compilers)) {
-    console.error(`Unknown target '${values.target}'. Use html, svelte, react, angular or vue.`);
+    console.error(`Unknown target '${values.target}'. Use html, svelte, react, angular, vue or astro.`);
     return 1;
   }
   if (values.components && !values.module) {

@@ -142,6 +142,12 @@ describe('formatTemplates', () => {
     expect(formatTemplates(file, 'vue')).toBe(`<template lang="braceml">\n  p 'x'\n</template>\n\n<script setup>\nconst  a = 1\n</script>\n`);
   });
 
+  it('formats blocks in an Astro file and keeps the frontmatter', () => {
+    const file = `---\nconst  a = 1\n---\n<template lang="braceml">\n p 'x'\n</template>\n`;
+    expect(fileKind('Page.astro')).toBe('astro');
+    expect(formatTemplates(file, 'astro')).toBe(`---\nconst  a = 1\n---\n<template lang="braceml">\n  p 'x'\n</template>\n`);
+  });
+
   it('formats tagged templates in a JSX file', () => {
     const file = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return braceml`', "  p 'x'", '  `;', '}', ''].join('\n');
     const expected = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return braceml`', "    p 'x'", '  `;', '}', ''].join('\n');

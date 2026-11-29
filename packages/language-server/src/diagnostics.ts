@@ -1,5 +1,6 @@
 import { BraceMLError, parse, printMarkup, walk } from '@braceml/core';
 import { compileJsx } from '@braceml/react/compiler';
+import { printAstro } from '@braceml/astro';
 import { vueDialect } from '@braceml/vue';
 import type { Template } from '@braceml/core';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
@@ -37,6 +38,7 @@ function checkRegion({ source, target }: Region, options: DiagnosticOptions): Pr
   try {
     // the printer rejects things the parser accepts, such as a void element with a body
     if (target === 'react') compileJsx(source, { allowUnknownTags: options.allowUnknownTags });
+    else if (target === 'astro') printAstro(ast, { source });
     else printMarkup(ast, { target: target === 'vue' ? vueDialect(ast) : 'svelte', source });
     return lint(ast, source);
   } catch (err) {
