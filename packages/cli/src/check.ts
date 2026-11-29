@@ -22,6 +22,8 @@ export const MIRROR = '.braceml-check';
 /** directories never copied: dependencies, VCS, build output and the mirror itself */
 const SKIP = new Set(['node_modules', '.git', 'build', 'dist', MIRROR]);
 const SKIP_PATHS = [join('.svelte-kit', 'output')];
+/** the tsconfig braceml check writes in the copy of a SvelteKit project */
+const KIT_TSCONFIG = 'tsconfig.braceml.json';
 const TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
 
 export interface CheckOptions {
@@ -47,10 +49,18 @@ interface Diagnostic {
   source?: string;
 }
 
-/** the nearest directory at or above `from` that has a svelte.config.js */
+/**
+ * The nearest directory at or above `from` with a svelte.config.js, or with a package.json
+ * that depends on svelte or @sveltejs/kit (SvelteKit 3 can keep its config in vite.config).
+ */
 export function findProjectRoot(from: string): string | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
     if (['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'].some((f) => existsSync(join(dir, f)))) return dir;
+    if (existsSync(join(dir, 'package.json'))) {
+      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+      const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
+      if ('svelte' in deps || '@sveltejs/kit' in deps) return dir;
+    }
     if (dirname(dir) === dir) return null;
   }
 }
@@ -90,7 +100,7 @@ class Mirror {
         const path = join(dir, entry.name);
         if (entry.isDirectory()) return stale(path);
         const rel = relative(this.dir, path);
-        return rel === '.gitignore' || seen.has(rel) ? [] : [rel];
+        return rel === '.gitignore' || rel === KIT_TSCONFIG || seen.has(rel) ? [] : [rel];
       });
     for (const rel of stale(this.dir)) this.remove(rel);
     return changed;
@@ -98,11 +108,15 @@ class Mirror {
 
   /** brings one file up to date; returns true when the mirror changed */
   update(rel: string): boolean {
+    // the copy has its own .gitignore, which ignores all of it
+    if (rel === '.gitignore') return false;
     const from = join(this.root, rel);
-    if (!existsSync(from) || !statSync(from).isFile()) {
+    if (!existsSync(from)) {
       this.remove(rel);
       return true;
     }
+    // a watcher also reports directories; their files are reported on their own
+    if (!statSync(from).isFile()) return false;
     const to = join(this.dir, rel);
     const text = readFileSync(from);
     let output: string | Buffer = text;
@@ -132,10 +146,12 @@ class Mirror {
     return true;
   }
 
+  /** removes a file, or a directory with everything in it */
   remove(rel: string): void {
-    this.files.delete(rel);
-    this.compileErrors.delete(rel);
-    rmSync(join(this.dir, rel), { force: true });
+    for (const map of [this.files, this.compileErrors]) {
+      for (const key of [...map.keys()]) if (key === rel || key.startsWith(rel + sep)) map.delete(key);
+    }
+    rmSync(join(this.dir, rel), { force: true, recursive: true });
   }
 
   /** a svelte-check position in the mirror as a 1-based line and column in the original file */
@@ -162,8 +178,9 @@ function svelteCheckBin(root: string): string {
 function svelteKitSync(root: string): void {
   try {
     const require = createRequire(join(root, 'package.json'));
-    const kit = dirname(require.resolve('@sveltejs/kit/package.json'));
-    spawnSync(process.execPath, [join(kit, 'svelte-kit.js'), 'sync'], { cwd: root, stdio: 'ignore' });
+    const pkg = require.resolve('@sveltejs/kit/package.json');
+    const bin = JSON.parse(readFileSync(pkg, 'utf8')).bin?.['svelte-kit'] ?? 'svelte-kit.js';
+    spawnSync(process.execPath, [join(dirname(pkg), bin), 'sync'], { cwd: root, stdio: 'ignore' });
   } catch {
     // not a SvelteKit project
   }
@@ -181,7 +198,17 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   mirror.sync();
 
   const args = [bin, '--workspace', mirror.dir, '--output', 'machine-verbose', ...(options.args ?? [])];
-  if (existsSync(join(mirror.dir, 'tsconfig.json'))) args.push('--tsconfig', join(mirror.dir, 'tsconfig.json'));
+  if (existsSync(join(mirror.dir, 'tsconfig.json'))) {
+    let tsconfig = join(mirror.dir, 'tsconfig.json');
+    if (existsSync(join(mirror.dir, '.svelte-kit', 'types'))) {
+      // SvelteKit's generated tsconfig (in .svelte-kit, or in node_modules/$app with Kit 3) may
+      // point rootDirs at the project, so `./$types` would not resolve in the copy
+      tsconfig = join(mirror.dir, KIT_TSCONFIG);
+      const rootDirs = ['.', './.svelte-kit/types'];
+      writeFileSync(tsconfig, JSON.stringify({ extends: './tsconfig.json', compilerOptions: { rootDirs } }, null, 2) + '\n');
+    }
+    args.push('--tsconfig', tsconfig);
+  }
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
 
   const relPath = (name: string) => (name.startsWith(mirror.dir) ? relative(mirror.dir, name) : name.split('/').join(sep));

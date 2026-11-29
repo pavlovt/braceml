@@ -14,7 +14,8 @@ const tsconfig = JSON.stringify({
 
 function project(name: string, files: Record<string, string>): string {
   const dir = join(base, name);
-  for (const [file, text] of Object.entries({ 'svelte.config.js': 'export default {};\n', 'tsconfig.json': tsconfig, ...files })) {
+  const defaults = { 'svelte.config.js': 'export default {};\n', 'tsconfig.json': tsconfig, '.gitignore': 'build\n' };
+  for (const [file, text] of Object.entries({ ...defaults, ...files })) {
     mkdirSync(join(dir, file, '..'), { recursive: true });
     writeFileSync(join(dir, file), text);
   }

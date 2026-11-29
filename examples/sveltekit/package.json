@@ -5,9 +5,11 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "braceml check"
   },
   "devDependencies": {
+    "@braceml/cli": "workspace:^",
     "@braceml/svelte": "workspace:^",
     "@sveltejs/adapter-static": "^3.0.0",
     "@sveltejs/kit": "^2.0.0",

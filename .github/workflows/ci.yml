@@ -24,6 +24,8 @@ jobs:
       - run: pnpm test
       - name: Build SvelteKit example
         run: pnpm --filter braceml-example-sveltekit build
+      - name: Type-check the SvelteKit example and the playground with braceml check
+        run: pnpm --filter braceml-example-sveltekit --filter braceml-playground check
       - name: Build todo examples
         run: pnpm --filter "braceml-example-todo-*" build
       - name: Build the playground

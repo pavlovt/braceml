@@ -157,6 +157,9 @@ importers:
 
   examples/sveltekit:
     devDependencies:
+      '@braceml/cli':
+        specifier: workspace:^
+        version: link:../../packages/cli
       '@braceml/svelte':
         specifier: workspace:^
         version: link:../../packages/svelte
@@ -401,6 +404,9 @@ importers:
 
   playground:
     devDependencies:
+      '@braceml/cli':
+        specifier: workspace:^
+        version: link:../packages/cli
       '@braceml/convert':
         specifier: workspace:^
         version: link:../packages/convert

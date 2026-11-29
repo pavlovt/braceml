@@ -188,7 +188,7 @@ function agents(file = 'AGENTS.md'): number {
 
 function checkProject(dir = '.'): Promise<number> {
   const root = findProjectRoot(dir);
-  if (!root) throw new CliError(`No svelte.config.js found in '${dir}' or above it.`);
+  if (!root) throw new CliError(`No Svelte project (svelte.config.js, or a package.json that depends on svelte) found in '${dir}' or above it.`);
   const args = [
     ...(values.threshold ? ['--threshold', values.threshold] : []),
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
