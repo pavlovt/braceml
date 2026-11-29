@@ -1,9 +1,9 @@
 import { cx } from '@braceml/react';
 
 <ul>
-  {Array.from(users).length > 0 ? Array.from(users, (user, i) => (
+  {(($list) => $list.length > 0 ? $list.map((user, i) => (
     <li key={user.id} className={cx(user.selected && 'active')}>{i + 1}. {user.name}</li>
   )) : (
     <li>Empty</li>
-  )}
+  ))(Array.from(users ?? []))}
 </ul>

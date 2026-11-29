@@ -4,7 +4,7 @@
     <slot name="footer" />
   </footer>
   <ul>
-    {Array.from(items, (item) => (
+    {Array.from(items ?? [], (item) => (
       <Fragment set:html={Astro.slots.render('row', [item])} />
     ))}
   </ul>

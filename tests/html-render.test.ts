@@ -42,6 +42,15 @@ describe('html render functions', () => {
     expect(render(`p 'Missing: {nothing}.'`)).toBe('<p>Missing: .</p>\n');
   });
 
+  it('reads names from the data even when a global has the same name', () => {
+    expect(render(`p '{performance.score}'`, { performance: { score: 9 } })).toBe('<p>9</p>\n');
+    expect(render(`p '{typeof globalThis} {typeof performance.now}'`)).toBe('<p>object function</p>\n');
+  });
+
+  it('reads names that are not ASCII', () => {
+    expect(render(`p '{año}'`, { año: 2026 })).toBe('<p>2026</p>\n');
+  });
+
   it('leaves literal text as written', () => {
     expect(render(`p 'a &amp; <em>b</em>'`)).toBe('<p>a &amp; <em>b</em></p>\n');
   });
@@ -94,6 +103,25 @@ describe('html render functions', () => {
     expect(render("div > pre > code '''\n  a {x}\n    b\n  '''", { x: '<' })).toBe(
       '<div>\n  <pre><code>a &lt;\n  b</code></pre>\n</div>\n',
     );
+  });
+
+  it('adds no whitespace inside pre and textarea in children of a component', () => {
+    const Layout = compileHtmlFunction(`main {\n  @render children()\n}`);
+    const page = `div {\n  Layout {\n    pre > code '''\n      a\n        b\n      '''\n    textarea '{v}'\n    p 'x'\n  }\n}`;
+    expect(render(page, { Layout, v: 'x\ny' })).toBe(
+      '<div>\n  <main>\n    <pre><code>a\n  b</code></pre>\n    <textarea>x\ny</textarea>\n    <p>x</p>\n  </main>\n</div>\n',
+    );
+  });
+
+  it('lets spread attributes override earlier ones and drops unsafe keys', () => {
+    const attrs = { 'x><img src=x onerror=alert(1)>': 1, onclick: 'alert(2)', title: 'a "b"', class: 'b', hidden: true };
+    expect(render(`div.a#x title=t {...attrs} 'x'`, { attrs })).toBe('<div id="x" class="b" title="a &quot;b&quot;" hidden>x</div>\n');
+    expect(render(`div {...attrs} title="t &amp; u" 'x'`, { attrs: { title: 'no' } })).toBe('<div title="t &amp; u">x</div>\n');
+    expect(render(`div {...a} {...b} 'x'`, { a: { id: 'p', lang: 'en' }, b: { id: 'q' } })).toBe('<div id="q" lang="en">x</div>\n');
+  });
+
+  it('requires @render to call something', () => {
+    expect(() => render(`div > @render s`, { s: '<b>x</b>' })).toThrow("'@render s' must call a snippet or function");
   });
 
   it('inserts @html unescaped', () => {

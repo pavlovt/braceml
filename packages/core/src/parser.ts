@@ -243,8 +243,10 @@ class Parser {
     const before = this.src.slice(start, i).trim();
     if (/(^|\s)as$/.test(before)) return true;
     if (before) return false;
-    const after = this.src.slice(this.skipJsBraces(i)).replace(/^[ \t]+/, '');
-    return after.startsWith('{') || after.startsWith(',') || /^as\s/.test(after);
+    let j = this.skipJsBraces(i);
+    while (this.src[j] === ' ' || this.src[j] === '\t') j++;
+    const c = this.src[j];
+    return c === '{' || c === ',' || (this.src.startsWith('as', j) && /\s/.test(this.src[j + 2] ?? ''));
   }
 
   /** reads an expression up to end of line or an unbalanced `}` */
@@ -523,9 +525,11 @@ class Parser {
     const indent = lines[lines.length - 1];
     if (indent.trim()) this.error(`The closing ${delimiter} must be on its own line`, end);
     let offset = bodyStart + lines[0].length + 1;
-    const body = lines.slice(1, -1).map((line) => {
+    const body = lines.slice(1, -1).map((full) => {
       const lineStart = offset;
-      offset += line.length + 1;
+      offset += full.length + 1;
+      // a Windows line ending is a line break like any other
+      const line = full.endsWith('\r') ? full.slice(0, -1) : full;
       if (!line.trim()) return '';
       if (!line.startsWith(indent)) this.error(`This line is indented less than the closing ${delimiter}`, lineStart);
       return line.slice(indent.length);

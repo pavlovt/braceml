@@ -5,11 +5,11 @@
       <>
         <p>{total} items</p>
         <ul>
-          {Array.from(items).length > 0 ? Array.from(items, (item, i) => (
+          {(($list) => $list.length > 0 ? $list.map((item, i) => (
             <li>{i}: {item.name}</li>
           )) : (
             <li>None</li>
-          )}
+          ))(Array.from(items ?? []))}
         </ul>
       </>
     );
@@ -24,7 +24,7 @@
 ) : (
   <p>List</p>
 )}
-{Array.from(tags, (tag) => (
+{Array.from(tags ?? [], (tag) => (
   <span>{tag}</span>
 ))}
 <div class="content" set:html={body} />

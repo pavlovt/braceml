@@ -28,14 +28,21 @@ function $$cls(v) {
 function $$style(parts) {
   return parts.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v]) => (k === null ? v : k + ': ' + v)).join('; ');
 }
-function $$spread(props) {
-  let s = '';
-  for (const k in props) {
-    const v = props[k];
-    if (typeof v === 'function' || k.startsWith('$$')) continue;
-    s += $$attr(k, k === 'class' ? $$cls(v) || null : v);
+const $$g = globalThis;
+function $$get(scope, name) { return name in scope ? scope[name] : $$g[name]; }
+function $$attrs(list) {
+  // [name, printed] or [props]; a later attribute replaces an earlier one, as in Svelte
+  const out = new Map();
+  for (const e of list) {
+    if (e.length === 2) { out.set(e[0], e[1]); continue; }
+    const props = e[0];
+    for (const k in props) {
+      const v = props[k];
+      if (typeof v === 'function' || k.startsWith('$$') || /^on[a-z]/i.test(k) || !/^[^\\s"'<>\\/=\\u0000-\\u001f\\u007f]+$/.test(k)) continue;
+      out.set(k, $$attr(k, k === 'class' ? $$cls(v) || null : v));
+    }
   }
-  return s;
+  return [...out.values()].join('');
 }
 function $$each(v) { return v == null ? [] : Array.isArray(v) ? v : Array.from(v); }
 function $$component(c, name) {
@@ -45,8 +52,7 @@ function $$component(c, name) {
 function $$render(v, what) {
   if (v != null && typeof v.then === 'function') throw new Error("'" + what + "' returned a promise. Use await in this template, or call it from an async one.");
   return $$str(v);
-}
-function $$indent(s, pad) { return pad ? s.replace(/^(?=.)/gm, pad) : s; }`;
+}`;
 
 const RESERVED = new Set(
   ('break case catch class const continue debugger default delete do else enum export extends false finally for ' +
@@ -147,9 +153,9 @@ function scanNames(code: string, names: Set<string>): void {
       i = close === -1 ? code.length : close + 2;
     } else if (/[0-9]/.test(c)) {
       while (i < code.length && /[\w.]/.test(code[i])) i++;
-    } else if (/[A-Za-z_$]/.test(c)) {
+    } else if (/[\p{ID_Start}_$]/u.test(c)) {
       const start = i;
-      while (i < code.length && /[\w$]/.test(code[i])) i++;
+      while (i < code.length && /[\p{ID_Continue}$\u200c\u200d]/u.test(code[i])) i++;
       let p = start - 1;
       while (p >= 0 && /\s/.test(code[p])) p--;
       const property = code[p] === '.' && code.slice(p - 2, p + 1) !== '...';
@@ -301,11 +307,13 @@ class RenderCompiler {
 
   compile(ast: Template, fn: string): string {
     this.printNodes(ast.children, 0);
-    const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !(n in globalThis));
+    const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$'));
     return [
-      // globals are a scope behind the data, shared with every component
-      `${this.async ? 'async ' : ''}function ${fn}($$data, $$globals) {`,
-      names.length ? `  const { ${names.join(', ')} } = { ...$$globals, ...$$data };` : '',
+      // globals are a scope behind the data, shared with every component, and JavaScript's
+      // globals one behind those; $$ctx.pad is the indentation of the caller of a component
+      `${this.async ? 'async ' : ''}function ${fn}($$data, $$globals, $$ctx = { pad: '' }) {`,
+      names.length ? '  const $$scope = { ...$$globals, ...$$data };' : '',
+      names.length ? `  const ${names.map((n) => `${n} = $$get($$scope, ${JSON.stringify(n)})`).join(', ')};` : '',
       "  let $$out = '';",
       '  {',
       ...this.code,
@@ -357,8 +365,24 @@ class RenderCompiler {
     this.emit(`$$out += ${joinParts(this.inline ? parts : [...parts, { lit: '\n' }])};`);
   }
 
-  private pad(depth: number): string {
-    return this.inline ? '' : this.indentUnit.repeat(depth);
+  /** what starts a line at `depth`: the caller's indentation, then this template's own */
+  private pad(depth: number): Part[] {
+    return this.inline ? [] : [{ code: '$$ctx.pad' }, { lit: this.indentUnit.repeat(depth) }];
+  }
+
+  /**
+   * Adds `$$out += value`, where `value` renders a snippet or a component. Their lines start
+   * with `$$ctx.pad`, which is raised by `depth` while they run, so text the printer didn't
+   * break, such as in pre and textarea, is never indented. Inside an inline subtree, no
+   * indentation is added.
+   */
+  private renderAt(depth: number, value: string): void {
+    const pad = this.inline ? "''" : `$$saved + ${JSON.stringify(this.indentUnit.repeat(depth))}`;
+    this.block('{', () => {
+      this.emit('const $$saved = $$ctx.pad;');
+      this.emit(`$$ctx.pad = ${pad};`);
+      this.emit(`try { $$out += ${value}; } finally { $$ctx.pad = $$saved; }`);
+    });
   }
 
   private get await(): string {
@@ -387,21 +411,25 @@ class RenderCompiler {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
-        return this.line([{ lit: pad }, ...this.textParts(node.value, node.loc.start)]);
+        return this.line([...pad, ...this.textParts(node.value, node.loc.start)]);
       case 'Comment':
-        return this.line([{ lit: `${pad}<!-- ${node.value} -->` }]);
+        return this.line([...pad, { lit: `<!-- ${node.value} -->` }]);
       case 'Doctype':
-        return this.line([{ lit: pad + doctype(node.value) }]);
+        return this.line([...pad, { lit: doctype(node.value) }]);
       case 'Element':
         return node.component ? this.printComponent(node, depth) : this.printElement(node, depth);
       case 'Special':
         switch (node.kind) {
           case 'render': {
+            // as in Svelte, only a call: its result is inserted unescaped
+            if (!/^[\p{ID_Start}_$][\p{ID_Continue}$\s.?]*\([\s\S]*\)$/u.test(node.expression.trim())) {
+              this.fail(`'@render ${node.expression}' must call a snippet or function, such as '@render row(item)'`, node.loc.start);
+            }
             const value = `${this.await}${this.expr(node.expression, node.loc.start)}`;
-            return this.emit(`$$out += $$indent($$render(${value}, ${JSON.stringify(node.expression)}), ${JSON.stringify(pad)});`);
+            return this.renderAt(depth, `$$render(${value}, ${JSON.stringify(node.expression)})`);
           }
           case 'html':
-            return this.line([{ lit: pad }, { code: `$$str(${this.expr(node.expression, node.loc.start)})` }]);
+            return this.line([...pad, { code: `$$str(${this.expr(node.expression, node.loc.start)})` }]);
           case 'const':
             this.check(`let ${node.expression};`, node.loc.start, `'@const ${node.expression}'`);
             scanNames(node.expression, this.names);
@@ -491,7 +519,7 @@ class RenderCompiler {
     const isVoid = !el.component && VOID_ELEMENTS.has(el.name.toLowerCase());
 
     if (children.length === 0) {
-      return this.line([{ lit: pad }, ...open, { lit: isVoid ? '>' : `></${el.name}>` }]);
+      return this.line([...pad, ...open, { lit: isVoid ? '>' : `></${el.name}>` }]);
     }
     if (isVoid) this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
 
@@ -499,7 +527,7 @@ class RenderCompiler {
     // the spaces its quotes contain, so nothing may be added there
     if (this.inline || /^(pre|textarea)$/i.test(el.name) || mixedContent(children)) {
       this.inline++;
-      this.emit(`$$out += ${joinParts([{ lit: pad }, ...open, { lit: '>' }])};`);
+      this.emit(`$$out += ${joinParts([...pad, ...open, { lit: '>' }])};`);
       this.block('{', () => this.printNodes(children, depth + 1));
       this.inline--;
       return this.line([{ lit: `</${el.name}>` }]);
@@ -507,12 +535,12 @@ class RenderCompiler {
 
     const only = children[0];
     if (children.length === 1 && only.type === 'Text' && !only.value.includes('\n')) {
-      return this.line([{ lit: pad }, ...open, { lit: '>' }, ...this.textParts(only.value, only.loc.start), { lit: `</${el.name}>` }]);
+      return this.line([...pad, ...open, { lit: '>' }, ...this.textParts(only.value, only.loc.start), { lit: `</${el.name}>` }]);
     }
 
-    this.line([{ lit: pad }, ...open, { lit: '>' }]);
+    this.line([...pad, ...open, { lit: '>' }]);
     this.block('{', () => this.printNodes(children, depth + 1));
-    this.line([{ lit: `${pad}</${el.name}>` }]);
+    this.line([...pad, { lit: `</${el.name}>` }]);
   }
 
   /** The value of a `class:x` or `style:x` directive, as an expression. */
@@ -523,17 +551,31 @@ class RenderCompiler {
   }
 
   private attributes(el: ElementNode): Part[] {
-    const parts: Part[] = [];
-    const rest: Attribute[] = [];
+    // each attribute's output in source order; class and style are filled in after the loop
+    type Item = { name: string; parts: Part[] } | { spread: string };
+    const items: Item[] = [];
+    const idItem = el.id === null ? null : { name: 'id', parts: [{ lit: ` id="${escapeAttr(el.id)}"` }] };
+    const classItem = { name: 'class', parts: [] as Part[] };
+    const styleItem = { name: 'style', parts: [] as Part[] };
     const classes: string[] = el.classes.map((c) => JSON.stringify(c));
     let dynamicClass = false;
     let style: string | null = null;
+    let styleAttr: Attribute | null = null;
     const styles: string[] = [];
 
+    if (idItem) items.push(idItem);
+    const place = (item: Item) => {
+      if (!items.includes(item)) items.push(item);
+    };
+    if (classes.length) place(classItem);
+
     for (const a of el.attributes) {
-      if (a.kind === 'spread' || a.kind === 'attach') {
-        rest.push(a);
+      if (a.kind === 'spread') {
+        items.push({ spread: this.expr(a.expression, a.loc.start) });
+      } else if (a.kind === 'attach') {
+        this.fail("'{@attach}' is not supported by the html target", a.loc.start);
       } else if (a.name === 'class') {
+        place(classItem);
         if (a.kind === 'expression') {
           classes.push(`$$cls(${this.expr(a.expression, a.loc.start)})`);
           dynamicClass = true;
@@ -542,59 +584,67 @@ class RenderCompiler {
           if (a.value.includes('{')) dynamicClass = true;
         }
       } else if (a.name.startsWith('class:')) {
+        place(classItem);
         const name = a.name.slice(6);
         classes.push(`{ ${JSON.stringify(name)}: ${this.directiveValue(a, name)} }`);
         dynamicClass = true;
       } else if (a.name.startsWith('style:')) {
+        place(styleItem);
         const name = a.name.slice(6).split('|')[0];
         styles.push(`[${JSON.stringify(name)}, ${this.directiveValue(a, name)}]`);
-      } else if (a.name === 'style' && a.kind === 'static' && a.value !== null) {
-        style = this.stringValue(a.value, a.loc.start);
-        rest.push(a);
-      } else if (a.name === 'style' && a.kind === 'expression') {
-        style = this.expr(a.expression, a.loc.start);
-        rest.push(a);
+      } else if (a.name === 'style' && (a.kind === 'expression' || a.value !== null)) {
+        place(styleItem);
+        styleAttr = a;
+        style = a.kind === 'expression' ? this.expr(a.expression, a.loc.start) : this.stringValue(a.value!, a.loc.start);
       } else {
-        rest.push(a);
+        items.push({ name: a.name, parts: this.plainAttribute(a) });
       }
     }
 
-    if (el.id !== null) parts.push({ lit: ` id="${escapeAttr(el.id)}"` });
     if (dynamicClass) {
-      parts.push({ code: `$$attr("class", $$cls([${classes.join(', ')}]) || null)` });
+      classItem.parts.push({ code: `$$attr("class", $$cls([${classes.join(', ')}]) || null)` });
     } else if (classes.length) {
       const names = classes.map((c) => JSON.parse(c) as string);
-      parts.push({ lit: ` class="${escapeAttr(names.join(' '))}"` });
+      classItem.parts.push({ lit: ` class="${escapeAttr(names.join(' '))}"` });
+    }
+    if (styles.length) {
+      const all = style === null ? styles : [`[null, ${style}]`, ...styles];
+      styleItem.parts.push({ code: `$$attr("style", $$style([${all.join(', ')}]) || null)` });
+    } else if (styleAttr) {
+      styleItem.parts.push(...this.plainAttribute(styleAttr));
     }
 
-    for (const a of rest) {
-      if (a.kind === 'spread') {
-        parts.push({ code: `$$spread(${this.expr(a.expression, a.loc.start)})` });
-      } else if (a.kind === 'attach') {
-        this.fail("'{@attach}' is not supported by the html target", a.loc.start);
-      } else if (SVELTE_DIRECTIVE.test(a.name)) {
-        this.fail(`'${a.name.split(':')[0]}:' directives can't be rendered to HTML`, a.loc.start);
-      } else if (a.name === 'style' && styles.length) {
-        parts.push({ code: `$$attr("style", $$style([[null, ${style}], ${styles.join(', ')}]) || null)` });
-        styles.length = 0;
-      } else if (a.kind === 'expression') {
-        if (/^on[a-z]/i.test(a.name)) {
-          this.fail(`Event handlers can't be rendered to HTML. Attach '${a.name}' in client-side code.`, a.loc.start);
-        }
-        parts.push({ code: `$$attr(${JSON.stringify(a.name)}, ${this.expr(a.expression, a.loc.start)})` });
-      } else if (a.value === null) {
-        parts.push({ lit: ` ${a.name}` });
-      } else if (a.value.includes('{')) {
-        const value = splitInterpolation(a.value).map((p) =>
-          'text' in p ? { lit: escapeAttr(p.text) } : { code: `$$esc(${this.expr(p.expression, a.loc.start)})` },
-        );
-        parts.push({ lit: ` ${a.name}="` }, ...value, { lit: '"' });
-      } else {
-        parts.push({ lit: ` ${a.name}=${quoteAttr(a.value)}` });
-      }
+    if (items.some((i) => 'spread' in i)) {
+      // merged at runtime, where a later attribute replaces an earlier one, as in Svelte
+      const list = items.map((i) => ('spread' in i ? `[${i.spread}]` : `[${JSON.stringify(i.name)}, ${joinParts(i.parts)}]`));
+      return [{ code: `$$attrs([${list.join(', ')}])` }];
     }
-    if (styles.length) parts.push({ code: `$$attr("style", $$style([${styles.join(', ')}]) || null)` });
-    return parts;
+    // without one: the id, the class, then the rest as written, with style directives alone last
+    const order = [idItem, classItem, ...items.filter((i) => i !== idItem && i !== classItem && (styleAttr || i !== styleItem))];
+    if (!styleAttr) order.push(styleItem);
+    return order.flatMap((i) => (i && !('spread' in i) ? i.parts : []));
+  }
+
+  /** An attribute other than class, style, a spread or an attachment. */
+  private plainAttribute(a: Attribute): Part[] {
+    if (a.kind === 'spread' || a.kind === 'attach') return [];
+    if (SVELTE_DIRECTIVE.test(a.name)) {
+      this.fail(`'${a.name.split(':')[0]}:' directives can't be rendered to HTML`, a.loc.start);
+    }
+    if (a.kind === 'expression') {
+      if (/^on[a-z]/i.test(a.name)) {
+        this.fail(`Event handlers can't be rendered to HTML. Attach '${a.name}' in client-side code.`, a.loc.start);
+      }
+      return [{ code: `$$attr(${JSON.stringify(a.name)}, ${this.expr(a.expression, a.loc.start)})` }];
+    }
+    if (a.value === null) return [{ lit: ` ${a.name}` }];
+    if (a.value.includes('{')) {
+      const value = splitInterpolation(a.value).map((p) =>
+        'text' in p ? { lit: escapeAttr(p.text) } : { code: `$$esc(${this.expr(p.expression, a.loc.start)})` },
+      );
+      return [{ lit: ` ${a.name}="` }, ...value, { lit: '"' }];
+    }
+    return [{ lit: ` ${a.name}=${quoteAttr(a.value)}` }];
   }
 
   private printComponent(el: ElementNode, depth: number): void {
@@ -640,8 +690,8 @@ class RenderCompiler {
       }
       const name = JSON.stringify(el.name);
       const fn = resolved ? resolved.fn : `$$component(${el.name}, ${name})`;
-      const call = `${this.await}${fn}(${propsName}, $$globals)`;
-      this.emit(`$$out += $$indent($$render(${call}, ${name}), ${JSON.stringify(this.pad(depth))});`);
+      const call = `${this.await}${fn}(${propsName}, $$globals, $$ctx)`;
+      this.renderAt(depth, `$$render(${call}, ${name})`);
     });
   }
 }

@@ -7,8 +7,8 @@ export interface Region {
   /** offset of the first BraceML character in the document */
   start: number;
   source: string;
-  /** the target its code compiles for */
-  target: 'svelte' | 'vue' | 'react' | 'astro';
+  /** the target its code compiles for; a .braceml file may be for svelte or for html */
+  target: 'svelte' | 'vue' | 'react' | 'astro' | 'braceml';
 }
 
 export function documentKind(document: TextDocument): FileKind {
@@ -22,7 +22,7 @@ export function documentKind(document: TextDocument): FileKind {
 /** .braceml files are one region; other files have one per template. */
 export function findRegions(document: TextDocument): Region[] {
   const kind = documentKind(document);
-  const target = kind === 'jsx' ? 'react' : kind === 'vue' || kind === 'astro' ? kind : 'svelte';
+  const target = kind === 'jsx' ? 'react' : kind === 'vue' || kind === 'astro' || kind === 'braceml' ? kind : 'svelte';
   return findTemplates(document.getText(), kind).map((region) => ({ ...region, target }));
 }
 

@@ -121,6 +121,11 @@ describe('expressions', () => {
     expect(out).toBe('<div title={`a ${ {b: "}"}.b }`}>x</div>\n');
   });
 
+  it('escapes quotes in a quoted value only outside its expressions', () => {
+    expect(compileSvelte(`p title="it's {ok ? "a" : "b"}" 'x'`)).toBe(`<p title="it's {ok ? "a" : "b"}">x</p>\n`);
+    expect(compileSvelte(`p title='say "{ok ? "a" : 'b'}"' 'x'`)).toBe(`<p title="say &quot;{ok ? "a" : 'b'}&quot;">x</p>\n`);
+  });
+
   it('reads {@attach} as an attribute and keeps `{ @attachment }` a children block', () => {
     const [el] = parse("div {@attach a('}')} 'x'").children;
     expect(el).toMatchObject({ attributes: [{ kind: 'attach', expression: "a('}')" }], children: [{ value: 'x' }] });
@@ -249,6 +254,10 @@ describe('triple-quoted text', () => {
   it('removes the indentation of the closing quotes', () => {
     expect(text("pre '''\n    a\n      b\n\n    c\n    '''")).toBe('a\n  b\n\nc');
     expect(text('p """\n  say "hi"\n  """')).toBe('say "hi"');
+  });
+
+  it('reads Windows line endings as plain line breaks', () => {
+    expect(text("pre '''\r\n  a\r\n    b\r\n  '''")).toBe('a\n  b');
   });
 
   it('needs no escape for the quote, and keeps backslash escapes', () => {

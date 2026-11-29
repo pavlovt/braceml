@@ -44,6 +44,23 @@ describe('react output', () => {
     expect(render(`div {\n  each none as x {\n    p '{x}'\n  } else {\n    p 'none'\n  }\n}`, scope)).toBe('<div><p>none</p></div>');
   });
 
+  it('reads the collection of an each block once, and treats null as empty', () => {
+    const list = `ul {\n  each xs as x {\n    li '{x}'\n  } else {\n    li 'none'\n  }\n}`;
+    expect(render(list, { xs: (function* () { yield 'a'; yield 'b'; })() })).toBe('<ul><li>a</li><li>b</li></ul>');
+    expect(render(list, { xs: null })).toBe('<ul><li>none</li></ul>');
+    expect(render(`ul {\n  each xs as x {\n    li '{x}'\n  }\n}`, { xs: undefined })).toBe('<ul></ul>');
+    let calls = 0;
+    const load = () => (calls++, ['a']);
+    render(`ul {\n  each load() as x {\n    li '{x}'\n  } else {\n    li 'none'\n  }\n}`, { load });
+    expect(calls).toBe(1);
+  });
+
+  it('splits a style only between declarations', () => {
+    expect(render(`p style="background: url(data:image/png;base64,AA); content: 'a;b'; color: red" 'x'`)).toBe(
+      `<p style="background:url(data:image/png;base64,AA);content:&#x27;a;b&#x27;;color:red">x</p>`,
+    );
+  });
+
   it('renders switch blocks', () => {
     const source = "switch s { case 'a', 'b' { p 'ab' } case 'c' { p 'c' } default { p 'other' } }";
     expect(['a', 'b', 'c', 'z'].map((s) => render(source, { s }))).toEqual(['<p>ab</p>', '<p>ab</p>', '<p>c</p>', '<p>other</p>']);
@@ -119,7 +136,7 @@ describe('vite plugin', () => {
       `\`;`,
     ].join('\n');
     const out = transformBraceML(code, file)!.code;
-    expect(out).toContain('Array.from(xs, (x) =>');
+    expect(out).toContain('Array.from(xs ?? [], (x) =>');
     expect(out).toContain('<p>`done`</p>');
     expect(out).toContain('// braceml`not me`');
     expect(out).toContain(`import { Fragment as __BraceML_Fragment } from 'react';`);

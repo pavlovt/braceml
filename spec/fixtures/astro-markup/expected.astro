@@ -17,7 +17,7 @@
         const comments = await post.comments;
         return (
           <ul>
-            {Array.from(comments, (c) => (
+            {Array.from(comments ?? [], (c) => (
               <li>{c.text}</li>
             ))}
           </ul>

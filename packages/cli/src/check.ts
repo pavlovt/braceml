@@ -112,7 +112,8 @@ export class Mirror implements SourceMapper {
         const path = join(dir, entry.name);
         const rel = relative(this.root, path);
         if (entry.isDirectory()) {
-          if (!SKIP.has(entry.name) && !SKIP_PATHS.includes(rel)) walk(path);
+          // only at the root: src/routes/build is a route, not build output
+          if (!(dir === this.root && SKIP.has(entry.name)) && !SKIP_PATHS.includes(rel)) walk(path);
         } else if (entry.isFile()) {
           seen.add(rel);
           if (this.update(rel)) changed.push(rel);
@@ -142,7 +143,17 @@ export class Mirror implements SourceMapper {
       return true;
     }
     // a watcher also reports directories; their files are reported on their own
-    if (!statSync(from).isFile()) return false;
+    const stat = statSync(from);
+    if (!stat.isFile()) return false;
+    // a file copied as is is up to date when its copy has its size and was written after it,
+    // which saves reading every asset of the project again
+    if (!rel.endsWith(COMPILERS[this.kind].extension) && rel !== 'tsconfig.json') {
+      const copy = statSync(join(this.dir, rel), { throwIfNoEntry: false });
+      if (copy?.isFile() && copy.size === stat.size && copy.mtimeMs >= stat.mtimeMs) {
+        this.files.set(rel, { source: '', segments: null });
+        return false;
+      }
+    }
     return this.write(rel, readFileSync(from));
   }
 
@@ -164,10 +175,12 @@ export class Mirror implements SourceMapper {
     }
     let output: string | Buffer = text;
     let segments: Segment[][] | null = null;
-    this.compileErrors.delete(rel);
     const { extension, compile } = COMPILERS[this.kind];
-    if (rel.endsWith(extension)) {
-      const source = text.toString('utf8');
+    const source = rel.endsWith(extension) ? text.toString('utf8') : null;
+    // the editor asks again on every hover, mostly about text that was compiled already
+    if (source !== null && this.files.get(rel)?.source === source && existsSync(to)) return false;
+    this.compileErrors.delete(rel);
+    if (source !== null) {
       try {
         const compiled = compile(source, from);
         if (compiled) {
@@ -340,10 +353,37 @@ async function checkSvelte(mirror: Mirror, report: Report, options: CheckOptions
 /** `src/App.vue(12,5): error TS2552: Cannot find name 'x'.` */
 const TSC_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/;
 
+/** JSON with comments and trailing commas, as tsconfig.json allows */
+function parseJsonc(text: string): any {
+  let out = '';
+  // where the last comma outside a string went in `out`, while only whitespace follows it
+  let comma = -1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"') {
+      const start = i;
+      for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++;
+      out += text.slice(start, i + 1);
+      comma = -1;
+    } else if (c === '/' && text[i + 1] === '/') {
+      while (i + 1 < text.length && text[i + 1] !== '\n') i++;
+    } else if (c === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? text.length : end + 1;
+    } else {
+      if ((c === '}' || c === ']') && comma !== -1) out = out.slice(0, comma) + out.slice(comma + 1);
+      if (c === ',') comma = out.length;
+      else if (!/\s/.test(c)) comma = -1;
+      out += c;
+    }
+  }
+  return JSON.parse(out);
+}
+
 async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): Promise<number> {
   const args = [bin(mirror.root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript'), '--pretty', 'false'];
   const tsconfig = existsSync(join(mirror.dir, 'tsconfig.json'))
-    ? JSON.parse(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8').replace(/^\s*\/\/.*$/gm, ''))
+    ? parseJsonc(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8'))
     : null;
   // create-vue projects split the config into references and check them with --build
   if (tsconfig?.references) args.push('--build', '--force');

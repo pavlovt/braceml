@@ -1,7 +1,7 @@
 <ul>
-  {Array.from(users).length > 0 ? Array.from(users, (user, i) => (
+  {(($list) => $list.length > 0 ? $list.map((user, i) => (
     <li class:list={[{ active: user.selected }]}>{i + 1}. {user.name}</li>
   )) : (
     <li>Empty</li>
-  )}
+  ))(Array.from(users ?? []))}
 </ul>

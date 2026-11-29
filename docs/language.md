@@ -722,18 +722,20 @@ render({ users: [{ name: 'Ada' }] });
 ```
 
 - **Names.** A template uses its data by plain names (`users`, not `data.users`), so the
-  same template compiles for every target. A name that is a JavaScript global, such as
-  `Math` or `JSON`, refers to the global and isn't read from the data.
+  same template compiles for every target. A name the data doesn't have, such as `Math`
+  or `JSON`, refers to the JavaScript global of that name.
 - **Escaping.** `{expr}` output in text and attributes is HTML-escaped. `null` and
   `undefined` print nothing. Text outside the braces is printed as written, as in the
   static target. `@html` is not escaped.
 - **Attributes.** `attr={x}` prints `attr` when `x` is `true`, nothing when it is `false`,
   `null` or `undefined`, and `attr="x"` otherwise. `class` accepts strings, arrays and
   objects, and merges with selector classes and `class:` directives. `style:` directives
-  are added to `style`. A spread prints each property the same way and skips functions.
+  are added to `style`. A spread prints each property the same way, and as in Svelte, an
+  attribute replaces one with the same name before it. It skips functions, `on*` event
+  handlers and keys that aren't attribute names.
 - **Blocks.** `if`, `each` (also over iterables and array-likes) with `else`, `key`,
   `snippet`, `@render`, `@const` and `@debug` work as in Svelte. `key` only renders its
-  children.
+  children. `@render` takes a call, such as `@render row(item)`; its result isn't escaped.
 - **await.** A template that uses `await` compiles to an `async` function. An `await` block
   waits for its value and renders `then` or `catch`; the pending branch isn't rendered.
   Without a `catch` branch, the rejection is thrown.

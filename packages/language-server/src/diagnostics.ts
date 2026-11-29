@@ -1,5 +1,5 @@
 import { BraceMLError, parse, printMarkup, walk } from '@braceml/core';
-import { compileJsx } from '@braceml/react/compiler';
+import { printJsx } from '@braceml/react/compiler';
 import { printAstro } from '@braceml/astro';
 import { vueDialect } from '@braceml/vue';
 import type { Template } from '@braceml/core';
@@ -37,9 +37,14 @@ function checkRegion({ source, target }: Region, options: DiagnosticOptions): Pr
   if (errors.length > 0) return [...errors.map((err) => toProblem(source, err)), ...lint(ast, source)];
   try {
     // the printer rejects things the parser accepts, such as a void element with a body
-    if (target === 'react') compileJsx(source, { allowUnknownTags: options.allowUnknownTags });
+    if (target === 'react') printJsx(ast, { source });
     else if (target === 'astro') printAstro(ast, { source });
-    else printMarkup(ast, { target: target === 'vue' ? vueDialect(ast) : 'svelte', source });
+    else if (target === 'vue') printMarkup(ast, { target: vueDialect(ast), source });
+    else {
+      // a .braceml file is checked as svelte, but may also be an html page that starts with a doctype
+      const children = target === 'braceml' ? ast.children.filter((n) => n.type !== 'Doctype') : ast.children;
+      printMarkup({ ...ast, children }, { target: 'svelte', source });
+    }
     return lint(ast, source);
   } catch (err) {
     if (!(err instanceof BraceMLError)) throw err;

@@ -161,6 +161,34 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   printed `xs.map(…)`, which threw, and with an `else` branch `xs.length > 0`, which dropped the items. It
   prints `Array.from(xs, …)` now. In the vue target, the `else` branch of an `each` over an iterable, an
   object or a number was shown next to the items, because it tested `xs?.length`. (react, astro, vue)
+- `each … else` in the react and astro targets reads its collection once: a generator rendered neither items
+  nor the `else` branch, and a call ran twice. A `null` or `undefined` collection is empty, as in the other
+  targets, instead of throwing. (react, astro)
+- A static `style` in the react and astro targets is split only between declarations, so
+  `url(data:image/png;base64,…)` and `;` in a string or a `{…}` are kept. (react, astro)
+- In html render functions, a name in the data is read from the data even when JavaScript has a global with
+  that name, such as `name`, `status` or `performance`; before, which names were left to the globals depended
+  on where the template was compiled. Names may use letters outside ASCII, such as `año`. (html)
+- In html render functions, text in `pre` and `textarea` that goes through a component's children or a
+  snippet is no longer indented: a layout added spaces to code blocks and form values. (html)
+- A spread in html render functions skips keys that aren't attribute names and `on*` event handlers, which
+  could inject markup or scripts, and a later attribute replaces an earlier one with the same name, as in
+  Svelte, instead of printing both: `div.a {...attrs}` printed two `class` attributes. (html)
+- `@render` in html render functions must call a snippet or function, as in Svelte and the other targets; any
+  other value was inserted unescaped. (html)
+- The svelte target escapes quotes in a quoted attribute value only outside its `{…}` expressions, as it
+  already did for `class`: `title="it's {ok ? "a" : "b"}"` printed `&quot;` into the JavaScript. (core)
+- Triple-quoted text in a file with Windows line endings no longer keeps a `\r` at the end of each line,
+  which browsers showed as an extra line at the end of a `pre`. (core)
+- The language server no longer reports `doctype html` as an error in a `.braceml` file, which may be an html
+  page or layout. (language-server)
+- `braceml check` skips `build`, `dist` and `node_modules` only at the project root, so a route such as
+  `src/routes/build` is checked, and reads a Vue project's `tsconfig.json` with `/* */` comments or trailing
+  commas, which failed with `Unexpected token`. (cli)
+- `braceml check`, and the VS Code extension that uses its copy of the project, no longer read a file that is
+  copied as is when its copy is up to date, and don't compile a file again when the editor asks about text
+  it compiled already. The language server parses a JSX template once to check it. (cli, VS Code extension,
+  language-server)
 
 ### Docs
 

@@ -44,6 +44,8 @@ describe('regions', () => {
 describe('diagnostics', () => {
   it('reports nothing for valid code', () => {
     expect(getDiagnostics(braceml("if a {\n  p 'x'\n} else {\n  Card title={t}\n}"))).toEqual([]);
+    // a .braceml file may be a page or layout for the html target
+    expect(getDiagnostics(braceml("doctype html\nhtml {\n  body > @render children()\n}"))).toEqual([]);
   });
 
   it('reports parser errors without the code frame', () => {

@@ -174,6 +174,29 @@ export const keepsLineBreaks = (value: string) => value.includes('\n') && !/[<&]
 
 export const isDeclaration = (node: Node) => node.type === 'Snippet' || (node.type === 'Special' && node.kind === 'const');
 
+/** Splits a style on the `;` that end declarations, not those in `url(…)`, strings or `{…}`. */
+function splitDeclarations(style: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = '';
+  let start = 0;
+  for (let i = 0; i < style.length; i++) {
+    const c = style[i];
+    if (quote) {
+      if (c === '\\') i++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '(' || c === '{') depth++;
+    else if ((c === ')' || c === '}') && depth > 0) depth--;
+    else if (c === ';' && depth === 0) {
+      out.push(style.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(style.slice(start));
+  return out;
+}
+
 export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
   const printer = new JsxPrinter(options);
   const code = printer.printValue(ast.children, 0).join('\n') + '\n';
@@ -395,16 +418,21 @@ export class JsxPrinter {
     const params = [node.pattern || '$item', index].filter(Boolean).join(', ');
     const key = this.keyed ? (node.key ?? index!) : null;
     // Svelte also loops over iterables, such as a Map or a Set, and array-likes such as
-    // `{ length: 3 }`, which have no .map; an array literal is the one case that surely has it
-    const map = node.collection.startsWith('[') ? `${collection}.map(` : `Array.from(${node.collection}, `;
+    // `{ length: 3 }`, which have no .map, and null, which is empty; an array literal is the one
+    // case that surely has it
+    const literal = node.collection.startsWith('[');
+    // an object literal, such as `{ length: 3 }`, is never null
+    const items = node.collection.startsWith('{') ? node.collection : `${collection} ?? []`;
     if (!node.fallback) {
+      const map = literal ? `${collection}.map(` : `Array.from(${items}, `;
       return this.printArrow(`${open}${map}`, params, node.children, depth, `)${close}`, key);
     }
-    const length = node.collection.startsWith('[') ? `${collection}.length` : `Array.from(${node.collection}).length`;
+    // the collection is read once, since it may be an iterator or a call
+    const list = literal ? collection : `Array.from(${items})`;
     return [
-      ...this.printArrow(`${open}${length} > 0 ? ${map}`, params, node.children, depth, ') : (', key),
+      ...this.printArrow(`${open}(($list) => $list.length > 0 ? $list.map(`, params, node.children, depth, ') : (', key),
       ...this.printValue(node.fallback, depth + 1),
-      `${pad})${close}`,
+      `${pad}))(${list})${close}`,
     ];
   }
 
@@ -464,7 +492,7 @@ export class JsxPrinter {
         found = true;
         if (a.kind === 'expression') whole = a.expression;
         else {
-          for (const decl of (a.value ?? '').split(';')) {
+          for (const decl of splitDeclarations(a.value ?? '')) {
             const colon = decl.indexOf(':');
             if (colon === -1) continue;
             entries.push(`${property(decl.slice(0, colon).trim())}: ${literal(decl.slice(colon + 1).trim())}`);

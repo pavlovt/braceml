@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { check } from '../packages/cli/src/check.js';
+import { check, Mirror } from '../packages/cli/src/check.js';
 
 // inside the repo, so the project resolves svelte-check and svelte from its node_modules
 const base = fileURLToPath(new URL('./.check-tmp/', import.meta.url));
@@ -140,6 +140,36 @@ describe('braceml check in a Vue project', () => {
     expect(code).toBe(0);
     expect(output).toContain('vue-tsc found 0 errors and 0 warnings');
   }, 60_000);
+
+  it('reads a tsconfig.json with comments and trailing commas', async () => {
+    const commented = tsconfig.replace('{', '{\n  /* written by a template */\n').replace(/\}$/, ',\n}');
+    const dir = project('vue-jsonc', { 'src/Item.vue': item, 'tsconfig.json': commented }, 'vue');
+    const { code, output } = await run(dir);
+    expect(output).not.toContain('Unexpected token');
+    expect(code).toBe(0);
+  }, 60_000);
+});
+
+describe('the copy of the project', () => {
+  it('skips build output only at the root', () => {
+    const dir = project('nested-build', { 'build/out.js': 'x', 'src/routes/build/page.ts': 'export {};\n', 'src/lib/dist/x.ts': 'export {};\n' });
+    const changed = new Mirror(dir, 'svelte').sync();
+    expect(changed).toContain(join('src', 'routes', 'build', 'page.ts'));
+    expect(changed).toContain(join('src', 'lib', 'dist', 'x.ts'));
+    expect(changed).not.toContain(join('build', 'out.js'));
+  });
+
+  it('copies again only the files that changed', () => {
+    const dir = project('resync', { 'src/a.ts': 'export const a = 1;\n', 'src/Card.svelte': card });
+    expect(new Mirror(dir, 'svelte').sync()).toContain(join('src', 'a.ts'));
+    const mirror = new Mirror(dir, 'svelte');
+    expect(mirror.sync()).toEqual([]);
+    // a compiled file is still known after a sync that didn't change it
+    expect(mirror.files.get(join('src', 'Card.svelte'))?.segments).toBeTruthy();
+    writeFileSync(join(dir, 'src', 'a.ts'), 'export const a = 22;\n');
+    expect(mirror.sync()).toEqual([join('src', 'a.ts')]);
+    expect(readFileSync(join(dir, '.braceml-check', 'src', 'a.ts'), 'utf8')).toBe('export const a = 22;\n');
+  });
 });
 
 describe('braceml check in an Angular project', () => {

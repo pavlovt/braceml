@@ -337,7 +337,10 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         } else if (a.value === null) {
           parts.push(at + a.name);
         } else {
-          parts.push(`${at}${a.name}=${quoteAttr(interpolate(a.value, ctx, a.loc.start, a.loc.end))}`);
+          const value = interpolate(a.value, ctx, a.loc.start, a.loc.end);
+          // in Svelte, `{…}` is JavaScript, where &quot; would be a syntax error
+          const quoted = target === 'svelte' && a.value.includes('{') ? `"${escapeOutsideExpressions(value)}"` : quoteAttr(value);
+          parts.push(`${at}${a.name}=${quoted}`);
         }
       }
       return parts;
