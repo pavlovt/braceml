@@ -1,5 +1,68 @@
 # @braceml/cli
 
+## 0.5.0
+
+### Minor Changes
+
+- 861ff83: Add an Angular target. `@braceml/angular` exports `compileAngular(source)`, which prints Angular 17+ templates: `if`, `each` and `switch` become `@if`, `@for` and `@switch`, `@const` becomes `@let`, snippets become `ng-template`s rendered with `ngTemplateOutlet`, `@render children()` becomes `<ng-content />`, and `x={e}` becomes `[x]="e"`. Literal `{`, `}` and `@` in text are escaped, and i18n ICU messages (`{count, plural, …}`, `select`, `selectordinal`) are printed as they are. Angular's own `(event)`, `[prop]` and `#ref` syntax passes through, and Svelte-only features are errors that suggest the Angular form. In the CLI, `-t angular` compiles one file and `braceml build <dir> -t angular [--watch]` writes `x.component.html` next to each `x.component.braceml`.
+- 0d07d06: `.astro` files: `braceml fmt` formats their `<template lang="braceml">` blocks, the language server checks them with the astro rules, and `braceml file.braceml -t astro` compiles one file.
+- 8d3221e: `braceml check` type-checks a Svelte or SvelteKit project: it runs the project's `svelte-check` on a copy with each `<template lang="braceml">` block compiled, and reports every diagnostic at its line and column in the BraceML source. `--watch` checks again on change. `compileSvelteFile` from `@braceml/svelte` and `originalOffset` from `@braceml/core` map compiled positions back to the source, and the svelte target's source maps now carry columns.
+- 4b6fbd7: `braceml check` type-checks Vue projects with their own `vue-tsc` and Angular projects with `ngc`, and reports each error at its line and column in the BraceML source. `compileAngularWithMap` from `@braceml/angular` returns a template with its source map, `transformVue` returns segments, and the vue and angular source maps point at columns.
+- ace4a9e: Add components from files to the html target. `compileHtmlFile(path, { components })` from `@braceml/html/node` resolves an upper-case tag such as `Layout` to `Layout.braceml` in the given directories and compiles it into the same render function, with its attributes as data and its children as the `children` snippet. `compileHtmlFileModule` and `braceml page.braceml --module --components <dir>` bundle the components into one standalone module, and a `resolveComponent` option does the same for sources that aren't files. A page becomes async when a component it uses awaits.
+- d1fe36a: Add render functions to the html target. `compileHtmlFunction(source)` returns `(data) => html`, and `compileHtmlModule(source)` returns it as a standalone ES module (`braceml page.braceml --module` in the CLI). Blocks, snippets, `@const`, `@html`, `await` and `{expressions}` work, with names read from the data and output HTML-escaped. Upper-case tags call components passed in the data.
+- 861ff83: Add a Vue target. `@braceml/vue` exports `compileVue(source)`, which prints Vue 3 templates: `if` and `each` become `v-if`/`v-else` and `v-for` on the branch's element or on a `<template>`, `x={e}` becomes `:x="e"`, `onclick` becomes `@click`, `bind:value` becomes `v-model`, `class:` and `style:` merge into `:class` and `:style`, and snippets passed to a component become named slots rendered with `<slot>`. `@braceml/vue/vite` compiles `<template lang="braceml">` in `.vue` files before the Vue plugin, with source maps and hot reload. `component` is a known tag, so `component :is="view"` needs no `allowUnknownTags`. `fileKind` and `findTemplates` know `.vue` files, so `braceml fmt` and the language server work in them; the language server checks them against the Vue rules. `-t vue` compiles one file in the CLI.
+
+### Patch Changes
+
+- a553398: Fixes from a review of the whole repository:
+
+  - html render functions: names in the data are read from the data even when JavaScript has a global of that name, and may use letters outside ASCII. Text in `pre` and `textarea` that goes through a component's children or a snippet is no longer indented. A spread skips keys that aren't attribute names and `on*` handlers, and a later attribute replaces an earlier one with the same name, as in Svelte. `@render` must call a snippet or function.
+  - react and astro: `each … else` reads its collection once, and a `null` collection is empty. A static `style` is split only between declarations, so `url(data:…;base64,…)` is kept.
+  - svelte: quotes in a quoted attribute value are escaped only outside its `{…}` expressions.
+  - core: triple-quoted text in a file with Windows line endings doesn't keep a `\r` at the end of each line.
+  - language-server: `doctype html` is allowed in a `.braceml` file. A JSX template is parsed once to check it.
+  - cli: `braceml check` skips `build`, `dist` and `node_modules` only at the project root, reads a `tsconfig.json` with comments and trailing commas, and doesn't read or compile files again whose copy is up to date.
+
+- Updated dependencies [861ff83]
+- Updated dependencies [fef92c3]
+- Updated dependencies [0d07d06]
+- Updated dependencies [f8752b5]
+- Updated dependencies [8d3221e]
+- Updated dependencies [4b6fbd7]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [3b16b0d]
+- Updated dependencies [49de610]
+- Updated dependencies [5619d76]
+- Updated dependencies [d947510]
+- Updated dependencies [ace4a9e]
+- Updated dependencies [d1fe36a]
+- Updated dependencies [3892655]
+- Updated dependencies [861ff83]
+- Updated dependencies [3892655]
+- Updated dependencies [49de610]
+- Updated dependencies [85361b7]
+- Updated dependencies [576467b]
+- Updated dependencies [a553398]
+- Updated dependencies [75b61f1]
+- Updated dependencies [f0b7d21]
+- Updated dependencies [8f0e6fe]
+- Updated dependencies [827be6a]
+- Updated dependencies [3892655]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [827be6a]
+- Updated dependencies [f687802]
+- Updated dependencies [861ff83]
+  - @braceml/angular@0.5.0
+  - @braceml/astro@0.5.0
+  - @braceml/react@0.5.0
+  - @braceml/core@0.5.0
+  - @braceml/svelte@0.5.0
+  - @braceml/vue@0.5.0
+  - @braceml/html@0.5.0
+  - @braceml/convert@0.5.0
+
 ## 0.4.0
 
 ### Minor Changes

@@ -1,5 +1,40 @@
 # @braceml/prettier-plugin
 
+## 0.5.0
+
+### Minor Changes
+
+- 49de610: Format the templates in `.svelte`, `.astro`, `.jsx` and `.tsx` files. The plugin wraps `prettier-plugin-svelte` and `prettier-plugin-astro` (optional peer dependencies; list `@braceml/prettier-plugin` after them) and Prettier's `babel`, `babel-ts` and `typescript` parsers. A template in a `.vue` file is now indented under `<template>`, as `braceml fmt` indents it.
+- 49de610: Sort Tailwind classes in BraceML when `prettier-plugin-tailwindcss` is in the Prettier config: selector classes, `class="…"` and the string literals in `class={…}`. `format()` takes a `sortClasses` option that does the sorting.
+
+### Patch Changes
+
+- Updated dependencies [0d07d06]
+- Updated dependencies [f8752b5]
+- Updated dependencies [8d3221e]
+- Updated dependencies [4b6fbd7]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [3b16b0d]
+- Updated dependencies [5619d76]
+- Updated dependencies [d947510]
+- Updated dependencies [3892655]
+- Updated dependencies [861ff83]
+- Updated dependencies [3892655]
+- Updated dependencies [49de610]
+- Updated dependencies [85361b7]
+- Updated dependencies [a553398]
+- Updated dependencies [f0b7d21]
+- Updated dependencies [8f0e6fe]
+- Updated dependencies [827be6a]
+- Updated dependencies [3892655]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [827be6a]
+- Updated dependencies [f687802]
+- Updated dependencies [861ff83]
+  - @braceml/core@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes
