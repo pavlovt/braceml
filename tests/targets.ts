@@ -28,10 +28,11 @@ export const targets: Record<string, FixtureTarget> = {
       description: 'output is accepted by the Svelte 5 compiler',
       run(markup, dir, name) {
         if (existsSync(join(dir, 'svelte.no-compile'))) return;
-        // optional script.svelte.js declares the identifiers a fixture uses
-        const scriptFile = join(dir, 'script.svelte.js');
+        // optional script.svelte.js (or .ts, for typed markup) declares the identifiers a fixture uses
+        const ts = existsSync(join(dir, 'script.svelte.ts'));
+        const scriptFile = join(dir, ts ? 'script.svelte.ts' : 'script.svelte.js');
         const script = existsSync(scriptFile) ? readFileSync(scriptFile, 'utf8') : '';
-        svelteCompile(`<script>${script}</script>\n${markup}`, { filename: `${name}.svelte` });
+        svelteCompile(`<script${ts ? ' lang="ts"' : ''}>${script}</script>\n${markup}`, { filename: `${name}.svelte` });
       },
     },
   },
@@ -39,7 +40,8 @@ export const targets: Record<string, FixtureTarget> = {
     compile: compileReact,
     check: {
       description: 'output is valid JSX',
-      run: (code) => void transformSync(code, { loader: 'jsx' }),
+      // react.tsx marks output with types, for a .tsx file
+      run: (code, dir) => void transformSync(code, { loader: existsSync(join(dir, 'react.tsx')) ? 'tsx' : 'jsx' }),
     },
   },
   angular: {

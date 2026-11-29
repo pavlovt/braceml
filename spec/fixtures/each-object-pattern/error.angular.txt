@@ -1,0 +1,1 @@
+'@for' can't destructure '{ id, name }' in the 'angular' target. Write 'each items as item' and '@const' inside the loop

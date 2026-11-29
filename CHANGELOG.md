@@ -59,6 +59,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - Globals in html render functions: `render(data, globals)` takes names that the template and every component it
   uses can read, so layouts and components can use site-wide values. Data and attributes override them. (html)
 - `>` takes a `@render` or `@html` child: `header.flex > @render languages()`. (core)
+- Object patterns in `each`: `each items as { id, name } (id) { }`. A `{` right after `as` starts the pattern. The
+  vue and react targets destructure; angular reports it, as for array patterns. (core, VS Code extension)
+- `each` over an array-like written in braces, as in Svelte: `each { length: 3 }, i { }`. The react target prints
+  `Array.from(collection, …)` for an `each` without `as` or over an object, and the vue target wraps an object in
+  `Array.from`. (core, react, vue)
+- Generic snippets: `snippet row<T>(item: T) { }`. The react target prints `const row = <T,>(item: T) => …` for a
+  `.tsx` file; vue and angular report them. (core, react, vue, angular)
 
 ### Changed
 

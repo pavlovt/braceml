@@ -269,7 +269,7 @@ each orders() as order (order.id) {
 - Angular requires `track`, so an `each` without a key tracks `$index`, which is how the
   other targets key it too. `$index`, `$first`, `$last`, `$even`, `$odd` and `$count` can
   be used inside the loop.
-- `@for` can't destructure, so `each rows as [id, name]` is an error. Write
+- `@for` can't destructure, so `each rows as [id, name]` and `each rows as { id }` are errors. Write
   `each rows as row` and use `@const` inside the loop.
 - A `case` with several values (`case 'a', 'b'`) becomes an `@if` chain, because `@case`
   takes one value.

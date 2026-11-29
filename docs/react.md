@@ -87,9 +87,11 @@ input value={text} onchange={(e) => setText(e.target.value)}
 | `if a { … } else { … }`          | `{a ? (…) : (…)}`                     |
 | `each xs as x (x.id) { … }`      | `{xs.map((x) => (…))}`, with the key on the root element |
 | `each xs as x { … } else { … }`  | `{xs.length > 0 ? xs.map(…) : (…)}`   |
+| `each { length: 3 }, i { … }`    | `{Array.from({ length: 3 }, ($item, i) => (…))}` |
 | `key v { … }`                    | `<Fragment key={v}>…</Fragment>`      |
 | `await p { … } then v { … } catch e { … }` | `<Await promise={p} … />`   |
 | `snippet row(x) { … }`           | `const row = (x) => (…);`             |
+| `snippet row<T>(x: T) { … }`     | `const row = <T,>(x: T) => (…);`      |
 | `@render row(x)`                 | `{row(x)}`                            |
 | `@render children?.()`           | `{children}`                          |
 | `@html raw`                      | `dangerouslySetInnerHTML` on the parent |
@@ -162,8 +164,6 @@ can't have other children. Put `@html` in its own element.
 - Template expressions aren't type-checked, and they get no completion.
 - Editor support only finds templates in files that import from `@braceml/react`, and only
   when the tag is called `braceml`, not an alias.
-- `each xs as { id, name }` isn't supported, in any target, because `{` ends the header. Use
-  `each xs as item` and read `item.id`.
 
 ## A complete app
 

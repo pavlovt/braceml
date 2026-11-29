@@ -1,0 +1,11 @@
+snippet row<T>(item: T) {
+  li '{item}'
+}
+List items={xs} {
+  snippet cell<T extends object>(value: T) {
+    td '{value}'
+  }
+}
+ul {
+  @render row(x)
+}

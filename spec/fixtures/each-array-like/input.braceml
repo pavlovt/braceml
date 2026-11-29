@@ -1,0 +1,9 @@
+each { length: 3 }, i {
+  Skeleton row={i}
+}
+each { length: n } as _, i {
+  span '{i}'
+}
+each items {
+  hr
+}

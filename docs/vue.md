@@ -320,7 +320,7 @@ ul {
 
 - An `each` with an `else` branch evaluates the collection twice, so don't put an
   expensive call there.
-- Array patterns work: `each rows as [id, name]`. For three aliases over an object, write
+- Array and object patterns work: `each rows as [id, name]`, `each rows as { id, name }`. For three aliases over an object, write
   `v-for="(value, key, index) in obj"` yourself.
 - A `key` block must hold exactly one element.
 - `@html` must be the only child of an HTML element.

@@ -244,7 +244,6 @@ button (click)="save()" [disabled]="busy" 'Angular'
 | `.w-1.5`              | Compiles to classes `w-1` and `5`.       | `class="w-1.5"`            |
 | `input (`             | The `(` is read as an attribute name.    | `input(`                   |
 | `input ' Name'`       | Void elements can't have a body.         | Put the text on its own line |
-| `each xs as { id }`   | `{` ends the header.                     | `each xs as x`, then `x.id` |
 
 ## Tools
 
@@ -529,8 +528,19 @@ if loading {
 #### 4.2 each
 
 The header uses Svelte's syntax: `collection as pattern[, index] [(key)]`. A pattern can be
-a name or an array pattern (`[id, name]`). An object pattern isn't accepted, because `{`
-ends the header.
+a name, an array pattern (`[id, name]`) or an object pattern (`{ id, name }`). A `{` right
+after `as` starts the pattern, which runs to its matching `}`, and the children block is the
+next `{`.
+
+Without `as`, the block loops over the collection without naming the item:
+`each items, i { }`. The collection may be an array-like object, like in Svelte, and a `{`
+right after `each` starts it when the header goes on after its `}`:
+
+```svelte braceml
+each { length: 3 }, i {
+  Skeleton row={i}
+}
+```
 
 ```svelte braceml
 each users as user, i (user.id) {
@@ -576,6 +586,9 @@ snippet row(user) {
   td '{user.name}'
 }
 ```
+
+A snippet can be generic, as in Svelte: `snippet row<T>(item: T) { }`. A type constraint
+can't contain `{`, because it would open the body; name the type instead.
 
 #### 4.6 Special tags
 
@@ -774,8 +787,10 @@ This target produces a JSX expression.
 - Quoted values with `{expr}` become template literals.
 - `class:name` and `style:name` merge into `className` and `style`. `bind:this` becomes
   `ref`. Other Svelte directives are errors, and so are names that aren't valid in JSX.
-- `if` and `switch` become conditional expressions and `each` becomes `.map()`. An `each`
-  without a key is keyed by position.
+- `if` and `switch` become conditional expressions and `each` becomes `.map()`, or
+  `Array.from(collection, …)` without `as` or over an object such as `{ length: 3 }`. An
+  `each` without a key is keyed by position.
+- A generic snippet becomes `const row = <T,>(item: T) => …`, which needs a `.tsx` file.
 - `key` becomes a keyed `Fragment`. `await` becomes the `Await` component from
   `@braceml/react`.
 - `snippet` and `@const` become `const` declarations in the enclosing function. A snippet
@@ -792,8 +807,9 @@ This target produces an Angular 17+ template. See the [Angular guide](angular.md
 
 - `if`, `each` and `switch` become `@if`, `@for` and `@switch`. `else` on an `each` becomes
   `@empty`. A `case` with several values makes the `switch` an `@if` chain.
-- An `each` without a key tracks `$index`. `@for` can't destructure, so an array pattern is
-  an error.
+- An `each` without a key tracks `$index`. `@for` can't destructure, so an array or object
+  pattern is an error, and so is a collection written as an object (`{ length: 3 }`).
+  Generic snippets are errors.
 - `snippet row(user)` becomes `<ng-template #row let-user="user">`, and `@render row(u)` an
   `ngTemplateOutlet` with the context `{ user: u }`: arguments are matched to the
   snippet's parameters by name. `@render children()` becomes `<ng-content />`.
@@ -819,7 +835,9 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
 - `if`, `else if` and `else` become `v-if`, `v-else-if` and `v-else`, and `each` becomes
   `v-for` with `:key`. The directive goes on the branch's element when there is exactly
   one, and on a `<template>` around the branch otherwise. `switch` becomes a `v-if` chain.
-- `else` on an `each` becomes a following `v-if="!xs?.length"`. `key` puts `:key` on its
+- `else` on an `each` becomes a following `v-if="!xs?.length"`. A collection written as an
+  object (`{ length: 3 }`) becomes `Array.from(…)`, because `v-for` over an object loops over
+  its values. Generic snippets are errors. `key` puts `:key` on its
   only element. `svelte:element this={tag}` becomes `<component :is="tag">`.
 - A snippet that is a direct child of a component becomes `<template #name="{ a }">`.
   `@render children()` becomes `<slot />`, and `@render name(a)` becomes

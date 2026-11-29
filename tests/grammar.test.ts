@@ -224,6 +224,14 @@ describe('TextMate grammar', () => {
     expect(tokens.find(([t]) => t === 'doctype')?.[1]).toBe('keyword.other.doctype.braceml');
   });
 
+  it('keeps an object pattern and an array-like collection in the each header', async () => {
+    const tokens = await tokenize(['each items as { id, name } (id) {', "  li 'x'", '}', 'each { length: 3 }, i {', '}']);
+    const scopes = (text: string) => tokens.filter(([t]) => t === text).map(([, s]) => s);
+    expect(scopes('id').every((s) => s !== 'entity.name.tag.braceml')).toBe(true);
+    expect(scopes('li')).toEqual(['entity.name.tag.braceml']);
+    expect(scopes('length').every((s) => s !== 'entity.name.tag.braceml')).toBe(true);
+  });
+
   it('highlights @render and @html after >', async () => {
     const tokens = await tokenize(['header.flex > @render languages()', 'div > @html body']);
     expect(tokens.filter(([, s]) => s === 'keyword.control.braceml').map(([t]) => t)).toEqual(['render', 'html']);

@@ -38,7 +38,7 @@
 6. A newline ends an element head. For multi-line attributes use `tag(` ... `)`,
    with no space before `(`.
 7. Blocks: `if c { } else if d { } else { }`,
-   `each items as item, i (item.id) { } else { }`,
+   `each items as item, i (item.id) { } else { }`, `each items as { id, name } (id) { }`,
    `await p { } then v { } catch e { }`, `key x { }`, `snippet name(a) { }`,
    `switch s { case 'a', 'b' { } default { } }`.
 8. Special tags: `@render name(x)`, `@html raw`, `@const y = x * 2`, `@debug x`.
@@ -131,8 +131,8 @@ Write `x.component.braceml` and run `braceml build src -t angular --watch`, whic
 `@switch`; `@const` becomes `@let`. Use Angular syntax for events and two-way binding:
 `(click)="save()"`, `[(ngModel)]="v"`; `onclick={fn}` and `bind:value` are errors.
 `x={e}` becomes `[x]="e"`. Components are written by their selector (`app-card`), never as
-upper-case tags. `each` can't destructure. Expressions are Angular expressions, so pipes
-work: `'{d | date}'`.
+upper-case tags. `each` can't destructure, and generic snippets are errors. Expressions are
+Angular expressions, so pipes work: `'{d | date}'`.
 
 ## On a server (Express, NestJS, Hono, Eleventy)
 

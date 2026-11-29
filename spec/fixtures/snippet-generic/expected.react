@@ -1,0 +1,17 @@
+(() => {
+  const row = <T,>(item: T) => (
+    <li>{item}</li>
+  );
+  return (
+    <>
+      <List items={xs}
+        cell={<T extends object,>(value: T) => (
+          <td>{value}</td>
+        )}
+      />
+      <ul>
+        {row(x)}
+      </ul>
+    </>
+  );
+})()

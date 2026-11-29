@@ -1,0 +1,10 @@
+ul {
+  each items as { id, name } (id) {
+    li '{name}'
+  }
+  each items as { id, tags: [first] }, i {
+    li '{i}: {first}'
+  } else {
+    li 'None'
+  }
+}

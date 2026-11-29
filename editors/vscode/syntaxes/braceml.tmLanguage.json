@@ -179,13 +179,27 @@
       "contentName": "meta.embedded.expression.braceml",
       "patterns": [
         {
+          "comment": "an object pattern after `as`, or an array-like collection: `each { length: 3 }, i {`",
+          "begin": "(?<=\\bas\\s|\\beach\\s)\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#js-braces"
+            },
+            {
+              "include": "source.js"
+            }
+          ]
+        },
+        {
           "match": "\\b(as|then|catch)\\b",
           "name": "keyword.control.flow.braceml"
         },
         {
           "include": "source.js"
         }
-      ]
+      ],
+      "applyEndPatternLast": true
     },
     "continuation": {
       "begin": "(?:^|(?<=\\}))\\s*\\b(else\\s+if|then|catch)\\b(?=\\s)",

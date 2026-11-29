@@ -221,6 +221,9 @@ div {@attach tooltip(text)} 'Hover me'
 | `{#if a}…{:else if b}…{:else}…{/if}`       | `if a { … } else if b { … } else { … }` |
 | `{#each xs as x, i (x.id)}…{/each}`        | `each xs as x, i (x.id) { … }`   |
 | `{#each xs as x}…{:else}…{/each}`          | `each xs as x { … } else { … }`  |
+| `{#each xs as { id, name } (id)}…{/each}`  | `each xs as { id, name } (id) { … }` |
+| `{#each { length: 3 }, i}…{/each}`          | `each { length: 3 }, i { … }`    |
+| `{#snippet row<T>(x: T)}…{/snippet}`        | `snippet row<T>(x: T) { … }`     |
 | `{#await p}…{:then v}…{:catch e}…{/await}` | `await p { … } then v { … } catch e { … }` |
 | `{#key v}…{/key}`                          | `key v { … }`                    |
 | `{#snippet row(x)}…{/snippet}`             | `snippet row(x) { … }`           |

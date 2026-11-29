@@ -1,0 +1,1 @@
+'@for' needs an array or other iterable in the 'angular' target. Make '{ length: 3 }' an array in the component, e.g. 'rows = Array.from({ length: 3 })'

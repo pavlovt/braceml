@@ -223,7 +223,7 @@ class Parser {
       if (c === '(' || c === '[') depth++;
       else if (c === ')' || c === ']') depth--;
       else if (c === '{') {
-        if (depth === 0) break;
+        if (depth === 0 && !(keyword === 'each' && this.eachHeaderBraces(start, i))) break;
         i = this.skipJsBraces(i);
         continue;
       }
@@ -232,6 +232,19 @@ class Parser {
     if (i >= this.src.length) this.error(`Expected '{' after '${keyword}' header`, start);
     this.pos = i;
     return this.src.slice(start, i).trim();
+  }
+
+  /**
+   * In an `each` header, a top-level `{` at `i` belongs to the header when it starts an
+   * object pattern right after `as`, or when it starts the collection (`each { length: 3 }, i {`)
+   * and the header goes on after it.
+   */
+  private eachHeaderBraces(start: number, i: number): boolean {
+    const before = this.src.slice(start, i).trim();
+    if (/(^|\s)as$/.test(before)) return true;
+    if (before) return false;
+    const after = this.src.slice(this.skipJsBraces(i)).replace(/^[ \t]+/, '');
+    return after.startsWith('{') || after.startsWith(',') || /^as\s/.test(after);
   }
 
   /** reads an expression up to end of line or an unbalanced `}` */
@@ -671,8 +684,8 @@ class Parser {
     const start = this.pos;
     this.pos += 7;
     const signature = this.readHeader('snippet');
-    if (!/^[A-Za-z_$][\w$]*\s*\(/.test(signature)) {
-      this.error("'snippet' requires a signature like name(args)", start);
+    if (!/^[A-Za-z_$][\w$]*\s*(<[^(]*>\s*)?\(/.test(signature)) {
+      this.error("'snippet' requires a signature like name(args) or name<T>(args)", start);
     }
     return { type: 'Snippet', signature, children: this.parseBlockBody(), loc: { start, end: this.pos } };
   }
@@ -1018,4 +1031,16 @@ export function splitEachHeader(header: string): Pick<EachBlock, 'collection' | 
     rest = rest.slice(0, comma).trim();
   }
   return { collection, pattern: rest, index, key };
+}
+
+/** `row<T>(item: T)` → name `row`, generics `T` (or null), params `item: T` */
+export function splitSnippetSignature(signature: string): { name: string; generics: string | null; params: string } {
+  const open = signature.indexOf('(');
+  const head = signature.slice(0, open);
+  const lt = head.indexOf('<');
+  return {
+    name: (lt === -1 ? head : head.slice(0, lt)).trim(),
+    generics: lt === -1 ? null : head.slice(lt + 1, head.lastIndexOf('>')).trim(),
+    params: signature.slice(open + 1, signature.lastIndexOf(')')).trim(),
+  };
 }

@@ -92,7 +92,7 @@ bare lower-case identifier, the hint suggests `field={field}` as well. Errors on
 
 ## 2. `each` and `snippet` headers
 
-### 2.1 Object patterns in `each`
+### 2.1 Object patterns in `each`. Done, in the next release
 
 ```braceml
 each items as { id, name } (id) {
@@ -111,7 +111,7 @@ its matching `}`. The children block is the next `{` after the pattern, index an
 |---|---|---|---|---|---|
 | passes the header through | error (as now) | `.map(({ id, name }) => …)`; needs a test | header slice; test | none | the `each` header rule must not end at the pattern's `{` |
 
-### 2.2 `each` without `as` over an expression in braces (Svelte 5.x)
+### 2.2 `each` without `as` over an expression in braces (Svelte 5.x). Done, in the next release
 
 ```braceml
 each { length: 3 }, i {
@@ -126,7 +126,7 @@ each { length: 3 }, i {
 The react target prints `collection.map(…)`, which fails at runtime for `{ length: 3 }`.
 Without `as`, it should print `Array.from(collection, (_, i) => …)`.
 
-### 2.3 Generic snippets
+### 2.3 Generic snippets. Done, in the next release
 
 ```braceml
 snippet row<T>(item: T) {

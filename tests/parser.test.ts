@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, parse, splitEachHeader } from '@braceml/core';
+import { BraceMLError, parse, splitEachHeader, splitSnippetSignature } from '@braceml/core';
 import { compileSvelte } from '@braceml/svelte';
 
 describe('errors', () => {
@@ -34,6 +34,21 @@ describe('errors', () => {
     expect(() => parse('p {field}')).toThrow("Unknown element 'field'");
     expect(() => parse('Card {field}', { allowUnknownTags: true })).not.toThrow();
     expect(() => parse('div class=a {br}')).not.toThrow();
+  });
+
+  it('reads object patterns and array-like collections in each headers', () => {
+    const each = (src: string) => parse(src).children[0] as any;
+    expect(each('each xs as { a, b: { c } }, i (a) {\n}')).toMatchObject({ collection: 'xs', pattern: '{ a, b: { c } }', index: 'i', key: 'a' });
+    expect(each('each { length: 3 }, i {\n}')).toMatchObject({ collection: '{ length: 3 }', pattern: '', index: 'i' });
+    expect(each('each { length: 3 } as _ {\n}')).toMatchObject({ collection: '{ length: 3 }', pattern: '_' });
+    expect(each('each { length: 3 } {\n}')).toMatchObject({ collection: '{ length: 3 }', children: [] });
+    expect(() => parse("each {\n  p 'x'\n}")).toThrow("'each' requires an expression");
+  });
+
+  it('accepts generic snippets', () => {
+    expect((parse("snippet row<T extends Item>(item: T) {\n}").children[0] as any).signature).toBe('row<T extends Item>(item: T)');
+    expect(splitSnippetSignature('row<T, U>(a: T, b: U)')).toEqual({ name: 'row', generics: 'T, U', params: 'a: T, b: U' });
+    expect(splitSnippetSignature('row(a)')).toEqual({ name: 'row', generics: null, params: 'a' });
   });
 
   it('reads a bare spread through calls and indexes', () => {

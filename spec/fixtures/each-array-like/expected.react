@@ -1,0 +1,11 @@
+<>
+  {Array.from({ length: 3 }, ($item, i) => (
+    <Skeleton key={i} row={i} />
+  ))}
+  {Array.from({ length: n }, (_, i) => (
+    <span key={i}>{i}</span>
+  ))}
+  {Array.from(items, ($item, $index) => (
+    <hr key={$index} />
+  ))}
+</>

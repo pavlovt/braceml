@@ -1,4 +1,4 @@
-import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, switchToIf, walk } from '@braceml/core';
+import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
@@ -60,8 +60,8 @@ const hasExpression = (value: string) => splitInterpolation(value).some((p) => p
 
 /** `row(a, b)` as the name and its parameter list */
 function snippetParts(signature: string): [string, string] {
-  const open = signature.indexOf('(');
-  return [signature.slice(0, open).trim(), signature.slice(open + 1, signature.lastIndexOf(')'))];
+  const { name, params } = splitSnippetSignature(signature);
+  return [name, params];
 }
 
 /** an upper-case name as a selector: `UserCard` → `app-user-card` */
@@ -215,6 +215,12 @@ export function angularDialect(ast: Template): MarkupDialect {
               node.loc.start,
             );
           }
+          if (node.collection.startsWith('{')) {
+            ctx.fail(
+              `'@for' needs an array or other iterable in the ${NAME} target. Make '${node.collection}' an array in the component, e.g. 'rows = Array.from(${node.collection})'`,
+              node.loc.start,
+            );
+          }
           // Angular requires track; like Svelte, an each without a key is keyed by position
           const track = node.key === null || node.key === node.index ? '$index' : node.key;
           const index = node.index && node.index !== '$index' ? `; let ${node.index} = $index` : '';
@@ -232,6 +238,9 @@ export function angularDialect(ast: Template): MarkupDialect {
 
         case 'Snippet': {
           const [name, params] = snippetParts(node.signature);
+          if (splitSnippetSignature(node.signature).generics !== null) {
+            ctx.fail(`A generic snippet is not supported by the ${NAME} target. Remove '<…>' from '${name}'`, node.loc.start);
+          }
           const names = splitList(params);
           const bad = names.find((p) => !IDENTIFIER.test(p));
           if (bad) {

@@ -1,4 +1,4 @@
-import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, switchToIf, walk } from '@braceml/core';
+import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
 
 export interface CompileVueOptions {
@@ -58,8 +58,8 @@ const key = (name: string) => (IDENTIFIER.test(name) ? name : `'${name}'`);
 
 /** `row(a, b)` as the name and its parameter list */
 function snippetParts(signature: string): [string, string[]] {
-  const open = signature.indexOf('(');
-  return [signature.slice(0, open).trim(), splitList(signature.slice(open + 1, signature.lastIndexOf(')')))];
+  const { name, params } = splitSnippetSignature(signature);
+  return [name, splitList(params)];
 }
 
 /** expressions and object entries for a :class or :style binding */
@@ -215,7 +215,9 @@ export function vueDialect(ast: Template): MarkupDialect {
         case 'Each': {
           const pattern = node.pattern || '$item';
           const alias = node.index ? `(${pattern}, ${node.index})` : IDENTIFIER.test(pattern) ? pattern : `(${pattern})`;
-          const extra = [`v-for=${quoteAttr(`${alias} in ${node.collection}`)}`];
+          // v-for over an object loops over its values, so an array-like such as `{ length: 3 }` becomes an array
+          const list = node.collection.startsWith('{') ? `Array.from(${node.collection})` : node.collection;
+          const extra = [`v-for=${quoteAttr(`${alias} in ${list}`)}`];
           if (node.key !== null) extra.push(`:key=${quoteAttr(node.key)}`);
           const out = withDirective(ctx, node.children, depth, extra);
           if (node.fallback) {
@@ -238,6 +240,9 @@ export function vueDialect(ast: Template): MarkupDialect {
 
         case 'Snippet': {
           const [name, params] = snippetParts(node.signature);
+          if (splitSnippetSignature(node.signature).generics !== null) {
+            ctx.fail(`A generic snippet is not supported by the ${NAME} target. Remove '<…>' from '${name}'`, node.loc.start);
+          }
           if (!slots.has(node)) {
             ctx.fail(
               `A snippet is only supported as a direct child of a component in the ${NAME} target. Move '${name}' into a component`,

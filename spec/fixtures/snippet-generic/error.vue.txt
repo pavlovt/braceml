@@ -1,0 +1,1 @@
+A generic snippet is not supported by the 'vue' target. Remove '<…>' from 'row'

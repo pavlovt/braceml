@@ -1,4 +1,4 @@
-import { BraceMLError, extractLineOffsets, markLines, switchToIf, VOID_ELEMENTS } from '@braceml/core';
+import { BraceMLError, extractLineOffsets, markLines, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
 import type { Attribute, ElementNode, Node, SpecialTag, SnippetBlock, Template } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -251,9 +251,10 @@ class JsxPrinter {
     return out;
   }
 
-  private snippetParts(node: SnippetBlock): [string, string] {
-    const open = node.signature.indexOf('(');
-    return [node.signature.slice(0, open).trim(), node.signature.slice(open + 1, node.signature.lastIndexOf(')')).trim()];
+  /** the name, and the arrow function's start: `<T,>` for a generic snippet, which a `.tsx` file needs */
+  private snippetParts(node: SnippetBlock): [string, string, string] {
+    const { name, generics, params } = splitSnippetSignature(node.signature);
+    return [name, params, generics === null ? '' : `<${generics},>`];
   }
 
   private printArrow(prefix: string, params: string, nodes: Node[], depth: number, suffix: string, key: string | null = null): string[] {
@@ -266,8 +267,8 @@ class JsxPrinter {
   }
 
   private printSnippet(node: SnippetBlock, depth: number): string[] {
-    const [name, params] = this.snippetParts(node);
-    return this.printArrow(`const ${name} = `, params, node.children, depth, ';');
+    const [name, params, generics] = this.snippetParts(node);
+    return this.printArrow(`const ${name} = ${generics}`, params, node.children, depth, ';');
   }
 
   private printKeyed(nodes: Node[], depth: number, key: string): string[] {
@@ -380,11 +381,13 @@ class JsxPrinter {
     const index = node.index ?? (node.key === null ? '$index' : null);
     const params = [node.pattern || '$item', index].filter(Boolean).join(', ');
     const key = node.key ?? index!;
+    // Svelte also loops over array-likes such as `{ length: 3 }`, which have no .map
+    const map = !node.pattern || node.collection.startsWith('{') ? `Array.from(${node.collection}, ` : `${collection}.map(`;
     if (!node.fallback) {
-      return this.printArrow(`${open}${collection}.map(`, params, node.children, depth, `)${close}`, key);
+      return this.printArrow(`${open}${map}`, params, node.children, depth, `)${close}`, key);
     }
     return [
-      ...this.printArrow(`${open}${collection}.length > 0 ? ${collection}.map(`, params, node.children, depth, ') : (', key),
+      ...this.printArrow(`${open}${collection}.length > 0 ? ${map}`, params, node.children, depth, ') : (', key),
       ...this.printValue(node.fallback, depth + 1),
       `${pad})${close}`,
     ];
@@ -522,8 +525,8 @@ class JsxPrinter {
 
     const open = `<${el.name}${this.printAttributes(el, key, html)}`;
     const props = snippets.flatMap((s) => {
-      const [name, params] = this.snippetParts(s);
-      return this.printArrow(`${name}={`, params, s.children, depth + 1, '}');
+      const [name, params, generics] = this.snippetParts(s);
+      return this.printArrow(`${name}={${generics}`, params, s.children, depth + 1, '}');
     });
 
     if (children.length === 0) {
