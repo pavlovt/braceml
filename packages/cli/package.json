@@ -42,6 +42,14 @@
     "@braceml/svelte": "workspace:^",
     "@braceml/vue": "workspace:^"
   },
+  "peerDependencies": {
+    "svelte-check": ">=4"
+  },
+  "peerDependenciesMeta": {
+    "svelte-check": {
+      "optional": true
+    }
+  },
   "publishConfig": {
     "access": "public"
   }

@@ -11,10 +11,12 @@ import { compileReact } from '@braceml/react/compiler';
 import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
+import { check, findProjectRoot } from './check.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch]
+       braceml check [dir] [--watch]      Type-check a Svelte project with svelte-check
        braceml convert <file.html> [options]
        braceml agents [file]              Add the BraceML reference to AGENTS.md
 
@@ -32,6 +34,10 @@ Build options:
   -t angular                         Write x.component.html next to each
                                      x.component.braceml under <dir>
   --watch                            Rebuild a file when it changes
+
+Check options:
+  --watch                            Check again when a file changes
+  --threshold <error|warning>        Passed to svelte-check, like --fail-on-warnings
 
 Format options:
   --check                            Report unformatted files and change nothing
@@ -52,6 +58,8 @@ const { values, positionals } = parseArgs({
     check: { type: 'boolean' },
     module: { type: 'boolean' },
     watch: { type: 'boolean' },
+    threshold: { type: 'string' },
+    'fail-on-warnings': { type: 'boolean' },
     components: { type: 'string', multiple: true },
     'class-attribute': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
@@ -178,8 +186,21 @@ function agents(file = 'AGENTS.md'): number {
   return 0;
 }
 
-function main(): number {
+function checkProject(dir = '.'): Promise<number> {
+  const root = findProjectRoot(dir);
+  if (!root) throw new CliError(`No svelte.config.js found in '${dir}' or above it.`);
+  const args = [
+    ...(values.threshold ? ['--threshold', values.threshold] : []),
+    ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
+  ];
+  return check(root, { watch: values.watch, args }).catch((err: Error) => {
+    throw new CliError(err.message);
+  });
+}
+
+function main(): number | Promise<number> {
   const [command, ...rest] = positionals;
+  if (command === 'check' && rest.length <= 1) return checkProject(rest[0]);
   if (command === 'fmt' && rest.length > 0) return formatFiles(rest);
   if (command === 'convert' && rest.length === 1) {
     output(htmlToBraceml(read(rest[0]), { classAttribute: values['class-attribute'] }));
@@ -187,15 +208,21 @@ function main(): number {
   }
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
   if (command === 'build' && rest.length === 1) return build(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build'].includes(command)) return compile(command);
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check'].includes(command)) return compile(command);
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }
 
-try {
-  process.exitCode = values.help ? (process.stdout.write(HELP), 0) : main();
-} catch (err) {
+function fail(err: unknown): void {
   if (!(err instanceof BraceMLError || err instanceof CliError)) throw err;
   console.error(err.message);
   process.exitCode = 1;
+}
+
+try {
+  const code = values.help ? (process.stdout.write(HELP), 0) : main();
+  if (typeof code === 'number') process.exitCode = code;
+  else code.then((c) => (process.exitCode = c), fail);
+} catch (err) {
+  fail(err);
 }
