@@ -1,5 +1,42 @@
 # @braceml/svelte
 
+## 0.5.0
+
+### Minor Changes
+
+- f8752b5: Svelte's attribute shorthand inside a group: `img({src} {alt})` is `img(src={src} alt={alt})`. The svelte target prints `{src}`.
+- 8d3221e: `braceml check` type-checks a Svelte or SvelteKit project: it runs the project's `svelte-check` on a copy with each `<template lang="braceml">` block compiled, and reports every diagnostic at its line and column in the BraceML source. `--watch` checks again on change. `compileSvelteFile` from `@braceml/svelte` and `originalOffset` from `@braceml/core` map compiled positions back to the source, and the svelte target's source maps now carry columns.
+- f0b7d21: Support Svelte attachments: `div {@attach tooltip(text)}` in an element head, several per element and inside `tag(` … `)`. The html and react targets report them as Svelte-only. The language server offers `{@attach}` as an attribute.
+- 827be6a: The svelte target self-closes elements without children inside `svg`, so `path d="M0 0"` prints `<path d="M0 0" />` instead of `<path d="M0 0"></path>`. Inside `foreignObject` the content is HTML, and empty elements keep their closing tag.
+
+### Patch Changes
+
+- Updated dependencies [0d07d06]
+- Updated dependencies [f8752b5]
+- Updated dependencies [8d3221e]
+- Updated dependencies [4b6fbd7]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [3b16b0d]
+- Updated dependencies [5619d76]
+- Updated dependencies [d947510]
+- Updated dependencies [3892655]
+- Updated dependencies [861ff83]
+- Updated dependencies [3892655]
+- Updated dependencies [49de610]
+- Updated dependencies [85361b7]
+- Updated dependencies [a553398]
+- Updated dependencies [f0b7d21]
+- Updated dependencies [8f0e6fe]
+- Updated dependencies [827be6a]
+- Updated dependencies [3892655]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [827be6a]
+- Updated dependencies [f687802]
+- Updated dependencies [861ff83]
+  - @braceml/core@0.5.0
+
 ## 0.4.0
 
 ### Patch Changes

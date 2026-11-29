@@ -1,0 +1,38 @@
+# @braceml/vue
+
+## 0.5.0
+
+### Minor Changes
+
+- 4b6fbd7: `braceml check` type-checks Vue projects with their own `vue-tsc` and Angular projects with `ngc`, and reports each error at its line and column in the BraceML source. `compileAngularWithMap` from `@braceml/angular` returns a template with its source map, `transformVue` returns segments, and the vue and angular source maps point at columns.
+- 3b16b0d: Object patterns in `each` (`each items as { id, name } (id)`), `each` over an array-like in braces (`each { length: 3 }, i`) and generic snippets (`snippet row<T>(item: T)`). The react target prints `Array.from` for an `each` without `as` and `<T,>` for a generic snippet.
+- 861ff83: Add a Vue target. `@braceml/vue` exports `compileVue(source)`, which prints Vue 3 templates: `if` and `each` become `v-if`/`v-else` and `v-for` on the branch's element or on a `<template>`, `x={e}` becomes `:x="e"`, `onclick` becomes `@click`, `bind:value` becomes `v-model`, `class:` and `style:` merge into `:class` and `:style`, and snippets passed to a component become named slots rendered with `<slot>`. `@braceml/vue/vite` compiles `<template lang="braceml">` in `.vue` files before the Vue plugin, with source maps and hot reload. `component` is a known tag, so `component :is="view"` needs no `allowUnknownTags`. `fileKind` and `findTemplates` know `.vue` files, so `braceml fmt` and the language server work in them; the language server checks them against the Vue rules. `-t vue` compiles one file in the CLI.
+
+### Patch Changes
+
+- 49de610: `each` over a `Map`, a `Set` or another iterable works in the react and astro targets, which print `Array.from(xs, …)` instead of `xs.map(…)`. In the vue target, the `else` branch of an `each` over an iterable, an object or a number is no longer shown next to the items.
+- Updated dependencies [0d07d06]
+- Updated dependencies [f8752b5]
+- Updated dependencies [8d3221e]
+- Updated dependencies [4b6fbd7]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [3b16b0d]
+- Updated dependencies [5619d76]
+- Updated dependencies [d947510]
+- Updated dependencies [3892655]
+- Updated dependencies [861ff83]
+- Updated dependencies [3892655]
+- Updated dependencies [49de610]
+- Updated dependencies [85361b7]
+- Updated dependencies [a553398]
+- Updated dependencies [f0b7d21]
+- Updated dependencies [8f0e6fe]
+- Updated dependencies [827be6a]
+- Updated dependencies [3892655]
+- Updated dependencies [2542cf0]
+- Updated dependencies [3892655]
+- Updated dependencies [827be6a]
+- Updated dependencies [f687802]
+- Updated dependencies [861ff83]
+  - @braceml/core@0.5.0
