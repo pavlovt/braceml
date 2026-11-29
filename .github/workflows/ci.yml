@@ -28,5 +28,7 @@ jobs:
         run: pnpm --filter braceml-example-sveltekit --filter braceml-example-todo-vue --filter braceml-example-todo-angular --filter braceml-playground check
       - name: Build todo examples
         run: pnpm --filter "braceml-example-todo-*" build
+      - name: Build the Astro islands example
+        run: pnpm --filter braceml-example-astro-islands build
       - name: Build the playground
         run: pnpm --filter braceml-playground build

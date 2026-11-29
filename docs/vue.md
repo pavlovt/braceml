@@ -481,6 +481,22 @@ In `package.json`, replace the usual `type-check` script with `"check": "braceml
 - Templates must be in `<template lang="braceml">` blocks. `.braceml` files can't be
   imported as components.
 
+## In an Astro site
+
+Vue islands in Astro are compiled by `@astrojs/vue` with Vite, so add the plugin to Astro's
+`vite.plugins`. It runs before the Vue plugin on its own (`enforce: 'pre'`):
+
+```js
+// astro.config.mjs
+import vue from '@astrojs/vue';
+import { braceml } from '@braceml/vue/vite';
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({ integrations: [vue()], vite: { plugins: [braceml()] } });
+```
+
+[examples/astro-islands](../examples/astro-islands) has a Svelte, a Vue and a React island.
+
 ## A complete app
 
 [examples/todo-vue](../examples/todo-vue) is a todo app in Vue 3 with a list, a form with

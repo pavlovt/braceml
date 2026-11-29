@@ -816,7 +816,7 @@ const posts = await getCollection('blog');
    source before Astro's compiler, in `astro build` and in `astro dev`, so phase 4 needs no
    other hook. Quoted values aren't interpolated (`href="/u/{id}"` stays as written), and
    `transition:name` adds Astro's view-transition scope.
-2. **Islands.** A docs section in the Svelte, Vue and React guides and an
+2. **Islands.** Done. A docs section in the Svelte, Vue and React guides and an
    `examples/astro-islands` site with one island per framework, all in BraceML.
    *Done when:* the site builds with `astro build` and each island hydrates in the browser.
 3. **The astro target.** `@braceml/astro` exporting `compileAstro(source, options)`, a

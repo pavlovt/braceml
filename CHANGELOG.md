@@ -123,6 +123,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- Svelte, Vue and React islands in an Astro site: the Svelte, Vue and React guides show the setup, and
+  `examples/astro-islands` is an Astro 7 page with one BraceML island per framework.
 - `docs/comparison.md` plans `braceml check` for Svelte (C16): a mirror of the project with compiled templates,
   checked by `svelte-check`, with diagnostics mapped back to the BraceML source.
 - `docs/coming-from.md` maps HTML, Nunjucks and Pug syntax to BraceML, one table per language, with a

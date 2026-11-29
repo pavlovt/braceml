@@ -434,6 +434,21 @@ In `package.json`, replace the usual `svelte-check` script:
 }
 ```
 
+## In an Astro site
+
+Svelte islands in Astro are compiled by `@astrojs/svelte`, which reads `svelte.config.js`, so
+the preprocessor works there too. Put it before `vitePreprocess` from `@astrojs/svelte`:
+
+```js
+// svelte.config.js
+import { vitePreprocess } from '@astrojs/svelte';
+import { braceml } from '@braceml/svelte';
+
+export default { preprocess: [braceml(), vitePreprocess()] };
+```
+
+[examples/astro-islands](../examples/astro-islands) has a Svelte, a Vue and a React island.
+
 ## A complete app
 
 [examples/sveltekit](../examples/sveltekit) is a small SvelteKit app written in BraceML.

@@ -1,0 +1,23 @@
+{
+  "name": "braceml-example-astro-islands",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.9",
+    "@astrojs/svelte": "^9.1.6",
+    "@astrojs/vue": "^7.1.6",
+    "@braceml/react": "workspace:^",
+    "@braceml/svelte": "workspace:^",
+    "@braceml/vue": "workspace:^",
+    "astro": "^7.4.12",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "svelte": "^5.57.3",
+    "vue": "^3.5.46"
+  }
+}

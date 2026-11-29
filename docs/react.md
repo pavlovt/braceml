@@ -178,6 +178,22 @@ can't have other children. Put `@html` in its own element.
 - Editor support only finds templates in files that import from `@braceml/react`, and only
   when the tag is called `braceml`, not an alias.
 
+## In an Astro site
+
+React islands in Astro are compiled by `@astrojs/react` with Vite, so add the plugin to
+Astro's `vite.plugins`. It runs before the React plugin on its own (`enforce: 'pre'`):
+
+```js
+// astro.config.mjs
+import react from '@astrojs/react';
+import { braceml } from '@braceml/react/vite';
+import { defineConfig } from 'astro/config';
+
+export default defineConfig({ integrations: [react()], vite: { plugins: [braceml()] } });
+```
+
+[examples/astro-islands](../examples/astro-islands) has a Svelte, a Vue and a React island.
+
 ## A complete app
 
 [examples/todo-react](../examples/todo-react) is a todo app written in BraceML, and

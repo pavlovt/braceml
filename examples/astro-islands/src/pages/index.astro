@@ -1,0 +1,23 @@
+---
+import ReactCounter from '../components/ReactCounter.jsx';
+import SvelteCounter from '../components/SvelteCounter.svelte';
+import VueCounter from '../components/VueCounter.vue';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>BraceML islands in Astro</title>
+    <style is:global>
+      body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; }
+      .island { border: 1px solid #ccc; border-radius: 0.5rem; padding: 0.5rem 1rem; margin-block: 1rem; }
+    </style>
+  </head>
+  <body>
+    <h1>BraceML islands in Astro</h1>
+    <p>Each counter is a component written in BraceML and hydrated in the browser.</p>
+    <SvelteCounter client:load start={1} />
+    <VueCounter client:load start={2} />
+    <ReactCounter client:load start={3} />
+  </body>
+</html>

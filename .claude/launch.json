@@ -20,6 +20,12 @@
       "port": 5174
     },
     {
+      "name": "astro-islands",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["--filter", "braceml-example-astro-islands", "preview", "--port", "4322"],
+      "port": 4322
+    },
+    {
       "name": "express-site",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "braceml-example-express-site", "start"],
