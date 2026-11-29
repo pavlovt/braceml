@@ -1,0 +1,6 @@
+Base title=Posts {
+  Input label=Name {
+    p 'Help text'
+  }
+  Link href=/ 'Home'
+}

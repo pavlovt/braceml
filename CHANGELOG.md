@@ -108,6 +108,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- A component named like a void element, such as `Input`, `Link`, `Base` or `Source`, can have children: every
+  target reported `<Input> is a void element and cannot have children`, because the check lower-cased the tag
+  name. (core, html, react)
 - Quotes inside a `{…}` in text or in a quoted attribute value no longer end the string, so
   `p '{ok ? 'yes' : 'no'}'` and `p class="a {on ? "b" : "c"}"` work. Before, the text ended early with no error
   and the target failed on markup the user never wrote. A `{` with no matching `}` on its line stays an

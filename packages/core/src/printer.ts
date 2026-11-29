@@ -191,11 +191,11 @@ class MarkupPrinter implements MarkupContext {
 
     if (children.length === 0) {
       if (this.dialect.selfClosing(el, svg)) return [`${pad}${open} />`];
-      if (VOID_ELEMENTS.has(el.name.toLowerCase())) return [`${pad}${open}>`];
+      if (!el.component && VOID_ELEMENTS.has(el.name.toLowerCase())) return [`${pad}${open}>`];
       return [`${pad}${open}></${name}>`];
     }
 
-    if (VOID_ELEMENTS.has(el.name.toLowerCase())) {
+    if (!el.component && VOID_ELEMENTS.has(el.name.toLowerCase())) {
       this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
     }
 

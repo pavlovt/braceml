@@ -552,7 +552,8 @@ export class JsxPrinter {
     if (el.name.includes(':')) this.fail(`<${el.name}> is not supported by the '${this.target}' target`, el.loc.start);
 
     let children = el.children ?? [];
-    const isVoid = VOID_ELEMENTS.has(el.name.toLowerCase());
+    // a component named like a void element, such as `Input`, is still a component
+    const isVoid = !el.component && VOID_ELEMENTS.has(el.name.toLowerCase());
 
     // snippets inside a component become props
     const snippets = el.component ? children.filter((n): n is SnippetBlock => n.type === 'Snippet') : [];

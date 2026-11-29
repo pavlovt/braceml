@@ -487,7 +487,8 @@ class RenderCompiler {
     if (el.name.startsWith('svelte:')) this.fail(`<${el.name}> is not supported by the html target`, el.loc.start);
     const open: Part[] = [{ lit: `<${el.name}` }, ...this.attributes(el)];
     const children = el.children ?? [];
-    const isVoid = VOID_ELEMENTS.has(el.name.toLowerCase());
+    // a component named like a void element, such as `Input`, is still a component
+    const isVoid = !el.component && VOID_ELEMENTS.has(el.name.toLowerCase());
 
     if (children.length === 0) {
       return this.line([{ lit: pad }, ...open, { lit: isVoid ? '>' : `></${el.name}>` }]);
