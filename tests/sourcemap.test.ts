@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { joinWithMap, originalOffset } from '@braceml/core';
 import { braceml, compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
+import { transformVue } from '@braceml/vue/vite';
+import { compileAngularWithMap } from '@braceml/angular';
 
 const lineOf = (code: string, text: string) => code.slice(0, code.indexOf(text)).split('\n').length;
 const columnOf = (code: string, text: string) => {
@@ -99,6 +101,79 @@ describe('svelte source map columns', () => {
     };
     expect(position('Card')).toBe(file.indexOf('Card'));
     expect(position('disabled')).toBe(file.indexOf('disabled'));
+  });
+});
+
+/** for each eN in code, the offset its position maps back to, next to its offset in the source */
+function mapped(code: string, segments: Parameters<typeof originalOffset>[0], source: string, names: string[]) {
+  return names.map((name) => {
+    const word = new RegExp(`\\b${name}\\b`);
+    const at = code.search(word);
+    if (at === -1) return [name, 'missing', source.search(word)];
+    const line = code.slice(0, at).split('\n').length - 1;
+    const column = at - code.lastIndexOf('\n', at - 1) - 1;
+    return [name, originalOffset(segments, line, column), source.search(word)];
+  });
+}
+const names = (n: number) => Array.from({ length: n }, (_, i) => `e${i + 1}`);
+const sameColumns = (rows: unknown[][]) => expect(rows.filter(([, got, want]) => got !== want)).toEqual([]);
+
+describe('vue source map columns', () => {
+  const template = [
+    "  p 'Hi {e1.name} and {e2}'",
+    '  a href="/u/{e3.id}" title={e4} {...e5} class={e6} class:on={e7} style:color={e8} onclick={e9} {',
+    "    'x'",
+    '  }',
+    '  input bind:value={e10} :placeholder="e11"',
+    '  if e12 > 1 {',
+    "    p 'a'",
+    '  } else if e13 {',
+    "    p 'b'",
+    '  }',
+    '  each e14 as e15, e16 (e15.id) {',
+    "    li '{e15.name}'",
+    '  }',
+    '  key e17 {',
+    "    p 'k'",
+    '  }',
+    "  div > @html e18",
+  ];
+  const file = ['<script setup lang="ts">', 'const x = 1;', '</script>', '', '<template lang="braceml">', ...template, '</template>', ''].join('\n');
+
+  it('maps each expression to its own column', () => {
+    const { code, segments } = transformVue(file, 'App.vue')!;
+    sameColumns(mapped(code, segments, file, names(17)));
+  });
+});
+
+describe('angular source map columns', () => {
+  const source = [
+    "p 'Hi {e1.name} and {e2}'",
+    'a href="/u/{e3.id}" title={e4} class={e5} class:on={e6} (click)="e7()" {',
+    "  'x'",
+    '}',
+    'if e8 > 1 {',
+    "  p 'a'",
+    '} else if e9 {',
+    "  p 'b'",
+    '}',
+    'each e10 as e11, e12 (e11.id) {',
+    '  @const e13 = e11.n * 2',
+    "  li '{e13}'",
+    '}',
+    'switch e14 {',
+    "  case 'a' { p 'a' }",
+    '}',
+    'snippet row(item) {',
+    "  p '{item}'",
+    '}',
+    '@render row(e15)',
+    '',
+  ].join('\n');
+
+  it('maps each expression to its own column', () => {
+    const { code, segments } = compileAngularWithMap(source, { filename: 'app.component.braceml' });
+    sameColumns(mapped(code, segments, source, names(15)));
   });
 });
 

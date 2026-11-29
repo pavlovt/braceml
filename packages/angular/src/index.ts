@@ -1,4 +1,4 @@
-import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import { joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
@@ -13,6 +13,16 @@ export interface CompileAngularOptions {
 export function compileAngular(source: string, options: CompileAngularOptions = {}): string {
   const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
   return printMarkup(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
+}
+
+/**
+ * Like compileAngular, with a source map. `segments` maps each position of the template
+ * back to the BraceML source, with `originalOffset` from `@braceml/core`.
+ */
+export function compileAngularWithMap(source: string, options: CompileAngularOptions = {}) {
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const printed = printMarkupTracked(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
+  return joinWithMap(source, [printed], options.filename);
 }
 
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
@@ -36,23 +46,26 @@ const NAME = "'angular'";
 /** an i18n ICU message such as `{count, plural, =0 {none} other {many}}`, which Angular reads itself */
 const ICU = /^\s*[\w$.]+(\(\))?\s*,\s*(plural|select|selectordinal)\s*,/;
 
+/** marks an expression as copied from the source, when tracking; see `sourceCursor` */
+type Copy = (expression: string) => string;
+
 /** `Hi {name}` as Angular text, with the characters Angular 17+ reserves escaped */
-function text(value: string): string {
+function text(value: string, copy: Copy): string {
   return splitInterpolation(value)
     .map((p) =>
       p.kind === 'expression'
         ? ICU.test(p.value)
           ? `{${p.value}}`
-          : `{{ ${p.value.trim()} }}`
+          : `{{ ${copy(p.value.trim())} }}`
         : p.value.replace(/[{}@]/g, (c) => ({ '{': '&#123;', '}': '&#125;', '@': '&#64;' })[c]!),
     )
     .join('');
 }
 
 /** a quoted attribute value with `{expr}` parts as Angular interpolation */
-function interpolated(value: string): string {
+function interpolated(value: string, copy: Copy): string {
   return splitInterpolation(value)
-    .map((p) => (p.kind === 'expression' ? `{{ ${p.value.trim()} }}` : p.value))
+    .map((p) => (p.kind === 'expression' ? `{{ ${copy(p.value.trim())} }}` : p.value))
     .join('');
 }
 
@@ -83,10 +96,17 @@ export function angularDialect(ast: Template): MarkupDialect {
     ctx.fail(`${what} is not supported by the ${NAME} target${hint ? `. ${hint}` : ''}`, offset);
 
   const attribute = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
+    const printed = attributeBody(ctx, el, a);
+    return printed === null ? null : ctx.mark(a.loc.start) + printed;
+  };
+
+  const attributeBody = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
+    const copy = (expression: string) => ctx.copy(expression, a.loc.start, a.loc.end);
+    const quoted = (v: string) => interpolated(v, sourceCursor(ctx, a.loc.start, a.loc.end));
     if (a.kind === 'spread') return unsupported(ctx, 'A spread attribute', a.loc.start, 'Bind each input on its own');
     if (a.kind === 'attach') return unsupported(ctx, "'{@attach}'", a.loc.start, 'Use an attribute directive');
     const { name } = a;
-    const expression = a.kind === 'expression' ? a.expression : null;
+    const expression = a.kind === 'expression' ? copy(a.expression) : null;
     const value = a.kind === 'static' ? a.value : null;
 
     if (ANGULAR_ATTRIBUTE.test(name)) {
@@ -101,13 +121,13 @@ export function angularDialect(ast: Template): MarkupDialect {
         if (expression !== null) return `[${prefix}.${rest}]=${quoteAttr(expression)}`;
         if (value === null) return `[${prefix}.${rest}]=${quoteAttr(rest)}`;
         if (prefix === 'style') {
-          if (hasExpression(value)) return `style.${rest}=${quoteAttr(interpolated(value))}`;
+          if (hasExpression(value)) return `style.${rest}=${quoteAttr(quoted(value))}`;
           return `[style.${rest}]=${quoteAttr(`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`)}`;
         }
         return unsupported(ctx, `A quoted '${name}' value`, a.loc.start, `Write ${name}={condition}`);
       }
       if (prefix === 'bind') {
-        const bound = expression ?? rest;
+        const bound = a.kind === 'expression' ? a.expression : rest;
         const hint =
           rest === 'this'
             ? 'Use a template reference variable such as #el'
@@ -123,13 +143,14 @@ export function angularDialect(ast: Template): MarkupDialect {
     const target = (/-/.test(name) && !el.name.includes('-')) || ctx.inSvg ? `attr.${name}` : name;
     if (expression !== null) {
       if (/^on[a-z]+$/.test(name)) {
-        const handler = /^[\w$.]+$/.test(expression.trim()) ? expression.trim() : 'handler';
+        const raw = (a as { expression: string }).expression.trim();
+        const handler = /^[\w$.]+$/.test(raw) ? raw : 'handler';
         return unsupported(ctx, `'${name}={…}'`, a.loc.start, `Write (${name.slice(2)})="${handler}($event)"`);
       }
       return `[${target}]=${quoteAttr(expression)}`;
     }
     if (value === null) return name;
-    if (hasExpression(value)) return `${target}=${quoteAttr(interpolated(value))}`;
+    if (hasExpression(value)) return `${target}=${quoteAttr(quoted(value))}`;
     return `${name}=${quoteAttr(value)}`;
   };
 
@@ -146,7 +167,7 @@ export function angularDialect(ast: Template): MarkupDialect {
       return el.name;
     },
 
-    printText: (value) => text(value),
+    printText: (value, node, ctx) => text(value, sourceCursor(ctx, node.loc.start, node.loc.end)),
 
     innerHtml: (expression) => `[innerHTML]=${quoteAttr(expression)}`,
 
@@ -159,8 +180,8 @@ export function angularDialect(ast: Template): MarkupDialect {
       let binding: string | null = null;
       for (const a of el.attributes) {
         if (!('name' in a) || a.name !== 'class') continue;
-        if (a.kind === 'expression') binding = `[class]=${quoteAttr(a.expression)}`;
-        else if (a.value) statics.push(hasExpression(a.value) ? interpolated(a.value) : a.value);
+        if (a.kind === 'expression') binding = ctx.mark(a.loc.start) + `[class]=${quoteAttr(ctx.copy(a.expression, a.loc.start, a.loc.end))}`;
+        else if (a.value) statics.push(hasExpression(a.value) ? interpolated(a.value, sourceCursor(ctx, a.loc.start, a.loc.end)) : a.value);
       }
       if (statics.length) parts.push(`class=${quoteAttr(statics.join(' '))}`);
       if (binding) parts.push(binding);
@@ -176,6 +197,9 @@ export function angularDialect(ast: Template): MarkupDialect {
     printBlock(node, depth, ctx) {
       const pad = ctx.pad(depth);
       const body = (nodes: Parameters<MarkupContext['printNodes']>[0]) => ctx.printNodes(nodes, depth + 1);
+      // header expressions in source order; `find` looks one up anywhere in the node
+      const copy = sourceCursor(ctx, node.loc.start, node.loc.end);
+      const find = (expression: string) => ctx.copy(expression, node.loc.start, node.loc.end);
       switch (node.type) {
         case 'Doctype':
           return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
@@ -183,8 +207,8 @@ export function angularDialect(ast: Template): MarkupDialect {
         case 'If': {
           const out: string[] = [];
           node.branches.forEach((b, i) => {
-            if (i === 0) out.push(`${pad}@if (${b.test}) {`);
-            else if (b.test !== null) out.push(`${pad}} @else if (${b.test}) {`);
+            if (i === 0) out.push(`${pad}@if (${copy(b.test!)}) {`);
+            else if (b.test !== null) out.push(`${pad}} @else if (${copy(b.test)}) {`);
             else out.push(`${pad}} @else {`);
             out.push(...body(b.children));
           });
@@ -198,9 +222,9 @@ export function angularDialect(ast: Template): MarkupDialect {
             return this.printBlock(switchToIf(node), depth, ctx);
           }
           const inner = ctx.pad(depth + 1);
-          const out = [`${pad}@switch (${node.subject}) {`];
+          const out = [`${pad}@switch (${copy(node.subject)}) {`];
           for (const c of node.cases) {
-            out.push(c.tests === null ? `${inner}@default {` : `${inner}@case (${c.tests[0]}) {`);
+            out.push(c.tests === null ? `${inner}@default {` : `${inner}@case (${copy(c.tests[0])}) {`);
             out.push(...ctx.printNodes(c.children, depth + 2), `${inner}}`);
           }
           out.push(`${pad}}`);
@@ -222,9 +246,10 @@ export function angularDialect(ast: Template): MarkupDialect {
             );
           }
           // Angular requires track; like Svelte, an each without a key is keyed by position
-          const track = node.key === null || node.key === node.index ? '$index' : node.key;
-          const index = node.index && node.index !== '$index' ? `; let ${node.index} = $index` : '';
-          const out = [`${pad}@for (${pattern} of ${node.collection}; track ${track}${index}) {`, ...body(node.children)];
+          const track = node.key === null || node.key === node.index ? '$index' : find(node.key);
+          const index = node.index && node.index !== '$index' ? `; let ${find(node.index)} = $index` : '';
+          const loop = `${node.pattern ? find(pattern) : pattern} of ${find(node.collection)}`;
+          const out = [`${pad}@for (${loop}; track ${track}${index}) {`, ...body(node.children)];
           if (node.fallback) out.push(`${pad}} @empty {`, ...body(node.fallback));
           out.push(`${pad}}`);
           return out;
@@ -256,7 +281,7 @@ export function angularDialect(ast: Template): MarkupDialect {
               if (!/^[A-Za-z_$][\w$]*\s*=/.test(node.expression)) {
                 ctx.fail(`'@let' can't destructure in the ${NAME} target. Declare one name per '@const'`, node.loc.start);
               }
-              return [`${pad}@let ${node.expression};`];
+              return [`${pad}@let ${copy(node.expression)};`];
             }
             case 'render': {
               const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
@@ -280,7 +305,7 @@ export function angularDialect(ast: Template): MarkupDialect {
               if (args.length > params.length) {
                 ctx.fail(`Snippet '${name}' takes ${params.length} argument(s), not ${args.length}`, node.loc.start);
               }
-              const context = args.map((arg, i) => `${params[i]}: ${arg}`).join(', ');
+              const context = args.map((arg, i) => `${params[i]}: ${copy(arg)}`).join(', ');
               return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(`${name}; context: { ${context} }`)} />`];
             }
             case 'html':

@@ -107,8 +107,8 @@ class MarkupPrinter implements MarkupContext {
 
   copy(text: string, from: number, to = this.source.length): string {
     if (!this.opts.track || !text) return text;
-    const at = this.source.indexOf(text, from);
-    if (at === -1 || at + text.length > to) return text;
+    const at = findInSource(this.source, text, from, to);
+    if (at === -1) return text;
     return markColumn(at) + text + markColumn(at + text.length);
   }
 
@@ -334,13 +334,25 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
 }
 
 /** each call copies the next expression of a node, searching on from the one before */
-function sourceCursor(ctx: MarkupContext, from: number, to: number): (text: string) => string {
+export function sourceCursor(ctx: MarkupContext, from: number, to: number): (text: string) => string {
   return (text) => {
-    const at = ctx.source.indexOf(text, from);
-    if (at === -1 || at + text.length > to) return text;
+    const at = findInSource(ctx.source, text, from, to);
+    if (at === -1) return text;
     from = at + text.length;
     return ctx.copy(text, at, from);
   };
+}
+
+const WORD = /[\w$]/;
+
+/** where `text` first occurs between `from` and `to`, not inside a longer name (`x` is not in `xs`), or -1 */
+function findInSource(source: string, text: string, from: number, to: number): number {
+  for (let at = source.indexOf(text, from); at !== -1 && at + text.length <= to; at = source.indexOf(text, at + 1)) {
+    const before = WORD.test(text[0]) && WORD.test(source[at - 1] ?? '');
+    const after = WORD.test(text[text.length - 1]) && WORD.test(source[at + text.length] ?? '');
+    if (!before && !after) return at;
+  }
+  return -1;
 }
 
 /** text with each `{expr}` marked as a copy of the source, when tracking */

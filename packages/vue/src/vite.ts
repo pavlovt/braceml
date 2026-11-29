@@ -15,7 +15,8 @@ function escapeRegExp(s: string): string {
 
 /**
  * Replaces `<template lang="braceml">…</template>` in a .vue file with a plain
- * `<template>` holding Vue markup, or returns null if there is none.
+ * `<template>` holding Vue markup, or returns null if there is none. `segments` maps
+ * each position of the result back to the file, with `originalOffset` from `@braceml/core`.
  */
 export function transformVue(code: string, filename: string, options: BraceMLPluginOptions = {}) {
   const lang = options.lang ?? 'braceml';
@@ -29,7 +30,7 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
     // keep offsets, and so line numbers in error messages, pointing at the .vue file
     const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[3];
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
-    const { code: markup, offsets } = printMarkupTracked(ast, {
+    const { code: markup, offsets, segments } = printMarkupTracked(ast, {
       target: vueDialect(ast),
       source: padded,
       filename,
@@ -39,7 +40,7 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
     pieces.push(
       { start: last, end: match.index },
       { code: `<template${attrs}>\n`, offsets: [null] },
-      { code: markup, offsets },
+      { code: markup, offsets, segments },
       { code: '</template>', offsets: [null] },
     );
     last = match.index + match[0].length;
@@ -68,7 +69,8 @@ export function braceml(options: BraceMLPluginOptions = {}) {
       const filename = id.split('?')[0];
       // only the whole .vue file; Vue's own sub-requests (?vue&type=…) come after this one
       if (!filename.endsWith('.vue') || id.includes('?') || filename.includes('/node_modules/')) return null;
-      return transformVue(code, filename, options);
+      const result = transformVue(code, filename, options);
+      return result && { code: result.code, map: result.map };
     },
     // the Vue plugin re-reads a changed file for hot updates, so it must see compiled markup too
     handleHotUpdate(ctx: { file: string; read: () => string | Promise<string> }) {

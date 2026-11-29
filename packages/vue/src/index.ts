@@ -1,4 +1,4 @@
-import { parse, printMarkup, quoteAttr, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import { parse, printMarkup, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
 
 export interface CompileVueOptions {
@@ -33,20 +33,24 @@ const DIRECTIVE_HINTS: Record<string, string> = {
 
 const NAME = "'vue'";
 
+/** marks an expression as copied from the source, when tracking; see `sourceCursor` */
+type Copy = (expression: string) => string;
+const asIs: Copy = (expression) => expression;
+
 /** `{{ expr }}` for each expression in text */
-function text(value: string): string {
+function text(value: string, copy: Copy): string {
   return splitInterpolation(value)
-    .map((p) => (p.kind === 'expression' ? `{{ ${p.value.trim()} }}` : p.value))
+    .map((p) => (p.kind === 'expression' ? `{{ ${copy(p.value.trim())} }}` : p.value))
     .join('');
 }
 
 /** a quoted value as a JavaScript expression: `/u/{id}` → `` `/u/${id}` `` */
-function literal(value: string): string {
+function literal(value: string, copy: Copy = asIs): string {
   const parts = splitInterpolation(value);
-  if (parts.length === 1 && parts[0].kind === 'expression') return parts[0].value.trim();
+  if (parts.length === 1 && parts[0].kind === 'expression') return copy(parts[0].value.trim());
   if (parts.every((p) => p.kind === 'text')) return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
   const body = parts
-    .map((p) => (p.kind === 'expression' ? `\${${p.value.trim()}}` : p.value.replace(/[\\`]|\$(?=\{)/g, (c) => '\\' + c)))
+    .map((p) => (p.kind === 'expression' ? `\${${copy(p.value.trim())}}` : p.value.replace(/[\\`]|\$(?=\{)/g, (c) => '\\' + c)))
     .join('');
   return '`' + body + '`';
 }
@@ -93,17 +97,23 @@ export function vueDialect(ast: Template): MarkupDialect {
   };
 
   const attribute = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
-    if (a.kind === 'spread') return `v-bind=${quoteAttr(a.expression)}`;
+    const printed = attributeBody(ctx, el, a);
+    return printed === null ? null : ctx.mark(a.loc.start) + printed;
+  };
+
+  const attributeBody = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
+    const copy = (expression: string) => ctx.copy(expression, a.loc.start, a.loc.end);
+    if (a.kind === 'spread') return `v-bind=${quoteAttr(copy(a.expression))}`;
     if (a.kind === 'attach') return unsupported(ctx, "'{@attach}'", a.loc.start, 'Use a custom directive (v-name)');
     const { name } = a;
-    const expression = a.kind === 'expression' ? a.expression : null;
+    const expression = a.kind === 'expression' ? copy(a.expression) : null;
 
     if (VUE_ATTRIBUTE.test(name)) {
-      if (a.kind === 'expression') return `${name}=${quoteAttr(a.expression)}`;
-      return a.value === null ? name : `${name}=${quoteAttr(a.value)}`;
+      if (expression !== null) return `${name}=${quoteAttr(expression)}`;
+      return a.kind === 'static' && a.value !== null ? `${name}=${quoteAttr(a.value)}` : name;
     }
     if (el.name === 'svelte:element' && name === 'this') {
-      return a.kind === 'expression' ? `:is=${quoteAttr(a.expression)}` : `is=${quoteAttr(a.value ?? '')}`;
+      return expression !== null ? `:is=${quoteAttr(expression)}` : `is=${quoteAttr(a.kind === 'static' ? (a.value ?? '') : '')}`;
     }
 
     const colon = name.indexOf(':');
@@ -111,24 +121,25 @@ export function vueDialect(ast: Template): MarkupDialect {
       const prefix = name.slice(0, colon);
       const rest = name.slice(colon + 1);
       if (prefix === 'bind') {
+        const raw = a.kind === 'expression' ? a.expression : rest;
         const value = expression ?? rest;
         if (rest === 'this') {
-          if (!IDENTIFIER.test(value)) ctx.fail(`'bind:this' needs a variable name in the ${NAME} target`, a.loc.start);
+          if (!IDENTIFIER.test(raw)) ctx.fail(`'bind:this' needs a variable name in the ${NAME} target`, a.loc.start);
           return `ref=${quoteAttr(value)}`;
         }
         if (['value', 'checked', 'group'].includes(rest)) return `v-model=${quoteAttr(value)}`;
         if (el.component) return `v-model:${rest}=${quoteAttr(value)}`;
-        return unsupported(ctx, `'${name}'`, a.loc.start, `Write :${rest}="${value}" and an event handler`);
+        return unsupported(ctx, `'${name}'`, a.loc.start, `Write :${rest}="${raw}" and an event handler`);
       }
       if (DIRECTIVE_HINTS[prefix]) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
     }
 
-    if (a.kind === 'expression') {
-      if (/^on[a-z]+$/.test(name)) return `@${name.slice(2)}=${quoteAttr(a.expression)}`;
-      return `:${name}=${quoteAttr(a.expression)}`;
+    if (expression !== null) {
+      if (/^on[a-z]+$/.test(name)) return `@${name.slice(2)}=${quoteAttr(expression)}`;
+      return `:${name}=${quoteAttr(expression)}`;
     }
-    if (a.value === null) return name;
-    if (hasExpression(a.value)) return `:${name}=${quoteAttr(literal(a.value))}`;
+    if (a.kind !== 'static' || a.value === null) return name;
+    if (hasExpression(a.value)) return `:${name}=${quoteAttr(literal(a.value, sourceCursor(ctx, a.loc.start, a.loc.end)))}`;
     return `${name}=${quoteAttr(a.value)}`;
   };
 
@@ -143,7 +154,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       return el.name;
     },
 
-    printText: (value) => text(value),
+    printText: (value, node, ctx) => text(value, sourceCursor(ctx, node.loc.start, node.loc.end)),
 
     innerHtml: (expression) => `v-html=${quoteAttr(expression)}`,
 
@@ -166,20 +177,22 @@ export function vueDialect(ast: Template): MarkupDialect {
           continue;
         }
         const value = a.kind === 'expression' ? a.expression : a.value;
+        const copy = (expression: string) => ctx.copy(expression, a.loc.start, a.loc.end);
+        const quoted = (v: string) => literal(v, sourceCursor(ctx, a.loc.start, a.loc.end));
         if (a.name === 'class') {
-          if (a.kind === 'expression') classExpressions.push(a.expression);
-          else if (a.value && hasExpression(a.value)) classExpressions.push(literal(a.value));
+          if (a.kind === 'expression') classExpressions.push(copy(a.expression));
+          else if (a.value && hasExpression(a.value)) classExpressions.push(quoted(a.value));
           else if (a.value) classes.push(a.value);
         } else if (a.name.startsWith('class:')) {
           const name = a.name.slice('class:'.length);
-          classEntries.push(`${key(name)}: ${a.kind === 'expression' ? a.expression : a.value === null ? name : literal(a.value)}`);
+          classEntries.push(`${key(name)}: ${a.kind === 'expression' ? copy(a.expression) : a.value === null ? name : quoted(a.value)}`);
         } else if (a.name === 'style') {
-          if (a.kind === 'expression') styleExpressions.push(a.expression);
-          else if (a.value && hasExpression(a.value)) styleExpressions.push(literal(a.value));
+          if (a.kind === 'expression') styleExpressions.push(copy(a.expression));
+          else if (a.value && hasExpression(a.value)) styleExpressions.push(quoted(a.value));
           else if (a.value) styles.push(a.value);
         } else if (a.name.startsWith('style:')) {
           const name = a.name.slice('style:'.length);
-          styleEntries.push(`${key(name)}: ${a.kind === 'expression' ? a.expression : value === null ? name : literal(a.value!)}`);
+          styleEntries.push(`${key(name)}: ${a.kind === 'expression' ? copy(a.expression) : value === null ? name : quoted(a.value!)}`);
         } else rest.push(a);
       }
 
@@ -199,13 +212,16 @@ export function vueDialect(ast: Template): MarkupDialect {
 
     printBlock(node, depth, ctx) {
       const pad = ctx.pad(depth);
+      // header expressions in source order; `find` looks one up anywhere in the node
+      const copy = sourceCursor(ctx, node.loc.start, node.loc.end);
+      const find = (expression: string) => ctx.copy(expression, node.loc.start, node.loc.end);
       switch (node.type) {
         case 'Doctype':
           return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
 
         case 'If':
           return node.branches.flatMap((b, i) => {
-            const directive = i === 0 ? `v-if=${quoteAttr(b.test!)}` : b.test !== null ? `v-else-if=${quoteAttr(b.test)}` : 'v-else';
+            const directive = i === 0 ? `v-if=${quoteAttr(copy(b.test!))}` : b.test !== null ? `v-else-if=${quoteAttr(copy(b.test))}` : 'v-else';
             return withDirective(ctx, b.children, depth, [directive]);
           });
 
@@ -213,12 +229,14 @@ export function vueDialect(ast: Template): MarkupDialect {
           return this.printBlock(switchToIf(node), depth, ctx);
 
         case 'Each': {
-          const pattern = node.pattern || '$item';
-          const alias = node.index ? `(${pattern}, ${node.index})` : IDENTIFIER.test(pattern) ? pattern : `(${pattern})`;
+          const pattern = node.pattern ? find(node.pattern) : '$item';
+          const index = node.index && find(node.index);
+          const alias = index ? `(${pattern}, ${index})` : IDENTIFIER.test(node.pattern || '$item') ? pattern : `(${pattern})`;
           // v-for over an object loops over its values, so an array-like such as `{ length: 3 }` becomes an array
-          const list = node.collection.startsWith('{') ? `Array.from(${node.collection})` : node.collection;
+          const collection = find(node.collection);
+          const list = node.collection.startsWith('{') ? `Array.from(${collection})` : collection;
           const extra = [`v-for=${quoteAttr(`${alias} in ${list}`)}`];
-          if (node.key !== null) extra.push(`:key=${quoteAttr(node.key)}`);
+          if (node.key !== null) extra.push(`:key=${quoteAttr(copy(node.key))}`);
           const out = withDirective(ctx, node.children, depth, extra);
           if (node.fallback) {
             const collection = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
@@ -232,7 +250,7 @@ export function vueDialect(ast: Template): MarkupDialect {
           if (only?.type !== 'Element' || others.length) {
             return ctx.fail(`A 'key' block must contain exactly one element in the ${NAME} target`, node.loc.start);
           }
-          return ctx.printElement(only, depth, [`:key=${quoteAttr(node.expression)}`]);
+          return ctx.printElement(only, depth, [`:key=${quoteAttr(copy(node.expression))}`]);
         }
 
         case 'Await':
