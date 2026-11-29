@@ -726,7 +726,7 @@ A Vue language plugin for Volar, which this entry first proposed, would also giv
 editor template errors, completion and hover. It belongs with roadmap 4.2, expressions in
 the language server.
 
-#### C15. Astro (plan)
+#### C15. Astro
 
 Astro has two kinds of components, and BraceML needs different work for each.
 
@@ -754,9 +754,9 @@ attribute names and no keys:
 | `await p { … } then v { … } catch e { … }` | an async expression that Astro awaits; the pending branch isn't rendered, as in html render functions |
 | `@html raw` | `<Fragment set:html={raw} />`, anywhere, not only as the only child |
 | `@const y = e` | a `const` in a function expression around the rest of the block, as in the react target |
-| `snippet row(u) { … }` as a component child | `<Fragment slot="row">{(u) => (<>…</>)}</Fragment>` |
+| `snippet row(u) { … }` as a component child | `<template slot="row">{(u) => (<>…</>)}</template>`; `children` is the default slot, written as the function itself |
 | `snippet row(u) { … }` elsewhere | a local function, as in the react target |
-| `@render children()` | `<slot />` |
+| `@render children()` | `<slot />`; with arguments, `<Fragment set:html={Astro.slots.render('default', [u])} />` |
 | `@render footer()` | `<slot name="footer" />` |
 | `@render row(u)` | `<Fragment set:html={Astro.slots.render('row', [u])} />` |
 | `svelte:element this={tag}` | `<Tag>`, with `const Tag = tag` around it |
@@ -808,6 +808,14 @@ const posts = await getCollection('blog');
    file is treated. Adjust the table, and decide whether the Vite plugin or Astro's compiler
    runs first in dev and in a build.
    *Done when:* a hand-written `.astro` file for each table row compiles with Astro 7.
+   Done, with Astro 7.4.12: every row compiles and renders as the table says, with one
+   change. A function inside `<Fragment slot="row">` is rendered without its arguments, so
+   a snippet passed to a component is `<template slot="row">{(u) => …}</template>`, which
+   Astro renders without the `<template>` tag. `set:html` takes the promise
+   `Astro.slots.render` returns. A Vite plugin with `enforce: 'pre'` sees the raw `.astro`
+   source before Astro's compiler, in `astro build` and in `astro dev`, so phase 4 needs no
+   other hook. Quoted values aren't interpolated (`href="/u/{id}"` stays as written), and
+   `transition:name` adds Astro's view-transition scope.
 2. **Islands.** A docs section in the Svelte, Vue and React guides and an
    `examples/astro-islands` site with one island per framework, all in BraceML.
    *Done when:* the site builds with `astro build` and each island hydrates in the browser.
