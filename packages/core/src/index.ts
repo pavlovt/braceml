@@ -9,7 +9,7 @@ export { doctype, escapeAttr, mixedContent, printMarkup, printMarkupTracked, quo
 export type { BlockNode, MarkupContext, MarkupDialect, MarkupPrinterOptions } from './printer.js';
 export { hasInterpolation, splitInterpolation, splitList } from './interpolation.js';
 export type { InterpolationPart } from './interpolation.js';
-export { extractLineOffsets, joinWithMap, markColumn, markLines, originalOffset } from './sourcemap.js';
+export { extractLineOffsets, generatedPosition, joinWithMap, markColumn, markLines, originalOffset } from './sourcemap.js';
 export type { LineOffsets, MappedPiece, Segment, SourceMap } from './sourcemap.js';
 export { fileKind, findTemplates, formatTemplates } from './templates.js';
 export type { FileKind, TemplateRegion } from './templates.js';

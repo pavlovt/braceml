@@ -26,8 +26,8 @@ export const MIRROR = '.braceml-check';
 /** directories never copied: dependencies, VCS, build output and the mirror itself */
 const SKIP = new Set(['node_modules', '.git', 'build', 'dist', MIRROR]);
 const SKIP_PATHS = [join('.svelte-kit', 'output')];
-/** the tsconfig braceml check writes in the copy of a SvelteKit project */
-const KIT_TSCONFIG = 'tsconfig.braceml.json';
+/** in the copy of a SvelteKit project, the project's own tsconfig.json, which the copy's extends */
+const KIT_TSCONFIG = 'tsconfig.project.json';
 const TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
 
 export type ProjectKind = 'svelte' | 'vue' | 'angular';
@@ -88,7 +88,7 @@ interface SourceMapper {
   locate(name: string, line: number, character: number): { rel: string; line: number; column: number };
 }
 
-class Mirror implements SourceMapper {
+export class Mirror implements SourceMapper {
   readonly dir: string;
   readonly files = new Map<string, Mirrored>();
   /** BraceML errors found while compiling, reported like the checker's own */
@@ -143,8 +143,25 @@ class Mirror implements SourceMapper {
     }
     // a watcher also reports directories; their files are reported on their own
     if (!statSync(from).isFile()) return false;
-    const to = join(this.dir, rel);
-    const text = readFileSync(from);
+    return this.write(rel, readFileSync(from));
+  }
+
+  /**
+   * Writes the copy of one file from `text`, which may be an editor's unsaved content;
+   * returns true when the mirror changed. `files` then holds its segments.
+   */
+  write(rel: string, text: Buffer): boolean {
+    const from = join(this.root, rel);
+    let to = join(this.dir, rel);
+    if (rel === 'tsconfig.json' && existsSync(join(this.root, '.svelte-kit', 'types'))) {
+      // SvelteKit's generated tsconfig (in .svelte-kit, or in node_modules/$app with Kit 3) may
+      // point rootDirs at the project, so `./$types` would not resolve in the copy. Its own
+      // tsconfig.json, which svelte-check and editors read, extends the project's with rootDirs
+      // pointing at the copy.
+      to = join(this.dir, KIT_TSCONFIG);
+      const rootDirs = ['.', './.svelte-kit/types'];
+      writeFileSync(join(this.dir, 'tsconfig.json'), JSON.stringify({ extends: `./${KIT_TSCONFIG}`, compilerOptions: { rootDirs } }, null, 2) + '\n');
+    }
     let output: string | Buffer = text;
     let segments: Segment[][] | null = null;
     this.compileErrors.delete(rel);
@@ -304,17 +321,7 @@ interface SvelteCheckDiagnostic {
 async function checkSvelte(mirror: Mirror, report: Report, options: CheckOptions): Promise<number> {
   const args = [bin(mirror.root, 'svelte-check', 'svelte-check', 'svelte-check'), '--workspace', mirror.dir, '--output', 'machine-verbose'];
   args.push(...(options.args ?? []));
-  if (existsSync(join(mirror.dir, 'tsconfig.json'))) {
-    let tsconfig = join(mirror.dir, 'tsconfig.json');
-    if (existsSync(join(mirror.dir, '.svelte-kit', 'types'))) {
-      // SvelteKit's generated tsconfig (in .svelte-kit, or in node_modules/$app with Kit 3) may
-      // point rootDirs at the project, so `./$types` would not resolve in the copy
-      tsconfig = join(mirror.dir, KIT_TSCONFIG);
-      const rootDirs = ['.', './.svelte-kit/types'];
-      writeFileSync(tsconfig, JSON.stringify({ extends: './tsconfig.json', compilerOptions: { rootDirs } }, null, 2) + '\n');
-    }
-    args.push('--tsconfig', tsconfig);
-  }
+  if (existsSync(join(mirror.dir, 'tsconfig.json'))) args.push('--tsconfig', join(mirror.dir, 'tsconfig.json'));
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
 
   const code = await run(mirror.dir, args, (line) => {

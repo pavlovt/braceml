@@ -176,3 +176,21 @@ export function originalOffset(segments: Segment[][], line: number, column: numb
   if (!found) return null;
   return found.offset + Math.max(0, column - found.column);
 }
+
+/**
+ * The 0-based position in code from joinWithMap of a source offset, when the offset is
+ * inside source copied as it is, such as an expression: between two segments of a line
+ * that are as far apart in the code as in the source. Null elsewhere, such as in a tag
+ * name the target spells differently.
+ */
+export function generatedPosition(segments: Segment[][], offset: number): { line: number; column: number } | null {
+  for (let line = 0; line < segments.length; line++) {
+    const marks = segments[line];
+    for (let i = 0; i + 1 < marks.length; i++) {
+      const [from, to] = [marks[i], marks[i + 1]];
+      const copied = to.column - from.column === to.offset - from.offset;
+      if (copied && from.offset <= offset && offset <= to.offset) return { line, column: from.column + offset - from.offset };
+    }
+  }
+  return null;
+}

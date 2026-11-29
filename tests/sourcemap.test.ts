@@ -1,7 +1,7 @@
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { compile, preprocess } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
-import { joinWithMap, originalOffset } from '@braceml/core';
+import { generatedPosition, joinWithMap, originalOffset } from '@braceml/core';
 import { braceml, compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
@@ -91,6 +91,18 @@ describe('svelte source map columns', () => {
     const line = code.slice(0, at).split('\n').length - 1;
     const column = at - code.lastIndexOf('\n', at - 1) - 1;
     expect(originalOffset(segments, line, column)).toBe(file.search(word));
+  });
+
+  it('maps each expression in the source to its place in the output', () => {
+    const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte', allowUnknownTags: true })!;
+    const lines = code.split('\n');
+    const wrong = Array.from({ length: 22 }, (_, i) => `e${i + 1}`).filter((name) => {
+      const at = generatedPosition(segments, file.search(new RegExp(`\\b${name}\\b`)));
+      return !at || !lines[at.line].startsWith(name, at.column);
+    });
+    expect(wrong).toEqual([]);
+    // in a tag name or text, which the output doesn't copy, there is no position
+    expect(generatedPosition(segments, file.indexOf("'x'"))).toBe(null);
   });
 
   it('maps an element and an attribute name to the source', () => {

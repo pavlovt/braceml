@@ -21,7 +21,8 @@ connection.onInitialize(({ initializationOptions }) => {
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
-      completionProvider: { triggerCharacters: ['@', '='] },
+      // '.' asks for members inside expressions, which the extension forwards to the Svelte or Vue extension
+      completionProvider: { triggerCharacters: ['@', '=', '.'] },
       hoverProvider: true,
       documentFormattingProvider: true,
     },

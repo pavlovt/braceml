@@ -120,12 +120,17 @@
           "type": "boolean",
           "default": false,
           "description": "Accept any lower-case tag name. Match the allowUnknownTags option of your BraceML compiler."
+        },
+        "braceml.forwardExpressions": {
+          "type": "boolean",
+          "default": true,
+          "description": "Completion and hover inside expressions in .svelte and .vue files, from the Svelte or Vue extension. The compiled file is written to .braceml-check/ in the project, the copy braceml check uses."
         }
       }
     }
   },
   "scripts": {
-    "build": "pnpm --filter @braceml/core build && tsup",
+    "build": "pnpm --filter \"@braceml/cli^...\" --filter \"@braceml/language-server^...\" build && tsup",
     "vscode:prepublish": "pnpm build",
     "package": "vsce package --no-dependencies",
     "publish": "vsce publish --no-dependencies"
