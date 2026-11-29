@@ -6,7 +6,7 @@
         <>
           <p>{total} items</p>
           <ul>
-            {items.length > 0 ? items.map((item, i) => (
+            {Array.from(items).length > 0 ? Array.from(items, (item, i) => (
               <li key={item.id}>{i}: {item.name}</li>
             )) : (
               <li>None</li>
@@ -25,7 +25,7 @@
   ) : (
     <p>List</p>
   )}
-  {tags.map((tag, $index) => (
+  {Array.from(tags, (tag, $index) => (
     <span key={$index}>{tag}</span>
   ))}
   <div className="content" dangerouslySetInnerHTML={{ __html: body }} />

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
+import { createSSRApp } from 'vue';
+import { renderToString } from 'vue/server-renderer';
 import { compileVue } from '@braceml/vue';
 import { transformVue } from '@braceml/vue/vite';
 
@@ -16,8 +18,22 @@ describe('compileVue', () => {
     expect(vue('if a { p v-if="b" }')).toBe('<template v-if="a">\n  <p v-if="b"></p>\n</template>');
   });
 
+  it('shows the else branch of each only when an array, iterable, object or number is empty', async () => {
+    const template = compileVue("ul {\n  each xs as x {\n    li '{x}'\n  } else {\n    li 'none'\n  }\n}");
+    const render = (xs: unknown) =>
+      renderToString(createSSRApp({ template, data: () => ({ xs }) })).then((html) => html.replace(/<!--[^]*?-->/g, ''));
+    expect(await render(['a'])).toBe('<ul><li>a</li></ul>');
+    expect(await render(new Set(['a', 'b']))).toBe('<ul><li>a</li><li>b</li></ul>');
+    expect(await render(new Map([['k', 'v']]))).not.toContain('none');
+    expect(await render({ a: 1 })).toBe('<ul><li>1</li></ul>');
+    expect(await render(2)).toBe('<ul><li>1</li><li>2</li></ul>');
+    for (const empty of [[], new Set(), {}, 0, null, undefined]) expect(await render(empty)).toBe('<ul><li>none</li></ul>');
+  });
+
   it('parenthesizes the collection in the empty check', () => {
-    expect(vue("each xs.filter(f) as x { p } else { p 'none' }")).toContain('<p v-if="!(xs.filter(f))?.length">none</p>');
+    expect(vue("each xs.filter(f) as x { p } else { p 'none' }")).toContain(
+      `<p v-if="!(typeof (xs.filter(f)) === 'number' ? (xs.filter(f)) : (xs.filter(f))?.length ?? (xs.filter(f))?.size ?? Object.keys((xs.filter(f)) ?? {}).length)">none</p>`,
+    );
   });
 
   it('merges class and style directives into bindings', () => {

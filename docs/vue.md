@@ -308,7 +308,7 @@ if user {
 |----------------------------------|---------------------------------------|
 | `if a { … } else if b { … } else { … }` | `v-if`, `v-else-if`, `v-else`  |
 | `each xs as x, i (x.id) { … }`   | `v-for="(x, i) in xs"` and `:key="x.id"` |
-| `each xs as x { … } else { … }`  | `v-for`, then `v-if="!xs?.length"` for the `else` branch |
+| `each xs as x { … } else { … }`  | `v-for`, then a `v-if` that the collection is empty for the `else` branch |
 | `each 10 as n { … }`             | `v-for="n in 10"`                     |
 | `each obj as value, key { … }`   | `v-for="(value, key) in obj"`         |
 | `switch s { … }`                 | a `v-if` chain                        |
@@ -325,8 +325,9 @@ ul {
 }
 ```
 
-- An `each` with an `else` branch evaluates the collection twice, so don't put an
-  expensive call there.
+- An `each` with an `else` branch checks that the collection is empty with its `length`,
+  its `size` (a `Map` or a `Set`), its keys (an object) or its value (a number), so it
+  evaluates the collection several times; don't put an expensive call there.
 - Array and object patterns work: `each rows as [id, name]`, `each rows as { id, name }`. For three aliases over an object, write
   `v-for="(value, key, index) in obj"` yourself.
 - A `key` block must hold exactly one element.

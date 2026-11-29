@@ -197,7 +197,7 @@ describe('astro vite plugin', () => {
     const { code, map } = transformAstro(file, 'Page.astro')!;
     expect(code.startsWith("---\nconst posts = [{ slug: 'a', title: 'A' }];\n---\n")).toBe(true);
     expect(code).not.toContain('<template');
-    expect(code).toContain('{posts.map((post) => (');
+    expect(code).toContain('{Array.from(posts, (post) => (');
     expect(trace(map, code, '<li class="post"').line).toBe(8);
     expect(trace(map, code, '<ul>').line).toBe(6);
     expect(trace(map, code, '.post { color').line).toBe(14);

@@ -394,13 +394,15 @@ export class JsxPrinter {
     const index = node.index ?? (this.keyed && node.key === null ? '$index' : null);
     const params = [node.pattern || '$item', index].filter(Boolean).join(', ');
     const key = this.keyed ? (node.key ?? index!) : null;
-    // Svelte also loops over array-likes such as `{ length: 3 }`, which have no .map
-    const map = !node.pattern || node.collection.startsWith('{') ? `Array.from(${node.collection}, ` : `${collection}.map(`;
+    // Svelte also loops over iterables, such as a Map or a Set, and array-likes such as
+    // `{ length: 3 }`, which have no .map; an array literal is the one case that surely has it
+    const map = node.collection.startsWith('[') ? `${collection}.map(` : `Array.from(${node.collection}, `;
     if (!node.fallback) {
       return this.printArrow(`${open}${map}`, params, node.children, depth, `)${close}`, key);
     }
+    const length = node.collection.startsWith('[') ? `${collection}.length` : `Array.from(${node.collection}).length`;
     return [
-      ...this.printArrow(`${open}${collection}.length > 0 ? ${map}`, params, node.children, depth, ') : (', key),
+      ...this.printArrow(`${open}${length} > 0 ? ${map}`, params, node.children, depth, ') : (', key),
       ...this.printValue(node.fallback, depth + 1),
       `${pad})${close}`,
     ];

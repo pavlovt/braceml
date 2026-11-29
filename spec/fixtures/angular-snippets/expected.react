@@ -10,7 +10,7 @@ import { Fragment } from 'react';
   return (
     <>
       <ul>
-        {users.map((u, i) => (
+        {Array.from(users, (u, i) => (
           <Fragment key={u.id}>
             {row(u, i)}
           </Fragment>

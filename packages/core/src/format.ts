@@ -1,4 +1,4 @@
-import type { ElementNode, Node, Template } from './ast.js';
+import type { Attribute, ElementNode, Node, Template } from './ast.js';
 import { parse } from './parser.js';
 
 export interface FormatOptions {
@@ -9,6 +9,12 @@ export interface FormatOptions {
   baseIndent?: string;
   /** heads longer than this move to `tag(` ... `)`, default 100 */
   printWidth?: number;
+  /**
+   * sorts class lists, such as with Tailwind's sorter. Each list is a space-separated string,
+   * and the result has one sorted string per list, with the same classes. It's used for selector
+   * classes (`.p-4.flex`), `class="…"` and the string literals in `class={…}`.
+   */
+  sortClasses?: (lists: string[]) => string[];
 }
 
 /**
@@ -23,21 +29,56 @@ export function format(input: string, options: FormatOptions = {}): string {
   const output = printer.printList(ast.children, 0).join('\n');
   if (!output) return '';
 
-  // never change what a template means
-  if (shape(parse(output, parseOptions)) !== shape(ast)) {
+  // never change what a template means; sorted classes are the same classes
+  const sorted = !!options.sortClasses;
+  if (shape(parse(output, parseOptions), sorted) !== shape(ast, sorted)) {
     throw new Error('BraceML formatter changed the template. Please report this as a bug.');
   }
   return output + '\n';
 }
 
-function shape(ast: Template): string {
-  return JSON.stringify(ast, (key, value) => (key === 'loc' || key === 'syntax' ? undefined : value));
+function shape(ast: Template, sortedClasses: boolean): string {
+  return JSON.stringify(ast, function (this: unknown, key, value) {
+    if (key === 'loc' || key === 'syntax') return undefined;
+    if (!sortedClasses) return value;
+    if (key === 'classes') return [...(value as string[])].sort();
+    // `class="…"` and the strings in `class={…}`
+    const owner = this as { name?: unknown } | undefined;
+    if (owner?.name === 'class' && (key === 'value' || key === 'expression') && typeof value === 'string') {
+      return key === 'value' ? sortWords(value) : mapStrings(value, sortWords);
+    }
+    return value;
+  });
+}
+
+const sortWords = (list: string) => list.split(/\s+/).filter(Boolean).sort().join(' ');
+
+/**
+ * Replaces the text of each string literal in an expression. A literal with a `{` or an escape
+ * in it, such as a template literal with `${…}`, is left alone.
+ */
+function mapStrings(expression: string, map: (text: string) => string): string {
+  let out = '';
+  for (let i = 0; i < expression.length; i++) {
+    const quote = expression[i];
+    if (quote !== "'" && quote !== '"' && quote !== '`') {
+      out += quote;
+      continue;
+    }
+    let end = i + 1;
+    while (end < expression.length && expression[end] !== quote) end += expression[end] === '\\' ? 2 : 1;
+    const text = expression.slice(i + 1, end);
+    out += quote + (/[{\\]/.test(text) || !text.trim() ? text : map(text)) + (expression[end] ?? '');
+    i = end;
+  }
+  return out;
 }
 
 class Formatter {
   private readonly unit: string;
   private readonly base: string;
   private readonly width: number;
+  private readonly sortClasses: FormatOptions['sortClasses'];
 
   constructor(
     private readonly src: string,
@@ -46,6 +87,7 @@ class Formatter {
     this.unit = options.indent ?? '  ';
     this.base = options.baseIndent ?? '';
     this.width = options.printWidth ?? 100;
+    this.sortClasses = options.sortClasses;
   }
 
   private pad(depth: number): string {
@@ -157,11 +199,44 @@ class Formatter {
     }
   }
 
+  /** one sorted list per list, or the lists as they are when the sorter returns something else */
+  private sort(lists: string[]): string[] {
+    const sorted = this.sortClasses?.(lists);
+    const same = (a: string, b: string) => sortWords(a) === sortWords(b);
+    return sorted?.length === lists.length && sorted.every((list, i) => same(list, lists[i])) ? sorted : lists;
+  }
+
+  /** `.p-4#main.flex` → `.flex#main.p-4`: the classes are sorted and the id stays where it is */
+  private sortSelector(el: ElementNode, selector: string): string {
+    if (!this.sortClasses || el.classes.length < 2) return selector;
+    const tag = selector.startsWith(el.name) ? el.name : '';
+    const parts = selector.slice(tag.length).split(/(?=[.#])/);
+    const sorted = this.sort([el.classes.join(' ')])[0].split(' ');
+    let next = 0;
+    return tag + parts.map((part) => (part.startsWith('.') ? `.${sorted[next++]}` : part)).join('');
+  }
+
+  /** `class="p-4 flex"` and the string literals in `class={…}` */
+  private sortAttribute(attribute: Attribute, text: string): string {
+    if (!this.sortClasses || !('name' in attribute) || attribute.name !== 'class') return text;
+    if (attribute.kind === 'static') {
+      const { value } = attribute;
+      if (!value || value.includes('{') || !/\s/.test(value.trim())) return text;
+      const at = text.lastIndexOf(value);
+      return at === -1 ? text : text.slice(0, at) + this.sort([value])[0] + text.slice(at + value.length);
+    }
+    if (attribute.shorthand) return text;
+    const at = text.indexOf(attribute.expression, text.indexOf('='));
+    if (at === -1) return text;
+    const sorted = mapStrings(attribute.expression, (list) => (/\s/.test(list.trim()) ? this.sort([list])[0] : list));
+    return text.slice(0, at) + sorted + text.slice(at + attribute.expression.length);
+  }
+
   private printElement(el: ElementNode, depth: number): string[] {
     const pad = this.pad(depth);
     const syntax = el.syntax!;
-    const selector = this.src.slice(el.loc.start, syntax.selectorEnd);
-    const attributes = el.attributes.map((a) => this.src.slice(a.loc.start, a.loc.end));
+    const selector = this.sortSelector(el, this.src.slice(el.loc.start, syntax.selectorEnd));
+    const attributes = el.attributes.map((a) => this.sortAttribute(a, this.src.slice(a.loc.start, a.loc.end)));
     const children = el.children ?? [];
 
     let suffix = '';

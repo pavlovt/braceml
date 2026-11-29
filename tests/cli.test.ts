@@ -63,6 +63,6 @@ describe('braceml -t astro', () => {
     writeFileSync(join(dir, 'list.braceml'), "ul { each posts as post { li '{post.title}' } }\n");
     const { status, stdout } = run(join(dir, 'list.braceml'), '-t', 'astro');
     expect(status).toBe(0);
-    expect(stdout).toBe('<ul>\n  {posts.map((post) => (\n    <li>{post.title}</li>\n  ))}\n</ul>\n');
+    expect(stdout).toBe('<ul>\n  {Array.from(posts, (post) => (\n    <li>{post.title}</li>\n  ))}\n</ul>\n');
   });
 });

@@ -60,6 +60,8 @@ describe.skipIf(!existsSync(bin))('built server over stdio', () => {
     const init = await client.request('initialize', { processId: null, rootUri: null, capabilities: {} });
     expect(init.capabilities.hoverProvider).toBe(true);
     expect(init.capabilities.documentFormattingProvider).toBe(true);
+    expect(init.capabilities.definitionProvider).toBe(true);
+    expect(init.capabilities.renameProvider).toEqual({ prepareProvider: true });
     client.notify('initialized', {});
 
     const uri = 'file:///t.svelte';
@@ -84,5 +86,15 @@ describe.skipIf(!existsSync(bin))('built server over stdio', () => {
       position: { line: 0, character: 1 },
     });
     expect(hover.contents.value).toContain('{#each');
+
+    const snippets = 'file:///s.braceml';
+    client.notify('textDocument/didOpen', {
+      textDocument: { uri: snippets, languageId: 'braceml', version: 1, text: "snippet row() {\n  p 'x'\n}\n@render row()\n" },
+    });
+    const definition = await client.request('textDocument/definition', {
+      textDocument: { uri: snippets },
+      position: { line: 3, character: 9 },
+    });
+    expect(definition.range.start).toEqual({ line: 0, character: 8 });
   });
 });

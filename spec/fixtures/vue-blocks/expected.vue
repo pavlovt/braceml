@@ -8,7 +8,7 @@
     <li>{{ i }}: {{ label }}</li>
     <li class="sep"></li>
   </template>
-  <li v-if="!rows?.length">No rows</li>
+  <li v-if="!(typeof rows === 'number' ? rows : rows?.length ?? rows?.size ?? Object.keys(rows ?? {}).length)">No rows</li>
 </ul>
 <section :key="route" class="page" v-html="content"></section>
 <component class="box" :is="tag">Dynamic</component>

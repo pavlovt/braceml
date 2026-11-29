@@ -104,6 +104,21 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   (VS Code extension, core, cli, language-server) ([641a6aa])
 - Generic snippets: `snippet row<T>(item: T) { }`. The react target prints `const row = <T,>(item: T) => …` for a
   `.tsx` file; vue and angular report them. (core, react, vue, angular)
+- Language server navigation: go to definition and find references for snippets (`@render row(x)` ↔
+  `snippet row`), `@const` names and components, rename for snippets and `@const` names, document symbols
+  (snippets, `@const`, components and ids), folding for children blocks, multi-line text and block comments, and
+  quick fixes for the common mistakes: quote `p {x}`, turn `img {src}` into `img src={src}` or `img({src})`, and
+  move text that follows a void element onto its own line. A component goes to the file it's imported from, or to
+  `Name.braceml` next to a `.braceml` view. VS Code gets them through the extension. (language-server, VS Code
+  extension)
+- The Prettier plugin formats the templates in `.svelte`, `.astro`, `.jsx` and `.tsx` files, not only
+  `.braceml` and `.vue` files. It wraps `prettier-plugin-svelte` and `prettier-plugin-astro`, now optional peer
+  dependencies, so list it after them; their parsers failed on the BraceML in a `<template lang="braceml">`. For
+  `.jsx` and `.tsx` it wraps Prettier's `babel`, `babel-ts` and `typescript` parsers. (prettier-plugin)
+- With `prettier-plugin-tailwindcss` in the Prettier config, the Prettier plugin sorts Tailwind classes in
+  BraceML: selector classes (`.p-4.flex`), `class="…"` and the string literals in `class={…}`. `format()` takes a
+  `sortClasses` option for this, and its check that a template is unchanged compares classes as sets when it's
+  given. (prettier-plugin, core)
 
 ### Changed
 
@@ -140,6 +155,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   which Svelte rejected. (core)
 - A bare spread reads a member chain with calls and indexes, so SvelteKit's remote form fields work without
   braces: `input ...form.fields.title.as('text')` printed `{...form.fields.title.as} ('text')`. (core)
+- The Prettier plugin indents a `<template lang="braceml">` block in a `.vue` file under `<template>`, as
+  `braceml fmt` does; it was printed at the start of the line. (prettier-plugin)
+- `each` loops over a `Map`, a `Set` or another iterable in the react and astro targets, as in Svelte: it
+  printed `xs.map(…)`, which threw, and with an `else` branch `xs.length > 0`, which dropped the items. It
+  prints `Array.from(xs, …)` now. In the vue target, the `else` branch of an `each` over an iterable, an
+  object or a number was shown next to the items, because it tested `xs?.length`. (react, astro, vue)
 
 ### Docs
 
@@ -184,6 +205,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `docs/comparison.md` plans Astro support (C15): islands in BraceML first, then an astro target for `.astro`
   components, with a mapping table, a Vite plugin and integration, and a check against Astro 7 as the first
   phase.
+- `docs/roadmap.md` section 9 reviews the Vue, Angular, React and server targets feature by feature, and
+  sections 12–15 list what it found: `each … else` over a `Map` or `Set` shows the `else` branch next to the
+  items in Vue and drops the items in React, `@defer` has no BraceML block, and `svelte:element`, `key` in
+  Angular and `@debug` on the server could be supported. Sections 7 and 11 are done, and 4.2 is marked done in
+  VS Code.
 
 ### Infrastructure
 

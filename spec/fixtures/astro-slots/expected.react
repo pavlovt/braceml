@@ -6,7 +6,7 @@ import { Fragment } from 'react';
     {footer()}
   </footer>
   <ul>
-    {items.map((item, $index) => (
+    {Array.from(items, (item, $index) => (
       <Fragment key={$index}>
         {row(item)}
       </Fragment>

@@ -187,8 +187,9 @@ BraceML isn't better at everything:
 - **Framework attributes:** Vue and Angular syntax such as `@click`, `:title` and `(click)`
   passes through the HTML target unchanged.
 - **Tag checking:** unknown lower-case tags are errors, which catches typos.
-- **Editor support:** highlighting, snippets, live errors, completion, hover and formatting,
-  in `.braceml`, `.svelte`, `.jsx` and `.tsx` files.
+- **Editor support:** highlighting, snippets, live errors, completion, hover, formatting, go to
+  definition, find references, rename, an outline, folding and quick fixes, in `.braceml`,
+  `.svelte`, `.jsx` and `.tsx` files.
 - **Formatter:** `braceml fmt` and a Prettier plugin.
 - **HTML converter:** `braceml convert page.html` turns existing pages into BraceML.
 - **Source maps:** Svelte and React errors and debuggers point at your template.
@@ -209,7 +210,7 @@ roughly what Sass is to SCSS.
 | [`@braceml/react`](packages/react) | React templates, compiled to JSX by a Vite plugin |
 | [`@braceml/cli`](packages/cli) | Command-line compiler, formatter and converter |
 | [`@braceml/convert`](packages/convert) | Convert HTML to BraceML |
-| [`@braceml/prettier-plugin`](packages/prettier-plugin) | Format `.braceml` files with Prettier |
+| [`@braceml/prettier-plugin`](packages/prettier-plugin) | Format BraceML with Prettier, in `.braceml` files and in templates in other files, with Tailwind class sorting |
 | [`@braceml/language-server`](packages/language-server) | Diagnostics, completion and hover for any LSP editor |
 | [VS Code extension](editors/vscode) | Highlighting, snippets and the language server |
 
@@ -438,7 +439,7 @@ Projects that write their templates in BraceML:
 - [x] Svelte target and preprocessor
 - [x] React target
 - [x] VS Code highlighting and snippets
-- [x] Language server (autocomplete and diagnostics while typing)
+- [x] Language server (autocomplete and diagnostics while typing, go to definition, rename, quick fixes)
 - [x] Highlighting and language server in `.jsx` and `.tsx` templates
 - [x] Formatter (`braceml fmt`) and HTML → BraceML converter
 - [x] Source maps

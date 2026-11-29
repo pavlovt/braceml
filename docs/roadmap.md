@@ -7,7 +7,8 @@ Svelte and then compiling that with `svelte/compiler`. All of them are done.
 
 Sections 5–11 are the next work, for every target: open bugs, migrating existing projects,
 editor support, a review of the other targets, class values that mean the same everywhere,
-and the Prettier plugin.
+and the Prettier plugin. Sections 12–15 are what the review in section 9 found for Vue,
+Angular, React and the server renderer.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -171,10 +172,17 @@ a mirror directory, runs `svelte-check` on the mirror and maps each diagnostic b
 the existing source maps. Every new construct above needs source map coverage for this to
 point at the right place.
 
-### 4.2 Expressions in the language server
+### 4.2 Expressions in the language server. Done in VS Code, in the next release
 
 Expressions in templates get no completion or hover. Once 4.1 exists, the language server
 can ask the Svelte language tools about the compiled file and map positions back.
+
+Done in the VS Code extension rather than the server: in `.svelte` and `.vue` files it
+compiles the editor's text into the `braceml check` copy, asks the Svelte or Vue extension
+about the same place and maps the answer back (`braceml.forwardExpressions`). Other editors
+don't get it. Moving it into the server would mean bundling the Svelte and Vue language
+services into `@braceml/language-server`; that isn't planned until someone needs it outside
+VS Code.
 
 ### 4.3 `{@attach}` in the react target. Done, in the next release
 
@@ -312,7 +320,7 @@ Order: Svelte first (one parser, the main target), then Vue and Angular, then Re
 behind subpath exports (`@braceml/convert/svelte`, …) so a plain HTML user doesn't install
 compilers.
 
-## 7. Language server navigation
+## 7. Language server navigation. Done, in the next release
 
 The language server has completion, hover, formatting and diagnostics. Add, in this order:
 
@@ -327,6 +335,18 @@ The language server has completion, hover, formatting and diagnostics. Add, in t
 
 None of these need 4.2; snippets and `@const` are in the BraceML AST already.
 
+Done as proposed, in `packages/language-server/src/navigation.ts`, `features.ts` and
+`actions.ts`. Expressions are strings in the AST, so references are found with a light scan
+of the expression text: string literals and comments are skipped, and `a.row` isn't `row`. A
+name declared again in an inner block (an `each` item, a snippet parameter, an `await` value,
+another `@const` or snippet) hides the outer one there. A component goes to the file its
+import names, trying the usual extensions, or to the import itself for a package; in a
+`.braceml` file it goes to `Name.braceml` in the file's directory or one above it, up to the
+package root, which is where the server renderer looks by default. Symbols also list `@const`
+names. The quick fixes hang off the diagnostics the parser already reports: an unknown
+element in `{…}` offers to quote it or to make it an attribute, and to use the group
+shorthand; a void element with text offers to move the text onto its own line.
+
 ## 8. Other editors
 
 Only VS Code has a grammar. A tree-sitter grammar (`tree-sitter-braceml`) would give
@@ -334,13 +354,22 @@ highlighting and folding in Neovim, Helix and Zed, and the language server alrea
 with any LSP client. Document the setup for each in the README. GitHub highlighting through
 linguist needs real usage in public repositories first, so it comes later.
 
-## 9. Roadmaps for the other targets
+## 9. Roadmaps for the other targets. Done: sections 12–15
 
 Sections 1–4 cover Svelte only. Do the same review for Vue 3, Angular 17+, React 19 and the
 server renderer: compile one snippet per framework feature, list what fails, and propose
 syntax or an error for each. Known candidates: Vue `v-slot` on the default slot, `v-memo`,
 `<Teleport>` and `<KeepAlive>`; Angular `@defer` and `@empty`; React `Suspense` with
 `await`. Each target then gets its own section here.
+
+Done against `@braceml/*` at this release, Vue 3.5.46, Angular 22.3, React 19.3 and the html
+target's render functions. Each snippet was compiled with the target, and the output was
+checked with the framework's own compiler (`@vue/compiler-sfc` `compileTemplate`,
+`@angular/compiler` `parseTemplate`, esbuild for JSX) or, for the server renderer, rendered
+with data. Where the output compiled but might not behave as in Svelte, it was rendered too
+(`vue/server-renderer`, `react-dom/server`). Of the known candidates, `v-slot` on the default
+slot, `v-memo`, `<Teleport>`, `<KeepAlive>` and `@empty` already work, and `@defer` and `await`
+in React get their own items below. The other items are new.
 
 ## 10. Class values: clsx semantics in every target. Done, in the next release
 
@@ -405,9 +434,18 @@ Risk: React output changes for every element with `class={…}` or `class:`, so 
 fixture with those regenerates. Review that diff; the rendered class strings must not change
 except where the old output was `[object Object]`.
 
-## 11. Prettier plugin: embedded templates and class sorting
+## 11. Prettier plugin: embedded templates and class sorting. Done, in the next release
 
 ### 11.1 Embedded templates
+
+Done, with two findings. `prettier-plugin-svelte` and `prettier-plugin-astro` don't leave the
+block alone: their parsers read it as markup and fail on the BraceML, so wrapping the parser's
+`preprocess` isn't enough. The plugin formats the templates, empties them before the original
+parser runs, and wraps the `svelte-ast` and `astro` printers to print the formatted BraceML
+back. prettier-plugin-astro 1.x represents elements as JSX nodes, which the printer checks for.
+Prettier's Vue printer doesn't indent the block either way, so the plugin indents it, as
+`braceml fmt` does. The Tailwind plugin's parsers and printers are async functions; the plugin
+resolves them while parsing.
 
 `@braceml/prettier-plugin` formats `.braceml` files only. `braceml fmt` and the language server
 also format the templates in `.svelte`, `.vue`, `.astro`, `.jsx` and `.tsx` files, but a
@@ -441,6 +479,10 @@ keeps template-literal text and unknown blocks verbatim, so the formatted BraceM
 
 ### 11.2 Sorting Tailwind classes
 
+Done as proposed. The sorter is created with `preserveDuplicates`, so sorting only reorders,
+and the formatter ignores a sorter result that has different classes. `braceml fmt
+--sort-classes` isn't added yet.
+
 `prettier-plugin-tailwindcss` sorts classes in HTML, Svelte, Vue, JSX and others, but it
 can't see inside BraceML, so `.p-4.flex` and `class="p-4 flex"` stay unsorted. Since 0.7 it
 exports a sorter (`createSorter` from `prettier-plugin-tailwindcss/sorter`) that loads the
@@ -468,6 +510,173 @@ can use it:
 - **Embedded templates.** Comes for free once 11.1 runs `formatTemplates` with the same
   options.
 
+## 12. Vue
+
+What works as it is: `v-slot` on a component for its default slot (passed through) and
+`snippet children(item)` (`<template #default="{ item }">`), `v-memo`, `v-show`, `v-once`,
+modifiers on `@click` and `v-model`, dynamic arguments (`:[name]`), `ref`, and the built-in
+components `Teleport`, `KeepAlive`, `Transition`, `TransitionGroup` and `Suspense` with a
+`fallback` snippet, which Vue's compiler resolves as built-ins.
+
+### 12.1 `each … else` over a Map, a Set or an object. Done, in the next release
+
+`each xs as x { } else { }` prints the `else` branch with `v-if="!xs?.length"`. `v-for` also
+loops over iterables, objects and numbers, which have no `length`, so the `else` branch is
+shown next to the items: rendered with `vue/server-renderer`, a `Set` of two items prints both
+and "none". `each obj as value, key`, which `docs/vue.md` documents, has the same bug.
+
+Proposal: a Vue template can't import a helper, so print the test inline:
+`v-if="!(xs?.length ?? xs?.size ?? Object.keys(xs ?? {}).length)"`. It's long, but it only
+appears with an `else` branch. Fixture: `vue-each-else-iterables`, rendered, not only
+compiled.
+
+Done as proposed, with a number test added (`each 5 as n`); the render test is in
+`packages/vue/test/vue.test.ts` rather than a fixture, since fixtures are only compiled.
+
+### 12.2 Interpolation inside `v-pre`
+
+`p v-pre '{{ raw }}'` prints `<p v-pre>{{ { raw } }}</p>`: the text is BraceML text, so
+`{ raw }` is an expression, and Vue then shows the printed `{{ … }}` as it is. Report an
+error for `{…}` in the text of a `v-pre` element, with the hint to escape it as `\{`.
+
+### 12.3 Kept as errors
+
+`await` (use `<Suspense>`), `@const` (use `computed`), `@debug`, `{@attach}`, `use:` and
+`transition:` stay errors with their hints; they have no template equivalent.
+
+## 13. Angular
+
+What works as it is: `else` on `each` becomes `@empty`, an `each` without a key tracks
+`$index`, the index becomes `let i = $index`, `if x | async; as y`, structural directives
+(`*ngIf`, `*ngTemplateOutlet`), `ng-container`, `ng-content select`, template references
+written after a space (`input #box`), `[(ngModel)]`, pipes in text and attributes, `i18n`,
+`[style.width.px]`, animation triggers (`[@fade]`), and `@const` as `@let`.
+
+### 13.1 `@defer`
+
+There is no way to write `@defer` today: an `@` in text is escaped as `&#64;`, and `defer`
+is an unknown element. Proposal: a block that only the angular target prints, with Angular's
+triggers passed through as they are written, the way `if` passes `as` through:
+
+```braceml
+defer on viewport; prefetch on idle {
+  app-chart
+} placeholder minimum 500ms {
+  p 'Chart'
+} loading after 100ms; minimum 1s {
+  app-spinner
+} error {
+  p 'Could not load the chart'
+}
+```
+
+prints `@defer (on viewport; prefetch on idle) { … } @placeholder (minimum 500ms) { … }
+@loading (after 100ms; minimum 1s) { … } @error { … }`. `placeholder`, `loading` and `error`
+are only read after the `}` of a `defer` block, as `else` is after `if`. `defer` can't clash
+with an element: custom elements need a hyphen and components are upper-case.
+
+| angular | svelte, vue, react, astro, html | fmt | LS | grammar |
+|---|---|---|---|---|
+| prints `@defer` and its branches | error: Angular only | header slices; test | completion and hover for the four keywords | keywords, like `if` / `else` |
+
+AST: `{ type: 'Defer'; trigger: string | null; children; placeholder; loading; error }`, each
+branch with its own parameters. Spec section in `docs/language.md`, fixture `angular-defer`.
+
+### 13.2 `key`
+
+`key x { }` is an error. Angular has no `key`, but a one-item `@for` recreates its content when
+the item changes: `@for ($key of [x]; track $key) { … }`. Print that instead of the error, and
+say in `docs/angular.md` that it's a loop over one item.
+
+### 13.3 Kept as errors
+
+`await` (the hint suggests `@if (promise | async; as value)`, which has no pending or error
+branch), spreads, `{@attach}`, `use:`, `transition:`, `svelte:` elements and upper-case
+components (the hint gives the selector form) stay errors.
+
+## 14. React
+
+What works as it is: `await` through `Await`, `Suspense` and context providers as components,
+`form action={fn}`, several roots in a keyed `each` (`<Fragment key>`), `key` as a keyed
+`Fragment`, `@const` and snippets, `@html` as `dangerouslySetInnerHTML`, `style="…"` as an
+object, `style:` directives, `for`, `tabindex`, `readonly` and SVG attributes in camelCase,
+`bind:this` as `ref`, `title` and `meta` (which React 19 hoists), and `@debug`.
+
+### 14.1 `each` over a Map or a Set. Done, in the next release
+
+`each` prints `xs.map(…)`, so a `Set` or a `Map` throws "xs.map is not a function". With an
+`else` branch it's worse: `xs.length > 0` is false for a `Set`, so the items are dropped and
+only the `else` branch renders (checked with `react-dom/server`). Svelte, Vue and the server
+renderer all loop over iterables.
+
+Proposal: a `list` export of a few lines in `@braceml/react`, auto-imported like `cx`, that
+returns an array as it is and anything else through `Array.from`. `each` prints
+`list(xs).map(…)` when the collection isn't an array literal, and `else` reads the length of
+the same array (`(($l) => $l.length > 0 ? $l.map(…) : (…))(list(xs))`), which also stops the
+collection from being evaluated twice. Every react fixture with an `each` regenerates; review
+that diff.
+
+Done more simply: `each` prints `Array.from(xs, (x) => …)`, which the target already printed
+for array-likes, and `else` tests `Array.from(xs).length > 0`, so no helper is needed. An array
+literal keeps `.map`. The astro target shares this printer and had the same bug.
+
+### 14.2 `await` with a promise created in the template
+
+`await load() { }` passes a new promise to `Await` on every render, so it starts again each
+time; `docs/react.md` says to create the promise outside the render. That's easy to miss.
+Proposal: in development, `Await` warns when it gets a different promise on several renders in
+a row, naming `useMemo`. A `use()`-and-`Suspense` form for frameworks that cache promises
+(React Server Components, route loaders) can come later as an option; it has the same
+requirement.
+
+### 14.3 `svelte:element`
+
+`svelte:element this={tag}` is an error. JSX can render a dynamic tag through a capitalized
+variable, so print `<$Tag …>` with `const $Tag = tag;` in the function the template is already
+wrapped in when it has `@const` or snippets, or `createElement(tag, props, …children)`
+otherwise. Fixture: `react-dynamic-element`.
+
+### 14.4 Kept as errors
+
+`bind:` (use `value` and `onChange`), `on:` with modifiers, `use:` (use a ref) and
+`transition:` stay errors with their hints.
+
+## 15. The server renderer
+
+What works as it is: `await` blocks and `await` in attributes, `@html`, escaping in text and
+attributes, boolean and `null` attributes, spreads, `class` values and directives, `style:`,
+`each` over arrays, array-likes, `Map` and `Set`, `else`, `@const`, `switch`, snippets, and
+template literals in text. Event handlers, `bind:`, `use:` and `{@attach}` are errors that
+explain why.
+
+### 15.1 `svelte:element`
+
+`svelte:element this={tag}` is an error, although the tag is only a string here. Print it
+from the data, as the other targets do. The name is checked at render time against
+`/^[a-z][a-z0-9-]*$/i`, and a void element gets no closing tag. Fixture:
+`html-dynamic-element`, rendered.
+
+### 15.2 `script` and `style` text
+
+`script '''…'''` and `style '''…'''` read `{` as an expression, so `if (a) { run() }` calls
+`run` at render time and `p { color: red }` fails to compile. `docs/server.md` says to link a
+file instead. HTML reads the content of these two elements as raw text, so BraceML could too:
+in every target, text inside `script` and `style` has no interpolation. This is a language
+change (spec first), and it changes what existing templates mean when they rely on
+interpolation there, which is unlikely but possible; the svelte target would print the text
+with `{` escaped.
+
+### 15.3 Names that aren't in the data
+
+`p '{missing}'` prints `<p></p>`, so a typo in a name goes unnoticed. Proposal: a `strict`
+option for `compileHtmlFunction` and `createRenderer` that throws on a name that is neither in
+the data nor in the globals, on by default in development.
+
+### 15.4 `@debug`
+
+`@debug x` prints nothing on the server. Svelte's server output logs the values, so print
+`console.log({ x })` here too.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -484,7 +693,10 @@ can use it:
 5. 5.1–5.3 (done).
 6. 6 for Svelte, then 9 (so the Vue, Angular and React converters know what they can't
    convert), then 6 for the other frameworks.
-7. 7 and 4.2, alongside 6.
+7. 7 and 4.2 (done).
 8. 10, 4.4 and 4.5 (done).
-9. 11.1, then 11.2. Neither depends on the others.
-10. 8 last.
+9. 11.1, then 11.2 (done).
+10. The bugs first: 12.1 and 14.1 (`each` over iterables, done), then 15.1, 14.3, 13.2 and 15.4,
+    which are small. 13.1 (`@defer`), 12.2, 15.2 and 15.3 change the language or an API, so
+    they need agreement first. 14.2 is a warning only.
+11. 8 last.

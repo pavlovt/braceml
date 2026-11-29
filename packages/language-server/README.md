@@ -16,8 +16,18 @@ so VS Code users don't need to install anything else.
 - **Completion:** elements, blocks, `@` tags, attributes and their values, events, Svelte
   directives, imported components, and snippet names after `@render`.
 - **Hover:** syntax and the Svelte equivalent for block keywords and `@` tags.
+- **Go to definition and find references** for snippets (`@render row(x)` ↔ `snippet row`),
+  `@const` names and components. A component goes to the file it's imported from, or, in a
+  `.braceml` file, to `Name.braceml` in the file's directory or one above it, up to the package root.
+- **Rename** for snippets and `@const` names. A name declared again in an inner block (an `each`
+  item, a snippet parameter, another `@const`) is left alone there.
+- **Document symbols** for snippets, `@const` names, components and elements with an `id`, and
+  **folding** for children blocks, multi-line text and block comments.
+- **Quick fixes** for the common mistakes: quote `p {x}` as `p '{x}'`, turn `img {src}` into
+  `img src={src}` or `img({src})`, and move text that follows a void element onto its own line.
 
-JS expressions get no completion or diagnostics.
+JS expressions get no completion or diagnostics from the server itself. In VS Code, the extension
+asks the Svelte or Vue extension about them (see its README).
 
 ## Other editors
 
@@ -37,5 +47,6 @@ matching the option of the same name in the compiler.
 import { getDiagnostics } from '@braceml/language-server';
 ```
 
-`getDiagnostics`, `getCompletions` and `getHover` take a `TextDocument` from
+`getDiagnostics`, `getCompletions`, `getHover`, `getDefinition`, `getReferences`, `getRename`,
+`prepareRename`, `getDocumentSymbols`, `getFoldingRanges` and `getCodeActions` take a `TextDocument` from
 `vscode-languageserver-textdocument`.

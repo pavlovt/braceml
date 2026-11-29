@@ -97,7 +97,7 @@ app: no event handlers, no two-way binding, no keys.
 |---|---|
 | `if a { … } else { … }` | `{a ? (…) : (…)}` |
 | `switch` | a `? :` chain |
-| `each xs as x, i { … } else { … }` | `{xs.length > 0 ? xs.map((x, i) => (…)) : (…)}` |
+| `each xs as x, i { … } else { … }` | `{Array.from(xs).length > 0 ? Array.from(xs, (x, i) => (…)) : (…)}` |
 | `await p then v { … } catch e { … }` | an async function Astro awaits; the pending branch isn't rendered |
 | `@const y = x * 2` | a `const` in a function around the rest of the block |
 | `@html raw` | `<Fragment set:html={raw} />`, anywhere; as the only child, `set:html` on the parent |

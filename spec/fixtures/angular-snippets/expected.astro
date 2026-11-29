@@ -8,7 +8,7 @@
   return (
     <>
       <ul>
-        {users.map((u, i) => (
+        {Array.from(users, (u, i) => (
           row(u, i)
         ))}
       </ul>

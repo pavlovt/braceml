@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -166,16 +167,105 @@ describe('formatTemplates', () => {
   });
 });
 
+describe('format with sortClasses', () => {
+  const reverse = (lists: string[]) => lists.map((l) => l.split(/\s+/).filter(Boolean).reverse().join(' '));
+
+  it('sorts selector classes, class="…" and the strings in class={…}', () => {
+    const source = `Tabs.Root.a.b 'x'\n.a#id.b.c 'x'\np class="a b" 'x'\np class={['a b', { 'c d': on }, \`e \${f}\`, g]} 'x'\n`;
+    expect(format(source, { sortClasses: reverse })).toBe(
+      `Tabs.Root.b.a 'x'\n.c#id.b.a 'x'\np class="b a" 'x'\np class={['b a', { 'd c': on }, \`e \${f}\`, g]} 'x'\n`,
+    );
+  });
+
+  it('ignores a sorter that changes the classes', () => {
+    const source = `p.a.b class="a b" 'x'\n`;
+    expect(format(source, { sortClasses: (lists) => lists.map(() => 'z') })).toBe(source);
+    expect(format(source, { sortClasses: () => [] })).toBe(source);
+  });
+});
+
 describe('prettier plugin', () => {
   it('formats with Prettier options', async () => {
     const output = await prettier.format(`div {\np 'x'\n}`, { parser: 'braceml', plugins: [plugin], tabWidth: 4 });
     expect(output).toBe(`div {\n    p 'x'\n}\n`);
   });
 
-  it('formats <template lang="braceml"> in .vue files through the Vue parser', async () => {
+  it('formats <template lang="braceml"> in .vue files through the Vue parser, indented as braceml fmt does', async () => {
     const source = `<template lang="braceml">\nul {\n      li 'a'\n }\n</template>\n`;
     const output = await prettier.format(source, { parser: 'vue', plugins: [plugin] });
-    expect(output).toBe(`<template lang="braceml">\nul {\n  li 'a'\n}\n</template>\n`);
+    expect(output).toBe(`<template lang="braceml">\n  ul {\n    li 'a'\n  }\n</template>\n`);
+    expect(output).toBe(formatTemplates(source, 'vue'));
+  });
+
+  // the optional plugins are dev dependencies of the Prettier plugin, so resolve them from there
+  const optional = createRequire(fileURLToPath(new URL('../packages/prettier-plugin/package.json', import.meta.url)));
+  const sveltePlugin = optional.resolve('prettier-plugin-svelte');
+  const astroPlugin = optional.resolve('prettier-plugin-astro');
+  const tailwindPlugin = optional.resolve('prettier-plugin-tailwindcss');
+  const TEMPLATE = `<template lang="braceml">\n  ul {\n        li 'a'\n }\n</template>`;
+  const FORMATTED = `<template lang="braceml">\n  ul {\n    li 'a'\n  }\n</template>`;
+
+  it('formats every template in a .svelte file, and the rest with prettier-plugin-svelte', async () => {
+    const options = { parser: 'svelte', plugins: [sveltePlugin, plugin] };
+    const source = `<script>\n  let a = 1\n</script>\n\n${TEMPLATE}\n\n<style>\n  p { color: red }\n</style>\n`;
+    const output = await prettier.format(source, options);
+    expect(output).toBe(`<script>\n  let a = 1;\n</script>\n\n${FORMATTED}\n\n<style>\n  p {\n    color: red;\n  }\n</style>\n`);
+    expect(await prettier.format(output, options)).toBe(output);
+
+    const two = `${TEMPLATE}\n\n<template lang="braceml">\np 'b'\n</template>\n`;
+    expect(await prettier.format(two, options)).toBe(`${FORMATTED}\n\n<template lang="braceml">\n  p 'b'\n</template>\n`);
+  });
+
+  it('formats templates in an .astro file with prettier-plugin-astro', async () => {
+    const source = `---\nconst a = 1\n---\n\n${TEMPLATE}\n`;
+    const output = await prettier.format(source, { parser: 'astro', plugins: [astroPlugin, plugin] });
+    expect(output).toBe(`---\nconst a = 1;\n---\n\n${FORMATTED}\n`);
+  });
+
+  it.each(['babel', 'babel-ts', 'typescript'])('formats braceml`…` templates with the %s parser', async (parser) => {
+    const source = "import { braceml } from '@braceml/react';\nexport const A = () => braceml`\n  ul {\n        li 'a'\n }\n`;\n";
+    const output = await prettier.format(source, { parser, plugins: [plugin] });
+    expect(output).toBe('import { braceml } from "@braceml/react";\nexport const A = () => braceml`\n  ul {\n    li \'a\'\n  }\n`;\n');
+  });
+
+  it('leaves other JavaScript alone', async () => {
+    const source = 'const t = sql`\n  select   1\n`;\n';
+    expect(await prettier.format(source, { parser: 'babel', plugins: [plugin] })).toBe(source);
+  });
+
+  it('sorts Tailwind classes when the Tailwind plugin is enabled', async () => {
+    const source = [
+      `.p-4.flex#main.mt-2 'a'`,
+      `p class="p-4 flex" 'b'`,
+      `p class={['p-4 flex', on && 'mt-2 block', { 'p-2 grid': x }, \`p-4 \${y}\`]} 'c'`,
+      `p class:flex={on} class=flex 'd'`,
+      '',
+    ].join('\n');
+    const sorted = await prettier.format(source, { parser: 'braceml', plugins: [tailwindPlugin, plugin] });
+    expect(sorted).toBe(
+      [
+        `.mt-2.flex#main.p-4 'a'`,
+        `p class="flex p-4" 'b'`,
+        `p class={['flex p-4', on && 'mt-2 block', { 'grid p-2': x }, \`p-4 \${y}\`]} 'c'`,
+        `p class:flex={on} class=flex 'd'`,
+        '',
+      ].join('\n'),
+    );
+    // without the Tailwind plugin nothing is sorted
+    expect(await prettier.format(source, { parser: 'braceml', plugins: [plugin] })).toBe(source);
+  });
+
+  it('sorts classes in embedded templates too', async () => {
+    const source = `<template lang="braceml">\n  p.p-4.flex 'a'\n</template>\n`;
+    const expected = `<template lang="braceml">\n  p.flex.p-4 'a'\n</template>\n`;
+    expect(await prettier.format(source, { parser: 'svelte', plugins: [sveltePlugin, tailwindPlugin, plugin] })).toBe(expected);
+    expect(await prettier.format(source, { parser: 'vue', plugins: [tailwindPlugin, plugin] })).toBe(expected);
+  });
+
+  it('works with the Tailwind plugin listed before it', async () => {
+    const source = `${TEMPLATE}\n\n<div class="p-4 flex">x</div>\n`;
+    const output = await prettier.format(source, { parser: 'svelte', plugins: [sveltePlugin, tailwindPlugin, plugin] });
+    expect(output).toBe(`${FORMATTED}\n\n<div class="flex p-4">x</div>\n`);
   });
 
   it('finds the parser from the file name', async () => {

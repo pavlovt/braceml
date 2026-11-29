@@ -36,6 +36,14 @@ describe('react output', () => {
     expect(render(`a href="/u/{id}" 'x'`, { id: 7 })).toBe('<a href="/u/7">x</a>');
   });
 
+  it('loops over iterables, as Svelte does', () => {
+    const scope = { set: new Set(['a', 'b']), map: new Map([['k', 1]]), none: new Set() };
+    expect(render(`div {\n  each set as x {\n    p '{x}'\n  }\n}`, scope)).toBe('<div><p>a</p><p>b</p></div>');
+    expect(render(`div {\n  each map as [k, v] (k) {\n    p '{k}={v}'\n  }\n}`, scope)).toBe('<div><p>k=1</p></div>');
+    expect(render(`div {\n  each set as x, i {\n    p '{i}{x}'\n  } else {\n    p 'none'\n  }\n}`, scope)).toBe('<div><p>0a</p><p>1b</p></div>');
+    expect(render(`div {\n  each none as x {\n    p '{x}'\n  } else {\n    p 'none'\n  }\n}`, scope)).toBe('<div><p>none</p></div>');
+  });
+
   it('renders switch blocks', () => {
     const source = "switch s { case 'a', 'b' { p 'ab' } case 'c' { p 'c' } default { p 'other' } }";
     expect(['a', 'b', 'c', 'z'].map((s) => render(source, { s }))).toEqual(['<p>ab</p>', '<p>ab</p>', '<p>c</p>', '<p>other</p>']);
@@ -111,7 +119,7 @@ describe('vite plugin', () => {
       `\`;`,
     ].join('\n');
     const out = transformBraceML(code, file)!.code;
-    expect(out).toContain('xs.map((x) =>');
+    expect(out).toContain('Array.from(xs, (x) =>');
     expect(out).toContain('<p>`done`</p>');
     expect(out).toContain('// braceml`not me`');
     expect(out).toContain(`import { Fragment as __BraceML_Fragment } from 'react';`);

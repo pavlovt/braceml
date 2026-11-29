@@ -242,8 +242,10 @@ export function vueDialect(ast: Template): MarkupDialect {
           if (node.key !== null) extra.push(`:key=${quoteAttr(copy(node.key))}`);
           const out = withDirective(ctx, node.children, depth, extra);
           if (node.fallback) {
-            const collection = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
-            out.push(...withDirective(ctx, node.fallback, depth, [`v-if=${quoteAttr(`!${collection}?.length`)}`]));
+            const c = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
+            // v-for also loops over numbers, iterables and objects, which have no length
+            const size = `typeof ${c} === 'number' ? ${c} : ${c}?.length ?? ${c}?.size ?? Object.keys(${c} ?? {}).length`;
+            out.push(...withDirective(ctx, node.fallback, depth, [`v-if=${quoteAttr(`!(${size})`)}`]));
           }
           return out;
         }

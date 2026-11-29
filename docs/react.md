@@ -102,8 +102,8 @@ input value={text} onchange={(e) => setText(e.target.value)}
 | BraceML                          | JSX                                   |
 |----------------------------------|---------------------------------------|
 | `if a { … } else { … }`          | `{a ? (…) : (…)}`                     |
-| `each xs as x (x.id) { … }`      | `{xs.map((x) => (…))}`, with the key on the root element |
-| `each xs as x { … } else { … }`  | `{xs.length > 0 ? xs.map(…) : (…)}`   |
+| `each xs as x (x.id) { … }`      | `{Array.from(xs, (x) => (…))}`, with the key on the root element |
+| `each xs as x { … } else { … }`  | `{Array.from(xs).length > 0 ? Array.from(xs, …) : (…)}` |
 | `each { length: 3 }, i { … }`    | `{Array.from({ length: 3 }, ($item, i) => (…))}` |
 | `key v { … }`                    | `<Fragment key={v}>…</Fragment>`      |
 | `await p { … } then v { … } catch e { … }` | `<Await promise={p} … />`   |
@@ -115,8 +115,10 @@ input value={text} onchange={(e) => setText(e.target.value)}
 | `@const y = x * 2`               | `const y = x * 2;`                    |
 | `@debug x`                       | `{console.log({ x })}`                |
 
-An `each` block without a key is keyed by position, like in Svelte. With an `else` branch,
-the collection expression runs twice, so don't put an expensive call there.
+An `each` block without a key is keyed by position, like in Svelte. `Array.from` lets it loop
+over a `Map`, a `Set` or another iterable as well as an array, as Svelte does; an array
+literal keeps `.map`. With an `else` branch, the collection expression runs twice, so don't
+put an expensive call there.
 
 A snippet inside a component becomes a prop:
 

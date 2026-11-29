@@ -6,5 +6,5 @@ export default defineConfig({
   dts: true,
   clean: true,
   target: 'node18',
-  external: ['prettier'],
+  external: [/^prettier(\/|$)/, 'prettier-plugin-svelte', 'prettier-plugin-astro', 'prettier-plugin-tailwindcss'],
 });

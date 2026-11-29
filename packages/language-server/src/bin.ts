@@ -2,9 +2,18 @@
 import { BraceMLError, formatTemplates } from '@braceml/core';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { createConnection, ProposedFeatures, TextDocuments, TextDocumentSyncKind } from 'vscode-languageserver/node';
+import { getCodeActions } from './actions.js';
 import { getCompletions } from './completion.js';
 import { getDiagnostics } from './diagnostics.js';
 import type { DiagnosticOptions } from './diagnostics.js';
+import {
+  getDefinition,
+  getDocumentSymbols,
+  getFoldingRanges,
+  getReferences,
+  getRename,
+  prepareRename,
+} from './features.js';
 import { getHover } from './hover.js';
 import { documentKind } from './regions.js';
 
@@ -25,6 +34,12 @@ connection.onInitialize(({ initializationOptions }) => {
       completionProvider: { triggerCharacters: ['@', '=', '.'] },
       hoverProvider: true,
       documentFormattingProvider: true,
+      definitionProvider: true,
+      referencesProvider: true,
+      renameProvider: { prepareProvider: true },
+      documentSymbolProvider: true,
+      foldingRangeProvider: true,
+      codeActionProvider: { codeActionKinds: ['quickfix'] },
     },
   };
 });
@@ -45,6 +60,41 @@ connection.onCompletion(({ textDocument, position }) => {
 connection.onHover(({ textDocument, position }) => {
   const document = documents.get(textDocument.uri);
   return document ? getHover(document, position) : null;
+});
+
+connection.onDefinition(({ textDocument, position }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? getDefinition(document, position) : null;
+});
+
+connection.onReferences(({ textDocument, position, context }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? getReferences(document, position, context.includeDeclaration) : [];
+});
+
+connection.onPrepareRename(({ textDocument, position }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? prepareRename(document, position) : null;
+});
+
+connection.onRenameRequest(({ textDocument, position, newName }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? getRename(document, position, newName) : null;
+});
+
+connection.onDocumentSymbol(({ textDocument }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? getDocumentSymbols(document) : [];
+});
+
+connection.onFoldingRanges(({ textDocument }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? getFoldingRanges(document) : [];
+});
+
+connection.onCodeAction(({ textDocument, context }) => {
+  const document = documents.get(textDocument.uri);
+  return document ? getCodeActions(document, context.diagnostics) : [];
 });
 
 connection.onDocumentFormatting(({ textDocument, options: { tabSize, insertSpaces } }) => {

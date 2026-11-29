@@ -256,7 +256,7 @@ BraceML grammar for this block, and for plain ```` ```braceml ```` blocks.
 |------|--------------|
 | [`@braceml/cli`](../packages/cli) | Compile, format and convert from the command line |
 | [`@braceml/convert`](../packages/convert) | `htmlToBraceml(html)` |
-| [`@braceml/prettier-plugin`](../packages/prettier-plugin) | Format `.braceml` files with Prettier |
+| [`@braceml/prettier-plugin`](../packages/prettier-plugin) | Format BraceML with Prettier, in `.braceml` files and in templates in other files, with Tailwind class sorting |
 | [`@braceml/html`](../packages/html) | `compileHtml(source)`, and render functions with `compileHtmlFunction` and `compileHtmlModule`, and `compileHtmlFile` from `@braceml/html/node` for components in files |
 | [`@braceml/svelte`](../packages/svelte) | `compileSvelte(source)` and a preprocessor |
 | [`@braceml/react`](../packages/react) | `braceml` tag, `Await`, `compileReact(source)` and a Vite plugin |
@@ -860,9 +860,10 @@ This target produces a JSX expression.
   `ref`. Other Svelte directives are errors, and so are names that aren't valid in JSX.
 - `{@attach fn}` becomes `ref={fn}`. Several attachments, or attachments with `bind:this`,
   become one ref callback that runs each and cleans each up.
-- `if` and `switch` become conditional expressions and `each` becomes `.map()`, or
-  `Array.from(collection, …)` without `as` or over an object such as `{ length: 3 }`. An
-  `each` without a key is keyed by position.
+- `if` and `switch` become conditional expressions and `each` becomes
+  `Array.from(collection, …)`, so it loops over arrays, iterables such as a `Map` or a `Set`,
+  and array-likes such as `{ length: 3 }`, as in Svelte. An array literal becomes `.map()`.
+  An `each` without a key is keyed by position.
 - A generic snippet becomes `const row = <T,>(item: T) => …`, which needs a `.tsx` file.
 - `key` becomes a keyed `Fragment`. `await` becomes the `Await` component from
   `@braceml/react`.
@@ -914,7 +915,8 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
 - `if`, `else if` and `else` become `v-if`, `v-else-if` and `v-else`, and `each` becomes
   `v-for` with `:key`. The directive goes on the branch's element when there is exactly
   one, and on a `<template>` around the branch otherwise. `switch` becomes a `v-if` chain.
-- `else` on an `each` becomes a following `v-if="!xs?.length"`. A collection written as an
+- `else` on an `each` becomes a following `v-if` that is true when the collection is empty:
+  its `length`, its `size` (a `Map` or a `Set`), its keys (an object) or its value (a number). A collection written as an
   object (`{ length: 3 }`) becomes `Array.from(…)`, because `v-for` over an object loops over
   its values. Generic snippets are errors. `key` puts `:key` on its
   only element. `svelte:element this={tag}` becomes `<component :is="tag">`.
@@ -940,7 +942,7 @@ This target produces the markup of an `.astro` component, the part after the fro
 See the [Astro guide](astro.md).
 
 - Blocks become expressions, as in the react target: `if` and `switch` a `? :` chain,
-  `each` `.map()` without keys, `@const` and snippets `const`s in a function around the
+  `each` `Array.from(…)` without keys, `@const` and snippets `const`s in a function around the
   rest. `await` becomes an async function that Astro awaits; its pending branch isn't
   rendered. `key` and `@debug` are errors.
 - Attribute names stay as written. `x="a {e}"` becomes a template literal, because Astro

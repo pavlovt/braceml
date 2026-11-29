@@ -10,6 +10,8 @@ Language support for [BraceML](https://github.com/pavlovt/braceml) in VS Code 1.
 - Hover help for block keywords and `@` tags
 - In `.svelte` and `.vue` files, completion and hover inside expressions, from the Svelte or Vue extension
 - Format Document
+- Go to Definition, Find All References and Rename for snippets and `@const` names; Go to Definition for components
+- Outline (snippets, `@const`, components and ids), folding, and quick fixes for the common mistakes
 - Snippets: `if`, `ife`, `each`, `await`, `snippet`, `el`, `template-braceml`
 
 ## Settings

@@ -1,7 +1,7 @@
 {
   "name": "@braceml/prettier-plugin",
   "version": "0.4.0",
-  "description": "Prettier plugin for BraceML",
+  "description": "Prettier plugin for BraceML: .braceml files and the templates in .svelte, .vue, .astro, .jsx and .tsx files",
   "keywords": [
     "braceml",
     "template",
@@ -41,10 +41,27 @@
     "@braceml/core": "workspace:^"
   },
   "peerDependencies": {
-    "prettier": "^3.0.0"
+    "prettier": "^3.0.0",
+    "prettier-plugin-astro": "*",
+    "prettier-plugin-svelte": "*",
+    "prettier-plugin-tailwindcss": ">=0.7.0"
+  },
+  "peerDependenciesMeta": {
+    "prettier-plugin-astro": {
+      "optional": true
+    },
+    "prettier-plugin-svelte": {
+      "optional": true
+    },
+    "prettier-plugin-tailwindcss": {
+      "optional": true
+    }
   },
   "devDependencies": {
-    "prettier": "^3.0.0"
+    "prettier": "^3.0.0",
+    "prettier-plugin-astro": "^1.1.2",
+    "prettier-plugin-svelte": "^4.2.0",
+    "prettier-plugin-tailwindcss": "^0.8.1"
   },
   "publishConfig": {
     "access": "public"

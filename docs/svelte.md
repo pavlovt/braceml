@@ -383,8 +383,8 @@ point at your template too.
 
 Known limits:
 
-- The Prettier plugin only formats `.braceml` files. Use `npx @braceml/cli fmt` for
-  `.svelte` files.
+- With Prettier, list `@braceml/prettier-plugin` after `prettier-plugin-svelte`, so it can format
+  the BraceML blocks and hand the rest of the file to the Svelte plugin.
 
 These come from how Svelte's tools read a file:
 
