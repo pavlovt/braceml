@@ -83,6 +83,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `compileSvelteFile(content)` from `@braceml/svelte`, the preprocessor's transform, also returns segments that
   `originalOffset` from `@braceml/core` maps back to the source. The svelte target's source maps now point at the
   column of each expression, attribute and tag name, not only at the line. (svelte, core)
+- Completion and hover inside expressions in `.svelte` and `.vue` files, in VS Code: the extension compiles the
+  editor's text into the `braceml check` copy of the project, asks the Svelte or Vue extension about the same
+  place in the compiled file, and maps the answer back. `braceml.forwardExpressions` turns it off.
+  `generatedPosition` from `@braceml/core` maps a BraceML offset to the compiled file. In a SvelteKit project the
+  copy's `tsconfig.json` now extends the project's, so editors and `svelte-check` read the same config.
+  (VS Code extension, core, cli, language-server) ([641a6aa])
 - Generic snippets: `snippet row<T>(item: T) { }`. The react target prints `const row = <T,>(item: T) => …` for a
   `.tsx` file; vue and angular report them. (core, react, vue, angular)
 
@@ -312,6 +318,7 @@ The first version. It was not published to npm.
 [c597e44]: https://github.com/pavlovt/braceml/commit/c597e44
 [c852ef9]: https://github.com/pavlovt/braceml/commit/c852ef9
 [f0b7d21]: https://github.com/pavlovt/braceml/commit/f0b7d21
+[641a6aa]: https://github.com/pavlovt/braceml/commit/641a6aa
 [0f793e8]: https://github.com/pavlovt/braceml/commit/0f793e8
 [d1fe36a]: https://github.com/pavlovt/braceml/commit/d1fe36a
 [861ff83]: https://github.com/pavlovt/braceml/commit/861ff83
