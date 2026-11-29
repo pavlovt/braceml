@@ -176,6 +176,26 @@ class Parser {
     this.error("Unclosed '{' in expression", open);
   }
 
+  /** i on `(` or `[`; returns index after the matching bracket */
+  private skipJsBrackets(i: number): number {
+    const open = i;
+    let depth = 0;
+    while (i < this.src.length) {
+      const c = this.src[i];
+      if (c === '"' || c === "'" || c === '`') {
+        i = this.skipJsString(i);
+        continue;
+      }
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+      i++;
+    }
+    this.error(`Unclosed '${this.src[open]}' in expression`, open);
+  }
+
   /** cursor on `{`: reads a balanced JS expression and returns its inner text */
   private readBracedExpression(): string {
     const start = this.pos;
@@ -758,6 +778,7 @@ class Parser {
       }
       if (c === '{') {
         if (grouped) this.error("Missing ')' before the children block", groupOpen);
+        this.checkAttributeShorthand(el);
         el.children = this.parseBlockBody();
         syntax.body = 'block';
         break;
@@ -775,7 +796,8 @@ class Parser {
         const n = this.peek();
         if (n === "'" || n === '"') el.children = [this.parseText()];
         else if (TAG_START.test(n) || n === '.' || n === '#') el.children = [this.parseElement()];
-        else this.error("Expected an element or text after '>'");
+        else if (/^@(render|html)(?![\w$])/.test(this.src.slice(this.pos, this.pos + 8))) el.children = [this.parseSpecial()];
+        else this.error("Expected an element, text, '@render' or '@html' after '>'");
         syntax.body = 'chain';
         break;
       }
@@ -802,6 +824,23 @@ class Parser {
     return el;
   }
 
+  /**
+   * `Field {field} value={v}` is Svelte's attribute shorthand, but here `{` opens the
+   * children, so `field` would be reported as an unknown element. Say how to write it.
+   */
+  private checkAttributeShorthand(el: ElementNode): void {
+    const m = /^\{[ \t]*([a-z_$][\w$]*)[ \t]*\}([^\n]*)/.exec(this.src.slice(this.pos, this.pos + 200));
+    if (!m || isKnownTag(m[1])) return;
+    const moreHead = m[2].trim() !== '' && !m[2].trim().startsWith('//');
+    if (this.allowUnknownTags && !moreHead) return;
+    if (!moreHead && !el.attributes.length && !el.component) return;
+    const name = m[1];
+    this.error(
+      `'{${name}}' opens a children block, so it can't be an attribute. Write ${name}={${name}}, ` +
+        `or quote it for text: '{${name}}'`,
+    );
+  }
+
   private parseAttribute(): Attribute {
     const start = this.pos;
 
@@ -811,8 +850,14 @@ class Parser {
       if (this.peek() === '{') {
         expression = this.readBracedExpression();
       } else {
+        // a member chain with calls and indexes: `form.fields.title.as('text')`, `xs[0]?.props`
         const s = this.pos;
-        while (!this.eof() && /[\w$.]/.test(this.peek())) this.pos++;
+        while (!this.eof()) {
+          const c = this.peek();
+          if (/[\w$.]/.test(c) || (c === '?' && this.peek(1) === '.')) this.pos++;
+          else if ((c === '(' || c === '[') && this.pos > s) this.pos = this.skipJsBrackets(this.pos);
+          else break;
+        }
         expression = this.src.slice(s, this.pos);
         if (!expression) this.error("Expected an expression after '...'", start);
       }

@@ -25,6 +25,22 @@ describe('errors', () => {
     expect(() => compileSvelte("input { 'x' }")).toThrow('void element');
   });
 
+  it('suggests name={name} only where {name} looks like an attribute', () => {
+    const hint = "Write field={field}";
+    expect(() => parse('FieldInput {field} value={v}')).toThrow(hint);
+    expect(() => parse('Card {field}')).toThrow(hint);
+    expect(() => parse('input type=text {field}')).toThrow(hint);
+    expect(() => parse('Card {field} value={v}', { allowUnknownTags: true })).toThrow(hint);
+    expect(() => parse('p {field}')).toThrow("Unknown element 'field'");
+    expect(() => parse('Card {field}', { allowUnknownTags: true })).not.toThrow();
+    expect(() => parse('div class=a {br}')).not.toThrow();
+  });
+
+  it('reads a bare spread through calls and indexes', () => {
+    const el = parse(`input ...a.b('x)').c[0] disabled`).children[0] as any;
+    expect(el.attributes.map((a: any) => a.expression ?? a.name)).toEqual([`a.b('x)').c[0]`, 'disabled']);
+  });
+
   it('allows unknown tags when asked', () => {
     expect(compileSvelte('foo', { allowUnknownTags: true })).toBe('<foo></foo>\n');
   });

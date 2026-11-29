@@ -46,6 +46,7 @@
 | `{#if a}…{:else}…{/if}`                  | `if a { … } else { … }`              |
 | `{#each xs as x (x.id)}…{/each}`         | `each xs as x (x.id) { … }`          |
 | `{@render row(x)}`                       | `@render row(x)`                     |
+| `<li>{@render row(x)}</li>`              | `li > @render row(x)`                |
 | text after an element: `<label><input> Name</label>` | `label {` / `input` / `' Name'` / `}` (separate lines) |
 
 ## In a .svelte file

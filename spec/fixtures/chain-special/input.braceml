@@ -1,0 +1,3 @@
+header.flex > @render languages()
+div.body > @html post.body
+ul > li > @render item(x)

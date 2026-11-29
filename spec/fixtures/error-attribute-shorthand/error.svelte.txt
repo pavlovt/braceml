@@ -1,0 +1,1 @@
+'{field}' opens a children block, so it can't be an attribute. Write field={field}, or quote it for text: '{field}'

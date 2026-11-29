@@ -64,7 +64,7 @@ component, Svelte passes the attachment on as a prop, and BraceML prints it the 
 
 AST: a new attribute kind `{ kind: 'attach'; expression; loc }` in `ast.ts`.
 
-### 1.2 A bare spread that calls a function
+### 1.2 A bare spread that calls a function. Done, in the next release
 
 `input ...form.fields.title.as('text')` compiles, with no error, to
 `<input {...form.fields.title.as} ('text')>`, which Svelte rejects. SvelteKit's remote form
@@ -74,7 +74,7 @@ Fix: let the bare form continue through balanced `(…)` and `[…]`, so it read
 `a.b(c).d[e]`. Or, if that is too loose, report "wrap the expression in braces:
 `{...a.b('x')}`". Parser only; a fixture covers both targets.
 
-### 1.3 `>` followed by `@render`
+### 1.3 `>` followed by `@render`. Done, in the next release
 
 ```braceml
 header.flex > @render languages()
@@ -84,7 +84,7 @@ header.flex > @render languages()
 element or text after '>'". Allow `@render` (and `@html`) after `>`. Parser only; fmt keeps
 the chain.
 
-### 1.4 A better hint for `{name}` after attributes
+### 1.4 A better hint for `{name}` after attributes. Done, in the next release
 
 `FieldInput {field} value={v}` reports "Text and expressions must be quoted, e.g.
 '{field}'", which is the wrong fix for a Svelte user. When a children block holds only one

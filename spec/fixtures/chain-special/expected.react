@@ -1,0 +1,11 @@
+<>
+  <header className="flex">
+    {languages()}
+  </header>
+  <div className="body" dangerouslySetInnerHTML={{ __html: post.body }} />
+  <ul>
+    <li>
+      {item(x)}
+    </li>
+  </ul>
+</>

@@ -224,6 +224,11 @@ describe('TextMate grammar', () => {
     expect(tokens.find(([t]) => t === 'doctype')?.[1]).toBe('keyword.other.doctype.braceml');
   });
 
+  it('highlights @render and @html after >', async () => {
+    const tokens = await tokenize(['header.flex > @render languages()', 'div > @html body']);
+    expect(tokens.filter(([, s]) => s === 'keyword.control.braceml').map(([t]) => t)).toEqual(['render', 'html']);
+  });
+
   it('highlights an attachment in an element head, not a children block', async () => {
     const tokens = await tokenize(["div {@attach tooltip('hi')} 'x'"]);
     const scopeOf = (text: string) => tokens.find(([t]) => t === text)?.[1];

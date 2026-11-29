@@ -398,7 +398,7 @@ Attributes follow the selector and are separated by whitespace.
 | `href="/u/{user.id}"`   | Quoted value with interpolation (target-specific). |
 | `disabled`              | Boolean attribute.                                 |
 | `onclick={save}`        | Expression. The braces are balanced and JS strings are respected. |
-| `...props`, `...{a}`, `{...props}` | Spread. The Svelte form `{...props}` is accepted because a children block can never start with `...`. |
+| `...props`, `...{a}`, `{...props}` | Spread. The Svelte form `{...props}` is accepted because a children block can never start with `...`. The bare form takes a member chain with calls and indexes: `...form.fields.title.as('text')`. |
 | `{@attach tooltip(text)}` | Attachment (Svelte 5.29). An element may have several. Svelte target only. |
 | `bind:value={x}`, `class:active={on}`, `use:tooltip` | Directives are passed to the target. |
 | `@click="go"`, `:title="t"`, `[value]="v"`, `(click)="go()"` | Framework attributes (Vue/Angular) are passed through unchanged. |
@@ -452,6 +452,7 @@ group.
 | `div { ... }`                | Element with child nodes.     |
 | `label 'Email'`              | A single text child.          |
 | `li > a href=/ 'Home'`       | A single element child (chain). Chains may nest: `ul > li > a 'x'`. |
+| `header > @render nav()`     | A single `@render` or `@html` child. |
 | `input type=text`            | No body: void or empty element. |
 | `div {}`                     | Explicit empty element (easy-html style). |
 

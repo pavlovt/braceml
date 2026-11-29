@@ -58,6 +58,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   are the same blog on each. (html, express, eleventy)
 - Globals in html render functions: `render(data, globals)` takes names that the template and every component it
   uses can read, so layouts and components can use site-wide values. Data and attributes override them. (html)
+- `>` takes a `@render` or `@html` child: `header.flex > @render languages()`. (core)
 
 ### Changed
 
@@ -70,6 +71,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   directives may repeat. (core, language-server)
 - The svelte target self-closes elements without children inside `svg` (`<path d="…" />`), except inside
   `foreignObject`, whose content is HTML. (core, svelte)
+- `Field {field} value={v}`, Svelte's attribute shorthand, now reports that `{field}` opens a children block
+  and suggests `field={field}`, instead of an unknown element `field`. (core)
+
+### Fixed
+
+- A bare spread reads a member chain with calls and indexes, so SvelteKit's remote form fields work without
+  braces: `input ...form.fields.title.as('text')` printed `{...form.fields.title.as} ('text')`. (core)
 
 ### Docs
 
