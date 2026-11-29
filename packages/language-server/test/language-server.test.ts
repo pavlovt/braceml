@@ -58,6 +58,21 @@ describe('diagnostics', () => {
     expect(d.range).toEqual({ start: { line: 0, character: 9 }, end: { line: 0, character: 13 } });
   });
 
+  it('reports every parser error, not only the first', () => {
+    const ds = getDiagnostics(braceml(`ul {
+  foo 'a'
+  li 'ok'
+}
+}
+bar
+`));
+    expect(ds.map((d) => [d.range.start.line, d.message.split('. ')[0]])).toEqual([
+      [1, "Unknown element 'foo'"],
+      [4, "Unexpected '}'"],
+      [5, "Unknown element 'bar'"],
+    ]);
+  });
+
   it('reports errors from the printer', () => {
     const [d] = getDiagnostics(braceml("input ' Name'"));
     expect(d.message).toContain('void element');

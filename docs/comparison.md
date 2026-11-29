@@ -825,14 +825,69 @@ different hook, such as a frontmatter marker that a custom `load` handles.
 
 ### Tier 5: tools learned from others
 
-- **Type-checking** (Angular strict templates, Marko, templ): already planned as
-`braceml check` in [roadmap.md](roadmap.md) 4.1. The same mirror-and-map approach applies
-to Vue (`vue-tsc`) and Angular (`ngc`) once those targets exist.
+- **Type-checking** (Angular strict templates, Marko, templ): `braceml check` from
+[roadmap.md](roadmap.md) 4.1, planned as C16 below. The same mirror-and-map approach
+applies to Vue (`vue-tsc`) and Angular (`ngc`), as C13.
 - **Error recovery in the language server.** One parse error currently hides the rest of
 the file. Marko and Angular report several. The parser could resync at the next line
-that starts a node.
+that starts a node. Done: `parse(source, { errors })` collects them, and the language
+server shows each one.
 - **A "Coming from …" page** for Nunjucks, Pug and HTML users, with a table per language
 like the Svelte table in `llms.txt`. Documentation only, and it makes C7's choice visible.
+Done: [coming-from.md](coming-from.md).
+
+#### C16. `braceml check` for Svelte (plan)
+
+`svelte-check` doesn't run preprocessors, so a `.svelte` file with a
+`<template lang="braceml">` block gets one parse error and no template type errors
+(playground bug 4, brace-cms). `braceml check` runs `svelte-check` on compiled copies of
+the files and reports its diagnostics at the BraceML source.
+
+```sh
+braceml check            # in a Svelte or SvelteKit project
+braceml check --watch
+```
+
+**How it works.**
+
+1. Find the project root (the nearest `svelte.config.js`) and its `tsconfig.json`.
+2. Write a mirror of the project to `node_modules/.braceml/check/`: every `.svelte` file
+   with a BraceML block gets the block compiled by the Svelte preprocessor, and every other
+   source file is copied, so relative imports resolve the same way. Inside
+   `node_modules`, bare imports still resolve from the project.
+3. Write a `tsconfig.json` in the mirror that extends the project's one and points
+   `rootDirs` and SvelteKit's `$lib` and `$app` paths at the mirror. In a SvelteKit
+   project, `svelte-kit sync` runs first and its generated `.svelte-kit/` types are copied
+   unchanged.
+4. Run `svelte-check --output machine-verbose --workspace <mirror>` from the project's own
+   `svelte-check` (a peer dependency, not a dependency of `@braceml/cli`).
+5. Map each diagnostic in a compiled block back through the preprocessor's source map
+   (`printMarkupTracked` offsets) to the line and column in the BraceML block. Diagnostics
+   outside the blocks keep their position. Print them in `svelte-check`'s human format,
+   with the original file paths, and exit with its exit code.
+
+**Phases**, each with a check:
+
+1. **Source map coverage.** Every construct the svelte target prints needs an offset back
+   to its source: expressions in text, attributes, block headers, `@const` and `@render`.
+   `tests/sourcemap.test.ts` gets a case per construct.
+   *Done when:* a type error placed in each construct maps back to its own column.
+2. **Mirror and run.** `check` in `@braceml/cli`, using the preprocessor and `fileKind`
+   from core. Unchanged files are not rewritten, so `--watch` stays fast.
+   *Done when:* in `examples/sveltekit`, a wrong prop type and a misspelled variable in a
+   BraceML block are each reported at the right line and column, and a clean project
+   exits with 0.
+3. **Watch mode and the playground.** `--watch` updates the mirror on change and passes
+   `--watch` to `svelte-check`. The playground's `check` script becomes `braceml check`.
+   *Done when:* the playground passes `braceml check` in CI.
+4. **Docs.** A "Type-checking" section in `docs/svelte.md`, the CLI's help, the README,
+   CHANGELOG and a changeset.
+
+**Risks.** `svelte-check` may report a diagnostic at a position the printer produced with
+no source offset, such as a generated attribute; those map to the start of the node. A
+SvelteKit project's aliases come from `.svelte-kit/tsconfig.json`; if extending it from the
+mirror doesn't resolve `$lib`, phase 2 writes the paths out instead. The language server
+(roadmap 4.2) can later reuse the mirror for completion and hover in expressions.
 
 #### C14. Filters as function-call sugar (proposal, not scheduled)
 
@@ -971,4 +1026,7 @@ first because its blocks map one to one, which tests the printer hooks on the ea
 case; Vue then adds the directive-on-element mapping. C13 follows each release.
 6. **C15 Astro**, starting with islands, which need only docs and an example, then the
    astro target. Its plan starts by checking the mapping against Astro 7.
+7. **Tier 5.** The "Coming from …" page and error recovery are done, in the next release.
+   C16 `braceml check` is next, starting with source map coverage; C13 then applies it to
+   Vue and Angular.
 

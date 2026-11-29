@@ -397,6 +397,7 @@ Projects that write their templates in BraceML:
 - [Using BraceML with Angular](docs/angular.md)
 - [Using BraceML with Vue](docs/vue.md)
 - [Using BraceML on a server](docs/server.md): Express, NestJS, Hono and Eleventy
+- [Coming from HTML, Nunjucks or Pug](docs/coming-from.md)
 - [Guide for AI assistants](docs/llms.txt)
 - [Svelte and SvelteKit support roadmap](docs/roadmap.md)
 

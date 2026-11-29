@@ -734,7 +734,8 @@ render({ name: 'Ada' });
 
 ##### Coming from Nunjucks or Pug
 
-BraceML has one composition model for every target: components and snippets.
+BraceML has one composition model for every target: components and snippets. The rest of
+the syntax is mapped in [Coming from HTML, Nunjucks or Pug](coming-from.md).
 
 | Nunjucks / Pug | BraceML (html target) |
 |---|---|
@@ -840,6 +841,10 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
 Every error reports the line and column, and shows a code frame. Examples:
 unclosed `{`, unexpected `}`, `else` without `if`, an unterminated string, and a
 construct the selected target does not support.
+
+Compilers stop at the first error. The language server reports every syntax error in a
+template: after an error it skips the broken node, with its children when its line opens
+a block, and goes on at the next line.
 
 ### 7. Conformance
 

@@ -31,17 +31,23 @@ export function getDiagnostics(document: TextDocument, options: DiagnosticOption
 }
 
 function checkRegion({ source, target }: Region, options: DiagnosticOptions): Problem[] {
+  const errors: BraceMLError[] = [];
+  const ast = parse(source, { allowUnknownTags: options.allowUnknownTags, errors });
+  if (errors.length > 0) return [...errors.map((err) => toProblem(source, err)), ...lint(ast, source)];
   try {
-    const ast = parse(source, { allowUnknownTags: options.allowUnknownTags });
     // the printer rejects things the parser accepts, such as a void element with a body
     if (target === 'react') compileJsx(source, { allowUnknownTags: options.allowUnknownTags });
     else printMarkup(ast, { target: target === 'vue' ? vueDialect(ast) : 'svelte', source });
     return lint(ast, source);
   } catch (err) {
     if (!(err instanceof BraceMLError)) throw err;
-    const { start, end } = wordRange(source, err.offset);
-    return [{ message: err.reason, start, end, severity: DiagnosticSeverity.Error }];
+    return [toProblem(source, err)];
   }
+}
+
+function toProblem(source: string, err: BraceMLError): Problem {
+  const { start, end } = wordRange(source, err.offset);
+  return { message: err.reason, start, end, severity: DiagnosticSeverity.Error };
 }
 
 /** Code that compiles without an error but doesn't do what it looks like it does. */

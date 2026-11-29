@@ -61,6 +61,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- The language server reports every syntax error in a template, not only the first: after an error the parser
+  skips the broken node and goes on at the next line. `parse(source, { errors })` collects the errors in an array
+  instead of throwing the first one. (core, language-server)
 - An attribute name may appear only once on an element, as in XML: a repeat is an error at its second
   occurrence, so the editor marks it instead of Svelte reporting it in the generated markup or the browser
   dropping it. `#id` counts as `id`; selector classes still merge with one `class` attribute; `on:` and `use:`
@@ -70,6 +73,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- `docs/comparison.md` plans `braceml check` for Svelte (C16): a mirror of the project with compiled templates,
+  checked by `svelte-check`, with diagnostics mapped back to the BraceML source.
+- `docs/coming-from.md` maps HTML, Nunjucks and Pug syntax to BraceML, one table per language, with a
+  template in each.
 - `docs/comparison.md` compares BraceML with Nunjucks, Pug, Slim/Haml, Marko, templ, Handlebars, Liquid, Blade,
   Angular, Vue and KDL, and turns the missing features that fit into a roadmap: doctype, whitespace, node comments,
   `switch`, multi-line strings, html render functions, file components, an XML mode, and Angular and Vue targets.

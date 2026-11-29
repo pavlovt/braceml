@@ -25,6 +25,11 @@ export interface ParseOptions {
   allowUnknownTags?: boolean;
   /** keep `//` comments in the AST, for tools that reprint the source */
   keepComments?: boolean;
+  /**
+   * collect errors here instead of throwing the first one: the parser skips the broken node
+   * and goes on at the next line, so an editor can report every error in the file
+   */
+  errors?: BraceMLError[];
 }
 
 const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet']);
@@ -37,7 +42,13 @@ const SELECTOR_STOP = /[\s.#{}'"()=>]/;
 const VALUE_STOP = /[\s{}'"()>]/;
 
 export function parse(source: string, options: ParseOptions = {}): Template {
-  return new Parser(source, options.filename, options.allowUnknownTags ?? false, options.keepComments ?? false).parseTemplate();
+  return new Parser(
+    source,
+    options.filename,
+    options.allowUnknownTags ?? false,
+    options.keepComments ?? false,
+    options.errors,
+  ).parseTemplate();
 }
 
 class Parser {
@@ -48,6 +59,7 @@ class Parser {
     private readonly filename?: string,
     private readonly allowUnknownTags = false,
     private readonly keepComments = false,
+    private readonly errors?: BraceMLError[],
   ) {}
 
   // ---------------------------------------------------------------- helpers
@@ -230,6 +242,8 @@ class Parser {
 
   parseTemplate(): Template {
     const children = this.parseNodes(null);
+    // an element's own errors, such as a repeated attribute, are found after its children's
+    this.errors?.sort((a, b) => a.offset - b.offset);
     return { type: 'Template', children };
   }
 
@@ -242,7 +256,7 @@ class Parser {
     for (;;) {
       this.skipSpace();
       if (this.eof()) {
-        if (openOffset !== null) this.error("Unclosed '{'", openOffset);
+        if (openOffset !== null) this.recoverable(() => this.error("Unclosed '{'", openOffset));
         return nodes;
       }
       if (this.startsWith('//')) {
@@ -261,12 +275,63 @@ class Parser {
         continue;
       }
       if (this.peek() === '}') {
-        if (openOffset === null) this.error("Unexpected '}'");
         this.pos++;
-        return nodes;
+        if (openOffset !== null) return nodes;
+        this.recoverable(() => this.error("Unexpected '}'", this.pos - 1));
+        continue;
       }
-      nodes.push(this.parseNode());
+      const start = this.pos;
+      const node = this.recoverable(() => this.parseNode());
+      if (node) nodes.push(node);
+      else this.skipBrokenNode(start);
     }
+  }
+
+  /** runs `fn`; when collecting errors, records a parse error and returns undefined instead of throwing */
+  private recoverable<T>(fn: () => T): T | undefined {
+    if (!this.errors) return fn();
+    try {
+      return fn();
+    } catch (err) {
+      if (!(err instanceof BraceMLError)) throw err;
+      // an error inside a nested block is already recorded, and reaches here only when it ends the file
+      if (!this.errors.some((e) => e.offset === err.offset && e.reason === err.reason)) this.errors.push(err);
+      this.skipped = null;
+      this.carried = [];
+      return undefined;
+    }
+  }
+
+  /**
+   * After an error, moves the cursor from the start of the broken node to the end of its
+   * line, or past its children when the line opens a block, but never past a `}` that closes
+   * the enclosing block.
+   */
+  private skipBrokenNode(start: number): void {
+    let depth = 0;
+    let i = start;
+    while (i < this.src.length) {
+      const c = this.src[i];
+      if (c === '\n' && depth === 0) break;
+      if (this.src.startsWith("'''", i)) {
+        const end = this.src.indexOf("'''", i + 3);
+        i = end === -1 ? this.src.length : end + 3;
+        continue;
+      }
+      if (c === "'" || c === '"') {
+        i++;
+        while (i < this.src.length && this.src[i] !== c && this.src[i] !== '\n') i += this.src[i] === '\\' ? 2 : 1;
+        if (this.src[i] === c) i++;
+        continue;
+      }
+      if (c === '{') depth++;
+      else if (c === '}') {
+        if (depth === 0) break;
+        depth--;
+      }
+      i++;
+    }
+    this.pos = Math.max(i, start + 1);
   }
 
   private parseBlockComment(): Node {

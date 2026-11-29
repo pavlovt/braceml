@@ -34,6 +34,48 @@ describe('errors', () => {
   });
 });
 
+describe('error recovery', () => {
+  const recover = (source: string) => {
+    const errors: BraceMLError[] = [];
+    const ast = parse(source, { errors });
+    return { ast, errors: errors.map((e) => `${e.line}:${e.column} ${e.reason.split('. ')[0]}`) };
+  };
+
+  it('collects every error and keeps parsing at the next line', () => {
+    const { ast, errors } = recover(`ul {
+  foo 'a'
+  li 'ok'
+  p {bar}
+}
+}
+span 'x'
+baz
+`);
+    expect(errors).toEqual(["2:3 Unknown element 'foo'", "4:6 Unknown element 'bar'", "6:1 Unexpected '}'", "8:1 Unknown element 'baz'"]);
+    const [ul, span] = ast.children;
+    expect(ul.type === 'Element' && ul.children?.map((n) => n.type === 'Element' && n.name)).toEqual(['li', 'p']);
+    expect(span.type === 'Element' && span.name).toBe('span');
+  });
+
+  it('skips the children of a node whose head is broken', () => {
+    const { ast, errors } = recover(`if {
+  foo
+}
+p 'after'
+`);
+    expect(errors).toEqual(["1:1 'if' requires a condition"]);
+    expect(ast.children.map((n) => n.type === 'Element' && n.name)).toEqual(['p']);
+  });
+
+  it('reports an unclosed block once', () => {
+    expect(recover(`div {\n  p 'x'\n`).errors).toEqual(["1:5 Unclosed '{'"]);
+  });
+
+  it('returns an empty list for valid code', () => {
+    expect(recover("p 'x'").errors).toEqual([]);
+  });
+});
+
 describe('expressions', () => {
   it('respects strings and nested braces in attribute expressions', () => {
     const out = compileSvelte('div title={`a ${ {b: "}"}.b }`} \'x\'');

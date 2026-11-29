@@ -10,8 +10,9 @@ so VS Code users don't need to install anything else.
 ## Features
 
 - **Diagnostics while typing:** the compiler's own errors, plus warnings for code that compiles
-  but doesn't do what it looks like, such as `Card {title}` and `.w-1.5`. The compiler stops at the
-  first error, so each template shows one error at a time.
+  but doesn't do what it looks like, such as `Card {title}` and `.w-1.5`. Every syntax error in a
+  template is shown: after an error the parser skips the broken node and goes on at the next line.
+  Target errors, such as a Svelte-only feature in a Vue file, show once the syntax is valid.
 - **Completion:** elements, blocks, `@` tags, attributes and their values, events, Svelte
   directives, imported components, and snippet names after `@render`.
 - **Hover:** syntax and the Svelte equivalent for block keywords and `@` tags.
