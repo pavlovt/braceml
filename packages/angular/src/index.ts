@@ -97,7 +97,10 @@ export function angularDialect(ast: Template): MarkupDialect {
 
   const attribute = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
     const printed = attributeBody(ctx, el, a);
-    return printed === null ? null : ctx.mark(a.loc.start) + printed;
+    if (printed === null) return null;
+    // `title={x}` prints `[title]="x"`; the mark goes on the name, where a checker reports a property
+    const prefix = 'name' in a && printed.startsWith(`[${a.name}]`) ? '[' : '';
+    return prefix + ctx.mark(a.loc.start) + printed.slice(prefix.length);
   };
 
   const attributeBody = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {

@@ -43,10 +43,14 @@
     "@braceml/vue": "workspace:^"
   },
   "peerDependencies": {
-    "svelte-check": ">=4"
+    "svelte-check": ">=4",
+    "vue-tsc": ">=2"
   },
   "peerDependenciesMeta": {
     "svelte-check": {
+      "optional": true
+    },
+    "vue-tsc": {
       "optional": true
     }
   },

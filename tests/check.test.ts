@@ -9,12 +9,17 @@ const base = fileURLToPath(new URL('./.check-tmp/', import.meta.url));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
 
 const tsconfig = JSON.stringify({
-  compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', verbatimModuleSyntax: true },
+  compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', verbatimModuleSyntax: true, noEmit: true },
+  include: ['src'],
 });
 
-function project(name: string, files: Record<string, string>): string {
+function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' = 'svelte'): string {
   const dir = join(base, name);
-  const defaults = { 'svelte.config.js': 'export default {};\n', 'tsconfig.json': tsconfig, '.gitignore': 'build\n' };
+  const marker =
+    kind === 'svelte'
+      ? { 'svelte.config.js': 'export default {};\n' }
+      : { 'package.json': JSON.stringify({ name, private: true, type: 'module', dependencies: { vue: '*' } }) };
+  const defaults = { ...marker, 'tsconfig.json': tsconfig, '.gitignore': 'build\n' };
   for (const [file, text] of Object.entries({ ...defaults, ...files })) {
     mkdirSync(join(dir, file, '..'), { recursive: true });
     writeFileSync(join(dir, file), text);
@@ -84,5 +89,55 @@ describe('braceml check', () => {
     expect(code).toBe(1);
     expect(output).toMatch(/Bad\.svelte:6:5\nError: Unclosed '\{' \(braceml\)/);
     expect(output).toContain(`Bad.svelte:2:7\nError: Type 'string' is not assignable to type 'number'`);
+  }, 60_000);
+});
+
+describe('braceml check in a Vue project', () => {
+  const item = [
+    '<script setup lang="ts">',
+    'defineProps<{ title: string }>();',
+    '</script>',
+    '',
+    '<template lang="braceml">',
+    "  h2 '{title}'",
+    '</template>',
+    '',
+  ].join('\n');
+
+  it('runs vue-tsc and reports type errors at their place in the BraceML block', async () => {
+    const dir = project(
+      'vue-errors',
+      {
+        'src/Item.vue': item,
+        'src/App.vue': [
+          '<script setup lang="ts">',
+          "import { ref } from 'vue';",
+          "import Item from './Item.vue';",
+          'const count = ref(0);',
+          '</script>',
+          '',
+          '<template lang="braceml">',
+          '  div {',
+          "    p 'Clicked {cuont} times'",
+          '    Item title={count}',
+          '  }',
+          '</template>',
+          '',
+        ].join('\n'),
+      },
+      'vue',
+    );
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain(`${join(dir, 'src', 'App.vue')}:9:17\nError: Property 'cuont' does not exist`);
+    expect(output).toContain(`${join(dir, 'src', 'App.vue')}:10:10\nError: Type 'number' is not assignable to type 'string'`);
+    expect(output).toContain('vue-tsc found 2 errors and 0 warnings in 1 file');
+  }, 60_000);
+
+  it('exits with 0 for a clean Vue project', async () => {
+    const dir = project('vue-clean', { 'src/Item.vue': item }, 'vue');
+    const { code, output } = await run(dir);
+    expect(code).toBe(0);
+    expect(output).toContain('vue-tsc found 0 errors and 0 warnings');
   }, 60_000);
 });

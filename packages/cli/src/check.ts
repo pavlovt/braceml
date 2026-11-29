@@ -1,17 +1,18 @@
 /**
- * `braceml check`: runs svelte-check on a copy of a Svelte project in which every
- * `<template lang="braceml">` block is compiled, and reports each diagnostic at the
- * BraceML source. svelte-check doesn't run preprocessors, so on the project itself it
- * reports one parse error per file with a BraceML block.
+ * `braceml check`: type-checks a project's BraceML templates with the project's own
+ * checker. svelte-check and vue-tsc don't run preprocessors, so they run on a copy of
+ * the project in which every `<template lang="braceml">` block is compiled, and each
+ * diagnostic is reported at the BraceML source.
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { Segment } from '@braceml/core';
 import { compileSvelteFile } from '@braceml/svelte';
+import { transformVue } from '@braceml/vue/vite';
 
 /**
  * Where the copy goes, in the project root. svelte-check skips every file under
@@ -26,9 +27,11 @@ const SKIP_PATHS = [join('.svelte-kit', 'output')];
 const KIT_TSCONFIG = 'tsconfig.braceml.json';
 const TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
 
+export type ProjectKind = 'svelte' | 'vue';
+
 export interface CheckOptions {
   watch?: boolean;
-  /** extra arguments passed to svelte-check, such as --threshold error */
+  /** extra arguments passed to the checker, such as svelte-check's --threshold error */
   args?: string[];
   log?: (line: string) => void;
 }
@@ -40,27 +43,34 @@ interface Mirrored {
   segments: Segment[][] | null;
 }
 
-interface Diagnostic {
-  type: 'ERROR' | 'WARNING';
-  filename: string;
-  start: { line: number; character: number };
-  message: string;
-  code?: string | number;
-  source?: string;
+/** the file types each kind compiles, and how */
+type Compile = (source: string, filename: string) => { code: string; segments: Segment[][] } | null;
+const COMPILERS: Record<ProjectKind, { extension: string; compile: Compile }> = {
+  svelte: { extension: '.svelte', compile: (source, filename) => compileSvelteFile(source, { filename }) },
+  vue: { extension: '.vue', compile: (source, filename) => transformVue(source, filename) },
+};
+
+function dependencies(dir: string): Record<string, string> | null {
+  if (!existsSync(join(dir, 'package.json'))) return null;
+  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  return { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
 }
 
-/**
- * The nearest directory at or above `from` with a svelte.config.js, or with a package.json
- * that depends on svelte or @sveltejs/kit (SvelteKit 3 can keep its config in vite.config).
- */
+/** what kind of project `dir` is, or null when it is none braceml check knows */
+export function projectKind(dir: string): ProjectKind | null {
+  if (['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'].some((f) => existsSync(join(dir, f)))) return 'svelte';
+  const deps = dependencies(dir);
+  if (!deps) return null;
+  // SvelteKit 3 can keep its config in vite.config, so a dependency is enough
+  if ('svelte' in deps || '@sveltejs/kit' in deps) return 'svelte';
+  if ('vue' in deps) return 'vue';
+  return null;
+}
+
+/** the nearest directory at or above `from` that is a Svelte or Vue project */
 export function findProjectRoot(from: string): string | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
-    if (['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'].some((f) => existsSync(join(dir, f)))) return dir;
-    if (existsSync(join(dir, 'package.json'))) {
-      const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
-      const deps = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
-      if ('svelte' in deps || '@sveltejs/kit' in deps) return dir;
-    }
+    if (projectKind(dir)) return dir;
     if (dirname(dir) === dir) return null;
   }
 }
@@ -68,10 +78,13 @@ export function findProjectRoot(from: string): string | null {
 class Mirror {
   readonly dir: string;
   readonly files = new Map<string, Mirrored>();
-  /** BraceML errors found while compiling, reported like svelte-check's own */
+  /** BraceML errors found while compiling, reported like the checker's own */
   readonly compileErrors = new Map<string, BraceMLError>();
 
-  constructor(readonly root: string) {
+  constructor(
+    readonly root: string,
+    private readonly kind: ProjectKind,
+  ) {
     this.dir = join(root, MIRROR);
     mkdirSync(this.dir, { recursive: true });
     writeFileSync(join(this.dir, '.gitignore'), '# written by braceml check\n*\n');
@@ -122,10 +135,11 @@ class Mirror {
     let output: string | Buffer = text;
     let segments: Segment[][] | null = null;
     this.compileErrors.delete(rel);
-    if (rel.endsWith('.svelte')) {
+    const { extension, compile } = COMPILERS[this.kind];
+    if (rel.endsWith(extension)) {
       const source = text.toString('utf8');
       try {
-        const compiled = compileSvelteFile(source, { filename: from });
+        const compiled = compile(source, from);
         if (compiled) {
           output = compiled.code;
           segments = compiled.segments;
@@ -154,7 +168,7 @@ class Mirror {
     rmSync(join(this.dir, rel), { force: true, recursive: true });
   }
 
-  /** a svelte-check position in the mirror as a 1-based line and column in the original file */
+  /** a 0-based position in the mirror as a 1-based line and column in the original file */
   position(rel: string, line: number, character: number): { line: number; column: number } {
     const file = this.files.get(rel);
     if (file?.segments) {
@@ -163,41 +177,119 @@ class Mirror {
     }
     return { line: line + 1, column: character + 1 };
   }
+
+  /** a path the checker printed, relative to the project */
+  relative(name: string): string {
+    const path = isAbsolute(name) ? name : join(this.dir, name);
+    return relative(this.dir, path);
+  }
+
+  /** keeps the copy up to date while the checker watches it */
+  watch(): void {
+    watch(this.root, { recursive: true }, (_event, name) => {
+      if (!name) return;
+      const rel = name.toString();
+      const top = rel.split(/[\\/]/)[0];
+      if (SKIP.has(top) || SKIP_PATHS.some((p) => rel.startsWith(p))) return;
+      this.update(rel);
+    });
+  }
 }
 
-function svelteCheckBin(root: string): string {
+/** counts and prints diagnostics in svelte-check's human format, at their BraceML position */
+class Report {
+  private errors = 0;
+  private warnings = 0;
+  private readonly files = new Set<string>();
+
+  constructor(
+    private readonly mirror: Mirror,
+    private readonly tool: string,
+    private readonly log: (line: string) => void,
+  ) {}
+
+  /** starts a run; BraceML errors keep the checker from seeing a template, so they come first */
+  start(): void {
+    this.errors = this.warnings = 0;
+    this.files.clear();
+    for (const [rel, err] of this.mirror.compileErrors) this.print('Error', rel, err.line, err.column, `${err.reason} (braceml)`);
+  }
+
+  /** a diagnostic at a 0-based line and character of a file in the mirror */
+  add(error: boolean, name: string, line: number, character: number, message: string): void {
+    const rel = this.mirror.relative(name);
+    const at = this.mirror.position(rel, line, character);
+    this.print(error ? 'Error' : 'Warn', rel, at.line, at.column, message);
+  }
+
+  summary(): void {
+    const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+    const files = this.files.size ? ` in ${plural(this.files.size, 'file')}` : '';
+    this.log(`${this.tool} found ${plural(this.errors, 'error')} and ${plural(this.warnings, 'warning')}${files}`);
+  }
+
+  get failed(): boolean {
+    return this.errors > 0;
+  }
+
+  private print(type: 'Error' | 'Warn', rel: string, line: number, column: number, message: string): void {
+    if (type === 'Error') this.errors++;
+    else this.warnings++;
+    this.files.add(rel);
+    this.log(`${join(this.mirror.root, rel)}:${line}:${column}`);
+    this.log(`${type}: ${message}\n`);
+  }
+}
+
+/** the path of a package's bin, resolved from the project */
+function bin(root: string, pkg: string, name: string, install: string): string {
   try {
     const require = createRequire(join(root, 'package.json'));
-    return join(dirname(require.resolve('svelte-check/package.json')), 'bin', 'svelte-check');
+    const manifest = require.resolve(`${pkg}/package.json`);
+    const bins = JSON.parse(readFileSync(manifest, 'utf8')).bin;
+    return join(dirname(manifest), typeof bins === 'string' ? bins : bins[name]);
   } catch {
-    throw new Error("braceml check needs svelte-check. Install it in the project: npm install -D svelte-check");
+    throw new Error(`braceml check needs ${pkg} in this project. Install it: npm install -D ${install}`);
   }
 }
 
 /** svelte-kit sync writes the generated types the project's tsconfig extends */
 function svelteKitSync(root: string): void {
   try {
-    const require = createRequire(join(root, 'package.json'));
-    const pkg = require.resolve('@sveltejs/kit/package.json');
-    const bin = JSON.parse(readFileSync(pkg, 'utf8')).bin?.['svelte-kit'] ?? 'svelte-kit.js';
-    spawnSync(process.execPath, [join(dirname(pkg), bin), 'sync'], { cwd: root, stdio: 'ignore' });
+    spawnSync(process.execPath, [bin(root, '@sveltejs/kit', 'svelte-kit', ''), 'sync'], { cwd: root, stdio: 'ignore' });
   } catch {
     // not a SvelteKit project
   }
 }
 
-/**
- * Checks the project at `root`. Resolves with svelte-check's exit code, or, with `watch`,
- * keeps running.
- */
-export function check(root: string, options: CheckOptions = {}): Promise<number> {
-  const log = options.log ?? ((line: string) => console.log(line));
-  const bin = svelteCheckBin(root);
-  svelteKitSync(root);
-  const mirror = new Mirror(root);
-  mirror.sync();
+/** runs a checker on the mirror and feeds each line of its output to `onLine` */
+function run(mirror: Mirror, args: string[], onLine: (line: string) => void): Promise<number | null> {
+  return new Promise((done, fail) => {
+    const child = spawn(process.execPath, args, { cwd: mirror.dir, stdio: ['ignore', 'pipe', 'inherit'] });
+    // a checker in watch mode would outlive braceml check
+    const stop = () => child.kill();
+    process.on('exit', stop);
+    child.on('error', fail);
+    createInterface({ input: child.stdout }).on('line', onLine);
+    child.on('close', (code) => {
+      process.off('exit', stop);
+      done(code);
+    });
+  });
+}
 
-  const args = [bin, '--workspace', mirror.dir, '--output', 'machine-verbose', ...(options.args ?? [])];
+interface SvelteCheckDiagnostic {
+  type: 'ERROR' | 'WARNING';
+  filename: string;
+  start: { line: number; character: number };
+  message: string;
+  code?: string | number;
+  source?: string;
+}
+
+async function checkSvelte(mirror: Mirror, report: Report, options: CheckOptions): Promise<number> {
+  const args = [bin(mirror.root, 'svelte-check', 'svelte-check', 'svelte-check'), '--workspace', mirror.dir, '--output', 'machine-verbose'];
+  args.push(...(options.args ?? []));
   if (existsSync(join(mirror.dir, 'tsconfig.json'))) {
     let tsconfig = join(mirror.dir, 'tsconfig.json');
     if (existsSync(join(mirror.dir, '.svelte-kit', 'types'))) {
@@ -211,55 +303,72 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   }
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
 
-  const relPath = (name: string) => (name.startsWith(mirror.dir) ? relative(mirror.dir, name) : name.split('/').join(sep));
-  const print = (type: 'Error' | 'Warn', file: string, line: number, column: number, message: string) => {
-    log(`${join(root, file)}:${line}:${column}`);
-    log(`${type}: ${message}\n`);
-  };
-
-  return new Promise((done, fail) => {
-    const child = spawn(process.execPath, args, { cwd: mirror.dir, stdio: ['ignore', 'pipe', 'inherit'] });
-    child.on('error', fail);
-    let errors = 0;
-    let warnings = 0;
-    const files = new Set<string>();
-    createInterface({ input: child.stdout }).on('line', (line) => {
-      const body = line.replace(/^\d+ /, '');
-      if (body.startsWith('START')) {
-        errors = warnings = 0;
-        files.clear();
-        // BraceML errors keep svelte-check from seeing the template, so they come first
-        for (const [rel, err] of mirror.compileErrors) {
-          errors++;
-          files.add(rel);
-          print('Error', rel, err.line, err.column, `${err.reason} (braceml)`);
-        }
-        return;
-      }
-      if (body.startsWith('COMPLETED')) {
-        log(`svelte-check found ${errors} error${errors === 1 ? '' : 's'} and ${warnings} warning${warnings === 1 ? '' : 's'}` +
-          (files.size ? ` in ${files.size} file${files.size === 1 ? '' : 's'}` : ''));
-        return;
-      }
-      if (!body.startsWith('{')) return;
-      const d = JSON.parse(body) as Diagnostic;
-      const rel = relPath(d.filename);
-      const { line: l, column } = mirror.position(rel, d.start.line, d.start.character);
-      if (d.type === 'ERROR') errors++;
-      else warnings++;
-      files.add(rel);
-      print(d.type === 'ERROR' ? 'Error' : 'Warn', rel, l, column, `${d.message} (${d.source ?? 'svelte'}${d.code !== undefined && d.code !== -1 ? `:${d.code}` : ''})`);
-    });
-    child.on('close', (code) => done((code ?? 1) || (mirror.compileErrors.size ? 1 : 0)));
-
-    if (options.watch) {
-      watch(root, { recursive: true }, (_event, name) => {
-        if (!name) return;
-        const rel = name.toString();
-        const top = rel.split(/[\\/]/)[0];
-        if (SKIP.has(top) || SKIP_PATHS.some((p) => rel.startsWith(p))) return;
-        mirror.update(rel);
-      });
+  const code = await run(mirror, args, (line) => {
+    const body = line.replace(/^\d+ /, '');
+    if (body.startsWith('START')) report.start();
+    else if (body.startsWith('COMPLETED')) report.summary();
+    else if (body.startsWith('{')) {
+      const d = JSON.parse(body) as SvelteCheckDiagnostic;
+      const source = `${d.source ?? 'svelte'}${d.code !== undefined && d.code !== -1 ? `:${d.code}` : ''}`;
+      report.add(d.type === 'ERROR', d.filename, d.start.line, d.start.character, `${d.message} (${source})`);
     }
   });
+  return code ?? 1;
+}
+
+/** `src/App.vue(12,5): error TS2552: Cannot find name 'x'.` */
+const TSC_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/;
+
+async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): Promise<number> {
+  const args = [bin(mirror.root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript'), '--pretty', 'false'];
+  const tsconfig = existsSync(join(mirror.dir, 'tsconfig.json'))
+    ? JSON.parse(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8').replace(/^\s*\/\/.*$/gm, ''))
+    : null;
+  // create-vue projects split the config into references and check them with --build
+  if (tsconfig?.references) args.push('--build', '--force');
+  else args.push('--noEmit');
+  args.push(...(options.args ?? []));
+  if (options.watch) args.push('--watch', '--preserveWatchOutput');
+
+  // a diagnostic's message can go on over the next lines, which are indented
+  let pending: [boolean, string, number, number, string] | null = null;
+  const flush = () => {
+    if (pending) report.add(...pending);
+    pending = null;
+  };
+  report.start();
+  const code = await run(mirror, args, (line) => {
+    const d = TSC_DIAGNOSTIC.exec(line);
+    if (d) {
+      flush();
+      pending = [d[4] === 'error', d[1], Number(d[2]) - 1, Number(d[3]) - 1, `${d[6]} (${d[5].toLowerCase()})`];
+    } else if (pending && /^\s/.test(line) && line.trim()) {
+      pending[4] = pending[4].replace(/ \(ts\d+\)$/, (code) => `\n${line.trim()}${code}`);
+    } else {
+      flush();
+      if (/Starting (incremental )?compilation/.test(line)) report.start();
+      else if (/Found \d+ errors?/.test(line)) report.summary();
+    }
+  });
+  flush();
+  if (!options.watch) report.summary();
+  // tsc exits with 2 when it found errors; braceml check exits with 1, as for svelte-check
+  return code !== 0 || report.failed ? 1 : 0;
+}
+
+/**
+ * Checks the project at `root`. Resolves with the checker's exit code, or, with `watch`,
+ * keeps running.
+ */
+export function check(root: string, options: CheckOptions = {}): Promise<number> {
+  const log = options.log ?? ((line: string) => console.log(line));
+  const kind = projectKind(root);
+  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte or Vue project.`));
+  if (kind === 'svelte') svelteKitSync(root);
+  const mirror = new Mirror(root, kind);
+  mirror.sync();
+  if (options.watch) mirror.watch();
+  const report = new Report(mirror, kind === 'svelte' ? 'svelte-check' : 'vue-tsc', log);
+  const result = kind === 'svelte' ? checkSvelte(mirror, report, options) : checkVue(mirror, report, options);
+  return result.then((code) => code || (mirror.compileErrors.size ? 1 : 0));
 }

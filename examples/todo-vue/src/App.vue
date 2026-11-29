@@ -1,7 +1,7 @@
-<script setup>
+<script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue';
 import TodoItem from './TodoItem.vue';
-import { filters, loadTodos, matches, saveTodos } from './todos.js';
+import { filters, loadTodos, matches, saveTodos } from './todos';
 
 const todos = ref(loadTodos());
 const filter = ref('all');
@@ -12,18 +12,18 @@ watchEffect(() => saveTodos(todos.value));
 const visible = computed(() => todos.value.filter((todo) => matches(todo, filter.value)));
 const remaining = computed(() => todos.value.filter((todo) => !todo.done).length);
 
-function add(e) {
+function add(e: Event) {
   e.preventDefault();
   const trimmed = text.value.trim();
   if (!trimmed) return;
   todos.value.push({ id: crypto.randomUUID(), text: trimmed, done: false });
   text.value = '';
 }
-function toggle(id) {
+function toggle(id: string) {
   const todo = todos.value.find((t) => t.id === id);
-  todo.done = !todo.done;
+  if (todo) todo.done = !todo.done;
 }
-function remove(id) {
+function remove(id: string) {
   todos.value = todos.value.filter((t) => t.id !== id);
 }
 function clearDone() {

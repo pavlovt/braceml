@@ -1,6 +1,9 @@
-<script setup>
-defineProps({ todo: { type: Object, required: true } });
-defineEmits(['toggle', 'delete']);
+<script setup lang="ts">
+import type { Todo } from './todos';
+
+defineProps<{ todo: Todo }>();
+defineEmits<{ toggle: [id: string]; delete: [id: string] }>();
+defineSlots<{ label(props: { todo: Todo }): unknown }>();
 </script>
 
 <template lang="braceml">
