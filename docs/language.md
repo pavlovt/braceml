@@ -399,7 +399,7 @@ Attributes follow the selector and are separated by whitespace.
 | `disabled`              | Boolean attribute.                                 |
 | `onclick={save}`        | Expression. The braces are balanced and JS strings are respected. |
 | `...props`, `...{a}`, `{...props}` | Spread. The Svelte form `{...props}` is accepted because a children block can never start with `...`. The bare form takes a member chain with calls and indexes: `...form.fields.title.as('text')`. |
-| `{@attach tooltip(text)}` | Attachment (Svelte 5.29). An element may have several. Svelte target only. |
+| `{@attach tooltip(text)}` | Attachment (Svelte 5.29). An element may have several. Svelte and react targets; react prints a `ref`. |
 | `img({src} {alt})`      | Shorthand for `src={src}`, only inside `tag(` … `)`. The name must be an identifier. |
 | `bind:value={x}`, `class:active={on}`, `use:tooltip` | Directives are passed to the target. |
 | `@click="go"`, `:title="t"`, `[value]="v"`, `(click)="go()"` | Framework attributes (Vue/Angular) are passed through unchanged. |
@@ -798,6 +798,8 @@ This target produces a JSX expression.
 - Quoted values with `{expr}` become template literals.
 - `class:name` and `style:name` merge into `className` and `style`. `bind:this` becomes
   `ref`. Other Svelte directives are errors, and so are names that aren't valid in JSX.
+- `{@attach fn}` becomes `ref={fn}`. Several attachments, or attachments with `bind:this`,
+  become one ref callback that runs each and cleans each up.
 - `if` and `switch` become conditional expressions and `each` becomes `.map()`, or
   `Array.from(collection, …)` without `as` or over an object such as `{ length: 3 }`. An
   `each` without a key is keyed by position.

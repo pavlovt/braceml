@@ -1,1 +1,0 @@
-'{@attach}' is not supported by the 'react' target

@@ -5,6 +5,7 @@ div {
     {@attach draw}
     {@attach resize({ min: 100 })}
   )
+  input bind:this={field} {@attach focus}
   Card title=x {@attach tooltip('card')} {...props} {
     p 'body'
   }

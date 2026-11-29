@@ -1,0 +1,8 @@
+<div>
+  <p ref={tooltip(text)}>Hover me</p>
+  <canvas width="320" ref={($node) => { const $cleanups = [draw, resize({ min: 100 })].map(($attach) => $attach($node)); return () => { for (const $cleanup of $cleanups) if (typeof $cleanup === 'function') $cleanup(); }; }}></canvas>
+  <input ref={($node) => { const $cleanups = [focus].map(($attach) => $attach($node)); typeof field === 'function' ? field($node) : (field.current = $node); return () => { for (const $cleanup of $cleanups) if (typeof $cleanup === 'function') $cleanup(); typeof field === 'function' ? field(null) : (field.current = null); }; }} />
+  <Card title="x" ref={tooltip('card')} {...props}>
+    <p>body</p>
+  </Card>
+</div>

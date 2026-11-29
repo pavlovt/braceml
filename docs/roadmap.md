@@ -172,7 +172,7 @@ point at the right place.
 Expressions in templates get no completion or hover. Once 4.1 exists, the language server
 can ask the Svelte language tools about the compiled file and map positions back.
 
-### 4.3 `{@attach}` in the react target
+### 4.3 `{@attach}` in the react target. Done, in the next release
 
 React 19 ref callbacks have the same shape as an attachment (they get the element and may
 return a cleanup), so `div {@attach fn}` could print `ref={fn}`. An element has one ref, so

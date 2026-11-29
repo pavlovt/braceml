@@ -27,7 +27,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   or Pug" table. (html, cli)
 - Svelte attachments: `div {@attach tooltip(text)}` in an element head, read like the spread `{...props}`
   because a children block can't start with `@attach`. An element may have several, also inside
-  `tag(` … `)`. The svelte target prints them; the html and react targets report them as Svelte-only. The
+  `tag(` … `)`. The svelte target prints them, and the react target prints a React 19 ref callback: `ref={fn}`
+  for one attachment, and one callback that runs and cleans up each, and sets `bind:this`, for several. The html
+  target reports them as Svelte-only. The
   VS Code grammar and the language server treat them as part of the head, and the language server offers
   `{@attach}` as an attribute. (core, svelte, react, language-server) ([f0b7d21])
 - The BraceML playground and docs site, a SvelteKit app in `playground/` with every route template written in

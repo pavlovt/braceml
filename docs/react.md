@@ -68,6 +68,19 @@ React names directly.
 | `style="color: red"`          | `style={{ color: 'red' }}`               |
 | `style:width="{w}px"`         | added to the `style` object              |
 | `bind:this={ref}`             | `ref={ref}`                              |
+| `{@attach fn}`                | `ref={fn}`                               |
+
+### Attachments
+
+A React 19 ref callback gets the element and may return a cleanup, like a Svelte
+attachment, so `div {@attach tooltip(text)}` becomes `ref={tooltip(text)}`. An element has
+one ref, so several attachments, or attachments next to `bind:this`, become one callback
+that runs each attachment, sets the `bind:this` ref, and cleans both up when the element
+goes away. A `ref` attribute next to them is an error.
+
+React calls a ref callback again whenever it is a new function, so
+`{@attach tooltip(text)}` runs again on every render, while Svelte runs it again only when
+`text` changes. Wrap the attachment in `useCallback` when that matters.
 
 On a component, only `class` is renamed. Other props are passed exactly as you write them,
 so write `onClick={f}`, not `onclick={f}`.

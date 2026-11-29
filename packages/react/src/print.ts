@@ -465,11 +465,45 @@ class JsxPrinter {
     return `style={{ ${entries.join(', ')} }}`;
   }
 
+  /**
+   * `{@attach fn}` and `bind:this={x}` as one `ref`. A React 19 ref callback gets the element
+   * and may return a cleanup, as an attachment does, so one attachment is the ref itself.
+   * Several, or one next to bind:this, become a callback that runs each and cleans each up.
+   */
+  private printRef(attrs: Attribute[]): { at: Attribute; code: string } | null {
+    const attachments: string[] = [];
+    let bound: string | null = null;
+    let at: Attribute | null = null;
+    for (const a of attrs) {
+      if (a.kind === 'attach') attachments.push(a.expression);
+      else if ('name' in a && a.name === 'bind:this') {
+        if (a.kind !== 'expression') this.fail("'bind:this' needs an {expression}", a.loc.start);
+        bound = a.expression;
+      } else continue;
+      at ??= a;
+    }
+    if (!at) return null;
+    const own = attrs.find((a) => 'name' in a && a.name === 'ref');
+    if (own) this.fail("An element has one ref in the 'react' target. Use 'ref', 'bind:this' or '{@attach}', not both", own.loc.start);
+    if (attachments.length === 0) return { at, code: `ref={${bound}}` };
+    if (attachments.length === 1 && bound === null) return { at, code: `ref={${attachments[0]}}` };
+    // bind:this takes a ref object or a callback ref
+    const set = (value: string) => `typeof ${bound} === 'function' ? ${bound}(${value}) : (${bound}.current = ${value})`;
+    const body = [
+      `const $cleanups = [${attachments.join(', ')}].map(($attach) => $attach($node));`,
+      ...(bound === null ? [] : [`${set('$node')};`]),
+      'return () => {',
+      "for (const $cleanup of $cleanups) if (typeof $cleanup === 'function') $cleanup();",
+      ...(bound === null ? [] : [`${set('null')};`]),
+      '};',
+    ];
+    return { at, code: `ref={($node) => { ${body.join(' ')} }}` };
+  }
+
   private printAttributes(el: ElementNode, key: string | null, html: string | null): string {
     const parts: string[] = [];
     const attrs = el.attributes;
-    const attach = attrs.find((a) => a.kind === 'attach');
-    if (attach) this.fail("'{@attach}' is not supported by the 'react' target", attach.loc.start);
+    const ref = this.printRef(attrs);
     const hasKey = attrs.some((a) => 'name' in a && a.name === 'key');
     if (key !== null && !hasKey) parts.push(`key={${key}}`);
     if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
@@ -484,12 +518,12 @@ class JsxPrinter {
         parts.push(`{...${a.expression}}`);
         continue;
       }
+      // attachments and bind:this make one ref, printed where the first of them is
+      if (a === ref?.at) parts.push(ref.code);
       if (a.kind === 'attach') continue;
       if (a.name === 'class' || a.name.startsWith('class:')) continue;
       if (a.name === 'style' || a.name.startsWith('style:')) continue;
       if (a.name === 'bind:this') {
-        if (a.kind !== 'expression') this.fail("'bind:this' needs an {expression}", a.loc.start);
-        parts.push(`ref={${a.expression}}`);
         continue;
       }
       const name = this.attributeName(el, a);
