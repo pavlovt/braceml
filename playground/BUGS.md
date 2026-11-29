@@ -4,57 +4,25 @@ Each bug becomes a fixture in `spec/fixtures` before it is fixed (see AGENTS.md)
 
 ## Open
 
-### 1. Dotted component names compile to a class
+None.
 
-`Tabs.Root value="a" { }` compiles, with no error, to `<Tabs class="Root" value="a" />`.
-shadcn-svelte and Bits UI document their components this way (`Tabs.Root`, `Select.Item`),
-so this is the first thing a shadcn user writes. The playground imports `Tabs`, `TabsList`
-and so on instead.
-
-Expected: either support member components (an upper-case tag followed by `.Upper`) or
-report an error. The spec (2.1 Selector) doesn't mention them.
-
-### 2. A quote inside a text expression ends the text silently
-
-```
-code '{a ? `x` : ''}'
-```
-
-The `'` inside `{…}` closes the text, as the spec (3. Text) says, but BraceML reports no
-error. Svelte then fails on the generated markup with "Unterminated regular expression",
-pointing at code the user never wrote. The playground uses double-quoted text there.
-
-Expected: the lexer skips quotes inside `{…}` in text, or reports an unbalanced `{` in
-the text at the BraceML position.
+## Fixed
 
 ### 5. Double quotes inside a `class={…}` expression are HTML-escaped
 
-```
-button class={on ? "kv:bg-blue" : "kv:bg-white"} 'Save'
-button.tab class={tabClass(tab === "design")} 'Design'
-```
+The svelte target printed `class="{on ? &quot;a&quot; : &quot;b&quot;}"`. It now prints
+`class={on ? "a" : "b"}` when there are no selector classes, and escapes only outside the
+`{…}` when there are: `class="tab {f("x")}"` (fixture `class-expression-quotes`).
 
-compiles (`@braceml/svelte` 0.4.0) to
+### 2. A quote inside a text expression ends the text silently
 
-```svelte
-<button class="{on ? &quot;kv:bg-blue&quot; : &quot;kv:bg-white&quot;}">Save</button>
-<button class="tab {tabClass(tab === &quot;design&quot;)}">Design</button>
-```
+Quotes inside a `{…}` that closes on the same line now belong to the JavaScript, so
+``code '{a ? `x` : ''}'`` is one text (fixture `text-expression-quotes`).
 
-The `class` expression is turned into a quoted attribute (so it can be merged with the
-selector's classes), and the `"` inside the expression are escaped as `&quot;`. Svelte
-then fails with "Unexpected token" (js_parse_error) at code the user never wrote. Only
-`class` is affected: `aria-selected={tab === "design"}` and `onclick={() => f("x")}` on
-the same element come out unchanged. Found while moving Kvesto's components to Tailwind,
-where conditional classes (`class={on ? "…" : "…"}`) are common; Kvesto uses single
-quotes inside `class={…}` as a workaround (noted in its AGENTS.md).
+### 1. Dotted component names compile to a class
 
-Expected: the expression is kept as written, e.g. `class={on ? "a" : "b"}` when there are
-no selector classes and `class="tab {tabClass(tab === "design")}"` when there are (Svelte
-accepts double quotes inside `{…}` in a quoted attribute), with no entity escaping inside
-`{…}`.
-
-## Fixed
+`Tabs.Root` is now a member component: after an upper-case tag, `.` followed by an
+upper-case letter continues the name (fixture `member-components`).
 
 ### 4. No type-checking for BraceML templates
 

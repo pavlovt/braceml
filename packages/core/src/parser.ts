@@ -451,10 +451,35 @@ class Parser {
         this.pos++;
         return { type: 'Text', value, loc: { start, end: this.pos } };
       }
+      // quotes inside a balanced `{…}` on this line are JavaScript's, so they don't end the text
+      const braceEnd = c === '{' ? this.braceEndOnLine(this.pos) : -1;
+      if (braceEnd !== -1) {
+        // the same escapes as outside the braces
+        value += this.src.slice(this.pos, braceEnd).replace(/\\(.)/g, (m, e) => (e === quote || e === '\\' ? e : m));
+        this.pos = braceEnd;
+        continue;
+      }
       value += c;
       this.pos++;
     }
     this.error('Unterminated string', start);
+  }
+
+  /** i on `{`; index after its matching `}`, skipping JS strings, or -1 if it isn't closed on this line */
+  private braceEndOnLine(i: number): number {
+    let depth = 0;
+    let string = '';
+    for (; i < this.src.length; i++) {
+      const c = this.src[i];
+      if (c === '\n' || c === '\r') return -1;
+      if (c === '\\') i++;
+      else if (string) {
+        if (c === string) string = '';
+      } else if (c === '"' || c === "'" || c === '`') string = c;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) return i + 1;
+    }
+    return -1;
   }
 
   /**
@@ -698,6 +723,13 @@ class Parser {
     if (TAG_START.test(this.peek())) {
       const s = this.pos;
       while (!this.eof() && TAG_CHAR.test(this.peek())) this.pos++;
+      // a member component: `Tabs.Root`, `Select.Item`
+      if (/[A-Z]/.test(this.src[s])) {
+        while (this.peek() === '.' && /[A-Z]/.test(this.peek(1))) {
+          this.pos++;
+          while (!this.eof() && TAG_CHAR.test(this.peek())) this.pos++;
+        }
+      }
       name = this.src.slice(s, this.pos);
       if (!this.allowUnknownTags && !isKnownTag(name)) {
         this.error(

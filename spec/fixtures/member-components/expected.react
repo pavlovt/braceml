@@ -1,0 +1,6 @@
+<Tabs.Root value="a">
+  <Tabs.List className="wide">
+    <Tabs.Trigger value="a">A</Tabs.Trigger>
+  </Tabs.List>
+  <Tabs.Content className="Big" value="a">Panel</Tabs.Content>
+</Tabs.Root>

@@ -1,0 +1,5 @@
+<>
+  <button className={on ? "blue" : "white"}>Save</button>
+  <button className={['tab', tabClass(tab === "design")].filter(Boolean).join(' ')}>Design</button>
+  <p className={['note', `a ${x ? "b" : "c"}`].filter(Boolean).join(' ')}>Text</p>
+</>

@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { compileHtml, compileHtmlFunction, compileHtmlModule } from '@braceml/html';
 import { compileHtmlFile, compileHtmlFileModule } from '@braceml/html/node';
-import { parse, walk } from '@braceml/core';
+import { hasInterpolation, parse, walk } from '@braceml/core';
 
 const render = (source: string, data: Record<string, unknown> = {}) => compileHtmlFunction(source)(data);
 
@@ -18,11 +18,14 @@ describe('html render functions', () => {
       const expected = join(root, name, 'expected.html');
       if (!existsSync(expected)) continue;
       const input = readFileSync(join(root, name, 'input.braceml'), 'utf8');
-      let component = false;
+      // components, and `{expr}` in text or attribute values, which compileHtml prints as written
+      let skip = false;
       walk(parse(input), (node) => {
-        if (node.type === 'Element' && node.component) component = true;
+        if (node.type === 'Element' && node.component) skip = true;
+        if (node.type === 'Text' && hasInterpolation(node.value)) skip = true;
+        if (node.type === 'Element' && node.attributes.some((a) => a.kind === 'static' && hasInterpolation(a.value ?? ''))) skip = true;
       });
-      if (component) continue;
+      if (skip) continue;
       expect(render(input), name).toBe(readFileSync(expected, 'utf8'));
       checked++;
     }

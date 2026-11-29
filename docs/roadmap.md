@@ -1,9 +1,12 @@
-# Svelte and SvelteKit support roadmap
+# Roadmap
 
-This lists the Svelte 5 and SvelteKit features that BraceML doesn't support yet, the syntax
-proposed for each one, what it touches and the order to do them in. It was written against
+Sections 1–4 list the Svelte 5 and SvelteKit features that BraceML didn't support, the syntax
+proposed for each one, what it touches and the order to do them in. They were written against
 Svelte 5.57.3 and `@braceml/core` 0.4 by compiling one BraceML snippet per feature to
-Svelte and then compiling that with `svelte/compiler`.
+Svelte and then compiling that with `svelte/compiler`. All of them are done except 4.2.
+
+Sections 5–9 are the next work, for every target: open bugs, migrating existing projects,
+editor support and a review of the other targets.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -32,7 +35,7 @@ No work is needed for these:
   `svelte:element`, `svelte:boundary` (with `failed` and `pending` snippets),
   `svelte:options`, and legacy `svelte:component`, `svelte:fragment`, `slot`, `slot=` and
   `let:`.
-- Dotted component names such as `Table.Row` (with `allowUnknownTags`).
+- Member components such as `Tabs.Root` (5.3).
 - `/* svelte-ignore … */` comments.
 - Async Svelte (5.36): `await` in text (`p '{await load()}'`), in an `if` test and in an
   `each` collection; `$effect.pending()`.
@@ -178,6 +181,114 @@ React 19 ref callbacks have the same shape as an attachment (they get the elemen
 return a cleanup), so `div {@attach fn}` could print `ref={fn}`. An element has one ref, so
 several attachments, or an attachment with `bind:this`, would need a merged callback.
 
+## 5. Silent miscompiles. Done, in the next release
+
+These were open in `playground/BUGS.md`. BraceML accepted the template and printed markup the
+target then rejected, with an error at code the user never wrote. Each fix has a fixture:
+`class-expression-quotes`, `text-expression-quotes` and `member-components`.
+
+### 5.1 Double quotes inside `class={…}` are escaped (BUGS 5). Done
+
+`button class={on ? "a" : "b"} 'Save'` prints `class="{on ? &quot;a&quot; : &quot;b&quot;}"`
+in the svelte target, because the expression is put in a quoted attribute to merge it with
+the selector's classes. Keep the expression as written: `class={on ? "a" : "b"}` with no
+selector classes, and `class="tab {f("x")}"` with them (Svelte accepts `"` inside `{…}` in a
+quoted attribute). Conditional Tailwind classes hit this all the time. Check the html,
+vue and angular printers for the same merge.
+
+### 5.2 A quote inside a text expression ends the text (BUGS 2). Done: quotes are skipped
+
+In ``code '{a ? `x` : ''}'`` the `'` inside `{…}` closes the text with no error. Either skip
+quotes inside balanced `{…}` in text, which is a language change and goes into
+`docs/language.md` first, or report an unbalanced `{` at the BraceML position. The error is the
+smaller change. Skipping the quotes is friendlier, but it changes how existing text is read.
+
+### 5.3 Dotted component names (BUGS 1). Done
+
+`Tabs.Root value="a" { }` printed `<Tabs class="Root" />` in every target, although this page
+listed dotted names as supported. Now an upper-case tag followed by `.Upper` is a member
+component (spec 2.1 Selector), and a class on a component can't start upper-case.
+
+## 6. Migrating a project: `braceml migrate`
+
+`braceml convert page.html` converts one plain HTML file and prints it. Svelte, Vue,
+Angular and JSX syntax in it stays as text, so nobody can move an existing app to BraceML
+without rewriting every template by hand. This is the biggest barrier to adoption.
+
+```sh
+braceml migrate src            # every template under src, in place
+braceml migrate src --dry-run  # print a report and the diffs, write nothing
+```
+
+The framework is detected the same way `braceml check` detects it (`svelte`, `vue`,
+`angular.json`, `react` in package.json). Each converter parses with the framework's own
+compiler, so it reads exactly what the framework reads, and prints a BraceML AST through
+`format`:
+
+| source | parser | result |
+|---|---|---|
+| `.html` | parse5 (as now) | `.braceml` next to it |
+| `.svelte` | `svelte/compiler` `parse` (modern AST) | markup replaced by `<template lang="braceml">`; `<script>` and `<style>` untouched |
+| `.vue` | `@vue/compiler-sfc` + `@vue/compiler-dom` | `<template>` becomes `<template lang="braceml">`; `v-if`/`v-for` become blocks, `@click` becomes `onclick`, `v-model` becomes `bind:value` |
+| `x.component.html` (Angular) | `@angular/compiler` `parseTemplate` | `x.component.braceml`; `@if`/`@for`/`@switch`/`@let` become blocks |
+| `.jsx` / `.tsx` | TypeScript or Babel | JSX roots become `` braceml`…` ``; see below |
+
+Rules:
+
+- **Round trip as the test.** After converting a file, compile the BraceML back to the
+  source framework and compare the two templates, ignoring whitespace. A file that doesn't
+  match is left alone and listed in the report, so `migrate` never makes a project worse.
+  The fixtures in `spec/fixtures/` give a corpus for free: compile each one to every target,
+  convert it back and compare.
+- **Project setup.** Add the preprocessor or Vite plugin (`svelte.config.js`,
+  `vite.config.ts`) and the `@braceml/*` dependency, or print what to add if the config
+  is too unusual to edit safely. Run `braceml agents` so AI tools know the syntax.
+- **Partial results.** A file that uses something BraceML can't express (a Vue directive
+  with no BraceML form, a JSX expression the converter doesn't recognise) stays in its
+  original syntax, and the report names the line. `--force` is not planned.
+- **Git.** Refuse to run on a dirty working tree unless `--dry-run`, so the change is one
+  reviewable diff.
+
+React is the hardest part: JSX is an expression inside JavaScript, not a template. Convert
+a JSX tree only when every `{…}` in it maps to BraceML: `cond && <x/>` and `c ? <a/> : <b/>`
+become `if`, `xs.map((x) => <li key={x.id}/>)` becomes `each xs as x (x.id)`, and anything
+else (a `.map` with a block body, JSX stored in variables) keeps that subtree as JSX.
+
+Order: Svelte first (one parser, the main target), then Vue and Angular, then React.
+`htmlToBraceml` stays the html path; the framework converters go in `@braceml/convert`
+behind subpath exports (`@braceml/convert/svelte`, …) so a plain HTML user doesn't install
+compilers.
+
+## 7. Language server navigation
+
+The language server has completion, hover, formatting and diagnostics. Add, in this order:
+
+- go to definition and find references for snippets (`@render row(x)` ↔ `snippet row`),
+  for components (to the imported file, or `Layout.braceml` on a server) and for `@const`
+  names;
+- rename for snippets and `@const`;
+- document symbols (snippets, components, `id`s) and folding ranges for children blocks
+  and `'''` text;
+- code actions for the common mistakes in `docs/llms.txt`: quote `p {x}`, turn `img {src}`
+  into `img({src})`, move text that follows an element onto its own line.
+
+None of these need 4.2; snippets and `@const` are in the BraceML AST already.
+
+## 8. Other editors
+
+Only VS Code has a grammar. A tree-sitter grammar (`tree-sitter-braceml`) would give
+highlighting and folding in Neovim, Helix and Zed, and the language server already works
+with any LSP client. Document the setup for each in the README. GitHub highlighting through
+linguist needs real usage in public repositories first, so it comes later.
+
+## 9. Roadmaps for the other targets
+
+Sections 1–4 cover Svelte only. Do the same review for Vue 3, Angular 17+, React 19 and the
+server renderer: compile one snippet per framework feature, list what fails, and propose
+syntax or an error for each. Known candidates: Vue `v-slot` on the default slot, `v-memo`,
+`<Teleport>` and `<KeepAlive>`; Angular `@defer` and `@empty`; React `Suspense` with
+`await`. Each target then gets its own section here.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -191,3 +302,8 @@ several attachments, or an attachment with `bind:this`, would need a merged call
 2. 2.1–2.3, one fixture each.
 3. 3, after the syntax is agreed.
 4. 4.1, then 4.2 and 4.3.
+5. 5.1–5.3 (done).
+6. 6 for Svelte, then 9 (so the Vue, Angular and React converters know what they can't
+   convert), then 6 for the other frameworks.
+7. 7 and 4.2, alongside 6.
+8. 8 last.

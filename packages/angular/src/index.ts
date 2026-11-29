@@ -79,7 +79,7 @@ function snippetParts(signature: string): [string, string] {
 
 /** an upper-case name as a selector: `UserCard` → `app-user-card` */
 function selector(name: string): string {
-  return 'app-' + name.replace(/(?<=[a-z0-9])([A-Z])/g, '-$1').toLowerCase();
+  return 'app-' + name.replace(/\./g, '').replace(/(?<=[a-z0-9])([A-Z])/g, '-$1').toLowerCase();
 }
 
 /** The Angular dialect for one template; it needs the template to match `@render` arguments to snippet parameters. */

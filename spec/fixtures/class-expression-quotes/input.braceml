@@ -1,0 +1,3 @@
+button class={on ? "blue" : "white"} 'Save'
+button.tab class={tabClass(tab === "design")} 'Design'
+p.note class='a {x ? "b" : "c"}' 'Text'

@@ -295,20 +295,23 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
       if (el.id !== null) parts.push(`id="${escapeAttr(el.id)}"`);
       const copy = (text: string, a: Attribute) => ctx.copy(text, a.loc.start, a.loc.end);
 
-      // merge selector classes with a `class` attribute
+      // merge selector classes with a `class` attribute; `"` is escaped only outside `{…}`,
+      // where Svelte reads JavaScript
       const classIdx = attrs.findIndex((a) => 'name' in a && a.name === 'class');
       if (el.classes.length || classIdx !== -1) {
-        const merged = [...el.classes];
+        const merged = el.classes.map(escapeAttr);
         if (classIdx !== -1) {
           const attr = attrs[classIdx];
           attrs.splice(classIdx, 1);
-          if (attr.kind === 'static' && attr.value) merged.push(attr.value);
+          if (attr.kind === 'static' && attr.value) merged.push(escapeOutsideExpressions(attr.value));
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
-            merged.push(`{${copy(attr.expression, attr)}}`);
+            const expression = copy(attr.expression, attr);
+            if (!merged.length) parts.push(`class={${expression}}`);
+            else merged.push(`{${expression}}`);
           }
         }
-        if (merged.length) parts.push(`class="${escapeAttr(merged.join(' '))}"`);
+        if (merged.length) parts.push(`class="${merged.join(' ')}"`);
       }
 
       for (const a of attrs) {
@@ -379,6 +382,12 @@ export function doctype(value: string): string {
 
 export function escapeAttr(value: string): string {
   return value.replace(/"/g, '&quot;');
+}
+
+function escapeOutsideExpressions(value: string): string {
+  return splitInterpolation(value)
+    .map((p) => (p.kind === 'expression' ? `{${p.value}}` : escapeAttr(p.value)))
+    .join('');
 }
 
 /** a value in double quotes, or in single quotes when it contains only double ones */

@@ -102,6 +102,16 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- Quotes inside a `{…}` in text or in a quoted attribute value no longer end the string, so
+  `p '{ok ? 'yes' : 'no'}'` and `p class="a {on ? "b" : "c"}"` work. Before, the text ended early with no error
+  and the target failed on markup the user never wrote. A `{` with no matching `}` on its line stays an
+  ordinary character. (core)
+- `Tabs.Root` is a member component, as Bits UI and shadcn-svelte write them; it compiled to `Tabs` with the
+  class `Root`. A class on a component can't start with an upper-case letter now. The Angular error suggests
+  `<app-tabs-root>`. (core, angular)
+- The svelte target prints `class={expr}` as written: `"` inside it came out as `&quot;`, which Svelte
+  rejected. With selector classes it prints `class="tab {expr}"`. Since the value is no longer quoted, Svelte
+  applies object and array classes (`class={{ active: on }}`) instead of printing `[object Object]`. (core)
 - A bare spread reads a member chain with calls and indexes, so SvelteKit's remote form fields work without
   braces: `input ...form.fields.title.as('text')` printed `{...form.fields.title.as} ('text')`. (core)
 
@@ -117,6 +127,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   ([0f793e8])
 - `docs/roadmap.md` lists the Svelte and SvelteKit features BraceML doesn't support yet, with proposed syntax,
   the affected targets and tools, and an order. ([f0b7d21])
+- `docs/roadmap.md` covers every target now. It plans the fixes for the open playground bugs that miscompile
+  silently, `braceml migrate` to convert a whole HTML, Svelte, Vue, Angular or React project with a round-trip
+  check, language server navigation, a tree-sitter grammar for other editors, and feature reviews of the Vue,
+  Angular, React and server targets.
 - `docs/comparison.md` no longer plans an XML mode. Tier 3 borrows two XML rules instead: unique attribute names
   (C9) and self-closing SVG in the Svelte target (C10). The XML section lists the XML features BraceML already has.
 - A "Related projects" section in the README and the language guide lists the projects that write their

@@ -29,8 +29,10 @@
    - nothing: a void or empty element
 2. The tag defaults to `div`: `.row { }` is `<div class="row">`.
 3. A tag starting with an upper-case letter is a component: `Card title="x"`.
+   `Tabs.Root` is a member component; a class on a component can't start upper-case.
 4. TEXT IS ALWAYS QUOTED. Expressions in text go inside the quotes:
-   `p 'Hello {name}'`. Writing `p {name}` is WRONG. For multi-line text, use `'''` with
+   `p 'Hello {name}'`. Writing `p {name}` is WRONG. Quotes inside `{…}` don't end the
+   text: `p '{ok ? 'yes' : 'no'}'`. For multi-line text, use `'''` with
    the text on the next lines and the closing `'''` on its own line; its indentation is
    removed from every line.
 5. `{` opens an expression ONLY right after `=` (or as a spread `{...props}`, or an

@@ -377,6 +377,7 @@ chain    = ">" element
 | `input#email.a.b`      | `<input id="email" class="a b">`                     |
 | `svelte:head`          | Tag names may contain `:` and `-`.                   |
 | `Card`, `UserList`     | A name starting with an upper-case letter is a component. |
+| `Tabs.Root.wide`       | A member component, `<Tabs.Root class="wide">`.      |
 
 Lower-case tag names must be known HTML, SVG or MathML elements, or custom elements
 (names containing `-`). An unknown tag is an error. This catches the most common
@@ -386,6 +387,12 @@ parser option `allowUnknownTags` turns the check off.
 A class name in the selector may contain any character except whitespace and
 `. # { } ' " ( ) = >`. Classes such as `md:flex`, `w-1/2` and `hover:bg-red-500` parse
 correctly. A class that contains a dot (`w-1.5`) must go in a `class` attribute.
+
+After a component name, a `.` followed by an upper-case letter continues the name, as in
+`Tabs.Root` or `Select.Item`, which libraries such as Bits UI use. A class on a component
+that starts with an upper-case letter must go in a `class` attribute. The svelte, react and
+vue targets print member components as written, and html render functions call
+`Tabs.Root` from the data. Angular uses selectors, so it reports them as for any component.
 
 #### 2.2 Attributes
 
@@ -489,6 +496,13 @@ escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
 Text is emitted **as is**, so it may contain entities (`&nbsp;`) and inline markup. In the
 `svelte`, `react`, `angular` and `vue` targets and in html render functions, `{expr}` inside
 text is an expression. For a literal brace in those targets, write `&#123;` or `&#125;`.
+
+Inside a `{…}` in text or in a quoted attribute value, quotes belong to the JavaScript, so
+they don't end the string: `code '{a ? 'x' : ''}'` and `p class="a {on ? "b" : "c"}"` are
+one string each. The braces must be balanced on that line. A `{` with no matching `}` on
+its line is an ordinary character, so `p 'Use { to open'` still works in the html target.
+The escapes work inside the braces as outside: `\'` in single-quoted text, `\"` in
+double-quoted text, and `\\`.
 
 #### 3.1 Triple-quoted text
 
