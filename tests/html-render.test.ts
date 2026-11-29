@@ -192,6 +192,17 @@ describe('html components from files', () => {
     );
   });
 
+  it('lets pages and components read globals that their own data overrides', () => {
+    const dir = project({
+      'Layout.braceml': `main {\n  h1 '{site}: {title}'\n  @render children()\n}`,
+      'page.braceml': `Layout title="Home" {\n  p '{site} {name}'\n}`,
+    });
+    const render = compileHtmlFile(join(dir, 'page.braceml'), { components: dir });
+    expect(render({ name: 'Ada' }, { site: 'Blog', name: 'ignored' })).toBe(
+      '<main>\n  <h1>Blog: Home</h1>\n  <p>Blog Ada</p>\n</main>\n',
+    );
+  });
+
   it('searches the directories in order and leaves unknown names to the data', () => {
     const a = project({ 'Card.braceml': `p 'from a'` });
     const b = project({ 'Card.braceml': `p 'from b'`, 'Note.braceml': `p 'note'`, 'page.braceml': `Card\nNote\nBadge` });

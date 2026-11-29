@@ -315,6 +315,24 @@ button (click)="count.set(count() + 1)" 'Clicked {count()} times'
 
 See the [Angular guide](docs/angular.md) for setup, syntax and troubleshooting.
 
+## Use on a server
+
+BraceML pages render on a server too, like Nunjucks or Pug, with layouts and components
+from files:
+
+```js
+import express from 'express';
+import { braceml } from '@braceml/express';
+
+const app = express();
+app.engine('braceml', braceml());
+app.set('view engine', 'braceml');
+app.get('/', (req, res) => res.render('home', { posts }));
+```
+
+NestJS uses the same engine, Hono uses `createRenderer` from `@braceml/html/node`, and
+`@braceml/eleventy` builds static sites. See the [server guide](docs/server.md).
+
 ## Command line
 
 ```sh
@@ -354,6 +372,10 @@ instructions stay untouched and running the command again updates it. For Claude
 | [todo-svelte](examples/todo-svelte) | The same todo app in Svelte |
 | [todo-vue](examples/todo-vue) | The same todo app in Vue, with a named slot |
 | [todo-angular](examples/todo-angular) | The same todo app in Angular, with generated templates |
+| [express-site](examples/express-site) | A small blog rendered by Express |
+| [nest-site](examples/nest-site) | The same blog in NestJS |
+| [hono-site](examples/hono-site) | The same blog on Hono |
+| [eleventy-site](examples/eleventy-site) | The same blog as a static Eleventy site |
 | [sveltekit](examples/sveltekit) | A small SvelteKit app |
 
 ## Related projects
@@ -374,6 +396,7 @@ Projects that write their templates in BraceML:
 - [Using BraceML with React](docs/react.md)
 - [Using BraceML with Angular](docs/angular.md)
 - [Using BraceML with Vue](docs/vue.md)
+- [Using BraceML on a server](docs/server.md): Express, NestJS, Hono and Eleventy
 - [Guide for AI assistants](docs/llms.txt)
 - [Svelte and SvelteKit support roadmap](docs/roadmap.md)
 

@@ -1,0 +1,9 @@
+article {
+  h2 > a href={post.url} '{post.data.title}'
+  p.muted {
+    '{formatDate(post.date)} '
+    each post.data.tags.filter((t) => t !== 'post') as tag {
+      span.tag '{tag}'
+    }
+  }
+}

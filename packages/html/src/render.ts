@@ -303,8 +303,9 @@ class RenderCompiler {
     this.printNodes(ast.children, 0);
     const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !(n in globalThis));
     return [
-      `${this.async ? 'async ' : ''}function ${fn}($$data) {`,
-      names.length ? `  const { ${names.join(', ')} } = $$data ?? {};` : '',
+      // globals are a scope behind the data, shared with every component
+      `${this.async ? 'async ' : ''}function ${fn}($$data, $$globals) {`,
+      names.length ? `  const { ${names.join(', ')} } = { ...$$globals, ...$$data };` : '',
       "  let $$out = '';",
       '  {',
       ...this.code,
@@ -638,7 +639,7 @@ class RenderCompiler {
       }
       const name = JSON.stringify(el.name);
       const fn = resolved ? resolved.fn : `$$component(${el.name}, ${name})`;
-      const call = `${this.await}${fn}(${propsName})`;
+      const call = `${this.await}${fn}(${propsName}, $$globals)`;
       this.emit(`$$out += $$indent($$render(${call}, ${name}), ${JSON.stringify(this.pad(depth))});`);
     });
   }

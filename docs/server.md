@@ -1,0 +1,337 @@
+# Using BraceML on a server
+
+This guide shows how to render BraceML pages on a server, the way you would use Nunjucks,
+Pug or EJS: with Express, NestJS or Hono, or as a static site with Eleventy. The same
+templates compile for Svelte, React, Angular and Vue, so a component can move between a
+server page and an app.
+
+```svelte braceml
+// views/home.braceml
+Layout title="Posts" {
+  h1 'Posts'
+  each posts as post (post.slug) {
+    PostCard post={post}
+  } else {
+    p.muted 'No posts yet.'
+  }
+}
+```
+
+```js
+// server.js
+app.engine('braceml', braceml());
+app.set('view engine', 'braceml');
+app.get('/', (req, res) => res.render('home', { posts }));
+```
+
+Templates are compiled to JavaScript functions once, and kept. Output is HTML-escaped.
+
+## Setup
+
+You need Node 18 or later.
+
+### Express
+
+```sh
+npm i @braceml/express
+```
+
+```js
+import express from 'express';
+import { braceml } from '@braceml/express';
+
+const app = express();
+app.engine('braceml', braceml());
+app.set('view engine', 'braceml');
+app.set('views', './views');
+
+app.get('/', (req, res) => res.render('home', { title: 'Hi' }));
+```
+
+`res.render('home')` renders `views/home.braceml`. The data is everything Express passes to
+a view: `app.locals`, `res.locals` and the object given to `res.render`. Errors in a
+template go to Express's error handling, like any other error.
+
+### NestJS
+
+Nest's default platform is Express, so the Express engine works as is:
+
+```sh
+npm i @braceml/express
+```
+
+```ts
+// main.ts
+import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { braceml } from '@braceml/express';
+import { AppModule } from './app.module.js';
+
+const app = await NestFactory.create<NestExpressApplication>(AppModule);
+app.engine('braceml', braceml());
+app.setViewEngine('braceml');
+app.setBaseViewsDir('views');
+await app.listen(3000);
+```
+
+```ts
+// posts.controller.ts
+@Controller()
+export class PostsController {
+  @Get()
+  @Render('home')
+  home() {
+    return { posts };
+  }
+}
+```
+
+`app.setLocal('site', 'Blog')` sets a value every view can read. To render a page for an
+error, use an exception filter that calls `response.status(404).render('not-found', …)`.
+Nest's Fastify platform isn't supported, because `@fastify/view` accepts only the engines
+it knows.
+
+### Hono
+
+Hono has no view engines, and needs no adapter: `createRenderer` returns a promise of the
+HTML, and `c.html()` takes it.
+
+```sh
+npm i @braceml/html hono
+```
+
+```js
+import { Hono } from 'hono';
+import { createRenderer } from '@braceml/html/node';
+
+const { render } = createRenderer({ views: './views', globals: { site: 'Blog' } });
+const app = new Hono();
+
+app.get('/', (c) => c.html(render('home', { posts })));
+app.notFound((c) => c.html(render('not-found', { path: c.req.path }), 404));
+```
+
+`createRenderer` reads files, so it needs a runtime with a file system: Node, Bun or Deno.
+On Cloudflare Workers, precompile the templates instead (see
+[Precompiling](#precompiling)). Any other framework, such as Fastify or Koa, can use
+`createRenderer` the same way.
+
+### Eleventy
+
+```sh
+npm i -D @braceml/eleventy
+```
+
+```js
+// eleventy.config.js
+import braceml from '@braceml/eleventy';
+
+export default function (eleventyConfig) {
+  eleventyConfig.addPlugin(braceml, { globals: { site: 'Blog' } });
+}
+```
+
+`.braceml` files become pages, front matter works as usual, and the whole data cascade is
+available by name: `page`, `collections`, `title` and so on. Components are found in
+`_includes`.
+
+A `.braceml` layout prints the page with `@html content`, so pages in any language,
+Markdown included, can use it:
+
+```svelte braceml
+---
+layout: base.braceml
+---
+article {
+  h1 '{title}'
+  @html content
+}
+```
+
+## Writing views
+
+The [language reference](language.md) covers the full syntax, and section 5.1 the html
+target's render functions. This section covers what you'll use most on a server.
+
+### Data and expressions
+
+A view reads its data by plain names: `posts`, not `data.posts`. Expressions are
+JavaScript, and their output is HTML-escaped:
+
+```svelte braceml
+h1 'Hello {user.name}'
+a href="/users/{user.id}" '{user.name}'
+p '{formatDate(post.date)} · {post.tags.join(", ")}'
+```
+
+`null` and `undefined` print nothing. `attr={value}` prints `attr` for `true`, nothing for
+`false`, `null` or `undefined`, and `attr="value"` otherwise.
+
+To print trusted HTML, such as Markdown you rendered, use `@html`:
+
+```svelte braceml
+article {
+  @html post.body
+}
+```
+
+### Layouts and components
+
+An upper-case tag is a component: `Layout` is `Layout.braceml`, found in the views
+directory (Express, NestJS, Hono) or in `_includes` (Eleventy). Its attributes are its
+data, and its children are the `children` snippet.
+
+```svelte braceml
+// views/Layout.braceml
+doctype html
+html lang=en {
+  head {
+    title '{title} · {site}'
+    link rel=stylesheet href=/style.css
+  }
+  body {
+    @render children()
+    @render footer?.()
+  }
+}
+```
+
+```svelte braceml
+// views/about.braceml
+Layout title="About" {
+  h1 'About'
+  snippet footer() {
+    p 'Thanks for reading.'
+  }
+}
+```
+
+| Nunjucks                             | BraceML                                  |
+|--------------------------------------|------------------------------------------|
+| `{% extends "layout.njk" %}`         | `Layout { … }`, and `@render children()` in the layout |
+| `{% block footer %}`                 | `snippet footer() { … }`, and `@render footer?.()` |
+| `{% include "nav.njk" %}`            | `Nav items={items}`                      |
+| `{% macro card(x) %}`                | `snippet card(x) { … }` or `Card.braceml` |
+| `{% set x = … %}`                    | `@const x = …`                           |
+| `{{ x \| safe }}`                    | `@html x`                                |
+| `{{ x \| upper }}`                   | `'{upper(x)}'`, with `upper` in `globals` |
+
+### Globals
+
+A component sees only its attributes, plus globals. Put the values that every page and
+layout needs there: the site name, the current user, helper functions.
+
+| Where           | Globals come from                                       |
+|-----------------|---------------------------------------------------------|
+| `createRenderer` | the `globals` option, plus the third argument of `render(name, data, globals)` |
+| Express, NestJS | the `globals` option, and everything Express passes to the view: `app.locals`, `res.locals` and the `res.render` data |
+| Eleventy        | the `globals` option                                    |
+
+A component's attributes, and a page's data, override a global with the same name.
+
+### Async data
+
+A view that uses `await` renders asynchronously, and so does a page that uses such a
+component:
+
+```svelte braceml
+await loadComments(post.id) {
+  p 'Loading comments…'
+} then comments {
+  each comments as comment {
+    p '{comment.text}'
+  }
+}
+```
+
+The pending branch isn't rendered on a server, because the page is sent when it is
+complete.
+
+### Styles and scripts
+
+In BraceML text, `{` always starts an expression, so CSS and JavaScript don't fit in a
+`style` or `script` text node. Link them from a file instead:
+
+```svelte braceml
+link rel=stylesheet href=/style.css
+script type=module src=/app.js
+```
+
+## Caching
+
+Each view is compiled once, with the components it uses, and kept. Outside production
+(`NODE_ENV` isn't `production`), a view is compiled again when its file or one of its
+components' files has changed, so edits show up on the next request without a restart.
+
+In production, or with `cache: true`, compiled views are kept without checking the files.
+Express's `view cache` setting decides this for the Express engine.
+
+## Precompiling
+
+The CLI compiles a page, and every component it uses, into one ES module that needs no
+BraceML package at run time:
+
+```sh
+npx @braceml/cli views/home.braceml --module --components views -o dist/home.js
+```
+
+```js
+import render from './dist/home.js';
+
+const html = await render({ posts }, { site: 'Blog' }); // data, globals
+```
+
+This suits serverless functions and edge runtimes without a file system.
+
+## Options
+
+`createRenderer(options)` from `@braceml/html/node`, and `braceml(options)` from
+`@braceml/express`, take:
+
+| Option             | Default                   | Meaning                                       |
+|--------------------|---------------------------|-----------------------------------------------|
+| `views`            | (required, `createRenderer` only) | The directory views are looked up in.  |
+| `components`       | the views directory       | Directories searched for components, in order. |
+| `globals`          | `{}`                      | Names every view and component can read.      |
+| `cache`            | on in production          | Keep compiled views without checking files.   |
+| `indent`           | two spaces                | Indentation of the generated markup.          |
+| `allowUnknownTags` | `false`                   | Accept any lower-case tag name.               |
+
+The Eleventy plugin takes `components` (default `_includes`), `globals` and
+`allowUnknownTags`.
+
+A view name can contain folders (`render('blog/post')`), but it can't leave the views
+directory: `render('../secret')` is an error.
+
+## Troubleshooting
+
+**`Unknown element 'name'`.** You most likely wrote an expression without quotes:
+`p {name}`. Write `p '{name}'`. Tag names with typos give the same error.
+
+**A component prints nothing for a value the page has.** A component sees only its
+attributes and globals. Pass the value as an attribute, `Nav user={user}`, or make it a
+global.
+
+**`'x' returned a promise`.** A function in the template is async, but the template
+doesn't use `await`. Write `await x() { … } then value { … }`.
+
+**`View not found`.** The name is relative to the views directory, without
+`.braceml`. Check the `views` option or `app.set('views', …)`.
+
+**CSS breaks the template.** See [Styles and scripts](#styles-and-scripts).
+
+**Where did an error happen?** Errors name the view or component file and the line, and
+show the code around it.
+
+## Limitations
+
+- Templates are trusted code: expressions run as JavaScript. Don't render templates that
+  users write.
+- Output is one string. There is no streaming.
+- No Fastify view engine yet; use `createRenderer` and `reply.type('text/html')`.
+
+## Complete apps
+
+The same small blog, on four servers: [examples/express-site](../examples/express-site),
+[examples/nest-site](../examples/nest-site), [examples/hono-site](../examples/hono-site) and
+[examples/eleventy-site](../examples/eleventy-site).

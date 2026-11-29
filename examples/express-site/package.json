@@ -1,0 +1,13 @@
+{
+  "name": "braceml-example-express-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch-path=server.js --watch-path=posts.js server.js"
+  },
+  "dependencies": {
+    "@braceml/express": "workspace:^",
+    "express": "^5.3.0"
+  }
+}

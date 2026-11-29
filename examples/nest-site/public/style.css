@@ -1,0 +1,3 @@
+body { font: 16px/1.5 system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; }
+.muted { color: #666; }
+.tag { background: #eef; border-radius: 4px; padding: 0 0.4em; margin-right: 0.3em; }

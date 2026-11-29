@@ -1,0 +1,10 @@
+---
+title: Posts
+layout: base.braceml
+---
+h1 'Posts'
+each collections.post.toReversed() as post (post.url) {
+  PostCard post={post}
+} else {
+  p.muted 'No posts yet.'
+}

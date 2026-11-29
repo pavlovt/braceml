@@ -14,6 +14,8 @@ export default defineConfig({
       '@braceml/angular': pkg('angular'),
       '@braceml/vue/vite': fileURLToPath(new URL('./packages/vue/src/vite.ts', import.meta.url)),
       '@braceml/vue': pkg('vue'),
+      '@braceml/eleventy': pkg('eleventy'),
+      '@braceml/express': pkg('express'),
       '@braceml/svelte': pkg('svelte'),
       '@braceml/react/compiler': fileURLToPath(new URL('./packages/react/src/compiler.ts', import.meta.url)),
       '@braceml/react/vite': fileURLToPath(new URL('./packages/react/src/vite.ts', import.meta.url)),

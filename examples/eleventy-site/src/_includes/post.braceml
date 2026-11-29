@@ -1,0 +1,9 @@
+---
+layout: base.braceml
+---
+article {
+  h1 '{title}'
+  p.muted '{formatDate(page.date)}'
+  @html content
+}
+p > a href=/ 'All posts'

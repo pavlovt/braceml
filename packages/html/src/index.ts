@@ -30,8 +30,12 @@ export interface RenderOptions extends CompileHtmlOptions {
   resolveComponent?: ComponentResolver;
 }
 
-/** Returns the HTML for `data`; a promise when the template uses `await`. */
-export type RenderFunction = (data?: Record<string, unknown>) => string | Promise<string>;
+/**
+ * Returns the HTML for `data`; a promise when the template uses `await`. `globals` are names
+ * that the template and every component it uses can read, unless their own data has the
+ * same name.
+ */
+export type RenderFunction = (data?: Record<string, unknown>, globals?: Record<string, unknown>) => string | Promise<string>;
 
 function renderSource(source: string, options: RenderOptions): string {
   const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });

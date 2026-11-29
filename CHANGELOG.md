@@ -42,14 +42,22 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   are. Angular's own `(event)`, `[prop]` and `#ref` syntax passes through, and
   Svelte-only features are errors that name the Angular form. `braceml build <dir> -t angular [--watch]` writes
   `x.component.html` next to each `x.component.braceml`, and `-t angular` compiles one file.
-  `examples/todo-angular` is the todo app in Angular 22. (angular, cli)
+  `examples/todo-angular` is the todo app in Angular 22. (angular, cli) ([861ff83])
 - A Vue target: `@braceml/vue` compiles to Vue 3 templates, with `v-if`/`v-else-if`/`v-else` and `v-for` on the
   branch's element or on a `<template>`, `:x` bindings, `@click` for `onclick`, `v-model` for `bind:value`,
   merged `:class` and `:style`, `v-html`, `<component :is>` (`component` is now a known tag), and snippets passed to a component as named slots.
   `@braceml/vue/vite` compiles `<template lang="braceml">` in `.vue` files before the Vue plugin, with source
   maps and hot reload. `braceml fmt`, the Prettier plugin, the language server (with the Vue rules) and the VS
   Code extension work in `.vue` files, and `-t vue` compiles one file. `examples/todo-vue` is the todo app in
-  Vue. (vue, core, cli, language-server)
+  Vue. (vue, core, cli, language-server) ([861ff83])
+- Server rendering, like Nunjucks or Pug: `createRenderer({ views, components, globals, cache })` from
+  `@braceml/html/node` renders views by name, keeps them compiled, and outside production compiles a view again
+  when it or one of its components changes. `@braceml/express` is an Express view engine, which NestJS uses on
+  its default platform, and `@braceml/eleventy` is an Eleventy 3 plugin for `.braceml` pages and layouts. Hono
+  uses `createRenderer` with `c.html()`. `examples/express-site`, `nest-site`, `hono-site` and `eleventy-site`
+  are the same blog on each. (html, express, eleventy)
+- Globals in html render functions: `render(data, globals)` takes names that the template and every component it
+  uses can read, so layouts and components can use site-wide values. Data and attributes override them. (html)
 
 ### Changed
 
@@ -76,7 +84,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   templates, bindings, components and slots, blocks, i18n (Angular), options, troubleshooting and limitations.
   `docs/language.md` specifies the targets in sections 5.4 and 5.5, and says how to write a literal brace. The
   docs page of the playground links the Svelte, React, Angular and Vue guides above the language guide. `docs/llms.txt`, and so the reference `braceml agents` writes, covers `.vue` files and
-  Angular components. `docs/comparison.md` marks C10a, C11 and C12 done.
+  Angular components. `docs/comparison.md` marks C10a, C11 and C12 done. ([861ff83])
+- `docs/server.md` is a guide to rendering on a server with Express, NestJS, Hono and Eleventy: setup, views,
+  layouts and components, globals, async data, caching, precompiling and a Nunjucks table. The language guide,
+  the README and the playground's docs page link it.
+- `docs/comparison.md` proposes filters as function-call sugar (C14): `{title -> upper}` for `upper(title)`,
+  using an operator that isn't valid JavaScript. It isn't scheduled.
 
 ### Infrastructure
 
@@ -93,7 +106,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   html and svelte output is unchanged. `splitInterpolation()` and `splitList()` in core split `{expr}` text and
   argument lists while skipping strings and template literals. The fixture targets and their validity checks
   (Svelte compile, JSX parse, Angular `parseTemplate`, Vue `compileTemplate`) are listed once in
-  `tests/targets.ts`. `@angular/compiler` and `@vue/compiler-sfc` are new dev dependencies. (core)
+  `tests/targets.ts`. `@angular/compiler` and `@vue/compiler-sfc` are new dev dependencies. (core) ([861ff83])
+- Express, Hono and Eleventy are new dev dependencies, used by the tests of the server integrations.
 
 ## [0.4.0] - 2026-11-23
 
@@ -242,3 +256,4 @@ The first version. It was not published to npm.
 [f0b7d21]: https://github.com/pavlovt/braceml/commit/f0b7d21
 [0f793e8]: https://github.com/pavlovt/braceml/commit/0f793e8
 [d1fe36a]: https://github.com/pavlovt/braceml/commit/d1fe36a
+[861ff83]: https://github.com/pavlovt/braceml/commit/861ff83

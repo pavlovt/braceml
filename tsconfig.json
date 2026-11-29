@@ -37,6 +37,12 @@
       "@braceml/vue/vite": [
         "./packages/vue/src/vite.ts"
       ],
+      "@braceml/eleventy": [
+        "./packages/eleventy/src/index.ts"
+      ],
+      "@braceml/express": [
+        "./packages/express/src/index.ts"
+      ],
       "@braceml/svelte": [
         "./packages/svelte/src/index.ts"
       ],

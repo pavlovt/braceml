@@ -497,10 +497,15 @@ that a Nunjucks user looks for `extends` and doesn't find it, so the html guide 
 C6 already calls components passed in the data. What remains is resolving the name to a
 file, compiling it and passing it in.
 
-#### C8. Integrations for static sites
+#### C8. Integrations for servers and static sites. Done, in the next release
 
-With C6 and C7: an Eleventy plugin for `.braceml` pages and an Express / Hono view engine.
-Each is a small package. brace-cms (Hono) is the first user to test it against.
+`createRenderer` in `@braceml/html/node` (views by name, cached, recompiled when a view or
+one of its components changes outside production), `@braceml/express` (Express and NestJS)
+and `@braceml/eleventy`. Hono needs no package: `c.html()` takes the promise `render`
+returns. Render functions gained a second argument, `globals`, that components can read
+too, so layouts can use site-wide values. Specified in `docs/language.md` 5.1, with
+`docs/server.md` and four example apps. brace-cms has no server-rendered pages yet, so the
+examples took its place as the first users.
 
 ### Tier 3: rules borrowed from XML
 
@@ -720,6 +725,40 @@ that starts a node.
 - **A "Coming from …" page** for Nunjucks, Pug and HTML users, with a table per language
 like the Svelte table in `llms.txt`. Documentation only, and it makes C7's choice visible.
 
+#### C14. Filters as function-call sugar (proposal, not scheduled)
+
+Nunjucks, Liquid and Twig users reach for `{{ title | upper }}`. BraceML can't use `|`,
+because it is JavaScript's bitwise or and Angular's pipe. A filter can instead be sugar for
+a function call, written with an operator that isn't valid JavaScript, so the compiler
+removes it and no target sees new semantics:
+
+```svelte braceml
+p '{title -> upper}'                     // upper(title)
+p '{post.date -> date("short")}'         // date(post.date, "short")
+p '{body -> strip -> truncate(120)}'     // truncate(strip(body), 120)
+a href={slug -> url} 'Read more'         // url(slug)
+```
+
+- **The operator.** `a -> b` is a syntax error in JavaScript today, and no TC39 proposal
+uses it. `|>` was the other candidate, but the pipeline proposal (stage 2) may claim it.
+In the Angular target `|` stays Angular's pipe and passes through, so both can be used.
+- **Where it splits.** Only at the top level of `{…}` in text and quoted values and of
+`attr={…}`: strings, template literals and brackets are skipped, as `splitInterpolation`
+already does. `x-->y` is `x--` and `>`, so `->` counts only when no `-` comes before it.
+- **Calls.** `x -> f` is `f(x)`, and `x -> f(a, b)` is `f(x, a, b)`: the value is the first
+argument, as in Nunjucks. A filter that isn't a name or a call is an error.
+- **Where filters come from.** Nothing is registered per target. A filter is a function in
+scope: imported in `<script>` (Svelte, Vue), in module scope (React), a component method
+(Angular), or in the data or the renderer's `globals` (html render functions, C8).
+- **Cost.** It reverses the "Filters / pipes" row of [Considered and not
+recommended](#considered-and-not-recommended), and it is a syntax change: a spec section, a
+fixture, the parser (one rewrite of expressions before printing), the formatter, the
+grammar and the language server.
+
+| html | svelte | react | angular | vue | fmt | LS | grammar | conv |
+|---|---|---|---|---|---|---|---|---|
+| through the parser | through the parser | through the parser | through the parser | through the parser | keeps `->` | highlight, completion | `->` operator | none |
+
 ## XML
 
 **Should BraceML support XML?** No. BraceML is an HTML replacement, and an XML output mode
@@ -798,7 +837,7 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
 | Feature | From | Why not |
 |---|---|---|
 | Significant indentation | Pug, Slim, Haml | Braces exist so that pasting and reformatting never change meaning. |
-| Filters / pipes (`x \| upper`) | Nunjucks, Liquid, Angular | Every target already has functions. `\|` is JavaScript's bitwise or. Angular pipes pass through anyway. |
+| Filters / pipes (`x \| upper`) | Nunjucks, Liquid, Angular | Every target already has functions. `\|` is JavaScript's bitwise or. Angular pipes pass through anyway. C14 proposes `x -> upper` as sugar for `upper(x)` instead. |
 | Template inheritance (`extends`, `block`) | Nunjucks, Pug, Twig | C7 covers it with components and snippets, the model all targets share. Two composition models would be one too many. |
 | A sandboxed expression language | Liquid, Handlebars | BraceML would need its own expression parser and runtime, against goal 2. |
 | Inline code statements (`- code`) | Pug, Slim, EJS | Logic belongs in `<script>`. `@const` covers derived values. |

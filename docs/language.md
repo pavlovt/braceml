@@ -6,7 +6,8 @@ Angular and Vue.
 
 This page teaches the language first and then gives the full reference. For framework
 setup, see the [Svelte](svelte.md), [React](react.md), [Angular](angular.md) and
-[Vue](vue.md) guides.
+[Vue](vue.md) guides. To render pages on a server with Express, NestJS, Hono or Eleventy,
+see the [server guide](server.md).
 
 **Version:** 0.1 (draft)
 
@@ -45,7 +46,8 @@ npx @braceml/cli page.braceml
 ```
 
 To use BraceML in an app, follow the [Svelte](svelte.md), [React](react.md),
-[Angular](angular.md) or [Vue](vue.md) guide.
+[Angular](angular.md) or [Vue](vue.md) guide. For server-rendered pages, follow the
+[server guide](server.md).
 
 ## Concepts
 
@@ -672,7 +674,14 @@ render({ users: [{ name: 'Ada' }] });
   reported at its node. Expressions must be JavaScript; TypeScript syntax is an error.
   Event handler expressions (`onclick={fn}`), `bind:`, `use:`, transitions, `{@attach}` and
   `svelte:` elements can't be rendered to HTML and are errors.
+- **Globals.** `render(data, globals)` takes a second object of names that the template
+  and every component it uses can read. A component's attributes and a page's data
+  override a global with the same name. Without globals, a component sees only its
+  attributes.
 - **Trust.** Expressions run as JavaScript, so render only templates you trust.
+- **Servers.** `createRenderer` from `@braceml/html/node`, `@braceml/express` (also for
+  NestJS) and `@braceml/eleventy` render views from a directory, with caching. See the
+  [server guide](server.md).
 
 ##### Components from files
 

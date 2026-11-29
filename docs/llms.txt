@@ -117,6 +117,17 @@ Write `x.component.braceml` and run `braceml build src -t angular --watch`, whic
 upper-case tags. `each` can't destructure. Expressions are Angular expressions, so pipes
 work: `'{d | date}'`.
 
+## On a server (Express, NestJS, Hono, Eleventy)
+
+Views are `.braceml` files rendered to HTML. Data is read by plain names (`posts`, not
+`data.posts`); `{expr}` output is escaped, `@html x` is raw. An upper-case tag is a
+component file (`Layout` is `views/Layout.braceml`); it sees only its attributes and
+globals, and prints its children with `@render children()`. Express and NestJS:
+`app.engine('braceml', braceml())` from `@braceml/express`. Hono:
+`c.html(render('home', data))` with `createRenderer({ views })` from `@braceml/html/node`.
+Eleventy: `addPlugin(braceml)` from `@braceml/eleventy`, and a layout prints the page with
+`@html content`. Put CSS in a file: `{` in a text node starts an expression.
+
 ## Common mistakes
 
 - An unquoted text or expression child (`p {x}`). Quote it: `p '{x}'`.

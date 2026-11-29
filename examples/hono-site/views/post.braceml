@@ -1,0 +1,8 @@
+Layout title={post.title} {
+  article {
+    h1 '{post.title}'
+    p.muted '{formatDate(post.date)}'
+    @html post.body
+  }
+  p > a href=/ 'All posts'
+}

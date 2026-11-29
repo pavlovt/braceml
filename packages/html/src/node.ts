@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import { compileHtmlFunction, compileHtmlModule } from './index.js';
 import type { ComponentResolver, RenderFunction, RenderOptions } from './index.js';
 
@@ -28,6 +28,97 @@ function fileOptions(file: string, options: CompileHtmlFileOptions): RenderOptio
 /** Compiles a `.braceml` file and the components it uses from `components` to a render function. */
 export function compileHtmlFile(file: string, options: CompileHtmlFileOptions = {}): RenderFunction {
   return compileHtmlFunction(readFileSync(file, 'utf8'), fileOptions(file, options));
+}
+
+export interface RendererOptions extends Omit<CompileHtmlFileOptions, 'components'> {
+  /** the directory views are looked up in: `render('blog/post')` reads `<views>/blog/post.braceml` */
+  views: string;
+  /** directories searched for components, in order; default: the views directory */
+  components?: string | string[];
+  /**
+   * values every view and every component it uses can read by name; the data passed to
+   * `render`, and a component's attributes, override them
+   */
+  globals?: Record<string, unknown>;
+  /**
+   * reuse compiled views without checking their files for changes; default: true when
+   * NODE_ENV is `production`. Without it, a view is compiled again when it or a component
+   * it uses has changed.
+   */
+  cache?: boolean;
+}
+
+export interface Renderer {
+  /**
+   * renders the view `name`, a path relative to the views directory, with or without
+   * `.braceml`; `globals` are added to the renderer's globals for this call
+   */
+  render(name: string, data?: Record<string, unknown>, globals?: Record<string, unknown>): Promise<string>;
+  /** renders a `.braceml` file by its path, which must be inside the views directory */
+  renderFile(file: string, data?: Record<string, unknown>, globals?: Record<string, unknown>): Promise<string>;
+}
+
+interface CachedView {
+  render: RenderFunction;
+  /** the view and every component file it uses, with their modification time and size */
+  files: Map<string, string>;
+}
+
+/** a file's modification time and size, which change when it is edited */
+const stamp = (file: string): string => {
+  try {
+    const { mtimeMs, size } = statSync(file);
+    return `${mtimeMs}:${size}`;
+  } catch {
+    return 'missing';
+  }
+};
+
+/**
+ * Renders `.braceml` views from a directory for a server, such as Express or Hono. Each view
+ * is compiled once with the components it uses and kept, and compiled again when one of its
+ * files changes, unless `cache` is on.
+ */
+export function createRenderer(options: RendererOptions): Renderer {
+  const { views, components, globals = {}, cache = process.env.NODE_ENV === 'production', ...compile } = options;
+  const root = resolve(views);
+  const resolveComponent = componentResolver(components ?? root);
+  const compiled = new Map<string, CachedView>();
+
+  const load = (file: string): RenderFunction => {
+    const hit = compiled.get(file);
+    if (hit && (cache || [...hit.files].every(([f, t]) => stamp(f) === t))) return hit.render;
+
+    if (!existsSync(file)) throw new Error(`View not found: ${file}`);
+    const files = new Map([[file, stamp(file)]]);
+    const render = compileHtmlFunction(readFileSync(file, 'utf8'), {
+      ...compile,
+      filename: file,
+      resolveComponent(name, importer) {
+        const found = resolveComponent(name, importer);
+        if (found?.filename) files.set(found.filename, stamp(found.filename));
+        return found;
+      },
+    });
+    compiled.set(file, { render, files });
+    return render;
+  };
+
+  const renderFile = async (
+    file: string,
+    data: Record<string, unknown> = {},
+    extra: Record<string, unknown> = {},
+  ): Promise<string> => {
+    const path = resolve(file);
+    const rel = relative(root, path);
+    if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
+    return load(path)(data, { ...globals, ...extra });
+  };
+
+  return {
+    renderFile,
+    render: (name, data, extra) => renderFile(join(root, name.endsWith('.braceml') ? name : `${name}.braceml`), data, extra),
+  };
 }
 
 /** Like `compileHtmlFile`, but returns a standalone ES module with the components inside. */
