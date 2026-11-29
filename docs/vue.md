@@ -76,6 +76,13 @@ The [VS Code extension](../editors/vscode) highlights `<template lang="braceml">
 you type, using the Vue rules, completes elements, attributes and blocks, and can format
 templates. The `template-braceml` snippet inserts an empty block.
 
+Inside an expression, such as `user.` in `p '{user.name}'`, completion and hover come from
+the Vue extension: the BraceML extension compiles the file into `.braceml-check/`, the
+copy `braceml check` uses, asks the Vue extension about the same place in the compiled
+file, and maps the answer back. The copy has its own `.gitignore`; to hide it in the
+Explorer too, add `"files.exclude": { "**/.braceml-check": true }` to your settings.
+`braceml.forwardExpressions: false` turns this off.
+
 ## Writing components
 
 The [language reference](language.md) covers the full syntax. This section covers what
@@ -468,8 +475,9 @@ In `package.json`, replace the usual `type-check` script with `"check": "braceml
 ## Limitations
 
 - Vite only. There is no webpack or Vue CLI integration yet.
-- Vue's language tools don't read the BraceML block, so template expressions get no
-  completion or hover in the editor. Type errors come from `braceml check`.
+- Vue's language tools don't read the BraceML block. In VS Code, completion and hover in
+  expressions come from the Vue extension, asked about a compiled copy; other editors get
+  none. Type errors come from `braceml check`.
 - Templates must be in `<template lang="braceml">` blocks. `.braceml` files can't be
   imported as components.
 

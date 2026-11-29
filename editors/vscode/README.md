@@ -8,12 +8,17 @@ Language support for [BraceML](https://github.com/pavlovt/braceml) in VS Code 1.
 - Errors while you type, plus warnings for code that compiles but doesn't do what it looks like
 - Completion for elements, blocks, `@` tags, attributes, directives and imported components
 - Hover help for block keywords and `@` tags
+- In `.svelte` and `.vue` files, completion and hover inside expressions, from the Svelte or Vue extension
 - Format Document
 - Snippets: `if`, `ife`, `each`, `await`, `snippet`, `el`, `template-braceml`
 
 ## Settings
 
 - `braceml.allowUnknownTags`: accept any lower-case tag name. Match the `allowUnknownTags` option of your compiler.
+- `braceml.forwardExpressions` (default on): completion and hover inside expressions in `.svelte` and `.vue`
+  files. The extension writes the compiled file to `.braceml-check/` in the project, the copy `braceml check`
+  uses, and asks the Svelte or Vue extension about it. Add `"files.exclude": { "**/.braceml-check": true }` to
+  hide the copy in the Explorer.
 
 ## With the Svelte extension
 

@@ -73,6 +73,13 @@ and works alongside the official Svelte extension. It also shows errors while yo
 completes elements, attributes and blocks, and it can format templates. The `template-braceml` snippet inserts an empty
 block.
 
+Inside an expression, such as `user.` in `p '{user.name}'`, completion and hover come from
+the Svelte extension: the BraceML extension compiles the file into `.braceml-check/`, the
+copy `braceml check` uses, asks the Svelte extension about the same place in the compiled
+file, and maps the answer back. The copy has its own `.gitignore`; to hide it in the
+Explorer too, add `"files.exclude": { "**/.braceml-check": true }` to your settings.
+`braceml.forwardExpressions: false` turns this off.
+
 The Svelte extension can't parse BraceML, so it shows a false `Expected token }` error in
 each file with a BraceML block. It reports that error instead of type-checking the file, so
 turning it off loses nothing in those files: run `braceml check` instead (see
@@ -383,7 +390,8 @@ These come from how Svelte's tools read a file:
 
 - `svelte-check` on its own reports an error in each file with a BraceML block. Use
   `braceml check`, which type-checks templates too.
-- Expressions in templates get no completion or hover in the editor.
+- Completion and hover in expressions need the VS Code extension, which asks the Svelte
+  extension about a compiled copy. Other editors get none.
 
 ## Type-checking
 
