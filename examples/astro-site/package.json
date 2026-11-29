@@ -1,0 +1,17 @@
+{
+  "name": "braceml-example-astro-site",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/svelte": "^9.1.6",
+    "@braceml/astro": "workspace:^",
+    "@braceml/svelte": "workspace:^",
+    "astro": "^7.4.12",
+    "svelte": "^5.57.3"
+  }
+}

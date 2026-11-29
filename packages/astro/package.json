@@ -1,7 +1,7 @@
 {
   "name": "@braceml/astro",
   "version": "0.4.0",
-  "description": "BraceML for Astro: compiler for .astro components",
+  "description": "BraceML for Astro: integration, Vite plugin and compiler for .astro components",
   "keywords": [
     "braceml",
     "template",
@@ -37,6 +37,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "import": "./dist/vite.js"
     }
   },
   "sideEffects": false,

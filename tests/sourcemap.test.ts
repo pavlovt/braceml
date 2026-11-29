@@ -6,6 +6,7 @@ import { braceml, compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
 import { compileAngularWithMap } from '@braceml/angular';
+import { transformAstro } from '@braceml/astro/vite';
 
 const lineOf = (code: string, text: string) => code.slice(0, code.indexOf(text)).split('\n').length;
 const columnOf = (code: string, text: string) => {
@@ -186,6 +187,24 @@ describe('angular source map columns', () => {
   it('maps each expression to its own column', () => {
     const { code, segments } = compileAngularWithMap(source, { filename: 'app.component.braceml' });
     sameColumns(mapped(code, segments, source, names(15)));
+  });
+});
+
+describe('astro vite plugin', () => {
+  const file = ['---', "const posts = [{ slug: 'a', title: 'A' }];", '---', '', '<template lang="braceml">', '  ul {', '    each posts as post {', "      li.post '{post.title}'", '    }', '  }', '</template>', '', '<style>', '  .post { color: red; }', '</style>', ''].join('\n');
+
+  it('keeps the frontmatter and the styles, and maps the markup back', () => {
+    const { code, map } = transformAstro(file, 'Page.astro')!;
+    expect(code.startsWith("---\nconst posts = [{ slug: 'a', title: 'A' }];\n---\n")).toBe(true);
+    expect(code).not.toContain('<template');
+    expect(code).toContain('{posts.map((post) => (');
+    expect(trace(map, code, '<li class="post"').line).toBe(8);
+    expect(trace(map, code, '<ul>').line).toBe(6);
+    expect(trace(map, code, '.post { color').line).toBe(14);
+  });
+
+  it('leaves a file without a BraceML block alone', () => {
+    expect(transformAstro('---\n---\n<p>plain</p>\n', 'Plain.astro')).toBe(null);
   });
 });
 

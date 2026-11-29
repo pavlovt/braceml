@@ -1,0 +1,25 @@
+---
+import { getCollection, render } from 'astro:content';
+import LikeButton from '../../components/LikeButton.svelte';
+import Base from '../../layouts/Base.astro';
+import { formatDate } from '../../format';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map((post) => ({ params: { id: post.id }, props: { post } }));
+}
+
+const { post } = Astro.props;
+const { Content } = await render(post);
+---
+<template lang="braceml">
+  Base title={post.data.title} {
+    article {
+      h1 '{post.data.title}'
+      p.muted '{formatDate(post.data.date)}'
+      Content
+    }
+    LikeButton client:visible
+    p > a href=/ 'All posts'
+  }
+</template>

@@ -834,6 +834,10 @@ const posts = await getCollection('blog');
    *Done when:* a test transforms an `.astro` file and maps a line back, and an
    `examples/astro-site` blog (the same blog as the server examples, with content
    collections and a Svelte island) builds and renders.
+   Done. Astro compiles `.astro` files in its own `pre` transform, which comes before a user
+   plugin's, so the plugin's `transform` hook is ordered `pre`. A file with a query is
+   transformed too; Astro's `?astro&type=…` sub-requests come from its compiled output. In
+   `astro dev`, an edit to a BraceML block shows on the next request.
 5. **Tools.** `fileKind` and `findTemplates` learn `.astro`, so `braceml fmt`, the language
    server (with the Astro rules) and the VS Code grammar work in `.astro` files. `-t astro`
    in the CLI.

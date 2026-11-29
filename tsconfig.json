@@ -31,6 +31,9 @@
       "@braceml/angular": [
         "./packages/angular/src/index.ts"
       ],
+      "@braceml/astro/vite": [
+        "./packages/astro/src/vite.ts"
+      ],
       "@braceml/astro": [
         "./packages/astro/src/index.ts"
       ],

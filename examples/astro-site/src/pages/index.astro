@@ -1,0 +1,17 @@
+---
+import { getCollection } from 'astro:content';
+import PostCard from '../components/PostCard.astro';
+import Base from '../layouts/Base.astro';
+
+const posts = (await getCollection('blog')).sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+---
+<template lang="braceml">
+  Base title=Posts {
+    h1 'Posts'
+    each posts as post {
+      PostCard post={post}
+    } else {
+      p.muted 'No posts yet.'
+    }
+  }
+</template>

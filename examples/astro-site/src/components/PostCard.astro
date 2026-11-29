@@ -1,0 +1,17 @@
+---
+import type { CollectionEntry } from 'astro:content';
+import { formatDate } from '../format';
+
+const { post } = Astro.props as { post: CollectionEntry<'blog'> };
+---
+<template lang="braceml">
+  article {
+    h2 > a href="/blog/{post.id}/" '{post.data.title}'
+    p.muted {
+      '{formatDate(post.data.date)} '
+      each post.data.tags as tag {
+        span.tag '{tag}'
+      }
+    }
+  }
+</template>

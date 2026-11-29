@@ -2,6 +2,10 @@ import { doctype, extractLineOffsets, parse, splitList, splitSnippetSignature, w
 import type { Attribute, ElementNode, LineOffsets, Node, SpecialTag, Template } from '@braceml/core';
 import { interpolate, JsxPrinter, quoteAttr, singleQuote } from '@braceml/react/compiler';
 import type { JsxPrinterOptions } from '@braceml/react/compiler';
+import { braceml as vitePlugin } from './vite.js';
+import type { BraceMLAstroOptions } from './vite.js';
+
+export type { BraceMLAstroOptions };
 
 export interface CompileAstroOptions {
   filename?: string;
@@ -9,6 +13,28 @@ export interface CompileAstroOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+}
+
+/**
+ * The Astro integration: compiles `<template lang="braceml">` in .astro files before Astro's
+ * compiler sees them.
+ *
+ * ```js
+ * // astro.config.mjs
+ * import { defineConfig } from 'astro/config';
+ * import braceml from '@braceml/astro';
+ * export default defineConfig({ integrations: [braceml()] });
+ * ```
+ */
+export default function braceml(options: BraceMLAstroOptions = {}) {
+  return {
+    name: '@braceml/astro',
+    hooks: {
+      'astro:config:setup': ({ updateConfig }: { updateConfig: (config: { vite: { plugins: unknown[] } }) => void }) => {
+        updateConfig({ vite: { plugins: [vitePlugin(options)] } });
+      },
+    },
+  };
 }
 
 /** Compiles BraceML to the markup of an `.astro` component, the part after the frontmatter. */
