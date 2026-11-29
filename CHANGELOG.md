@@ -72,6 +72,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `.braceml-check/` in which each `<template lang="braceml">` block is compiled, and reports every diagnostic at
   its line and column in the BraceML source. `--watch` checks again on change. It works with SvelteKit 2 and 3,
   and the playground and the SvelteKit example run it in CI. (cli, svelte, core)
+- `braceml check` in Vue and Angular projects: a project that depends on `vue` is checked with its own `vue-tsc`
+  on a copy with each BraceML block compiled, and a project with `angular.json` gets its templates built and
+  checked with `ngc`. Errors are reported at the BraceML line and column, and `--watch` works for both.
+  `examples/todo-vue` is TypeScript now, and the Vue and Angular examples run `braceml check` in CI.
+  `compileAngularWithMap` from `@braceml/angular` returns a template with its source map, `transformVue` from
+  `@braceml/vue/vite` returns segments, and both targets' maps point at columns. (cli, vue, angular, core)
 - `compileSvelteFile(content)` from `@braceml/svelte`, the preprocessor's transform, also returns segments that
   `originalOffset` from `@braceml/core` maps back to the source. The svelte target's source maps now point at the
   column of each expression, attribute and tag name, not only at the line. (svelte, core)

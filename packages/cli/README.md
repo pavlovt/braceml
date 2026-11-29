@@ -6,9 +6,12 @@ Command-line compiler for [BraceML](https://github.com/pavlovt/braceml), a brace
 npx @braceml/cli page.braceml                       # HTML to stdout
 npx @braceml/cli page.braceml -t svelte -o out.svelte
 npx @braceml/cli build src -t angular --watch       # x.component.html per x.component.braceml
-npx @braceml/cli check --watch                      # svelte-check on a Svelte project's BraceML blocks
+npx @braceml/cli check --watch                      # svelte-check, vue-tsc or ngc on BraceML templates
 npx @braceml/cli agents                             # add the BraceML reference to AGENTS.md
 ```
 
-Installed in a project, the command is `braceml`. `braceml check` needs `svelte-check` in
-the project: see [Type-checking](https://github.com/pavlovt/braceml/blob/main/docs/svelte.md#type-checking).
+Installed in a project, the command is `braceml`. `braceml check` uses the project's own checker:
+`svelte-check` in a Svelte project, `vue-tsc` in a Vue project and `@angular/compiler-cli` in an
+Angular one. See Type-checking in the [Svelte](https://github.com/pavlovt/braceml/blob/main/docs/svelte.md#type-checking),
+[Vue](https://github.com/pavlovt/braceml/blob/main/docs/vue.md#type-checking) and
+[Angular](https://github.com/pavlovt/braceml/blob/main/docs/angular.md#type-checking) guides.

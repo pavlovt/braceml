@@ -836,6 +836,8 @@ This target produces an Angular 17+ template. See the [Angular guide](angular.md
   `onclick={fn}` and `bind:` are errors that suggest them.
 - `await`, `key`, `@debug`, spreads, `{@attach}`, `use:`, `transition:`, `svelte:` elements,
   `doctype` and upper-case tags are errors. Components are written by their selector.
+- `braceml check` type-checks the templates with `ngc` and reports errors at the
+  `.braceml` file.
 - `braceml build <dir> -t angular` writes `x.component.html` next to each
   `x.component.braceml`.
 
@@ -864,7 +866,7 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
 - `await`, `@const`, `@debug`, `{@attach}`, `use:`, `transition:`, other `svelte:`
   elements and `doctype` are errors.
 - In `.vue` files, put the markup in `<template lang="braceml">` and use the Vite plugin
-  from `@braceml/vue/vite`.
+  from `@braceml/vue/vite`. `braceml check` type-checks them with `vue-tsc`.
 
 ### 6. Errors
 

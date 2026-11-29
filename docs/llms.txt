@@ -113,6 +113,9 @@ it becomes a slot: `snippet row(item) { }` is `<template #row="{ item }">`. `@re
 is `<slot name="row" v-bind="{ item }" />`, so arguments must be names. `@const`, `await`
 and `@debug` are errors.
 
+Type-check with `braceml check` (from `@braceml/cli`): it runs `vue-tsc` on compiled copies and
+reports errors at the template.
+
 ## In an Angular component
 
 Write `x.component.braceml` and run `braceml build src -t angular --watch`, which writes the
@@ -122,6 +125,9 @@ Write `x.component.braceml` and run `braceml build src -t angular --watch`, whic
 `x={e}` becomes `[x]="e"`. Components are written by their selector (`app-card`), never as
 upper-case tags. `each` can't destructure, and generic snippets are errors. Expressions are
 Angular expressions, so pipes work: `'{d | date}'`.
+
+Type-check with `braceml check`: it builds the templates, runs `ngc` and reports errors at the
+`.braceml` file.
 
 ## On a server (Express, NestJS, Hono, Eleventy)
 

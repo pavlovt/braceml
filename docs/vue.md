@@ -436,11 +436,40 @@ Use `class="w-1.5"`, which merges with selector classes. With Tailwind, always u
 file. The plugin also returns a source map, so Vue's errors and debuggers point at your
 template too.
 
+## Type-checking
+
+`vue-tsc` doesn't run Vite plugins, so it can't read a `<template lang="braceml">` block.
+`braceml check` from `@braceml/cli` runs it on a copy of the project in which each block is
+compiled, and reports every error at its line and column in the BraceML source:
+
+```sh
+npm install -D @braceml/cli vue-tsc typescript
+npx braceml check            # in a project that depends on vue
+npx braceml check --watch    # check again when a file changes
+```
+
+```text
+src/App.vue:60:14
+Error: Property 'remainig' does not exist on type '…'. (ts2339)
+
+vue-tsc found 1 error and 0 warnings in 1 file
+```
+
+- Templates are type-checked in components with `<script setup lang="ts">`, as with
+  `vue-tsc` on plain templates. Props declared with `defineProps<{ … }>()` are checked
+  where the component is used.
+- The copy is in `.braceml-check/` in the project, with its own `.gitignore`.
+- A `tsconfig.json` with `references`, as create-vue writes it, is checked with
+  `vue-tsc --build`; any other with `vue-tsc --noEmit`.
+- A BraceML syntax error is reported as an error too, and the script is still checked.
+
+In `package.json`, replace the usual `type-check` script with `"check": "braceml check"`.
+
 ## Limitations
 
 - Vite only. There is no webpack or Vue CLI integration yet.
-- Vue's language tools don't read the BraceML block, so template expressions aren't
-  type-checked by `vue-tsc` and get no completion.
+- Vue's language tools don't read the BraceML block, so template expressions get no
+  completion or hover in the editor. Type errors come from `braceml check`.
 - Templates must be in `<template lang="braceml">` blocks. `.braceml` files can't be
   imported as components.
 

@@ -228,7 +228,7 @@ why text stays quoted.
 | Formatter | community | community | ✓ | ✓ (Prettier) | ✓ `braceml fmt`, Prettier plugin |
 | HTML → language converter | — | html2pug | ✗ | — | ✓ `braceml convert` |
 | Language server | ✗ | ✗ | ✓ | ✓ | ✓ (no expression intelligence yet) |
-| Type-checking templates | ✗ | ✗ | ✓ | ✓ strict templates | ✓ Svelte, with `braceml check` |
+| Type-checking templates | ✗ | ✗ | ✓ | ✓ strict templates | ✓ Svelte, Vue and Angular, with `braceml check` |
 | Source maps | ✗ | ✓ | ✓ | ✓ | ✓ |
 | Runs without a build | ✓ | ✓ | ✗ | ✗ | ✓ html render functions (`compileHtmlFunction`) |
 
@@ -706,13 +706,25 @@ section in `docs/llms.txt` (then `pnpm agents:update`), `-t vue` in the CLI, and
 *Done when:* all fixtures pass, every `expected.vue` compiles, and a sample Vite + Vue app
 renders the same list, form and slot examples as the Angular sample.
 
-#### C13. Type-checking for the new targets
+#### C13. Type-checking for the new targets. Done, in the next release
 
-Vue's language tools accept template-language plugins (the Pug support is one), so a
-BraceML plugin for `vue-tsc` and Volar can give `.vue` files real template type errors,
-which is more than the Svelte target has today. For Angular, `braceml check` from
-roadmap.md 4.1 can run `ngc` on the generated files and map errors back through source
-maps. Both come after their target is released.
+`braceml check` works in Vue and Angular projects as it does in Svelte ones (C16):
+
+- **Vue.** A project that depends on `vue` is copied to `.braceml-check/` with each
+  `<template lang="braceml">` block compiled, and the project's `vue-tsc` checks the copy
+  (`--build` when the tsconfig has `references`, `--noEmit` otherwise).
+- **Angular.** A project with `angular.json` needs no copy, because Angular reads the
+  generated `.component.html` files. `braceml check` writes them, runs `ngc --noEmit` on
+  the tsconfig `angular.json` builds with, and maps each error in a template back to its
+  `.braceml` file. ngc has no watch mode that reads templates again, so `--watch` runs the
+  whole check again on a change.
+- Both dialects now mark where each expression, attribute and header value starts, like
+  the svelte target, so an error maps back to its own column. A bound attribute's mark sits
+  on its name after the generated `:` or `[`, where the checkers report a prop.
+
+A Vue language plugin for Volar, which this entry first proposed, would also give the
+editor template errors, completion and hover. It belongs with roadmap 4.2, expressions in
+the language server.
 
 #### C15. Astro (plan)
 
@@ -1042,6 +1054,6 @@ first because its blocks map one to one, which tests the printer hooks on the ea
 case; Vue then adds the directive-on-element mapping. C13 follows each release.
 6. **C15 Astro**, starting with islands, which need only docs and an example, then the
    astro target. Its plan starts by checking the mapping against Astro 7.
-7. **Tier 5.** The "Coming from …" page, error recovery and C16 `braceml check` are done,
-   in the next release. C13 is next: it applies the same approach to Vue and Angular.
+7. **Tier 5.** The "Coming from …" page, error recovery, C16 `braceml check` and C13 (the
+   same check for Vue and Angular) are done, in the next release.
 

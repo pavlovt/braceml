@@ -8,6 +8,7 @@ The [todo app](../todo-react) with Angular 22 templates written in BraceML. Each
 pnpm install
 pnpm build
 pnpm --filter braceml-example-todo-angular dev
+pnpm --filter braceml-example-todo-angular check   # type-check the templates with ngc
 ```
 
 `dev` compiles the templates once and starts `ng serve`. To recompile them while you edit,

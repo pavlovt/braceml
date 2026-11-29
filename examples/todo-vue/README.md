@@ -8,6 +8,7 @@ from `@braceml/vue/vite` compiles before `@vitejs/plugin-vue` sees the file.
 pnpm install
 pnpm build
 pnpm --filter braceml-example-todo-vue dev
+pnpm --filter braceml-example-todo-vue check   # type-check the templates with vue-tsc
 ```
 
 The app shows a list (`v-for` with `:key`), a form (`v-model`), and a component,

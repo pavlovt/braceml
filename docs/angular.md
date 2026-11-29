@@ -110,7 +110,8 @@ templates with the Svelte rules, so a few Angular-only errors, such as an upper-
 only show up when you run `braceml build`.
 
 The Angular Language Service works on the generated `.html` files, so open one to see
-Angular's own errors and types for a template.
+Angular's own errors and types for a template. To see them at the `.braceml` source, run
+`braceml check` (see [Type-checking](#type-checking)).
 
 ## Writing templates
 
@@ -396,10 +397,34 @@ Use `class="w-1.5"`, which merges with selector classes. With Tailwind, always u
 
 **A multi-line head fails.** Remove any space before the `(`: `button(`, not `button (`.
 
+## Type-checking
+
+`braceml check` builds the templates, runs the project's `ngc` with `strictTemplates` (from
+the project's tsconfig), and reports every template error at its line and column in the
+`.braceml` file instead of the generated `.html`:
+
+```sh
+npx braceml check            # in a project with angular.json
+npx braceml check --watch    # check again when a .braceml, .ts or .json file changes
+```
+
+```text
+src/app/app.component.braceml:21:22
+Error: Type 'string' is not assignable to type 'Todo'. (ts2322)
+
+ngc found 1 error and 0 warnings in 1 file
+```
+
+- It writes `x.component.html` next to each `x.component.braceml`, as `braceml build` does,
+  so the check sees the current templates.
+- It uses the tsconfig in `angular.json`'s build options, and `ngc --noEmit`, so nothing
+  else is written.
+- A BraceML syntax error is reported as an error too.
+
 ## Limitations
 
-- There is no source map from the generated `.html` back to the `.braceml` file yet, so
-  Angular's errors and the debugger point at the `.html` file.
+- `ng build` and the debugger still point at the generated `.html` file. `braceml check`
+  maps type errors back to the `.braceml` file.
 - The language server checks `.braceml` files with the Svelte rules, not the Angular ones.
 - Templates must be in separate files. Inline `template:` strings in a component aren't
   compiled.
