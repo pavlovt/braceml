@@ -90,6 +90,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   the README and the playground's docs page link it.
 - `docs/comparison.md` proposes filters as function-call sugar (C14): `{title -> upper}` for `upper(title)`,
   using an operator that isn't valid JavaScript. It isn't scheduled.
+- `docs/comparison.md` plans Astro support (C15): islands in BraceML first, then an astro target for `.astro`
+  components, with a mapping table, a Vite plugin and integration, and a check against Astro 7 as the first
+  phase.
 
 ### Infrastructure
 

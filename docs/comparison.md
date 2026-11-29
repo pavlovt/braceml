@@ -714,6 +714,115 @@ which is more than the Svelte target has today. For Angular, `braceml check` fro
 roadmap.md 4.1 can run `ngc` on the generated files and map errors back through source
 maps. Both come after their target is released.
 
+#### C15. Astro (plan)
+
+Astro has two kinds of components, and BraceML needs different work for each.
+
+**Islands work today.** Svelte, Vue and React components in an Astro site are compiled by
+those frameworks' Vite plugins, so the existing integrations apply: `braceml()` in
+`svelte.config.js` for `@astrojs/svelte`, and `braceml()` from `@braceml/vue/vite` or
+`@braceml/react/vite` in Astro's `vite.plugins`. What is missing is a documented and tested
+setup.
+
+**`.astro` components need a new target.** Their markup is JSX-like and is rendered on the
+server only, so it is closer to the react printer than to the markup printer, but with HTML
+attribute names and no keys:
+
+| BraceML | Astro |
+|---|---|
+| `p 'Hi {name}'` | `<p>Hi {name}</p>` |
+| `x={e}` | `x={e}` |
+| `x="/u/{id}"` | ``x={`/u/${id}`}`` (Astro doesn't interpolate inside quotes) |
+| `.a class={e} class:on={c}` | `class:list={['a', e, { on: c }]}` |
+| `style:color={c}` | `style={{ color: c }}` |
+| `{...props}` | `{...props}` |
+| `if a { … } else { … }` | `{a ? (<>…</>) : (<>…</>)}` |
+| `each xs as x, i { … } else { … }` | `{xs.length > 0 ? xs.map((x, i) => (<>…</>)) : (<>…</>)}`; keys are dropped |
+| `switch` | a `? :` chain |
+| `await p { … } then v { … } catch e { … }` | an async expression that Astro awaits; the pending branch isn't rendered, as in html render functions |
+| `@html raw` | `<Fragment set:html={raw} />`, anywhere, not only as the only child |
+| `@const y = e` | a `const` in a function expression around the rest of the block, as in the react target |
+| `snippet row(u) { … }` as a component child | `<Fragment slot="row">{(u) => (<>…</>)}</Fragment>` |
+| `snippet row(u) { … }` elsewhere | a local function, as in the react target |
+| `@render children()` | `<slot />` |
+| `@render footer()` | `<slot name="footer" />` |
+| `@render row(u)` | `<Fragment set:html={Astro.slots.render('row', [u])} />` |
+| `svelte:element this={tag}` | `<Tag>`, with `const Tag = tag` around it |
+
+- Astro's own directives pass through: `client:*`, `server:*`, `set:html`, `set:text`,
+  `is:raw`, `is:inline`, `define:vars`, `class:list`, `slot` and `transition:*`. Astro's
+  `transition:name` is its view transitions, not Svelte's `transition:`, so in this target
+  `transition:` passes through instead of being an error.
+- `onclick={fn}`, `bind:`, `use:` and `{@attach}` are errors: `.astro` markup is never
+  hydrated. The message suggests a `<script>` tag or an island.
+- `key` and `@debug` are errors (Astro has no keyed re-render; `@debug` could later map to
+  `<Debug>` from `astro:components`).
+- `doctype html` works: Astro pages are whole documents.
+- A literal `{` or `}` in text is printed as `{'{'}` or `{'}'}`.
+
+**Integration.** `.astro` files keep their `---` frontmatter, and the markup goes in a
+`<template lang="braceml">` block, as in `.svelte` and `.vue` files. A Vite plugin,
+`@braceml/astro/vite`, replaces the block before Astro's compiler sees the file, with the
+padding trick and `joinWithMap` from the Svelte preprocessor so that errors keep their
+lines. An Astro integration, `@braceml/astro`, adds the plugin and documents itself in
+`astro.config.mjs`:
+
+```js
+import { defineConfig } from 'astro/config';
+import braceml from '@braceml/astro';
+
+export default defineConfig({ integrations: [braceml()] });
+```
+
+```astro
+---
+import Layout from '../layouts/Layout.astro';
+const posts = await getCollection('blog');
+---
+<template lang="braceml">
+  Layout title="Blog" {
+    each posts as post {
+      PostCard post={post}
+    }
+  }
+</template>
+```
+
+**Phases**, each with a check, and the next one doesn't start until it passes:
+
+1. **Check the mapping against Astro 7.** It was written from earlier Astro versions.
+   Confirm with `@astrojs/compiler` 4 and Astro 7's docs: promises in expressions, function
+   slots with `Astro.slots.render`, `class:list` merging, and how `<template>` in an `.astro`
+   file is treated. Adjust the table, and decide whether the Vite plugin or Astro's compiler
+   runs first in dev and in a build.
+   *Done when:* a hand-written `.astro` file for each table row compiles with Astro 7.
+2. **Islands.** A docs section in the Svelte, Vue and React guides and an
+   `examples/astro-islands` site with one island per framework, all in BraceML.
+   *Done when:* the site builds with `astro build` and each island hydrates in the browser.
+3. **The astro target.** `@braceml/astro` exporting `compileAstro(source, options)`, a
+   printer that shares the expression handling of the react printer and prints HTML
+   attribute names. `expected.astro` or `error.astro.txt` for every fixture, new fixtures
+   for each row of the table, and a validity check in `tests/targets.ts` that runs each
+   `expected.astro` through `@astrojs/compiler` (a new dev dependency).
+   *Done when:* all fixtures pass and every `expected.astro` compiles.
+4. **Vite plugin and integration.** `@braceml/astro/vite` and the integration, with source
+   maps, and hot reload in `astro dev`.
+   *Done when:* a test transforms an `.astro` file and maps a line back, and an
+   `examples/astro-site` blog (the same blog as the server examples, with content
+   collections and a Svelte island) builds and renders.
+5. **Tools.** `fileKind` and `findTemplates` learn `.astro`, so `braceml fmt`, the language
+   server (with the Astro rules) and the VS Code grammar work in `.astro` files. `-t astro`
+   in the CLI.
+   *Done when:* format, diagnostics and grammar tests cover an `.astro` file.
+6. **Docs.** `docs/astro.md` in the shape of the other guides, section 5.6 in
+   `docs/language.md`, `llms.txt`, the README, the playground's docs page, CHANGELOG and
+   changesets.
+
+**Risks.** Astro's language server and `astro check` won't read the BraceML block, so
+template expressions lose type checking and completion, as in `.svelte` and `.vue` files.
+If Astro's compiler turns out to run before Vite transforms in dev, phase 4 needs a
+different hook, such as a frontmatter marker that a custom `load` handles.
+
 ### Tier 5: tools learned from others
 
 - **Type-checking** (Angular strict templates, Marko, templ): already planned as
@@ -860,4 +969,6 @@ release.
    built one target at a time. Angular goes
 first because its blocks map one to one, which tests the printer hooks on the easy
 case; Vue then adds the directive-on-element mapping. C13 follows each release.
+6. **C15 Astro**, starting with islands, which need only docs and an example, then the
+   astro target. Its plan starts by checking the mapping against Astro 7.
 
