@@ -1,8 +1,8 @@
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { compile, preprocess } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
-import { joinWithMap } from '@braceml/core';
-import { braceml } from '@braceml/svelte';
+import { joinWithMap, originalOffset } from '@braceml/core';
+import { braceml, compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
 
 const lineOf = (code: string, text: string) => code.slice(0, code.indexOf(text)).split('\n').length;
@@ -46,6 +46,59 @@ describe('svelte preprocessor', () => {
     const line = js.code.slice(0, at).split('\n').length;
     const column = at - js.code.lastIndexOf('\n', at) - 1;
     expect(originalPositionFor(new TraceMap(js.map as never), { line, column }).line).toBe(10);
+  });
+});
+
+describe('svelte source map columns', () => {
+  // each eN sits in a different construct; a diagnostic at it must map to its own column
+  const template = [
+    "  p 'Hi {e1.name} and {e2}'",
+    '  a href="/u/{e3.id}" title={e4} {...e5} {@attach e6(x)} class={e7} {',
+    "    'x'",
+    '  }',
+    '  img({e8} alt=x)',
+    '  if e9 > 1 {',
+    "    p 'a'",
+    '  } else if e10 {',
+    "    p 'b'",
+    '  }',
+    '  each e11 as { id }, i (id) {',
+    '    @const e12 = id * 2',
+    '    @render e13(id)',
+    '  }',
+    '  await e14 then e15 {',
+    '    @html e16',
+    '  } catch e17 {',
+    "    p '{e17}'",
+    '  }',
+    '  key e18 {',
+    "    p 'k'",
+    '  }',
+    '  snippet e19(e20: string) {',
+    '    @debug e21',
+    '  }',
+    "  Card e22='v' disabled",
+  ];
+  const file = ['<script lang="ts">', '  let x = 1;', '</script>', '', '<template lang="braceml">', ...template, '</template>', ''].join('\n');
+
+  it.each(Array.from({ length: 22 }, (_, i) => `e${i + 1}`))('maps %s to its own column', (name) => {
+    const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte', allowUnknownTags: true })!;
+    const word = new RegExp(`\\b${name}\\b`);
+    const at = code.search(word);
+    expect(at).toBeGreaterThan(-1);
+    const line = code.slice(0, at).split('\n').length - 1;
+    const column = at - code.lastIndexOf('\n', at - 1) - 1;
+    expect(originalOffset(segments, line, column)).toBe(file.search(word));
+  });
+
+  it('maps an element and an attribute name to the source', () => {
+    const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte', allowUnknownTags: true })!;
+    const position = (text: string) => {
+      const at = code.indexOf(text);
+      return originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+    };
+    expect(position('Card')).toBe(file.indexOf('Card'));
+    expect(position('disabled')).toBe(file.indexOf('disabled'));
   });
 });
 

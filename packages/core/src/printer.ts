@@ -1,6 +1,7 @@
 import type { Attribute, ElementNode, Node, Template, TextNode } from './ast.js';
 import { BraceMLError } from './errors.js';
-import { extractLineOffsets, markLines } from './sourcemap.js';
+import { extractLineOffsets, markColumn, markLines } from './sourcemap.js';
+import { splitInterpolation } from './interpolation.js';
 import { switchToIf } from './walk.js';
 import type { LineOffsets } from './sourcemap.js';
 
@@ -18,6 +19,13 @@ export interface MarkupContext {
   /** true for an element inside `svg` (the `svg` element too) and outside `foreignObject` */
   readonly inSvg: boolean;
   fail(message: string, offset: number): never;
+  /** when tracking, a mark that maps the output after it to the source at `offset`; '' otherwise */
+  mark(offset: number): string;
+  /**
+   * `text` marked as a copy of the source where it is first found between `from` and `to`,
+   * so a diagnostic inside it maps to its own column. The text unchanged when not tracking.
+   */
+  copy(text: string, from: number, to?: number): string;
   pad(depth: number): string;
   printNodes(nodes: Node[], depth: number): string[];
   /** prints an element, with `extra` attributes before its own */
@@ -91,6 +99,17 @@ class MarkupPrinter implements MarkupContext {
 
   fail(message: string, offset: number): never {
     throw new BraceMLError(message, this.opts.source, offset, this.opts.filename);
+  }
+
+  mark(offset: number): string {
+    return this.opts.track ? markColumn(offset) : '';
+  }
+
+  copy(text: string, from: number, to = this.source.length): string {
+    if (!this.opts.track || !text) return text;
+    const at = this.source.indexOf(text, from);
+    if (at === -1 || at + text.length > to) return text;
+    return markColumn(at) + text + markColumn(at + text.length);
   }
 
   /** above 0 while printing a subtree on one line, which adds no whitespace */
@@ -168,7 +187,7 @@ class MarkupPrinter implements MarkupContext {
       } else attrs.push(...this.dialect.printAttributes(el, this));
     } else attrs.push(...this.dialect.printAttributes(el, this));
 
-    const open = `<${name}${attrs.length ? ' ' + attrs.join(' ') : ''}`;
+    const open = `<${this.mark(el.loc.start)}${name}${attrs.length ? ' ' + attrs.join(' ') : ''}`;
 
     if (children.length === 0) {
       if (this.dialect.selfClosing(el, svg)) return [`${pad}${open} />`];
@@ -204,8 +223,12 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
 
     selfClosing: (el, inSvg) => (el.component || inSvg) && target === 'svelte',
 
+    printText: (value, node, ctx) => interpolate(value, ctx, node.loc.start, node.loc.end),
+
     printBlock(node, depth, ctx) {
       const pad = ctx.pad(depth);
+      // the node's expressions in order, each mapped to its own place in the source
+      const copy = sourceCursor(ctx, node.loc.start, node.loc.end);
       switch (node.type) {
         case 'Doctype':
           if (target !== 'html') {
@@ -214,7 +237,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           return [pad + doctype(node.value)];
         case 'Special':
           svelteOnly(ctx, `'@${node.kind}'`, node.loc.start);
-          return [`${pad}{@${node.kind}${node.expression ? ' ' + node.expression : ''}}`];
+          return [`${pad}{@${node.kind}${node.expression ? ' ' + copy(node.expression) : ''}}`];
         case 'Switch':
           svelteOnly(ctx, "'switch' block", node.loc.start);
           return this.printBlock(switchToIf(node), depth, ctx);
@@ -222,8 +245,8 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           svelteOnly(ctx, "'if' block", node.loc.start);
           const out: string[] = [];
           node.branches.forEach((b, i) => {
-            if (i === 0) out.push(`${pad}{#if ${b.test}}`);
-            else if (b.test !== null) out.push(`${pad}{:else if ${b.test}}`);
+            if (i === 0) out.push(`${pad}{#if ${copy(b.test!)}}`);
+            else if (b.test !== null) out.push(`${pad}{:else if ${copy(b.test)}}`);
             else out.push(`${pad}{:else}`);
             out.push(...ctx.printNodes(b.children, depth + 1));
           });
@@ -232,7 +255,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         }
         case 'Each': {
           svelteOnly(ctx, "'each' block", node.loc.start);
-          const out = [`${pad}{#each ${node.header}}`, ...ctx.printNodes(node.children, depth + 1)];
+          const out = [`${pad}{#each ${copy(node.header)}}`, ...ctx.printNodes(node.children, depth + 1)];
           if (node.fallback) out.push(`${pad}{:else}`, ...ctx.printNodes(node.fallback, depth + 1));
           out.push(`${pad}{/each}`);
           return out;
@@ -241,16 +264,16 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           svelteOnly(ctx, "'await' block", node.loc.start);
           const out: string[] = [];
           if (node.pending) {
-            out.push(`${pad}{#await ${node.expression}}`, ...ctx.printNodes(node.pending, depth + 1));
-            if (node.then) out.push(`${pad}{:then${node.thenValue ? ' ' + node.thenValue : ''}}`);
+            out.push(`${pad}{#await ${copy(node.expression)}}`, ...ctx.printNodes(node.pending, depth + 1));
+            if (node.then) out.push(`${pad}{:then${node.thenValue ? ' ' + copy(node.thenValue) : ''}}`);
           } else if (node.then) {
-            out.push(`${pad}{#await ${node.expression} then${node.thenValue ? ' ' + node.thenValue : ''}}`);
+            out.push(`${pad}{#await ${copy(node.expression)} then${node.thenValue ? ' ' + copy(node.thenValue) : ''}}`);
           } else {
-            out.push(`${pad}{#await ${node.expression} catch${node.catchError ? ' ' + node.catchError : ''}}`);
+            out.push(`${pad}{#await ${copy(node.expression)} catch${node.catchError ? ' ' + copy(node.catchError) : ''}}`);
           }
           if (node.then) out.push(...ctx.printNodes(node.then, depth + 1));
           if (node.catch) {
-            if (node.pending || node.then) out.push(`${pad}{:catch${node.catchError ? ' ' + node.catchError : ''}}`);
+            if (node.pending || node.then) out.push(`${pad}{:catch${node.catchError ? ' ' + copy(node.catchError) : ''}}`);
             out.push(...ctx.printNodes(node.catch, depth + 1));
           }
           out.push(`${pad}{/await}`);
@@ -258,10 +281,10 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         }
         case 'Key':
           svelteOnly(ctx, "'key' block", node.loc.start);
-          return [`${pad}{#key ${node.expression}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/key}`];
+          return [`${pad}{#key ${copy(node.expression)}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/key}`];
         case 'Snippet':
           svelteOnly(ctx, "'snippet' block", node.loc.start);
-          return [`${pad}{#snippet ${node.signature}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/snippet}`];
+          return [`${pad}{#snippet ${copy(node.signature)}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/snippet}`];
       }
     },
 
@@ -270,6 +293,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
       const attrs: Attribute[] = [...el.attributes];
 
       if (el.id !== null) parts.push(`id="${escapeAttr(el.id)}"`);
+      const copy = (text: string, a: Attribute) => ctx.copy(text, a.loc.start, a.loc.end);
 
       // merge selector classes with a `class` attribute
       const classIdx = attrs.findIndex((a) => 'name' in a && a.name === 'class');
@@ -281,31 +305,51 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           if (attr.kind === 'static' && attr.value) merged.push(attr.value);
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
-            merged.push(`{${attr.expression}}`);
+            merged.push(`{${copy(attr.expression, attr)}}`);
           }
         }
         if (merged.length) parts.push(`class="${escapeAttr(merged.join(' '))}"`);
       }
 
       for (const a of attrs) {
+        const at = ctx.mark(a.loc.start);
         if (a.kind === 'spread') {
           svelteOnly(ctx, 'A spread attribute', a.loc.start);
-          parts.push(`{...${a.expression}}`);
+          parts.push(`{...${copy(a.expression, a)}}`);
         } else if (a.kind === 'attach') {
           svelteOnly(ctx, "'{@attach}'", a.loc.start);
-          parts.push(`{@attach ${a.expression}}`);
+          parts.push(`{@attach ${copy(a.expression, a)}}`);
         } else if (a.kind === 'expression') {
           svelteOnly(ctx, 'An {expression} attribute value', a.loc.start);
-          parts.push(a.shorthand ? `{${a.name}}` : `${a.name}={${a.expression}}`);
+          parts.push(at + (a.shorthand ? `{${a.name}}` : `${a.name}={${copy(a.expression, a)}}`));
         } else if (a.value === null) {
-          parts.push(a.name);
+          parts.push(at + a.name);
         } else {
-          parts.push(`${a.name}=${quoteAttr(a.value)}`);
+          parts.push(`${at}${a.name}=${quoteAttr(interpolate(a.value, ctx, a.loc.start, a.loc.end))}`);
         }
       }
       return parts;
     },
   };
+}
+
+/** each call copies the next expression of a node, searching on from the one before */
+function sourceCursor(ctx: MarkupContext, from: number, to: number): (text: string) => string {
+  return (text) => {
+    const at = ctx.source.indexOf(text, from);
+    if (at === -1 || at + text.length > to) return text;
+    from = at + text.length;
+    return ctx.copy(text, at, from);
+  };
+}
+
+/** text with each `{expr}` marked as a copy of the source, when tracking */
+function interpolate(value: string, ctx: MarkupContext, from: number, to: number): string {
+  if (!ctx.mark(0) || !value.includes('{')) return value;
+  const copy = sourceCursor(ctx, from, to);
+  return splitInterpolation(value)
+    .map((p) => (p.kind === 'expression' ? `{${copy(p.value)}}` : p.value))
+    .join('');
 }
 
 const htmlDialect = svelteLike('html');

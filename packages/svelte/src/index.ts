@@ -1,5 +1,5 @@
 import { joinWithMap, parse, printMarkup, printMarkupTracked } from '@braceml/core';
-import type { MappedPiece } from '@braceml/core';
+import type { MappedPiece, Segment, SourceMap } from '@braceml/core';
 
 export interface CompileSvelteOptions {
   filename?: string;
@@ -39,32 +39,46 @@ interface MarkupInput {
  * ```
  */
 export function braceml(options: BraceMLPreprocessorOptions = {}) {
+  return {
+    name: 'braceml',
+    markup({ content, filename }: MarkupInput) {
+      const result = compileSvelteFile(content, { ...options, filename });
+      return result ? { code: result.code, map: result.map } : undefined;
+    },
+  };
+}
+
+/**
+ * Compiles the `<template lang="braceml">` blocks of a .svelte file, keeping the rest of
+ * the file. Returns null when the file has none. `segments` maps each position of the
+ * result back to the file, with `originalOffset` from `@braceml/core`.
+ */
+export function compileSvelteFile(
+  content: string,
+  options: BraceMLPreprocessorOptions & { filename?: string } = {},
+): { code: string; map: SourceMap; segments: Segment[][] } | null {
+  if (!content.includes('<template')) return null;
+  const { filename } = options;
   const lang = options.lang ?? 'braceml';
   const pattern = new RegExp(
     `<template\\b[^>]*\\blang=["']${escapeRegExp(lang)}["'][^>]*>([\\s\\S]*?)<\\/template>`,
     'g',
   );
-
-  return {
-    name: 'braceml',
-    markup({ content, filename }: MarkupInput) {
-      if (!content.includes('<template')) return;
-      const pieces: MappedPiece[] = [];
-      let last = 0;
-      for (const match of content.matchAll(pattern)) {
-        const innerStart = match.index + match[0].indexOf('>') + 1;
-        // keep offsets, and so line numbers in error messages, pointing at the .svelte file
-        const padded = content.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
-        const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
-        const { code, offsets } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
-        pieces.push({ start: last, end: match.index }, { code: code.trim(), offsets });
-        last = match.index + match[0].length;
-      }
-      if (last === 0) return;
-      pieces.push({ start: last, end: content.length });
-      return joinWithMap(content, pieces, filename);
-    },
-  };
+  const pieces: MappedPiece[] = [];
+  let last = 0;
+  for (const match of content.matchAll(pattern)) {
+    const innerStart = match.index + match[0].indexOf('>') + 1;
+    // keep offsets, and so line numbers in error messages, pointing at the .svelte file
+    const padded = content.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
+    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
+    const { code, offsets, segments } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
+    // the first line starts at column 0, so trimming only the end keeps the columns of the segments
+    pieces.push({ start: last, end: match.index }, { code: code.trimEnd(), offsets, segments });
+    last = match.index + match[0].length;
+  }
+  if (last === 0) return null;
+  pieces.push({ start: last, end: content.length });
+  return joinWithMap(content, pieces, filename);
 }
 
 function escapeRegExp(s: string): string {
