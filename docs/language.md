@@ -783,7 +783,8 @@ This target produces Svelte 5 markup.
   is usually written. The content of `foreignObject` is HTML, so the HTML rule applies
   there again: `<div></div>`.
 - In `.svelte` files, put the markup in `<template lang="braceml">` and use the
-  preprocessor from `@braceml/svelte`.
+  preprocessor from `@braceml/svelte`. Type-check them with `braceml check`, which runs
+  `svelte-check` on compiled copies (see the [Svelte guide](svelte.md#type-checking)).
 
 #### 5.3 react
 

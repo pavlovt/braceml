@@ -27,16 +27,6 @@ pointing at code the user never wrote. The playground uses double-quoted text th
 Expected: the lexer skips quotes inside `{…}` in text, or reports an unbalanced `{` in
 the text at the BraceML position.
 
-### 4. No type-checking for BraceML templates
-
-`svelte-check` parses `<template lang="braceml">` as Svelte and reports
-`Expected token }` in every file, instead of type-checking it (docs/svelte.md documents
-this). An app written in BraceML gets no template type errors at all, so the playground
-has no `check` step in CI.
-
-Expected: a `braceml check` (or a svelte-check integration) that preprocesses each file
-and maps errors back to the template.
-
 ### 5. Double quotes inside a `class={…}` expression are HTML-escaped
 
 ```
@@ -65,6 +55,12 @@ accepts double quotes inside `{…}` in a quoted attribute), with no entity esca
 `{…}`.
 
 ## Fixed
+
+### 4. No type-checking for BraceML templates
+
+`svelte-check` parsed `<template lang="braceml">` as Svelte and reported `Expected token }`
+in every file. `braceml check` now runs it on compiled copies of the files and maps each
+diagnostic back to the template, and the playground's `check` script runs it in CI.
 
 ### 3. Text next to an inline element gets an extra space
 

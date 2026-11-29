@@ -166,8 +166,9 @@ BraceML isn't better at everything:
 
 - Text must be quoted, so a sentence with inline tags is written as a string:
   `p 'Hello <strong>{name}</strong>'`.
-- Template expressions aren't type-checked, and they get no completion.
-- `svelte-check` doesn't work on files with BraceML blocks.
+- Template expressions get no completion. In Svelte projects `svelte-check` can't read
+  BraceML blocks, so they are type-checked with `braceml check`, which runs it on compiled
+  copies; Vue and Angular templates aren't type-checked yet.
 - Tailwind classes belong in a `class` attribute, because Tailwind can't detect selector
   classes.
 

@@ -158,7 +158,7 @@ group rule.
 
 ## 4. Tooling
 
-### 4.1 Type-checking templates
+### 4.1 Type-checking templates. Done, in the next release (`braceml check`)
 
 `svelte-check` doesn't run preprocessors, so it reports one parse error per file with a
 `<template lang="braceml">` block, and templates get no type errors (playground bug 4,

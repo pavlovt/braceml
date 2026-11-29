@@ -68,6 +68,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `{` still opens the children. The svelte target prints `{src}`, the others `src={src}` in their own syntax; the
   formatter keeps the group, the VS Code grammar highlights the name as an attribute, and the language server
   completes attributes after it. (core, svelte, language-server, VS Code extension)
+- `braceml check`, type-checking for Svelte projects: it runs the project's `svelte-check` on a copy in
+  `.braceml-check/` in which each `<template lang="braceml">` block is compiled, and reports every diagnostic at
+  its line and column in the BraceML source. `--watch` checks again on change. It works with SvelteKit 2 and 3,
+  and the playground and the SvelteKit example run it in CI. (cli, svelte, core)
+- `compileSvelteFile(content)` from `@braceml/svelte`, the preprocessor's transform, also returns segments that
+  `originalOffset` from `@braceml/core` maps back to the source. The svelte target's source maps now point at the
+  column of each expression, attribute and tag name, not only at the line. (svelte, core)
 - Generic snippets: `snippet row<T>(item: T) { }`. The react target prints `const row = <T,>(item: T) => …` for a
   `.tsx` file; vue and angular report them. (core, react, vue, angular)
 

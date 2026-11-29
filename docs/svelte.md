@@ -75,7 +75,8 @@ block.
 
 The Svelte extension can't parse BraceML, so it shows a false `Expected token }` error in
 each file with a BraceML block. It reports that error instead of type-checking the file, so
-turning it off loses nothing in those files. It does also turn off type errors in plain
+turning it off loses nothing in those files: run `braceml check` instead (see
+[Type-checking](#type-checking)). It does also turn off type errors in plain
 `.svelte` files, so skip this if your project mixes the two. Add this to
 `.vscode/settings.json`:
 
@@ -380,8 +381,50 @@ Known limits:
 
 These come from how Svelte's tools read a file:
 
-- `svelte-check` reports an error in each file with a BraceML block.
-- Expressions in templates aren't type-checked, and they get no completion.
+- `svelte-check` on its own reports an error in each file with a BraceML block. Use
+  `braceml check`, which type-checks templates too.
+- Expressions in templates get no completion or hover in the editor.
+
+## Type-checking
+
+`svelte-check` doesn't run preprocessors, so it can't read a `<template lang="braceml">`
+block. `braceml check` from `@braceml/cli` runs it on a copy of the project in which each
+block is compiled, and reports every diagnostic at its line and column in the BraceML
+source:
+
+```sh
+npm install -D @braceml/cli svelte-check typescript
+npx braceml check            # in a Svelte or SvelteKit project
+npx braceml check --watch    # check again when a file changes
+```
+
+```text
+src/routes/+page.svelte:33:51
+Error: Cannot find name 'userz'. Did you mean 'users'? (ts:2552)
+
+svelte-check found 1 error and 0 warnings in 1 file
+```
+
+- The project is the nearest directory with a `svelte.config.js`, or with a `package.json`
+  that depends on `svelte` (SvelteKit 3 keeps its config in `vite.config`). `braceml check
+  <dir>` starts the search there.
+- In a SvelteKit project it runs `svelte-kit sync` first, so `./$types` resolves.
+- The copy is in `.braceml-check/` in the project. It has its own `.gitignore`, so git
+  ignores it, and an unchanged file isn't written again.
+- It uses the project's own `svelte-check`, and exits with its exit code. A BraceML syntax
+  error is reported as an error too, and the rest of that file is still checked.
+- `--threshold error` and `--fail-on-warnings` are passed to `svelte-check`.
+
+In `package.json`, replace the usual `svelte-check` script:
+
+```json
+{
+  "scripts": {
+    "check": "braceml check",
+    "check:watch": "braceml check --watch"
+  }
+}
+```
 
 ## A complete app
 

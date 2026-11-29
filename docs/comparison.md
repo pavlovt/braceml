@@ -228,7 +228,7 @@ why text stays quoted.
 | Formatter | community | community | ✓ | ✓ (Prettier) | ✓ `braceml fmt`, Prettier plugin |
 | HTML → language converter | — | html2pug | ✗ | — | ✓ `braceml convert` |
 | Language server | ✗ | ✗ | ✓ | ✓ | ✓ (no expression intelligence yet) |
-| Type-checking templates | ✗ | ✗ | ✓ | ✓ strict templates | ✗ (roadmap 4.1) |
+| Type-checking templates | ✗ | ✗ | ✓ | ✓ strict templates | ✓ Svelte, with `braceml check` |
 | Source maps | ✗ | ✓ | ✓ | ✓ | ✓ |
 | Runs without a build | ✓ | ✓ | ✗ | ✗ | ✓ html render functions (`compileHtmlFunction`) |
 
@@ -826,7 +826,7 @@ different hook, such as a frontmatter marker that a custom `load` handles.
 ### Tier 5: tools learned from others
 
 - **Type-checking** (Angular strict templates, Marko, templ): `braceml check` from
-[roadmap.md](roadmap.md) 4.1, planned as C16 below. The same mirror-and-map approach
+[roadmap.md](roadmap.md) 4.1, done as C16 below. The same mirror-and-map approach
 applies to Vue (`vue-tsc`) and Angular (`ngc`), as C13.
 - **Error recovery in the language server.** One parse error currently hides the rest of
 the file. Marko and Angular report several. The parser could resync at the next line
@@ -836,7 +836,7 @@ server shows each one.
 like the Svelte table in `llms.txt`. Documentation only, and it makes C7's choice visible.
 Done: [coming-from.md](coming-from.md).
 
-#### C16. `braceml check` for Svelte (plan)
+#### C16. `braceml check` for Svelte. Done, in the next release
 
 `svelte-check` doesn't run preprocessors, so a `.svelte` file with a
 `<template lang="braceml">` block gets one parse error and no template type errors
@@ -888,6 +888,22 @@ no source offset, such as a generated attribute; those map to the start of the n
 SvelteKit project's aliases come from `.svelte-kit/tsconfig.json`; if extending it from the
 mirror doesn't resolve `$lib`, phase 2 writes the paths out instead. The language server
 (roadmap 4.2) can later reuse the mirror for completion and hover in expressions.
+
+**What changed from the plan.**
+
+- The mirror is `.braceml-check/` in the project, with a `.gitignore` of `*`, because
+  `svelte-check` skips every file under `node_modules`. Bare imports still resolve, from
+  the project's `node_modules` one level up.
+- Copying the project as it is keeps relative paths in `tsconfig.json` and
+  `.svelte-kit/tsconfig.json` working, so no paths are written out. Only `rootDirs` is: in
+  a SvelteKit project the mirror gets `tsconfig.braceml.json`, which extends the copied
+  `tsconfig.json` and points `rootDirs` at the mirror, because SvelteKit 3 writes its
+  tsconfig to `node_modules/$app` with `rootDirs` pointing at the project.
+- SvelteKit 3 can keep its config in `vite.config`, so the project root is also a
+  directory whose `package.json` depends on `svelte`.
+- Source maps gained columns: the svelte target marks where each expression, attribute and
+  tag name starts, and `originalOffset` maps a position back with its distance from the
+  mark, so a diagnostic in the middle of an expression keeps its own column.
 
 #### C14. Filters as function-call sugar (proposal, not scheduled)
 
@@ -1026,7 +1042,6 @@ first because its blocks map one to one, which tests the printer hooks on the ea
 case; Vue then adds the directive-on-element mapping. C13 follows each release.
 6. **C15 Astro**, starting with islands, which need only docs and an example, then the
    astro target. Its plan starts by checking the mapping against Astro 7.
-7. **Tier 5.** The "Coming from …" page and error recovery are done, in the next release.
-   C16 `braceml check` is next, starting with source map coverage; C13 then applies it to
-   Vue and Angular.
+7. **Tier 5.** The "Coming from …" page, error recovery and C16 `braceml check` are done,
+   in the next release. C13 is next: it applies the same approach to Vue and Angular.
 
