@@ -232,6 +232,14 @@ describe('TextMate grammar', () => {
     expect(scopes('length').every((s) => s !== 'entity.name.tag.braceml')).toBe(true);
   });
 
+  it('highlights the {name} shorthand inside a group as an attribute', async () => {
+    const tokens = await tokenize(['img({src} alt=x)', 'video(', '  {poster}', '  controls', ")  'x'", "p 'after'"]);
+    const scopeOf = (text: string) => tokens.find(([t]) => t === text)?.[1];
+    expect(scopeOf('src')).toBe('entity.other.attribute-name.braceml');
+    expect(scopeOf('poster')).toBe('entity.other.attribute-name.braceml');
+    expect(scopeOf('p')).toBe('entity.name.tag.braceml');
+  });
+
   it('highlights @render and @html after >', async () => {
     const tokens = await tokenize(['header.flex > @render languages()', 'div > @html body']);
     expect(tokens.filter(([, s]) => s === 'keyword.control.braceml').map(([t]) => t)).toEqual(['render', 'html']);

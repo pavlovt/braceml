@@ -208,6 +208,12 @@ Spread props with `{...props}`:
 Card {...props}
 ```
 
+Svelte's `{src}` shorthand works inside a group, where a `{` can't open the children:
+
+```svelte braceml
+img({src} {alt} loading=lazy)
+```
+
 Attachments (Svelte 5.29) go in the head in the same form as in Svelte:
 
 ```svelte braceml
@@ -332,8 +338,9 @@ spelled correctly.
 
 **A prop turned into a child element.** Svelte's `{title}` shorthand doesn't work on an
 element head, because `{` opens the children block there. `Card {title}` compiles without
-an error to a `Card` containing an empty `<title>`. Write `Card title={title}`. The spread
-`{...props}` and the attachment `{@attach fn}` are the only exceptions.
+an error to a `Card` containing an empty `<title>`. Write `Card title={title}`, or
+`Card({title})`: inside a group the shorthand works. The spread `{...props}` and the
+attachment `{@attach fn}` work anywhere in a head.
 
 **`input ' Name'` is an error.** Void elements can't have a body. Put the text on its own
 line:

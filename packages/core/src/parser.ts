@@ -789,8 +789,18 @@ class Parser {
         el.attributes.push({ kind: 'attach', expression, loc: { start, end: this.pos } });
         continue;
       }
+      if (c === '{' && grouped) {
+        // `{src}` is `src={src}` inside a group, where a `{` can't open the children
+        const m = /^\{\s*([A-Za-z_$][\w$]*)\s*\}/.exec(this.src.slice(this.pos, this.pos + 200));
+        if (!m) {
+          this.error("Missing ')' before the children block. Inside 'tag(' … ')', '{…}' can only hold a name, as in {src}", groupOpen);
+        }
+        const start = this.pos;
+        this.pos += m[0].length;
+        el.attributes.push({ kind: 'expression', name: m[1], expression: m[1], shorthand: true, loc: { start, end: this.pos } });
+        continue;
+      }
       if (c === '{') {
-        if (grouped) this.error("Missing ')' before the children block", groupOpen);
         this.checkAttributeShorthand(el);
         el.children = this.parseBlockBody();
         syntax.body = 'block';
@@ -848,9 +858,10 @@ class Parser {
     if (this.allowUnknownTags && !moreHead) return;
     if (!moreHead && !el.attributes.length && !el.component) return;
     const name = m[1];
+    const tag = this.src.slice(el.loc.start, el.syntax!.selectorEnd);
     this.error(
       `'{${name}}' opens a children block, so it can't be an attribute. Write ${name}={${name}}, ` +
-        `or quote it for text: '{${name}}'`,
+        `or ${tag}({${name}}) in a group, or quote it for text: '{${name}}'`,
     );
   }
 

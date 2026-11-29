@@ -138,7 +138,7 @@ Svelte accepts `{#snippet row<T>(item: T)}`. BraceML reports "'snippet' requires
 like name(args)". Accept `<…>` between the name and `(`. The react target prints snippets as
 functions; in a `.tsx` file a generic arrow function needs `<T,>`.
 
-## 3. Attribute shorthand `{name}`
+## 3. Attribute shorthand `{name}`. Done, in the next release
 
 Svelte writes `<img {src}>` for `src={src}`. In BraceML, `img {src}` means "img with a child
 element `src`", and that rule (a `{` not after `=` opens the children) is the core of the

@@ -154,8 +154,8 @@ class Scanner {
       } else if (c === '\n' || c === '\r' || c === '}') {
         return null;
       } else if (c === '{') {
-        // `{...props}` and `{@attach fn}` belong to the head; any other `{` opens the children
-        if (!/^\{\s*(?:\.\.\.|@attach(?![\w$]))/.test(s.slice(this.i, this.i + 16))) {
+        // `{...props}`, `{@attach fn}` and, in a group, `{name}` belong to the head; any other `{` opens the children
+        if (!grouped && !/^\{\s*(?:\.\.\.|@attach(?![\w$]))/.test(s.slice(this.i, this.i + 16))) {
           this.i++;
           return null;
         }

@@ -64,6 +64,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `each` over an array-like written in braces, as in Svelte: `each { length: 3 }, i { }`. The react target prints
   `Array.from(collection, …)` for an `each` without `as` or over an object, and the vue target wraps an object in
   `Array.from`. (core, react, vue)
+- Svelte's attribute shorthand inside a group: `img({src} {alt})` is `img(src={src} alt={alt})`. Outside a group
+  `{` still opens the children. The svelte target prints `{src}`, the others `src={src}` in their own syntax; the
+  formatter keeps the group, the VS Code grammar highlights the name as an attribute, and the language server
+  completes attributes after it. (core, svelte, language-server, VS Code extension)
 - Generic snippets: `snippet row<T>(item: T) { }`. The react target prints `const row = <T,>(item: T) => …` for a
   `.tsx` file; vue and angular report them. (core, react, vue, angular)
 

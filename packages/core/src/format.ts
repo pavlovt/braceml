@@ -183,6 +183,10 @@ class Formatter {
       const group = [...syntax.groupComments, ...attributes].map((line) => inner + line);
       return [`${pad}${selector}(`, ...group, `${pad})${suffix}`, ...after];
     }
+    // the `{src}` shorthand is only read inside a group
+    if (el.attributes.some((a) => a.kind === 'expression' && a.shorthand)) {
+      return [`${pad}${selector}(${attributes.join(' ')})${suffix}`, ...after];
+    }
     return [pad + inline + suffix, ...after];
   }
 }

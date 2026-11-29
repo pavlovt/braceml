@@ -51,6 +51,14 @@ describe('errors', () => {
     expect(splitSnippetSignature('row(a)')).toEqual({ name: 'row', generics: null, params: 'a' });
   });
 
+  it('reads {name} inside a group as name={name}', () => {
+    const el = parse("img({src} alt=x) 'y'").children[0] as any;
+    expect(el.attributes[0]).toMatchObject({ kind: 'expression', name: 'src', expression: 'src', shorthand: true });
+    expect(el.children[0].value).toBe('y');
+    expect(() => parse('img({a.b})')).toThrow("can only hold a name");
+    expect(() => parse('img({src} src=x)')).toThrow("Duplicate attribute 'src'");
+  });
+
   it('reads a bare spread through calls and indexes', () => {
     const el = parse(`input ...a.b('x)').c[0] disabled`).children[0] as any;
     expect(el.attributes.map((a: any) => a.expression ?? a.name)).toEqual([`a.b('x)').c[0]`, 'disabled']);

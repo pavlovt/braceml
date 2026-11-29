@@ -95,7 +95,8 @@ p 'Hello <strong>{name}</strong>,&nbsp;welcome.'
 
 A `{` opens an expression only right after `=` or `...`. Anywhere else it opens children.
 The two Svelte forms `{...props}` and `{@attach fn}` are the exceptions, because a children
-block can't start with `...` or `@attach`.
+block can't start with `...` or `@attach`. Inside `tag(` … `)`, where a `{` can't open
+children, `{src}` is Svelte's shorthand for `src={src}`.
 
 ```svelte braceml
 button onclick={save} { 'Save' }
@@ -239,7 +240,7 @@ button (click)="save()" [disabled]="busy" 'Angular'
 | You wrote             | Problem                                  | Write this                 |
 |-----------------------|------------------------------------------|----------------------------|
 | `p {name}`            | `{` opens children, so `name` is a tag.  | `p '{name}'`               |
-| `Card {title}`        | Compiles to `Card` with a `<title>` child. | `Card title={title}`     |
+| `Card {title}`        | Compiles to `Card` with a `<title>` child. | `Card title={title}` or `Card({title})` |
 | `p 'a' { }`           | Two bodies.                              | A children block with two text nodes |
 | `.w-1.5`              | Compiles to classes `w-1` and `5`.       | `class="w-1.5"`            |
 | `input (`             | The `(` is read as an attribute name.    | `input(`                   |
@@ -399,6 +400,7 @@ Attributes follow the selector and are separated by whitespace.
 | `onclick={save}`        | Expression. The braces are balanced and JS strings are respected. |
 | `...props`, `...{a}`, `{...props}` | Spread. The Svelte form `{...props}` is accepted because a children block can never start with `...`. The bare form takes a member chain with calls and indexes: `...form.fields.title.as('text')`. |
 | `{@attach tooltip(text)}` | Attachment (Svelte 5.29). An element may have several. Svelte target only. |
+| `img({src} {alt})`      | Shorthand for `src={src}`, only inside `tag(` … `)`. The name must be an identifier. |
 | `bind:value={x}`, `class:active={on}`, `use:tooltip` | Directives are passed to the target. |
 | `@click="go"`, `:title="t"`, `[value]="v"`, `(click)="go()"` | Framework attributes (Vue/Angular) are passed through unchanged. |
 
@@ -443,6 +445,14 @@ input.form-control(
 
 `button (click)="go()"`, with a space before `(`, is an Angular attribute and not a
 group.
+
+Inside a group, `{name}` is the shorthand for `name={name}`, as in Svelte. Outside a group
+the `{` would open the children, so the shorthand is an error there that suggests the
+group. The formatter keeps a group that holds a shorthand, on one line if it fits:
+
+```svelte braceml
+img({src} {alt} loading=lazy)
+```
 
 #### 2.4 Bodies
 

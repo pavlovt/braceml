@@ -1,1 +1,1 @@
-'{field}' opens a children block, so it can't be an attribute. Write field={field}, or quote it for text: '{field}'
+'{field}' opens a children block, so it can't be an attribute. Write field={field}, or FieldInput({field}) in a group, or quote it for text: '{field}'

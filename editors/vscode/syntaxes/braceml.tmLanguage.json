@@ -32,6 +32,9 @@
           "include": "#tag"
         },
         {
+          "include": "#group"
+        },
+        {
           "include": "#head"
         },
         {
@@ -392,6 +395,46 @@
         {
           "match": "[()]",
           "name": "punctuation.section.group.braceml"
+        }
+      ]
+    },
+    "group": {
+      "comment": "multi-line attributes `tag(` … `)`, where `{name}` is the shorthand for name={name}",
+      "begin": "(?<=[\\w-])\\(",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.group.braceml"
+        }
+      },
+      "end": "\\)",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.group.braceml"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#comment"
+        },
+        {
+          "include": "#string"
+        },
+        {
+          "match": "(\\{)\\s*([A-Za-z_$][\\w$]*)\\s*(\\})",
+          "captures": {
+            "1": {
+              "name": "punctuation.section.embedded.begin.braceml"
+            },
+            "2": {
+              "name": "entity.other.attribute-name.braceml"
+            },
+            "3": {
+              "name": "punctuation.section.embedded.end.braceml"
+            }
+          }
+        },
+        {
+          "include": "#head"
         }
       ]
     }

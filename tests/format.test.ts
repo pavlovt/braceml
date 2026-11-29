@@ -31,6 +31,11 @@ describe('format', () => {
     );
   });
 
+  it('keeps the {name} shorthand in a group', () => {
+    expect(format('img(  {src}   alt=x )')).toBe('img({src} alt=x)\n');
+    expect(format('video(\n{poster}\n  controls\n)')).toBe('video(\n  {poster}\n  controls\n)\n');
+  });
+
   it('keeps attachments in the head, on one line or in a group', () => {
     expect(format(`div   {@attach a}  {@attach b(1)} 'x'`)).toBe(`div {@attach a} {@attach b(1)} 'x'\n`);
     const grouped = `canvas(\n  width=320\n  {@attach draw}\n)\n`;

@@ -296,7 +296,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           parts.push(`{@attach ${a.expression}}`);
         } else if (a.kind === 'expression') {
           svelteOnly(ctx, 'An {expression} attribute value', a.loc.start);
-          parts.push(`${a.name}={${a.expression}}`);
+          parts.push(a.shorthand ? `{${a.name}}` : `${a.name}={${a.expression}}`);
         } else if (a.value === null) {
           parts.push(a.name);
         } else {

@@ -19,7 +19,8 @@ export type Node =
 
 export type Attribute =
   | { kind: 'static'; name: string; value: string | null; loc: Loc }
-  | { kind: 'expression'; name: string; expression: string; loc: Loc }
+  /** `shorthand` marks `{src}` inside `tag(` … `)`, which is `src={src}` */
+  | { kind: 'expression'; name: string; expression: string; shorthand?: true; loc: Loc }
   | { kind: 'spread'; expression: string; loc: Loc }
   /** Svelte attachment `{@attach expression}` */
   | { kind: 'attach'; expression: string; loc: Loc };

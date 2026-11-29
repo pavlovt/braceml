@@ -1,0 +1,6 @@
+img({src} {alt} loading=lazy)
+video(
+  {poster}
+  controls
+)
+input(type=checkbox {checked} {disabled})

@@ -34,7 +34,8 @@
    the text on the next lines and the closing `'''` on its own line; its indentation is
    removed from every line.
 5. `{` opens an expression ONLY right after `=` (or as a spread `{...props}`, or an
-   attachment `{@attach fn}`). Anywhere else `{` opens children.
+   attachment `{@attach fn}`). Anywhere else `{` opens children, except inside `tag(` … `)`,
+   where `{src}` is the shorthand for `src={src}`: `img({src} {alt})`.
 6. A newline ends an element head. For multi-line attributes use `tag(` ... `)`,
    with no space before `(`.
 7. Blocks: `if c { } else if d { } else { }`,
@@ -58,6 +59,7 @@
 | `<input bind:value={v} />`               | `input bind:value={v}`               |
 | `<li><a href="/">Home</a></li>`          | `li > a href=/ 'Home'`               |
 | `<Card {...props} />`                    | `Card {...props}`                    |
+| `<img {src} {alt} />`                    | `img({src} {alt})`                   |
 | `<div {@attach tip(x)}>…</div>`          | `div {@attach tip(x)} { … }`         |
 | `{#if a}…{:else}…{/if}`                  | `if a { … } else { … }`              |
 | `{#each xs as x (x.id)}…{/each}`         | `each xs as x (x.id) { … }`          |
@@ -148,6 +150,7 @@ Eleventy: `addPlugin(braceml)` from `@braceml/eleventy`, and a layout prints the
 ## Common mistakes
 
 - An unquoted text or expression child (`p {x}`). Quote it: `p '{x}'`.
+- Svelte's attribute shorthand outside a group (`img {src}`). Write `img({src})` or `img src={src}`.
 - Two bodies on one element (`p 'a' { }`). Use a children block with two text nodes.
 - A dot inside a selector class (`.w-1.5`). Use `class="w-1.5"`.
 - The same attribute twice (`a#home id=x`, two `class=`). Each name may appear once;
