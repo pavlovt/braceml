@@ -8,7 +8,8 @@ Svelte and then compiling that with `svelte/compiler`. All of them are done.
 Sections 5–11 are the next work, for every target: open bugs, migrating existing projects,
 editor support, a review of the other targets, class values that mean the same everywhere,
 and the Prettier plugin. Sections 12–15 are what the review in section 9 found for Vue,
-Angular, React and the server renderer.
+Angular, React and the server renderer. Sections 16 and 17 take two ideas from Jetpack Compose,
+where BraceML's nested-block syntax came from: `@Preview` and declared parameters with defaults.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -677,6 +678,98 @@ the data nor in the globals, on by default in development.
 `@debug x` prints nothing on the server. Svelte's server output logs the values, so print
 `console.log({ x })` here too.
 
+## 16. Previews
+
+In Compose, `@Preview` renders one composable with sample arguments in the editor, without
+running the app. In BraceML, seeing a component means running the app and navigating to a
+page that uses it. The html target already renders a template from data
+(`compileHtmlFile`), so a preview needs no new compiler, only a way to run it.
+
+### 16.1 `braceml preview`
+
+```
+braceml preview src/Card.braceml [--data card.json] [--components <dir>] [--css <file>]
+```
+
+Renders the file with the html target, serves it on a local port and reloads the page when the
+file, its data, a component it uses or the CSS changes. Without `--data`, it reads a sibling
+`Card.preview.json` when there is one. The JSON is an object of props, or an array of objects,
+which renders the template once per entry, one under another, as Compose shows several
+`@Preview` functions side by side. `--css` links the project's stylesheet, so Tailwind
+classes show (the Tailwind build is the user's own `--watch`).
+
+What the server renderer rejects today has to work in a preview, because a `.svelte`, `.vue` or
+`.tsx` template has event handlers and bindings. A `preview` compile option drops them
+instead: event attributes, `bind:`, `use:`, `{@attach}`, `transition:` and `animate:` are
+left out, `bind:value={v}` prints `value` from the data, and an upper-case tag that has no
+file prints a dashed box with its name and its children. Embedded templates
+(`<template lang="braceml">` in `.svelte`, `.vue` and `.astro`, `braceml` tagged templates)
+are previewed by name: `braceml preview src/App.vue`.
+
+Touches: cli, html (the `preview` option). Fixtures: `preview-drops-handlers`,
+`preview-missing-component`, rendered with sample data.
+
+### 16.2 A preview panel in VS Code
+
+A "BraceML: Open Preview" command shows the same page beside the editor for the active file,
+updated as you type, with the data file found as in 16.1. The extension runs the preview
+server from 16.1 instead of rendering itself. A preview of a Svelte, Vue or React component
+shows its markup, not its behavior; the panel says so in a line at the top.
+
+### 16.3 Sample data in the template (needs agreement)
+
+Compose keeps a preview next to the composable. A `preview` block could do the same:
+
+```
+preview {
+  title = 'Laptop'
+  price = 999
+}
+```
+
+Every target drops it, and `braceml preview` uses it when there is no data file. This is a
+language change (spec, grammar, fmt, LS), so 16.1 ships with data files only, and this waits
+until the files have been used for a while.
+
+## 17. Declared props
+
+A composable states what it takes: `fun Card(title: String, subtitle: String = "")`. A
+component file for the html target, such as `views/Card.braceml`, reads whatever attributes
+arrive: a misspelled name prints nothing (15.3), there is no place for a default, a caller
+can't be checked, and the language server can't complete `Card`'s attributes.
+
+```
+@props title, subtitle = '', items = [], ...rest
+article {
+  h2 '{title}'
+  if subtitle {
+    p '{subtitle}'
+  }
+}
+```
+
+`@props` runs to the end of the line, like the other special tags, and has to be the first
+node in the file. It is a destructuring pattern without the braces: defaults are expressions,
+and `...rest` collects the other attributes (for `div {...rest}`). `children` is always
+available and is not listed.
+
+- **html and server:** the render function destructures its data with the pattern. A name in
+  the template that is neither a prop, a global nor a local becomes a compile error, which is
+  15.3 done statically for component files. A caller that passes an attribute the component
+  doesn't declare is an error too, unless the component has `...rest`. A file without
+  `@props` keeps today's behavior.
+- **svelte, react, vue, angular, astro:** an error that names the framework's own place for
+  props (`$props()` in `<script>`, the function's parameters, `defineProps`, `input()`,
+  `Astro.props`). These targets already declare props, and two declarations would disagree.
+- **LS:** completes attributes on `Card` from `Card.braceml`'s `@props`, shows the defaults in
+  the hover, and goes to the declaration. **fmt** keeps the line as written. **grammar**
+  highlights `@props` like `@const`.
+- **16:** `braceml preview` uses the defaults for props missing from the sample data.
+
+Typed props (`title: string`) would follow `snippet`'s typed parameters later, for `braceml
+check` on server views. Fixtures: `html-props`, `html-props-defaults`, `html-props-rest`, and
+errors for an unknown name, an undeclared attribute and `@props` in another target.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -699,4 +792,6 @@ the data nor in the globals, on by default in development.
 10. The bugs first: 12.1 and 14.1 (`each` over iterables, done), then 15.1, 14.3, 13.2 and 15.4,
     which are small. 13.1 (`@defer`), 12.2, 15.2 and 15.3 change the language or an API, so
     they need agreement first. 14.2 is a warning only.
-11. 8 last.
+11. 16.1, then 16.2. 17 with 15.3, after the syntax is agreed; then 16.3, if the data files
+    leave a need for it.
+12. 8 last.

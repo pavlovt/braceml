@@ -9,6 +9,15 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md) and
 [language-server](packages/language-server/CHANGELOG.md).
 
+## Unreleased
+
+### Docs
+
+- `docs/roadmap.md` sections 16 and 17 take two ideas from Jetpack Compose: previews (`braceml preview`, which
+  renders a template with sample data and reloads on change, then a VS Code preview panel and maybe a `preview`
+  block later) and `@props` for html-target component files, with defaults, `...rest` and checked names and
+  attributes.
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
