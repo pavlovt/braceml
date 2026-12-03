@@ -12,7 +12,7 @@ Angular, React and the server renderer. Sections 16 and 17 take two ideas from J
 where BraceML's nested-block syntax came from: `@Preview` and declared parameters with defaults.
 Sections 18–21 came from a review of what is still missing: inline markup in text, selector
 classes with Tailwind, and source maps from the CLI and inside an element. Section 22 adds
-backticks as a quote form for text.
+backticks as a quote form for text, and section 23 is a bug in the parser.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -947,6 +947,33 @@ plugin's embedded templates (a backtick inside `` braceml`…` `` must stay esca
 escaped and language-named backtick text in every target; the `${x}` error; a React component
 whose template has `` \` ``.
 
+## 23. An empty spread `{...}` (bug)
+
+A children block whose first line is a bare `...`, as a placeholder in an example, compiles to
+an element with no children and no error:
+
+```
+ul {
+  ...
+}
+```
+
+The head check for the Svelte form `{...props}` (`parser.ts`, `/^\{\s*\.\.\./`) matches, reads
+the whole braced block as the spread and strips the `...`, which leaves an empty expression.
+Children after the `...` are worse: `ul {` / `...` / `li 'a'` / `}` becomes a spread of the
+expression `li 'a'`, which fails later in the target's compiler or not at all.
+The bare form `...` already reports "Expected an expression after '...'"; the braced form
+should report the same. A `{...}` with nothing after the dots then fails with that message at
+the `...`.
+
+Touches: core parser. The check should also match only when the `...` is on the same line as the `{` (spaces, no
+newline between them). A block whose first line is `...` is then a children block, and the
+`...` in it reports the error above.
+
+Tests: `ul {` / `...` / `}`, the same with `li 'a'` after the dots, and `Card {...}` are
+errors, and
+`Card {...props}`, `Card { ...props }` still parse as spreads.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -978,3 +1005,4 @@ whose template has `` \` ``.
     leave a need for it.
 15. 20, then 21.
 16. 22, which is small and agreed; it can go into any minor release.
+17. 23 is a bug fix, so it can go into the next patch release.

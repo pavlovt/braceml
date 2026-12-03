@@ -24,6 +24,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `docs/roadmap.md` section 22 (agreed): backticks as a third quote form for text, `` `…` `` on one line and one
   backtick for multi-line text with the rules of `'''`. Inside a React `` braceml`…` `` template it is written
   `` \` ``, or the text uses `'''`.
+- `docs/roadmap.md` section 23: a bug where a children block that starts with a bare `...` is read as an empty
+  `{...}` spread, so the element loses its children (or spreads them as an expression) with no error; it
+  should be the same error as a bare `...`.
 
 ## [0.5.0] - 2026-11-29
 
