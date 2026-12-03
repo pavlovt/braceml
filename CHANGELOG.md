@@ -17,6 +17,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   renders a template with sample data and reloads on change, then a VS Code preview panel and maybe a `preview`
   block later) and `@props` for html-target component files, with defaults, `...rest` and checked names and
   attributes.
+- `docs/roadmap.md` sections 18–21: inline markup in text (agreed: Markdown in `md` text, with children on one
+  line for the rest, chosen over Pug-style `#[…]`), selector classes found by Tailwind, source maps from
+  `braceml build`, and source maps to the column of an expression. Migrating a project and other editors move up
+  in the order.
 
 ## [0.5.0] - 2026-11-29
 

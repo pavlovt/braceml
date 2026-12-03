@@ -10,6 +10,8 @@ editor support, a review of the other targets, class values that mean the same e
 and the Prettier plugin. Sections 12–15 are what the review in section 9 found for Vue,
 Angular, React and the server renderer. Sections 16 and 17 take two ideas from Jetpack Compose,
 where BraceML's nested-block syntax came from: `@Preview` and declared parameters with defaults.
+Sections 18–21 came from a review of what is still missing: inline markup in text, selector
+classes with Tailwind, and source maps from the CLI and inside an element.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -770,6 +772,140 @@ Typed props (`title: string`) would follow `snippet`'s typed parameters later, f
 check` on server views. Fixtures: `html-props`, `html-props-defaults`, `html-props-rest`, and
 errors for an unknown name, an undeclared attribute and `@props` in another target.
 
+## 18. Inline markup in text
+
+A sentence with one `strong` in it takes four lines, as the cookbook shows:
+
+```
+p {
+  'No closing tags, and '
+  strong 'text is always quoted'
+  '.'
+}
+```
+
+That is fine for app UI and slow for prose: docs, blog posts, marketing pages and CMS
+content, where links, `em`, `code` and `kbd` sit in the middle of sentences. Two forms
+already compile in every target, and neither is documented as the answer:
+
+- Children on one line: `p { 'No closing tags, and ' strong 'text is always quoted' '.' }`.
+  The parser accepts it and the targets print the same output as the four lines above.
+- Raw HTML in the text (section 3): `p 'See <a href="/docs">the docs</a>.'`. Nothing checks
+  the tags, `class` stays `class` in the react target (React warns), and a component can't
+  be used this way.
+
+Three ways to do better:
+
+### 18.1 Markdown in `md` text (agreed)
+
+The `md` prefix (section 3.2) already says that a text is Markdown, but only to editors. It
+would also compile it: inline Markdown becomes element nodes in the parser, so every target
+prints them with no change to the printers.
+
+```
+p md'No closing tags, and **text is always quoted**.'
+p md'Read the [getting started guide](/docs/start) or run `braceml init`.'
+p md'Signed in as **{user.name}**. [Your profile](/u/{user.id})'
+li md'Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to *save*.'
+```
+
+```html
+<p>No closing tags, and <strong>text is always quoted</strong>.</p>
+<p>Read the <a href="/docs/start">getting started guide</a> or run <code>braceml init</code>.</p>
+<p>Signed in as <strong>{user.name}</strong>. <a href="/u/{user.id}">Your profile</a></p>
+<li>Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to <em>save</em>.</li>
+```
+
+- **Inline, in every quote form:** `**strong**`, `*em*` and `_em_`, `` `code` ``,
+  `[text](url)` and `[text](url "title")`, `~~del~~`, and `\` escapes for the markers. HTML
+  tags and entities pass through as in other text, which covers `kbd`, `mark` and `sub`.
+- **Blocks, only in `md'''`:** blank lines separate paragraphs (`p`), and `#` headings,
+  `-` / `1.` lists, `>` quotes and fenced code blocks become their elements, so a whole
+  article can live in one text. Phase 2: inline first, blocks after it has been used.
+- `{expr}` stays an expression, also in a link URL. Inside a code span, braces are
+  literal, as Markdown readers expect: `` md'Write `{x}` in text' `` prints `{x}`
+  escaped in each target.
+- A class or an event handler on an inline element is out of scope. Style Markdown output
+  from its parent (Tailwind's `prose`), and use 18.3 for anything else.
+- The parser for this subset is small enough to write in core, so no dependency is added.
+  Full CommonMark (reference links, nested lists, tables) is not the goal; a `md'''` text that
+  needs it is an `@html` of rendered Markdown.
+- **Changed:** a `md` text that contains `*`, `_`, `` ` `` or `[` today prints them literally.
+  After this they are Markdown, which is what the prefix claims. Note it in the changelog.
+
+Touches: parser (a TextNode with `lang: 'md'` becomes nodes), docs, llms.txt. **fmt** keeps the
+text as written. **LS** and **grammar** already highlight it as Markdown. Fixtures:
+`md-inline`, `md-inline-expressions`, `md-code-span-braces`, `md-escapes`, then `md-blocks`.
+
+### 18.2 Inline elements: `#[…]`, as in Pug
+
+Any BraceML element inside a text, with its full head:
+
+```
+p 'No closing tags, and #[strong 'text is always quoted'].'
+p 'Read the #[a.link href=/docs/start 'getting started guide'] first.'
+p 'Hello #[Badge tone=info '{user.role}'], welcome back.'
+```
+
+It can do everything an element can (classes, events, components, `{expr}`), and it is
+one rule for every target. The costs: a second syntax inside strings, quotes nested in
+quotes, and `#[` taking a meaning in text that was plain characters until now. It reads worse
+than Markdown for the common cases (bold, links, code).
+
+### 18.3 Documenting one-line children
+
+No language change: document `p { 'a ' strong 'b' '.' }` in the cookbook and llms.txt, and
+make the formatter keep a block of only texts and one-line elements on one line, where today it
+would split it into one node per line. It covers what 18.1 can't (a class, a component, an
+event in the middle of a sentence) and costs only the formatter rule.
+
+### Decision
+
+Agreed: 18.1 and 18.3 together. Markdown is what people already write for prose, it is the shortest
+form for bold, links and code, and the `md` prefix already exists and is highlighted. 18.3
+handles the rest with syntax that is already there. 18.2 is the most powerful, but a second
+element syntax inside strings is a lot of language for the cases Markdown doesn't cover.
+
+## 19. Selector classes with Tailwind
+
+`.card.flex.gap-2` is BraceML's shortest form for classes, and the docs tell Tailwind users
+not to use it (cookbook, "Tailwind"), because Tailwind's scanner doesn't read selector classes.
+So in a Tailwind project, which is most new projects, the shorthand goes unused.
+
+First check what Tailwind 4's scanner gets from a `.braceml` file and a
+`<template lang="braceml">` block today; it splits source on characters that can't be in a
+class, and may already find some of them. For the rest, the build writes the classes it found:
+
+- The Vite plugins and `braceml build` collect every selector class and every literal string
+  in `class=` while compiling, and write them to one generated file (`.braceml/classes.txt`)
+  that the user's CSS names with `@source "../.braceml/classes.txt";`.
+- `braceml classes src` writes the same file without building, for setups that compile
+  `.svelte` files with the Svelte preprocessor.
+
+A class with a dot (`w-1.5`) still needs `class=`, as rule 2.1 says. Touches: cli, the Vite
+plugins (react, vue, svelte, astro), docs. Tests: a Tailwind 4 build of a fixture that uses only
+selector classes, checked for each class in the CSS.
+
+## 20. Source maps from the CLI
+
+The Svelte preprocessor and the React Vite plugin return source maps; `braceml build` writes
+none. For Angular this matters most, because the `x.component.html` that the app loads is the
+CLI's output, and an Angular template error points at a file nobody edits.
+
+`braceml build --source-map` writes `x.component.html.map` next to each output and adds no
+comment to the HTML (Angular would print it). `braceml check` already maps errors back; this is
+for the Angular dev server and browser tools, and for html-target files served as is. Touches:
+cli, docs. Test: a mapped position in a built file.
+
+## 21. Source maps inside an element
+
+Maps are accurate to the line and the start of the element (language.md, "Source maps"), so an
+error in `onclick={() => save(item.id)}` points at `button`, not at `item`. Map every attribute
+value and every `{expr}` in text to its column. `sourceCursor` in the printer already finds the
+source offset of the text it copies, so the start is to hand. `braceml check` errors and stack traces then point at the expression. Touches: core
+printer, the react printer, `sourcemap.ts`. Tests: the mapped column of an attribute
+expression and of an expression in the middle of a text, for each target that returns maps.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -792,6 +928,11 @@ errors for an unknown name, an undeclared attribute and `@props` in another targ
 10. The bugs first: 12.1 and 14.1 (`each` over iterables, done), then 15.1, 14.3, 13.2 and 15.4,
     which are small. 13.1 (`@defer`), 12.2, 15.2 and 15.3 change the language or an API, so
     they need agreement first. 14.2 is a warning only.
-11. 16.1, then 16.2. 17 with 15.3, after the syntax is agreed; then 16.3, if the data files
+11. 6 (migrating a project) next, before 16 and 17: it is the biggest barrier to adoption,
+    while previews and props help people who already use BraceML.
+12. 18.3 and 19, which change no syntax; then 18.1 inline (agreed), and
+    18.1 blocks after it has been used.
+13. 8, with tree-sitter first: outside VS Code every example is plain text today.
+14. 16.1, then 16.2. 17 with 15.3, after the syntax is agreed; then 16.3, if the data files
     leave a need for it.
-12. 8 last.
+15. 20, then 21.
