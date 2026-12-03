@@ -21,6 +21,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   line for the rest, chosen over Pug-style `#[…]`), selector classes found by Tailwind, source maps from
   `braceml build`, and source maps to the column of an expression. Migrating a project and other editors move up
   in the order.
+- `docs/roadmap.md` section 22 (agreed): backticks as a third quote form for text, `` `…` `` on one line and one
+  backtick for multi-line text with the rules of `'''`. Inside a React `` braceml`…` `` template it is written
+  `` \` ``, or the text uses `'''`.
 
 ## [0.5.0] - 2026-11-29
 

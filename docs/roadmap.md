@@ -11,7 +11,8 @@ and the Prettier plugin. Sections 12–15 are what the review in section 9 found
 Angular, React and the server renderer. Sections 16 and 17 take two ideas from Jetpack Compose,
 where BraceML's nested-block syntax came from: `@Preview` and declared parameters with defaults.
 Sections 18–21 came from a review of what is still missing: inline markup in text, selector
-classes with Tailwind, and source maps from the CLI and inside an element.
+classes with Tailwind, and source maps from the CLI and inside an element. Section 22 adds
+backticks as a quote form for text.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -232,8 +233,9 @@ None of them is an HTML attribute, and the formatter prints `p js 'a = 1'`, whic
 its meaning (an attribute, then text), so only unformatted templates are affected. A
 component prop with one of these names must be written with a space or a value.
 
-Backticks (``js`…` ``) aren't planned: in a .jsx or .tsx file the template is a
-``braceml`…` `` tagged template, which ends at the first backtick.
+Backticks (``js`…` ``) were left out at first, because in a .jsx or .tsx file the template
+is a ``braceml`…` `` tagged template, which ends at the first backtick. Section 22 adds them,
+with `` \` `` or `'''` in React files.
 
 This is a syntax change: update docs/language.md and docs/llms.txt, add a fixture, then the
 parser; the grammar embeds `text.html.basic`, `source.js` and `text.html.markdown`, keeping
@@ -906,6 +908,45 @@ source offset of the text it copies, so the start is to hand. `braceml check` er
 printer, the react printer, `sourcemap.ts`. Tests: the mapped column of an attribute
 expression and of an expression in the middle of a text, for each target that returns maps.
 
+## 22. Backtick text (agreed)
+
+`` `…` `` becomes a third quote form for text, next to `'…'` and `"…"`. It needs no escape for
+either of the other quotes, so `` p `Don't say "no"` `` works as it is, and one backtick
+also opens a multi-line text, as in JavaScript, instead of a triple quote:
+
+```
+p `Don't say "no"`
+pre > code js`
+  const x = 1
+  if (x) run()
+  `
+```
+
+- On one line it is text like `'…'`: `{expr}` is an expression, `` \` `` is a backtick and
+  `\\` a backslash. Quotes inside a balanced `{…}` are JavaScript's, as in section 5.2.
+- A backtick at the end of a line opens a multi-line text, with the rules of `'''` (language.md
+  3.1): the text starts on the next line, the closing backtick goes on its own line, and its
+  indentation is removed from every line. There is no triple-backtick form.
+- `${x}` in backtick text is an error that suggests `{x}`. Without it, a habit from JavaScript
+  prints a `$` and then the value.
+- A language name works before it: ``js`…` ``, ``md`…` ``, ``html`…` `` (section 4.5).
+- It works wherever a text can go: as a node, as an element's body and after `>`. Attribute
+  values stay `'…'` and `"…"`.
+- In a .jsx or .tsx file the template is a `` braceml`…` `` tagged template, so a backtick is
+  written `` \` `` there, or the text uses `'''` instead. The React Vite plugin already turns `` \` `` back into a backtick
+  (`vite.ts`), so this needs no change, only a note in react.md. The runtime `braceml` tag
+  must do the same; check it.
+
+Today ``p `hi` `` parses as an attribute named `` `hi` ``, which no browser accepts, so no
+working template changes meaning.
+
+Touches: core parser (the text parser and every check for where a text can start), fmt (keeps
+the backticks as written; moves a multi-line text as it moves `'''`), LS, grammar, the Prettier
+plugin's embedded templates (a backtick inside `` braceml`…` `` must stay escaped), docs
+(language.md 3 and 3.1, react.md, llms.txt). Tests: a fixture with one-line, multi-line,
+escaped and language-named backtick text in every target; the `${x}` error; a React component
+whose template has `` \` ``.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -936,3 +977,4 @@ expression and of an expression in the middle of a text, for each target that re
 14. 16.1, then 16.2. 17 with 15.3, after the syntax is agreed; then 16.3, if the data files
     leave a need for it.
 15. 20, then 21.
+16. 22, which is small and agreed; it can go into any minor release.
