@@ -12,7 +12,8 @@ Angular, React and the server renderer. Sections 16 and 17 take two ideas from J
 where BraceML's nested-block syntax came from: `@Preview` and declared parameters with defaults.
 Sections 18–21 came from a review of what is still missing: inline markup in text, selector
 classes with Tailwind, and source maps from the CLI and inside an element. Section 22 adds
-backticks as a quote form for text, and section 23 is a bug in the parser.
+backticks as a quote form for text, and section 23 is a bug in the parser. Section 24 is
+support for SvelteKit 3 next to SvelteKit 2, and three trial migrations of real apps.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -974,6 +975,85 @@ Tests: `ul {` / `...` / `}`, the same with `li 'a'` after the dots, and `Card {.
 errors, and
 `Card {...props}`, `Card { ...props }` still parse as spreads.
 
+## 24. SvelteKit 2 and 3
+
+SvelteKit 3 (October 2026) needs Node 22.17, TypeScript 6, Svelte 5.57.1, Vite 8 and
+vite-plugin-svelte 7. It removes `svelte.config.js`: the config moves into the `sveltekit()`
+plugin in `vite.config`, and options SvelteKit doesn't know are passed to vite-plugin-svelte.
+`$lib` becomes `#lib`, a `package.json` subpath import that needs the file extension.
+BraceML runs as a Svelte preprocessor, so templates don't change between the two versions.
+What changes is the project setup, `braceml check` and the upgrade itself. Both versions are
+supported for as long as SvelteKit 2 gets fixes.
+
+Today `braceml check` finds a project with no `svelte.config.js` and the generated tsconfig of
+SvelteKit 3 (`check.ts`), but nothing runs against a real SvelteKit 3 project: the only
+example, `examples/sveltekit`, uses Kit 2, vite-plugin-svelte 5 and Vite 6.
+
+### 24.1 A SvelteKit 3 example in CI
+
+Add `examples/sveltekit-3`, a copy of `examples/sveltekit` upgraded with
+`sv migrate sveltekit-3`, with `braceml()` in the `sveltekit()` options. CI builds it and runs
+`braceml check` on it, on Node 22 only (the matrix also has 20, which Kit 3 doesn't support).
+One page imports a component through `#lib`, and one has a deliberate type error in a
+template, checked the same way as in the Kit 2 example.
+
+Done when: both examples build and `braceml check` passes on both in CI.
+
+### 24.2 The config in `vite.config`
+
+Check that `sveltekit({ preprocess: [braceml(), vitePreprocess()] })` runs the preprocessor in
+dev, in the build, and for `svelte-check`, which reads the plugin options instead of
+`svelte.config.js`. If `preprocess` isn't passed through, find where it goes and record it
+here before writing the docs.
+
+Then show both setups side by side, Kit 2 and Kit 3: `docs/svelte.md` (section 2 and the
+troubleshooting note that says "Check `svelte.config.js`"), the JSDoc example in
+`packages/svelte/src/index.ts`, the `@braceml/svelte` README and `docs/llms.txt` (then
+`pnpm agents:update`). The error in `packages/cli/src/index.ts` that names only
+`svelte.config.js` mentions `vite.config` too.
+
+### 24.3 `braceml check` on SvelteKit 3
+
+Things to check on the example from 24.1, each with a test in the CLI's tests if it needs a
+fix:
+
+- `#lib/x.js` imports from the copy in `.braceml-check/` resolve to the copy, not to the
+  project's own `src/lib`, which still holds the BraceML source. The copy has its own
+  `package.json`, so it should work, but it is untested.
+- `svelte-kit sync` still exists in Kit 3 and writes the types where `check.ts` looks for them.
+- `svelte-check` in the copy doesn't run `braceml()` again from the copied `vite.config`: the
+  copy is plain Svelte already.
+
+### 24.4 Upgrading a BraceML project from Kit 2 to Kit 3
+
+`sv migrate sveltekit-3` rewrites code inside `.svelte` files, for example `$page.url` from
+`$app/stores` into `page.url`. It parses each file with `svelte/compiler`, which can't read a
+`<template lang="braceml">` block, so in a BraceML project it probably fails on those files or
+skips them. Find out which, on a copy of `examples/sveltekit` before 24.1 replaces it.
+
+If it skips them, `docs/svelte.md` gets a section on upgrading: what the migration changes in
+templates, and how to find the places it missed (`braceml check` reports `$page` once
+`$app/stores` is gone). A `braceml` step that does those rewrites itself is not planned until
+the trial migrations in 24.5 show that it is needed.
+
+### 24.5 Trial migrations
+
+Three open-source SvelteKit apps, migrated to BraceML in a private fork to find bugs. Every bug
+found becomes a fixture in `spec/fixtures/`. Each one is migrated on SvelteKit 2, then upgraded
+to SvelteKit 3, the order real users will follow. This needs section 6 for Svelte first:
+`braceml convert` reads plain HTML only. Check that each app is on Svelte 5 runes before
+starting.
+
+| app | licence | what it tests |
+|---|---|---|
+| svelte.dev (`sveltejs/svelte.dev`) | MIT | Medium size, current idioms (runes, snippets, `@render`). Its pages are prerendered, so the build before and after can be diffed. |
+| Hugging Face chat-ui | Apache-2.0 | An app: forms with `use:enhance`, load functions, streaming, Markdown through `@html`, Tailwind. |
+| Immich web (`web/` in `immich-app/immich`) | AGPL-3.0 | Hundreds of components and Playwright tests: the reliability of `braceml migrate` and the speed of `braceml check` on a large project. The fork stays private. |
+
+Done when, per app: the build passes, the app's own tests pass, `braceml check` reports
+nothing the original didn't, and for svelte.dev the prerendered HTML is the same as before,
+whitespace aside.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -1006,3 +1086,5 @@ errors, and
 15. 20, then 21.
 16. 22, which is small and agreed; it can go into any minor release.
 17. 23 is a bug fix, so it can go into the next patch release.
+18. 24.1–24.3 together, before the next minor release, so it can say it supports SvelteKit 3.
+    24.4 after them. 24.5 after 6 for Svelte, one app at a time, svelte.dev first.

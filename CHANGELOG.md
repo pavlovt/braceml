@@ -27,6 +27,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `docs/roadmap.md` section 23: a bug where a children block that starts with a bare `...` is read as an empty
   `{...}` spread, so the element loses its children (or spreads them as an expression) with no error; it
   should be the same error as a bare `...`.
+- `docs/roadmap.md` section 24: supporting SvelteKit 3 next to SvelteKit 2 (an example in CI, the config in
+  `vite.config`, `braceml check` with `#lib`, upgrading a BraceML project with `sv migrate`) and trial migrations
+  of svelte.dev, Hugging Face chat-ui and Immich web.
 
 ## [0.5.0] - 2026-11-29
 
