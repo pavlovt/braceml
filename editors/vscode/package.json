@@ -2,7 +2,7 @@
   "name": "braceml-vscode",
   "private": true,
   "displayName": "BraceML",
-  "description": "Syntax highlighting, snippets, diagnostics and completion for BraceML, including <template lang=\"braceml\"> in Svelte, Vue and Astro files",
+  "description": "Syntax highlighting, snippets, diagnostics, completion and preview for BraceML, including <template lang=\"braceml\"> in Svelte, Vue and Astro files",
   "version": "0.1.0",
   "publisher": "pavlovt",
   "license": "MIT",
@@ -134,6 +134,29 @@
         "path": "./snippets/braceml.code-snippets"
       }
     ],
+    "commands": [
+      {
+        "command": "braceml.openPreview",
+        "title": "Open Preview",
+        "category": "BraceML",
+        "icon": "$(open-preview)"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "braceml.openPreview",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(braceml|svelte|vue|astro|jsx|tsx)$/"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "braceml.openPreview",
+          "when": "resourceScheme == file && resourceLangId == braceml",
+          "group": "navigation"
+        }
+      ]
+    },
     "configuration": {
       "title": "BraceML",
       "properties": {

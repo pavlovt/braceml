@@ -3,6 +3,7 @@ import { workspace } from 'vscode';
 import type { ExtensionContext } from 'vscode';
 import { LanguageClient, TransportKind } from 'vscode-languageclient/node';
 import { provideCompletion, provideHover, watchSaves } from './forward.js';
+import { registerPreview } from './preview.js';
 
 let client: LanguageClient | undefined;
 
@@ -34,7 +35,7 @@ export function activate(context: ExtensionContext): Promise<void> {
       },
     },
   );
-  context.subscriptions.push(watchSaves());
+  context.subscriptions.push(watchSaves(), ...registerPreview());
   return client.start();
 }
 

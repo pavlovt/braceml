@@ -721,7 +721,10 @@ are previewed by name: `braceml preview src/App.vue`.
 Touches: cli, html (the `preview` option). Fixtures: `preview-drops-handlers`,
 `preview-missing-component`, rendered with sample data.
 
-### 16.2 A preview panel in VS Code
+### 16.2 A preview panel in VS Code. Done, in the next release
+
+The panel is `editors/vscode/src/preview.ts`. It was tested with a stand-in for the VS Code API;
+trying it in an Extension Development Host is still to do.
 
 A "BraceML: Open Preview" command shows the same page beside the editor for the active file,
 updated as you type, with the data file found as in 16.1. The extension runs the preview

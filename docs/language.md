@@ -366,6 +366,7 @@ upper-case tag with no `.braceml` file is drawn as a dashed box with its name an
 nothing, while reading a property of one, such as `user.name` without a `user`, is an error that
 the page shows. The template's JavaScript runs on your machine, so preview only code you trust.
 
+In VS Code, **BraceML: Open Preview** shows the same page beside the editor and renders unsaved text.
 From code, `compileHtmlFunction(source, { preview: true })` renders the same way.
 
 ### Source maps

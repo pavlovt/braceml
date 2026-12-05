@@ -10,9 +10,20 @@ Language support for [BraceML](https://github.com/pavlovt/braceml) in VS Code 1.
 - Hover help for block keywords and `@` tags
 - In `.svelte` and `.vue` files, completion and hover inside expressions, from the Svelte or Vue extension
 - Format Document
+- A preview beside the editor, updated as you type
 - Go to Definition, Find All References and Rename for snippets and `@const` names; Go to Definition for components
 - Outline (snippets, `@const`, components and ids), folding, and quick fixes for the common mistakes
 - Snippets: `if`, `ife`, `each`, `await`, `snippet`, `el`, `template-braceml`
+
+## Preview
+
+**BraceML: Open Preview** (also a button above `.braceml` files) renders the active file with the html
+target, as [`braceml preview`](https://github.com/pavlovt/braceml/blob/main/docs/language.md#previews)
+does: the data comes from `Name.preview.json` next to the file, components from its directory, and
+unsaved changes to any of them show. Run it again on another file to switch.
+
+A preview shows markup, not behavior: the script of a Svelte, Vue or React component doesn't run. The
+JavaScript in the template's expressions does, on your machine, so preview only code you trust.
 
 ## Settings
 

@@ -13,6 +13,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- vscode: **BraceML: Open Preview** shows the page of `braceml preview` beside the editor, updated as you type
+  (roadmap 16.2).
 - cli: `braceml preview <file>` renders a template with sample data from `Name.preview.json`, serves it and reloads on
   change; it also previews the templates in `.svelte`, `.vue`, `.astro` and `.jsx` files (roadmap 16.1).
 - html: a `preview` compile option that leaves out handlers and directives and draws a box for a missing component.
