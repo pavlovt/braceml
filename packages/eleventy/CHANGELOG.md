@@ -1,5 +1,14 @@
 # @braceml/eleventy
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [da01f76]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+  - @braceml/html@0.7.0
+
 ## 0.6.0
 
 ### Patch Changes

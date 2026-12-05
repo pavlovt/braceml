@@ -1,5 +1,21 @@
 # @braceml/react
 
+## 0.7.0
+
+### Minor Changes
+
+- c7058e4: In development, `Await` warns once when it gets a new promise on five renders in a row, and names `useMemo`.
+- 87ccd94: **Breaking:** text in `script` and `style` is printed as it is: `{expr}` there is no longer an expression. To put a value in, use `@html` or a data attribute.
+
+### Patch Changes
+
+- 15b4488: Source maps of the react and astro targets point at the column of each expression, and the react plugin no longer shifts positions after an escaped backtick. `@braceml/core` exports `markCopy`.
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+  - @braceml/core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

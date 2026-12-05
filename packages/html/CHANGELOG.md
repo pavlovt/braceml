@@ -1,5 +1,21 @@
 # @braceml/html
 
+## 0.7.0
+
+### Minor Changes
+
+- da01f76: `braceml preview <file>` shows a template with sample data in a browser and reloads it on change. `@braceml/html` has a `preview` compile option for it, which leaves out handlers and directives.
+- b6415fb: `@props` declares what a component file takes in the html target and server rendering.
+- 87ccd94: **Breaking:** text in `script` and `style` is printed as it is: `{expr}` there is no longer an expression. To put a value in, use `@html` or a data attribute.
+
+### Patch Changes
+
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+  - @braceml/core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

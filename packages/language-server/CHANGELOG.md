@@ -1,5 +1,25 @@
 # @braceml/language-server
 
+## 0.7.0
+
+### Minor Changes
+
+- f2066b3: `defer` blocks, with `placeholder`, `loading` and `error` branches, for the angular target.
+- b6415fb: `@props` declares what a component file takes in the html target and server rendering.
+
+### Patch Changes
+
+- Updated dependencies [c7058e4]
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+- Updated dependencies [153160a]
+  - @braceml/react@0.7.0
+  - @braceml/core@0.7.0
+  - @braceml/astro@0.7.0
+  - @braceml/vue@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

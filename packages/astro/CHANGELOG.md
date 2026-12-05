@@ -1,5 +1,22 @@
 # @braceml/astro
 
+## 0.7.0
+
+### Minor Changes
+
+- 87ccd94: **Breaking:** text in `script` and `style` is printed as it is: `{expr}` there is no longer an expression. To put a value in, use `@html` or a data attribute.
+
+### Patch Changes
+
+- 15b4488: Source maps of the react and astro targets point at the column of each expression, and the react plugin no longer shifts positions after an escaped backtick. `@braceml/core` exports `markCopy`.
+- Updated dependencies [c7058e4]
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+  - @braceml/react@0.7.0
+  - @braceml/core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes
