@@ -1,5 +1,21 @@
 # @braceml/core
 
+## 0.6.0
+
+### Minor Changes
+
+- fae71bb: Backtick text: `` `…` `` is a third quote form that needs no escape for either other quote, and a backtick at the end of a line opens a multi-line text like `'''`. `${x}` is an error that suggests `{x}`. The formatter reads a JSX template without its backtick escapes and writes them back.
+- db66de4: `braceml classes [dir] [-o file] [--watch]` writes every class the BraceML templates under a folder use to `.braceml/classes.txt`, for Tailwind's `@source`, because Tailwind reads only the last class of a selector chain such as `.card.flex.gap-2`. `@braceml/core` exports `classNames(text, kind)`.
+- de9679a: The formatter keeps a children block that was written on one line, such as `p { 'a ' strong 'b' '.' }`, on one line when it holds only texts and elements that print on one line and fits the width.
+- b306d55: Inline Markdown in `md` text: `**strong**`, `*em*`, `_em_`, code spans, `[text](url "title")` and `~~del~~` compile to elements in every target. `{expr}` stays an expression and braces in a code span are literal. A `md` text that contains `*`, `_`, a backtick or `[` now reads them as Markdown; escape a marker with a backslash to keep it. The formatter and the language server keep the text as written.
+- 3aac202: Fixes from converting svelte.dev, chat-ui and Immich. Core: a `//` or `/* */` comment inside an `{expression}` no longer has its apostrophes read as a string, `then { default: Map } {` and `catch { message } {` take a destructuring pattern, the svelte target keeps a `class` that is written after a spread after it (it used to move before the spread, which changed which value won), and `marquee`, `center`, `font` and a few other obsolete tags are known. Convert: a special tag that Svelte wrote over several lines is joined into one line, sibling components are no longer put on one line, and the comparison ignores comment layout, an empty `class=""` and an empty pending part. Cli: `braceml migrate` says when a file is left because text sits right against an element, and names a lower-case component (`<data.component>`) a `{const x = $derived()}` declaration and `<enhanced:img>` (read by its plugin before preprocessing) as unsupported.
+- 1ed7b91: `braceml({ classes: true })` in the React, Vue and Astro Vite plugins writes the classes the templates use to `.braceml/classes.txt` when a build starts and when a template changes, for Tailwind's `@source`. `@braceml/core/node` exports `collectClasses`, `writeClasses` and `classListHooks`.
+
+### Patch Changes
+
+- 46c8bb2: `@braceml/convert/svelte` exports `svelteToBraceml(source)`, which converts the markup of a .svelte file to a `<template lang="braceml">` block, and `sameSvelteMarkup(a, b)`, which compares two files' markup. `svelte` is an optional peer dependency. The formatter no longer adds spaces to a one-line children block inside an embedded template.
+- 46cae73: A children block whose first line is a bare `...` is an error ("Expected an expression after '...'") instead of an element with no children, and children after the `...` are no longer read as a spread. `{...}` with nothing after the dots reports the same error.
+
 ## 0.5.0
 
 ### Minor Changes

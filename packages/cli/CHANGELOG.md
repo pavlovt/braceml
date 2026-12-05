@@ -1,5 +1,38 @@
 # @braceml/cli
 
+## 0.6.0
+
+### Minor Changes
+
+- db66de4: `braceml classes [dir] [-o file] [--watch]` writes every class the BraceML templates under a folder use to `.braceml/classes.txt`, for Tailwind's `@source`, because Tailwind reads only the last class of a selector chain such as `.card.flex.gap-2`. `@braceml/core` exports `classNames(text, kind)`.
+- ac65c60: `braceml migrate [dir] [--dry-run]` converts the `.svelte` files of a Svelte project to BraceML in place. A file is written only when the BraceML compiles back to the same markup; the others are listed with a reason. It refuses a working tree with uncommitted changes and prints the setup steps instead of editing the configuration.
+- 3aac202: Fixes from converting svelte.dev, chat-ui and Immich. Core: a `//` or `/* */` comment inside an `{expression}` no longer has its apostrophes read as a string, `then { default: Map } {` and `catch { message } {` take a destructuring pattern, the svelte target keeps a `class` that is written after a spread after it (it used to move before the spread, which changed which value won), and `marquee`, `center`, `font` and a few other obsolete tags are known. Convert: a special tag that Svelte wrote over several lines is joined into one line, sibling components are no longer put on one line, and the comparison ignores comment layout, an empty `class=""` and an empty pending part. Cli: `braceml migrate` says when a file is left because text sits right against an element, and names a lower-case component (`<data.component>`) a `{const x = $derived()}` declaration and `<enhanced:img>` (read by its plugin before preprocessing) as unsupported.
+
+### Patch Changes
+
+- 5f537cb: Document the setup for SvelteKit 3, where `preprocess` goes to the `sveltekit()` plugin in `vite.config`.
+- Updated dependencies [e1801b7]
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [34ee30e]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+- Updated dependencies [a30deef]
+- Updated dependencies [5f537cb]
+- Updated dependencies [b2a9cbd]
+  - @braceml/angular@0.6.0
+  - @braceml/core@0.6.0
+  - @braceml/convert@0.6.0
+  - @braceml/html@0.6.0
+  - @braceml/react@0.6.0
+  - @braceml/vue@0.6.0
+  - @braceml/astro@0.6.0
+  - @braceml/svelte@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,5 +1,29 @@
 # @braceml/language-server
 
+## 0.6.0
+
+### Minor Changes
+
+- fae71bb: Backtick text: `` `…` `` is a third quote form that needs no escape for either other quote, and a backtick at the end of a line opens a multi-line text like `'''`. `${x}` is an error that suggests `{x}`. The formatter reads a JSX template without its backtick escapes and writes them back.
+
+### Patch Changes
+
+- b63f0b7: Comments inside an {expression} are skipped when finding the cursor's context, so an apostrophe in one no longer reads as an unterminated string.
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+- Updated dependencies [a30deef]
+- Updated dependencies [b2a9cbd]
+  - @braceml/core@0.6.0
+  - @braceml/react@0.6.0
+  - @braceml/vue@0.6.0
+  - @braceml/astro@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

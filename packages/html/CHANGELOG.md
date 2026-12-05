@@ -1,5 +1,23 @@
 # @braceml/html
 
+## 0.6.0
+
+### Minor Changes
+
+- 34ee30e: `svelte:element this={tag}` renders in the server renderer. The tag name is read from the data and checked when the page renders (letters, digits and hyphens), and a void element gets no closing tag.
+
+### Patch Changes
+
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+  - @braceml/core@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

@@ -1,6 +1,6 @@
 {
   "name": "@braceml/astro",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "BraceML for Astro: integration, Vite plugin and compiler for .astro components",
   "keywords": [
     "braceml",
