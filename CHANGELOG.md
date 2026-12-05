@@ -11,6 +11,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Added
+
+- react: in development, `Await` warns once when it gets a new promise on five renders in a row, which is what
+  `await load() { }` does, and names `useMemo` (roadmap 14.2).
+
 ### Docs
 
 - svelte: `docs/svelte.md` says how to upgrade a BraceML project from SvelteKit 2 to 3. `sv migrate sveltekit-3`

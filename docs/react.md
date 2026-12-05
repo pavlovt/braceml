@@ -133,7 +133,9 @@ Table rows={users} {
 
 `await` uses the small `Await` component from `@braceml/react`. It waits in an effect, so it
 shows the pending state during server rendering. Create the promise outside the render, for
-example with `useMemo`, or it starts again on every render.
+example with `useMemo`, or it starts again on every render. In development, `Await` warns when it
+gets a new promise on five renders in a row. A promise that really does change that often, such
+as one request for each key typed, gets the same warning.
 
 `svelte:element this={tag}` is a dynamic tag. JSX needs a capitalized name for one, so it is printed
 as `(($Tag) => <$Tag …>…</$Tag>)(tag)`.

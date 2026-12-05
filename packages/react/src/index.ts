@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 /**
@@ -25,8 +25,41 @@ type AwaitState<T> =
   | { promise: unknown; status: 'resolved'; value: T }
   | { promise: unknown; status: 'rejected'; error: unknown };
 
+/** bundlers replace `process.env.NODE_ENV`; where nothing defines `process`, don't warn */
+declare const process: { env: { NODE_ENV?: string } };
+function isDevelopment(): boolean {
+  try {
+    return process.env.NODE_ENV !== 'production';
+  } catch {
+    return false;
+  }
+}
+
+/** how many renders in a row with a new promise before `Await` warns */
+const NEW_PROMISES = 5;
+
+/** Warns once when the renders of an `Await` keep passing it a promise it hasn't seen. */
+function useNewPromiseWarning(props: { promise: unknown }): void {
+  const seen = useRef({ props, count: 0, warned: false });
+  useEffect(() => {
+    const last = seen.current;
+    // the same props: Await rendered for its own state, or StrictMode ran the effect again
+    if (last.props === props) return;
+    last.count = last.props.promise === props.promise ? 0 : last.count + 1;
+    last.props = props;
+    if (last.count < NEW_PROMISES || last.warned || !isDevelopment()) return;
+    last.warned = true;
+    console.warn(
+      `BraceML: an await block got a new promise on ${NEW_PROMISES} renders in a row, and starts again each time. ` +
+        'If the promise is created during the render, create it outside it, for example with useMemo.',
+    );
+  });
+}
+
 /** Renders an `await` block. The compiler generates this component. */
-export function Await<T>({ promise, pending = null, resolved, rejected }: AwaitProps<T>): ReactNode {
+export function Await<T>(props: AwaitProps<T>): ReactNode {
+  const { promise, pending = null, resolved, rejected } = props;
+  useNewPromiseWarning(props);
   const [state, setState] = useState<AwaitState<T>>({ promise, status: 'pending' });
 
   useEffect(() => {
