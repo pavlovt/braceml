@@ -353,7 +353,7 @@ names. The quick fixes hang off the diagnostics the parser already reports: an u
 element in `{…}` offers to quote it or to make it an attribute, and to use the group
 shorthand; a void element with text offers to move the text onto its own line.
 
-## 8. Other editors
+## 8. Other editors. Done, in the next release (GitHub linguist comes later)
 
 Only VS Code has a grammar. A tree-sitter grammar (`tree-sitter-braceml`) would give
 highlighting and folding in Neovim, Helix and Zed, and the language server already works

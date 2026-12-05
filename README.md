@@ -213,6 +213,7 @@ roughly what Sass is to SCSS.
 | [`@braceml/prettier-plugin`](packages/prettier-plugin) | Format BraceML with Prettier, in `.braceml` files and in templates in other files, with Tailwind class sorting |
 | [`@braceml/language-server`](packages/language-server) | Diagnostics, completion and hover for any LSP editor |
 | [VS Code extension](editors/vscode) | Highlighting, snippets and the language server |
+| [Other editors](docs/editors.md) | A tree-sitter grammar, a Zed extension, and Neovim and Helix setup |
 
 ## Use with SvelteKit
 
