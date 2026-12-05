@@ -344,6 +344,30 @@ It doesn't edit your configuration. When it has converted files it prints what t
 Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, a `<script>` between
 the markup, `each` without `as`, and Vue, Angular and React projects.
 
+### Previews
+
+```sh
+npx braceml preview src/Card.braceml                      # reads src/Card.preview.json
+npx braceml preview src/Card.braceml --data phones.json --css dist/app.css
+npx braceml preview src/App.vue                           # the templates in a component file
+```
+
+`preview` renders a template with the html target and sample data, serves it on this machine and
+reloads the page when the file, its data, a component it uses or the stylesheet changes. The data
+is a JSON object of values the template reads by name, or an array of them, which renders the
+template once per entry. `Name.braceml` is looked up next to the file, or in each `--components`
+directory. `--css` puts a stylesheet in the page; with Tailwind, run its own `--watch` build and
+name the output. `--port` fixes the port.
+
+A preview shows markup, not behavior. Event handlers, `bind:`, `use:`, `{@attach}`, transitions
+and animations are left out; `bind:value` and `bind:checked` print the value from the data; an
+upper-case tag with no `.braceml` file is drawn as a dashed box with its name and children; and
+`@render` of a snippet nobody passed prints nothing. Names that aren't in the data print as
+nothing, while reading a property of one, such as `user.name` without a `user`, is an error that
+the page shows. The template's JavaScript runs on your machine, so preview only code you trust.
+
+From code, `compileHtmlFunction(source, { preview: true })` renders the same way.
+
 ### Source maps
 
 The Svelte preprocessor and the React, Vue and Astro Vite plugins return source maps, so

@@ -67,6 +67,21 @@ const RESERVED = new Set(
 
 const SVELTE_DIRECTIVE = /^(bind|use|transition|in|out|animate|on|let):/;
 
+/** the box a preview draws for a component it has no source for */
+const BOX = '<div style="border: 1px dashed #999; padding: 0.5rem; margin: 0.25rem 0">';
+
+/** In a preview, an attribute as it is rendered: null to leave it out. */
+function previewAttribute(a: Attribute): Attribute | null {
+  if (a.kind === 'spread') return a;
+  if (a.kind === 'attach') return null;
+  if (a.name === 'bind:value' || a.name === 'bind:checked') return { ...a, name: a.name.slice('bind:'.length) };
+  if (a.name === 'class' || a.name.startsWith('class:') || a.name.startsWith('style:')) return a;
+  // Svelte directives, Vue's and Angular's events, and handlers
+  if (SVELTE_DIRECTIVE.test(a.name) || /^(@|\()/.test(a.name)) return null;
+  if (a.kind === 'expression' && /^on[a-z]/i.test(a.name)) return null;
+  return a;
+}
+
 type Part = { lit: string } | { code: string };
 
 function joinParts(parts: Part[]): string {
@@ -242,6 +257,7 @@ export interface RenderCompileOptions {
   indent?: string;
   allowUnknownTags?: boolean;
   resolveComponent?: ComponentResolver;
+  preview?: boolean;
 }
 
 /** A template compiled to one function of the output: the page, or a component it uses. */
@@ -431,7 +447,11 @@ class RenderCompiler {
               this.fail(`'@render ${node.expression}' must call a snippet or function, such as '@render row(item)'`, node.loc.start);
             }
             const value = `${this.await}${this.expr(node.expression, node.loc.start)}`;
-            return this.renderAt(depth, `$$render(${value}, ${JSON.stringify(node.expression)})`);
+            const render = () => this.renderAt(depth, `$$render(${value}, ${JSON.stringify(node.expression)})`);
+            const callee = /^\s*([\p{ID_Start}_$][\p{ID_Continue}$]*)\s*(\?\.)?\s*\(/u.exec(node.expression);
+            // a preview has no caller to pass the snippets in
+            if (this.opts.preview && callee) return this.block(`if (typeof ${callee[1]} === 'function') {`, render);
+            return render();
           }
           case 'html':
             return this.line([...pad, { code: `$$str(${this.expr(node.expression, node.loc.start)})` }]);
@@ -517,6 +537,11 @@ class RenderCompiler {
 
   private printElement(el: ElementNode, depth: number): void {
     if (el.name === 'svelte:element') return this.printDynamicElement(el, depth);
+    // what these hold is shown where it is written; the others only listen to events
+    if (this.opts.preview && /^svelte:(head|boundary|fragment)$/.test(el.name)) {
+      return this.printNodes((el.children ?? []).filter((n) => n.type !== 'Snippet'), depth);
+    }
+    if (this.opts.preview && /^svelte:(window|document|body|options)$/.test(el.name)) return;
     if (el.name.startsWith('svelte:')) this.fail(`<${el.name}> is not supported by the html target`, el.loc.start);
     this.printTag(el, depth, { lit: el.name }, !el.component && VOID_ELEMENTS.has(el.name.toLowerCase()));
   }
@@ -595,7 +620,8 @@ class RenderCompiler {
     };
     if (classes.length) place(classItem);
 
-    for (const a of el.attributes) {
+    const attributes = this.opts.preview ? el.attributes.map(previewAttribute).filter((a) => a !== null) : el.attributes;
+    for (const a of attributes) {
       if (a.kind === 'spread') {
         items.push({ spread: this.expr(a.expression, a.loc.start) });
       } else if (a.kind === 'attach') {
@@ -673,12 +699,22 @@ class RenderCompiler {
     return [{ lit: ` ${a.name}=${quoteAttr(a.value)}` }];
   }
 
+  /** a component a preview has no source for: its name and its children, in a dashed box */
+  private printBox(el: ElementNode, depth: number): void {
+    const pad = this.pad(depth);
+    this.line([...pad, { lit: `${BOX}<small>${el.name}</small>` }]);
+    this.block('{', () => this.printNodes((el.children ?? []).filter((n) => n.type !== 'Snippet'), depth + 1));
+    this.line([...pad, { lit: '</div>' }]);
+  }
+
   private printComponent(el: ElementNode, depth: number): void {
+    if (this.opts.preview && !this.components.has(el.name)) return this.printBox(el, depth);
     const props: string[] = [];
     if (el.id !== null) props.push(`id: ${JSON.stringify(el.id)}`);
     const classes = el.classes.map((c) => JSON.stringify(c));
 
-    for (const a of el.attributes) {
+    const attributes = this.opts.preview ? el.attributes.map(previewAttribute).filter((a) => a !== null) : el.attributes;
+    for (const a of attributes) {
       if (a.kind === 'spread') {
         props.push(`...${this.expr(a.expression, a.loc.start)}`);
       } else if (a.kind === 'attach' || a.name.includes(':')) {

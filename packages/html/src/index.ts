@@ -28,6 +28,13 @@ export interface RenderOptions extends CompileHtmlOptions {
    * function. A name it doesn't find is called from the data.
    */
   resolveComponent?: ComponentResolver;
+  /**
+   * Render for looking at, not for serving, as `braceml preview` does: event handlers,
+   * `bind:`, `use:`, `{@attach}` and transitions are left out instead of being errors,
+   * `bind:value` and `bind:checked` print the value, an upper-case tag with no source is
+   * drawn as a box, and `@render` of a snippet that wasn't passed prints nothing.
+   */
+  preview?: boolean;
 }
 
 /**

@@ -694,7 +694,10 @@ running the app. In BraceML, seeing a component means running the app and naviga
 page that uses it. The html target already renders a template from data
 (`compileHtmlFile`), so a preview needs no new compiler, only a way to run it.
 
-### 16.1 `braceml preview`
+### 16.1 `braceml preview`. Done, in the next release
+
+The server is `packages/cli/src/preview.ts`. The tests are in `tests/preview.test.ts` rather than
+two fixtures, because fixtures hold compiled output and a preview is rendered with data.
 
 ```
 braceml preview src/Card.braceml [--data card.json] [--components <dir>] [--css <file>]

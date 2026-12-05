@@ -9,10 +9,12 @@ npx @braceml/cli build src -t angular --watch       # x.component.html per x.com
 npx @braceml/cli check --watch                      # svelte-check, vue-tsc or ngc on BraceML templates
 npx @braceml/cli migrate src --dry-run              # convert a Svelte project's templates
 npx @braceml/cli classes src --watch               # class list for Tailwind's @source
+npx @braceml/cli preview Card.braceml              # a page with sample data, reloaded on change
 npx @braceml/cli agents                             # add the BraceML reference to AGENTS.md
 ```
 
-Installed in a project, the command is `braceml`. `braceml check` uses the project's own checker:
+Installed in a project, the command is `braceml`. `braceml preview` is described in
+[Previews](https://github.com/pavlovt/braceml/blob/main/docs/language.md#previews). `braceml check` uses the project's own checker:
 `svelte-check` in a Svelte project, `vue-tsc` in a Vue project and `@angular/compiler-cli` in an
 Angular one. See Type-checking in the [Svelte](https://github.com/pavlovt/braceml/blob/main/docs/svelte.md#type-checking),
 [Vue](https://github.com/pavlovt/braceml/blob/main/docs/vue.md#type-checking) and

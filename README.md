@@ -377,6 +377,7 @@ npx @braceml/cli build src -t angular --watch           # x.component.html per x
 npx @braceml/cli fmt src/App.svelte src/page.braceml   # format in place
 npx @braceml/cli fmt --check src/App.tsx               # for CI
 npx @braceml/cli convert page.html -o page.braceml
+npx @braceml/cli preview Card.braceml                  # in a browser, with Card.preview.json
 ```
 
 `fmt` formats `.braceml` files and the templates in `.svelte`, `.vue`, `.jsx` and `.tsx` files. For

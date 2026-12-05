@@ -1,0 +1,173 @@
+/**
+ * `braceml preview`: renders one template with sample data through the html target, serves
+ * it on this machine and reloads the page when anything it was built from changes.
+ */
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { dirname, join, parse as parsePath, resolve } from 'node:path';
+import { fileKind, findTemplates } from '@braceml/core';
+import { compileHtmlFunction } from '@braceml/html';
+import { componentResolver } from '@braceml/html/node';
+
+export interface PreviewOptions {
+  /** a .braceml file, or a .svelte, .vue, .astro, .jsx or .tsx file with templates */
+  file: string;
+  /** a JSON file: an object of props, or an array of them; default: `Name.preview.json` next to the file */
+  data?: string;
+  /** directories searched for `Name.braceml`; default: the file's own */
+  components?: string[];
+  /** a stylesheet to put in the page */
+  css?: string;
+  /** default: any free port */
+  port?: number;
+  /** an editor's unsaved text for a path, or undefined to read the file; call `refresh` after a change */
+  read?: (path: string) => string | undefined;
+}
+
+export interface Preview {
+  url: string;
+  /** renders again and reloads the open pages if the result changed */
+  refresh(): void;
+  close(): Promise<void>;
+}
+
+/** how often the files are looked at, in milliseconds */
+const INTERVAL = 250;
+
+const RELOAD = "<script>new EventSource('/events').onmessage = () => location.reload();</script>";
+
+const escapeHtml = (text: string) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+/** a file's modification time and size, which change when it is edited */
+function stamp(path: string): string {
+  try {
+    const { mtimeMs, size } = statSync(path);
+    return `${mtimeMs}:${size}`;
+  } catch {
+    return 'missing';
+  }
+}
+
+/** the page for the current files, and the files it was built from */
+async function build(options: PreviewOptions): Promise<{ html: string; files: string[] }> {
+  const file = resolve(options.file);
+  const sibling = join(dirname(file), `${parsePath(file).name}.preview.json`);
+  const dataFile = options.data ? resolve(options.data) : sibling;
+  const css = options.css ? resolve(options.css) : null;
+  const files = [file, dataFile, ...(css ? [css] : [])];
+  const read = (path: string): string => {
+    const unsaved = options.read?.(path);
+    if (unsaved !== undefined) return unsaved;
+    if (!existsSync(path)) throw new Error(`Can't read '${path}': file not found.`);
+    return readFileSync(path, 'utf8');
+  };
+
+  let body: string;
+  let style = '';
+  try {
+    if (css) style = `<style>\n${read(css)}\n</style>\n`;
+    const kind = fileKind(file);
+    if (!kind) throw new Error(`Can't preview '${file}'. Use a .braceml, .svelte, .vue, .astro, .jsx or .tsx file.`);
+    const text = read(file).replace(/\r\n/g, '\n');
+    const regions = findTemplates(text, kind);
+    if (!regions.length) throw new Error(`'${file}' has no BraceML template.`);
+
+    let data: unknown = {};
+    if (options.data || existsSync(dataFile) || options.read?.(dataFile) !== undefined) {
+      try {
+        data = JSON.parse(read(dataFile));
+      } catch (err) {
+        throw new Error(err instanceof SyntaxError ? `${dataFile}: ${err.message}` : (err as Error).message);
+      }
+    }
+
+    const search = componentResolver(options.components?.length ? options.components : dirname(file));
+    const templates = regions.map((region) =>
+      // padding keeps the line numbers of errors those of the file
+      compileHtmlFunction(text.slice(0, region.start).replace(/[^\n]/g, ' ') + region.source, {
+        filename: file,
+        preview: true,
+        resolveComponent(name) {
+          const found = search(name, file);
+          if (!found?.filename) return found;
+          files.push(found.filename);
+          return { ...found, source: read(found.filename) };
+        },
+      }),
+    );
+
+    const entries = (Array.isArray(data) ? data : [data]) as Record<string, unknown>[];
+    const rendered: string[] = [];
+    for (const entry of entries) {
+      for (const render of templates) rendered.push(await render(entry));
+    }
+    body = rendered.join('<hr>\n');
+  } catch (err) {
+    body = `<pre style="white-space: pre-wrap; color: #b00020">${escapeHtml((err as Error).message)}</pre>\n`;
+  }
+
+  // a template that is a whole page keeps its own <head>
+  const page = /^\s*<(!doctype|html)/i.test(body)
+    ? `${body}${style}${RELOAD}\n`
+    : `<!DOCTYPE html>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${escapeHtml(parsePath(file).base)}</title>\n${style}${body}${RELOAD}\n`;
+  return { html: page, files };
+}
+
+export async function startPreview(options: PreviewOptions): Promise<Preview> {
+  const clients = new Set<ServerResponse>();
+  let current = await build(options);
+  let stamps = current.files.map(stamp).join();
+  // one build at a time, in the order they were asked for
+  let queue = Promise.resolve();
+  const refresh = () => {
+    queue = queue.then(async () => {
+      const next = await build(options);
+      const changed = next.html !== current.html;
+      current = next;
+      stamps = next.files.map(stamp).join();
+      if (changed) for (const client of clients) client.write('data: reload\n\n');
+    });
+  };
+
+  const server = createServer((req, res) => {
+    // a page on another site must not read this one through a name that points here
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(req.headers.host ?? '')) {
+      res.writeHead(403).end();
+    } else if (req.url === '/events') {
+      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      res.write('\n');
+      clients.add(res);
+      req.on('close', () => clients.delete(res));
+    } else if (req.url === '/' || req.url?.startsWith('/?')) {
+      void queue.then(() => res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(current.html));
+    } else {
+      res.writeHead(404).end();
+    }
+  });
+
+  await new Promise<void>((done, fail) => {
+    server.once('error', fail);
+    server.listen(options.port ?? 0, '127.0.0.1', done);
+  });
+  // polling: it also sees a file that doesn't exist yet, such as a data file written later
+  const timer = setInterval(() => {
+    if (current.files.map(stamp).join() !== stamps) {
+      stamps = current.files.map(stamp).join();
+      refresh();
+    }
+  }, INTERVAL);
+
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/`,
+    refresh,
+    close: () =>
+      new Promise((done) => {
+        clearInterval(timer);
+        for (const client of clients) client.end();
+        server.close(() => done());
+        server.closeAllConnections();
+      }),
+  };
+}

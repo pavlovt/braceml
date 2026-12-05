@@ -13,6 +13,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml preview <file>` renders a template with sample data from `Name.preview.json`, serves it and reloads on
+  change; it also previews the templates in `.svelte`, `.vue`, `.astro` and `.jsx` files (roadmap 16.1).
+- html: a `preview` compile option that leaves out handlers and directives and draws a box for a missing component.
 - cli: `braceml build --source-map` writes `x.component.html.map` next to each output, and adds no comment to the HTML
   (roadmap 20).
 - react: in development, `Await` warns once when it gets a new promise on five renders in a row, which is what

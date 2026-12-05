@@ -15,6 +15,7 @@ import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
 import { migrate, setupSteps } from './migrate.js';
+import { startPreview } from './preview.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
@@ -24,6 +25,7 @@ const HELP = `Usage: braceml <file.braceml> [options]
        braceml migrate [dir] [--dry-run]  Convert a Svelte project's templates to BraceML
        braceml classes [dir] [-o file]    List the classes a project's templates use,
                                           for Tailwind's @source
+       braceml preview <file> [options]   Show a template with sample data in a browser
        braceml convert <file.html> [options]
        braceml agents [file]              Add the BraceML reference to AGENTS.md
 
@@ -55,6 +57,14 @@ Classes options:
   -o, --out <file>                   Default: .braceml/classes.txt
   --watch                            Write the list again when a file changes
 
+Preview options:
+  --data <file.json>                 An object of props, or an array of them; default:
+                                     Name.preview.json next to the file
+  --components <dir>                 Where Name.braceml is looked up; default: next
+                                     to the file (repeat for several)
+  --css <file>                       A stylesheet to include, such as Tailwind's output
+  --port <number>                    Default: any free port
+
 Format options:
   --check                            Report unformatted files and change nothing
 
@@ -75,6 +85,9 @@ const { values, positionals } = parseArgs({
     module: { type: 'boolean' },
     watch: { type: 'boolean' },
     'source-map': { type: 'boolean' },
+    data: { type: 'string' },
+    css: { type: 'string' },
+    port: { type: 'string' },
     threshold: { type: 'string' },
     'fail-on-warnings': { type: 'boolean' },
     components: { type: 'string', multiple: true },
@@ -243,6 +256,17 @@ async function migrateProject(dir = '.'): Promise<number> {
   return 0;
 }
 
+async function preview(file: string): Promise<number> {
+  if (!existsSync(file)) throw new CliError(`Can't read '${file}': file not found.`);
+  const port = values.port === undefined ? undefined : Number(values.port);
+  if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536)) throw new CliError(`'${values.port}' is not a port number.`);
+  const { url } = await startPreview({ file, data: values.data, css: values.css, components: values.components, port }).catch((err: Error) => {
+    throw new CliError(err.message);
+  });
+  console.log(`Previewing ${file} at ${url} (Ctrl+C to stop)`);
+  return 0;
+}
+
 function agents(file = 'AGENTS.md'): number {
   const reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -275,7 +299,8 @@ function main(): number | Promise<number> {
   if (command === 'classes' && rest.length <= 1) return classes(rest[0]);
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
   if (command === 'build' && rest.length === 1) return build(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'migrate'].includes(command)) return compile(command);
+  if (command === 'preview' && rest.length === 1) return preview(rest[0]);
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'migrate', 'preview'].includes(command)) return compile(command);
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }
