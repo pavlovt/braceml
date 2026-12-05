@@ -1,5 +1,25 @@
 # @braceml/astro
 
+## 0.6.0
+
+### Minor Changes
+
+- 1ed7b91: `braceml({ classes: true })` in the React, Vue and Astro Vite plugins writes the classes the templates use to `.braceml/classes.txt` when a build starts and when a template changes, for Tailwind's `@source`. `@braceml/core/node` exports `collectClasses`, `writeClasses` and `classListHooks`.
+
+### Patch Changes
+
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+- Updated dependencies [a30deef]
+  - @braceml/core@0.6.0
+  - @braceml/react@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

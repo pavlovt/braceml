@@ -1,5 +1,24 @@
 # @braceml/convert
 
+## 0.6.0
+
+### Minor Changes
+
+- 46c8bb2: `@braceml/convert/svelte` exports `svelteToBraceml(source)`, which converts the markup of a .svelte file to a `<template lang="braceml">` block, and `sameSvelteMarkup(a, b)`, which compares two files' markup. `svelte` is an optional peer dependency. The formatter no longer adds spaces to a one-line children block inside an embedded template.
+- 3aac202: Fixes from converting svelte.dev, chat-ui and Immich. Core: a `//` or `/* */` comment inside an `{expression}` no longer has its apostrophes read as a string, `then { default: Map } {` and `catch { message } {` take a destructuring pattern, the svelte target keeps a `class` that is written after a spread after it (it used to move before the spread, which changed which value won), and `marquee`, `center`, `font` and a few other obsolete tags are known. Convert: a special tag that Svelte wrote over several lines is joined into one line, sibling components are no longer put on one line, and the comparison ignores comment layout, an empty `class=""` and an empty pending part. Cli: `braceml migrate` says when a file is left because text sits right against an element, and names a lower-case component (`<data.component>`) a `{const x = $derived()}` declaration and `<enhanced:img>` (read by its plugin before preprocessing) as unsupported.
+
+### Patch Changes
+
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+  - @braceml/core@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

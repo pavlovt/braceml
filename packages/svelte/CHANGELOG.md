@@ -1,5 +1,20 @@
 # @braceml/svelte
 
+## 0.6.0
+
+### Patch Changes
+
+- 5f537cb: Document the setup for SvelteKit 3, where `preprocess` goes to the `sveltekit()` plugin in `vite.config`.
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+  - @braceml/core@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes

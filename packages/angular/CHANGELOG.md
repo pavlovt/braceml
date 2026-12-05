@@ -1,5 +1,23 @@
 # @braceml/angular
 
+## 0.6.0
+
+### Minor Changes
+
+- e1801b7: `key x { }` prints a loop over one item, `@for ($key of [x]; track $key) { }`, which recreates its content when `x` changes, instead of an error.
+
+### Patch Changes
+
+- Updated dependencies [fae71bb]
+- Updated dependencies [db66de4]
+- Updated dependencies [46c8bb2]
+- Updated dependencies [46cae73]
+- Updated dependencies [de9679a]
+- Updated dependencies [b306d55]
+- Updated dependencies [3aac202]
+- Updated dependencies [1ed7b91]
+  - @braceml/core@0.6.0
+
 ## 0.5.0
 
 ### Minor Changes
