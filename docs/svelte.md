@@ -364,10 +364,11 @@ label {
 `w-1` and `5`. Use `class="w-1.5"`, which merges with selector classes.
 
 **A Tailwind class has no effect.** Tailwind finds class names by scanning your source
-files, and it doesn't detect classes in a selector such as `img.size-11.rounded`. They
-compile correctly but get no CSS unless the same class also appears somewhere Tailwind can
-read it, so the problem can show up only on some classes. With Tailwind, always use the
-`class` attribute:
+files, and it reads only the last class of a selector such as `img.size-11.rounded`. The
+others compile correctly but get no CSS, so the problem can show up only on some classes.
+Run `braceml classes src` and point Tailwind at `.braceml/classes.txt` with `@source` (see
+the Tailwind section of the [language guide](language.md#tailwind)), or use the `class`
+attribute:
 
 ```svelte braceml
 img class="size-11 rounded" src={url} alt=""

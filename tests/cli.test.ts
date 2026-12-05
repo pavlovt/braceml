@@ -66,3 +66,20 @@ describe('braceml -t astro', () => {
     expect(stdout).toBe('<ul>\n  {Array.from(posts ?? [], (post) => (\n    <li>{post.title}</li>\n  ))}\n</ul>\n');
   });
 });
+
+describe('braceml classes', () => {
+  it('writes every class of the templates under a folder, and only when the list changes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-classes-'));
+    mkdirSync(join(dir, 'src'));
+    mkdirSync(join(dir, 'node_modules'));
+    writeFileSync(join(dir, 'src', 'a.braceml'), "ul.flex.gap-2 { li.px-4.py-2 class='font-bold' 'x' }\n");
+    writeFileSync(join(dir, 'src', 'b.svelte'), '<template lang="braceml">\n  p.text-sm class={on && \'underline\'}\n</template>\n');
+    writeFileSync(join(dir, 'node_modules', 'c.braceml'), '.ignored\n');
+    const first = run('classes', dir);
+    expect(first.status).toBe(0);
+    expect(first.stdout).toContain('Wrote 7 classes');
+    const file = join(dir, '.braceml', 'classes.txt');
+    expect(readFileSync(file, 'utf8')).toBe('flex\nfont-bold\ngap-2\npx-4\npy-2\ntext-sm\nunderline\n');
+    expect(run('classes', dir).stdout).toBe('');
+  });
+});

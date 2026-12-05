@@ -399,8 +399,9 @@ label {
 ```
 
 **A class with a dot has no effect.** `.w-1.5` compiles to two classes, `w-1` and `5`.
-Use `class="w-1.5"`, which merges with selector classes. With Tailwind, always use the
-`class` attribute, because Tailwind doesn't detect classes in a selector.
+Use `class="w-1.5"`, which merges with selector classes. With Tailwind, run
+`braceml classes` and add its list as an `@source` (see the Tailwind section of the
+[language guide](language.md#tailwind)), because Tailwind reads only the last class of a selector.
 
 **A multi-line head fails.** Remove any space before the `(`: `button(`, not `button (`.
 

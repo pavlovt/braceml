@@ -13,12 +13,15 @@ import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
+import { collectClasses, writeClasses } from './classes.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch]
        braceml check [dir] [--watch]      Type-check a Svelte, Vue or Angular project
                                           with svelte-check, vue-tsc or ngc
+       braceml classes [dir] [-o file]    List the classes a project's templates use,
+                                          for Tailwind's @source
        braceml convert <file.html> [options]
        braceml agents [file]              Add the BraceML reference to AGENTS.md
 
@@ -41,6 +44,10 @@ Check options:
   --watch                            Check again when a file changes
   --threshold <error|warning>        Passed to svelte-check, like --fail-on-warnings
                                      (Svelte projects only)
+
+Classes options:
+  -o, --out <file>                   Default: .braceml/classes.txt
+  --watch                            Write the list again when a file changes
 
 Format options:
   --check                            Report unformatted files and change nothing
@@ -181,6 +188,26 @@ function build(dir: string): number {
   return 0;
 }
 
+function classes(dir = '.'): number {
+  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  const file = values.out ?? join(dir, '.braceml', 'classes.txt');
+  const run = (): void => {
+    const list = collectClasses(dir);
+    if (writeClasses(list, file)) console.log(`Wrote ${list.length} classes to ${file}`);
+  };
+  run();
+  if (values.watch) {
+    console.log(`Watching ${dir} for changes`);
+    let timer: NodeJS.Timeout | undefined;
+    watch(dir, { recursive: true }, (_event, name) => {
+      if (!name || fileKind(name.toString()) === null || /(^|[\\/])node_modules[\\/]/.test(name.toString())) return;
+      clearTimeout(timer);
+      timer = setTimeout(run, 50);
+    });
+  }
+  return 0;
+}
+
 function agents(file = 'AGENTS.md'): number {
   const reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -209,9 +236,10 @@ function main(): number | Promise<number> {
     output(htmlToBraceml(read(rest[0]), { classAttribute: values['class-attribute'] }));
     return 0;
   }
+  if (command === 'classes' && rest.length <= 1) return classes(rest[0]);
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
   if (command === 'build' && rest.length === 1) return build(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check'].includes(command)) return compile(command);
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes'].includes(command)) return compile(command);
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }

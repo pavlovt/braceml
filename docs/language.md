@@ -198,8 +198,24 @@ p { 'No closing tags, and ' strong 'text is always quoted' '.' }
 
 ### Tailwind
 
-Use the `class` attribute. Tailwind scans source files and doesn't detect classes written
-as selectors, and a selector class can't contain a dot:
+Tailwind scans source files for class names, and it reads only the last class of a selector
+chain such as `.card.flex.gap-2`. List the classes your templates use in a file that Tailwind
+is told to read:
+
+```sh
+npx @braceml/cli classes src --watch
+```
+
+```css
+@import 'tailwindcss';
+@source "../.braceml/classes.txt";
+```
+
+`braceml classes [dir]` writes every selector class, `class` value, string in `class={…}` and
+`class:x` name in the `.braceml` files and in the templates in `.svelte`, `.vue`, `.astro` and
+`.jsx`/`.tsx` files under `dir` to `.braceml/classes.txt` (`-o` changes the file), and only
+when the list changes. Add `.braceml/` to `.gitignore`. A selector class can't contain a dot,
+so write `class="w-1.5"` for those:
 
 ```svelte braceml
 .card class="w-1.5 rounded-lg md:flex" 'Hello'
