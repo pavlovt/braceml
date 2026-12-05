@@ -11,6 +11,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Fixed
+
+- core: a children block whose first line is a bare `...`, as a placeholder in an example, is an error ("Expected an
+  expression after '...'") instead of an element with no children, and children after the `...` are no longer read
+  as a spread. `{...}` with nothing after the dots reports the same error. A spread `{...props}` must now start on
+  the line of its `{`.
+
 ### Docs
 
 - `docs/roadmap.md` sections 16 and 17 take two ideas from Jetpack Compose: previews (`braceml preview`, which

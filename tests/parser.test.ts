@@ -64,6 +64,17 @@ describe('errors', () => {
     expect(el.attributes.map((a: any) => a.expression ?? a.name)).toEqual([`a.b('x)').c[0]`, 'disabled']);
   });
 
+  it('reports an empty spread and reads `{` then `...` on the next line as children', () => {
+    const empty = "Expected an expression after '...'";
+    expect(() => parse('ul {\n  ...\n}')).toThrow(empty);
+    expect(() => parse("ul {\n  ...\n  li 'a'\n}")).toThrow(empty);
+    expect(() => parse('Card {...}')).toThrow(empty);
+    expect(() => parse('Card { ... }')).toThrow(empty);
+    const spread = (src: string) => (parse(src).children[0] as any).attributes;
+    expect(spread('Card {...props}')).toMatchObject([{ kind: 'spread', expression: 'props' }]);
+    expect(spread('Card { ...props }')).toMatchObject([{ kind: 'spread', expression: 'props' }]);
+  });
+
   it('allows unknown tags when asked', () => {
     expect(compileSvelte('foo', { allowUnknownTags: true })).toBe('<foo></foo>\n');
   });

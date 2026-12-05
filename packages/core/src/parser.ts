@@ -421,6 +421,8 @@ class Parser {
       const owner = word === 'else' ? "'if' or 'each'" : "'await'";
       this.error(`'${word}' without a preceding ${owner} block`);
     }
+    // a `...` placeholder in a children block, as in `ul {` / `...` / `}`
+    if (/^\.\.\.(?![\w$.({[])/.test(this.src.slice(this.pos, this.pos + 4))) this.error("Expected an expression after '...'");
     if (TAG_START.test(c) || c === '.' || c === '#') return this.parseElement();
     if (c === '{') {
       this.error("Unexpected '{'. Text and expressions must be quoted, e.g. '{name}'");
@@ -821,10 +823,11 @@ class Parser {
         if (grouped) this.error("Unclosed '(' in element attributes", groupOpen);
         break;
       }
-      if (c === '{' && /^\{\s*\.\.\./.test(this.src.slice(this.pos, this.pos + 8))) {
-        // Svelte-style spread `{...props}`: a children block can never start with `...`
+      if (c === '{' && /^\{[ \t]*\.\.\./.test(this.src.slice(this.pos, this.pos + 8))) {
+        // Svelte-style spread `{...props}`: `...` on the `{` line can't start a children block
         const start = this.pos;
         const inner = this.readBracedExpression().replace(/^\.\.\./, '').trim();
+        if (!inner) this.error("Expected an expression after '...'", start);
         el.attributes.push({ kind: 'spread', expression: inner, loc: { start, end: this.pos } });
         continue;
       }

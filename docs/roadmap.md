@@ -948,7 +948,7 @@ plugin's embedded templates (a backtick inside `` braceml`…` `` must stay esca
 escaped and language-named backtick text in every target; the `${x}` error; a React component
 whose template has `` \` ``.
 
-## 23. An empty spread `{...}` (bug)
+## 23. An empty spread `{...}` (bug). Done, in the next release
 
 A children block whose first line is a bare `...`, as a placeholder in an example, compiles to
 an element with no children and no error:
@@ -1085,6 +1085,6 @@ whitespace aside.
     leave a need for it.
 15. 20, then 21.
 16. 22, which is small and agreed; it can go into any minor release.
-17. 23 is a bug fix, so it can go into the next patch release.
+17. 23 (done).
 18. 24.1–24.3 together, before the next minor release, so it can say it supports SvelteKit 3.
     24.4 after them. 24.5 after 6 for Svelte, one app at a time, svelte.dev first.
