@@ -1,0 +1,1 @@
+'defer' block is not supported by the 'svelte' target. It is Angular's

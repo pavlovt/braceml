@@ -32,6 +32,8 @@
    `each items as item, i (item.id) { } else { }`, `each items as { id, name } (id) { }`,
    `await p { } then v { } catch e { }`, `key x { }`, `snippet name(a) { }`,
    `switch s { case 'a', 'b' { } default { } }`.
+   `defer on viewport { } placeholder minimum 500ms { } loading { } error { }` is Angular's
+   `@defer` (angular target only).
 8. Special tags: `@render name(x)`, `@html raw`, `@const y = x * 2`, `@debug x`.
    Each one runs to the end of the line. `doctype html` prints `<!DOCTYPE html>` (html
    target only).

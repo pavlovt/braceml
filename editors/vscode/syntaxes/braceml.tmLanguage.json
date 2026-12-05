@@ -239,7 +239,7 @@
       }
     },
     "block-keyword": {
-      "begin": "(?:^|(?<=[{};]))\\s*\\b(if|each|await|key|snippet|switch(?=\\s+[^\\s{])|case|default)\\b(?=\\s)",
+      "begin": "(?:^|(?<=[{};]))\\s*\\b(if|each|await|key|snippet|defer|switch(?=\\s+[^\\s{])|case|default)\\b(?=\\s)",
       "beginCaptures": {
         "1": {
           "name": "keyword.control.flow.braceml"
@@ -272,9 +272,12 @@
       "applyEndPatternLast": true
     },
     "continuation": {
-      "begin": "(?:^|(?<=\\}))\\s*\\b(else\\s+if|then|catch)\\b(?=\\s)",
+      "begin": "(?:(?:^|(?<=\\}))\\s*\\b(else\\s+if|then|catch)|(?<=\\})\\s*\\b(placeholder|loading|error))\\b(?=\\s)",
       "beginCaptures": {
         "1": {
+          "name": "keyword.control.flow.braceml"
+        },
+        "2": {
           "name": "keyword.control.flow.braceml"
         }
       },

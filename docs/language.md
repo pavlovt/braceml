@@ -842,7 +842,26 @@ switch status {
 - SVG has a `<switch>` element. `switch` followed by an expression is the block; `switch {`
   and `switch(` … `)` are the element.
 
-#### 4.8 Declared props
+#### 4.8 defer
+
+```
+defer on viewport; prefetch on idle {
+  app-chart
+} placeholder minimum 500ms {
+  p 'Chart'
+} loading after 100ms; minimum 1s {
+  app-spinner
+} error {
+  p 'Could not load the chart'
+}
+```
+
+Angular's `@defer`, which the angular target alone supports; the others report an error. What
+follows `defer`, `placeholder` and `loading` is passed to Angular as written, and `error` takes
+nothing. The three branches are optional, appear at most once each and are branches only after the
+`}` of a `defer` block; `braceml fmt` writes them in the order above.
+
+#### 4.9 Declared props
 
 ```
 @props title, subtitle = '', class: className = '', ...rest

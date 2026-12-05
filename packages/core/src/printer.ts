@@ -284,6 +284,8 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         case 'Key':
           svelteOnly(ctx, "'key' block", node.loc.start);
           return [`${pad}{#key ${copy(node.expression)}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/key}`];
+        case 'Defer':
+          return ctx.fail(`'defer' block is not supported by the '${target}' target. It is Angular's`, node.loc.start);
         case 'Snippet':
           svelteOnly(ctx, "'snippet' block", node.loc.start);
           return [`${pad}{#snippet ${copy(node.signature)}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/snippet}`];

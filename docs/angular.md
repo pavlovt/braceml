@@ -261,6 +261,7 @@ section.card {
 | `each xs as x, i (x.id) { … }`   | `@for (x of xs; track x.id; let i = $index) { … }` |
 | `each xs as x { … } else { … }`  | `@for (x of xs; track $index) { … } @empty { … }` |
 | `switch s { case 'a' { … } default { … } }` | `@switch (s) { @case ('a') { … } @default { … } }` |
+| `defer on viewport { … } placeholder { … }` | `@defer (on viewport) { … } @placeholder { … }` |
 | `snippet row(user) { … }`        | `<ng-template #row let-user="user">…</ng-template>` |
 | `@render row(u)`                 | `<ng-container *ngTemplateOutlet="row; context: { user: u }" />` |
 | `@render children()`             | `<ng-content />`                      |

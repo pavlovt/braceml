@@ -561,7 +561,7 @@ What works as it is: `else` on `each` becomes `@empty`, an `each` without a key 
 written after a space (`input #box`), `[(ngModel)]`, pipes in text and attributes, `i18n`,
 `[style.width.px]`, animation triggers (`[@fade]`), and `@const` as `@let`.
 
-### 13.1 `@defer`
+### 13.1 `@defer`. Done, in the next release
 
 There is no way to write `@defer` today: an `@` in text is escaped as `&#64;`, and `defer`
 is an unknown element. Proposal: a block that only the angular target prints, with Angular's

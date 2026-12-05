@@ -1,0 +1,1 @@
+'defer' block is not supported by the 'vue' target. It is Angular's. Use defineAsyncComponent

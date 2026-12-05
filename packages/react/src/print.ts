@@ -415,6 +415,8 @@ export class JsxPrinter {
         const tag = this.fragment();
         return [`${pad}<${tag} key={${this.within(node.expression, node)}}>`, ...this.printSiblings(node.children, depth + 1), `${pad}</${tag}>`];
       }
+      case 'Defer':
+        return this.fail(`'defer' block is not supported by the '${this.target}' target. It is Angular's`, node.loc.start);
       case 'Snippet':
         return this.fail("'snippet' block is misplaced", node.loc.start);
     }

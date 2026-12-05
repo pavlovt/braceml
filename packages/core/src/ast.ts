@@ -15,6 +15,7 @@ export type Node =
   | AwaitBlock
   | KeyBlock
   | SnippetBlock
+  | DeferBlock
   | SpecialTag;
 
 export type Attribute =
@@ -132,6 +133,25 @@ export interface SnippetBlock {
   /** e.g. `row(user)` */
   signature: string;
   children: Node[];
+  loc: Loc;
+}
+
+/** a `placeholder`, `loading` or `error` branch of a `defer` block */
+export interface DeferBranch {
+  /** what is written between the keyword and its `{`, such as `minimum 500ms` */
+  params: string | null;
+  children: Node[];
+}
+
+/** Angular's `@defer`; the angular target only */
+export interface DeferBlock {
+  type: 'Defer';
+  /** the triggers as written, such as `on viewport; prefetch on idle` */
+  trigger: string | null;
+  children: Node[];
+  placeholder: DeferBranch | null;
+  loading: DeferBranch | null;
+  error: DeferBranch | null;
   loc: Loc;
 }
 

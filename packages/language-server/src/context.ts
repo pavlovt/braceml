@@ -10,7 +10,7 @@ export type Context =
   | { kind: 'none' };
 
 const NONE: Context = { kind: 'none' };
-const HEADER_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'switch', 'case', 'else', 'then', 'catch']);
+const HEADER_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'switch', 'case', 'else', 'then', 'catch', 'defer', 'placeholder', 'loading', 'error']);
 const SELECTOR = /[A-Za-z0-9:_-]*(?:[.#][^\s.#{}'"()=>]*)*/y;
 const VALUE_STOP = /[\s{}'"()>]/;
 

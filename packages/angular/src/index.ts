@@ -261,6 +261,17 @@ export function angularDialect(ast: Template): MarkupDialect {
         case 'Await':
           return unsupported(ctx, "'await' block", node.loc.start, "Use '@if (promise | async; as value)' in an Angular template");
 
+        case 'Defer': {
+          const header = (word: string, value: string | null) => (value ? `${pad}} @${word} (${find(value)}) {` : `${pad}} @${word} {`);
+          const out = [node.trigger ? `${pad}@defer (${find(node.trigger)}) {` : `${pad}@defer {`, ...body(node.children)];
+          for (const word of ['placeholder', 'loading', 'error'] as const) {
+            const branch = node[word];
+            if (branch) out.push(header(word, branch.params), ...body(branch.children));
+          }
+          out.push(`${pad}}`);
+          return out;
+        }
+
         case 'Key':
           // Angular has no key, but a loop over one item recreates its content when the item changes
           return [`${pad}@for ($key of [${find(node.expression)}]; track $key) {`, ...body(node.children), `${pad}}`];

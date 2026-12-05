@@ -4,6 +4,7 @@ import type {
   Attribute,
   AwaitBlock,
   CommentNode,
+  DeferBlock,
   DoctypeNode,
   EachBlock,
   ElementNode,
@@ -36,7 +37,8 @@ export interface ParseOptions {
   errors?: BraceMLError[];
 }
 
-const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet']);
+const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'defer']);
+const DEFER_BRANCHES = ['placeholder', 'loading', 'error'] as const;
 const CONTINUATION_KEYWORDS = new Set(['else', 'then', 'catch']);
 const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug', 'props']);
 
@@ -466,6 +468,8 @@ class Parser {
           return this.parseKey();
         case 'snippet':
           return this.parseSnippet();
+        case 'defer':
+          return this.parseDefer();
       }
     }
     if (CONTINUATION_KEYWORDS.has(word) && this.atKeyword(word)) {
@@ -862,6 +866,34 @@ class Parser {
       this.error("'snippet' requires a signature like name(args) or name<T>(args)", start);
     }
     return { type: 'Snippet', signature, children: this.parseBlockBody(), loc: { start, end: this.pos } };
+  }
+
+  private parseDefer(): DeferBlock {
+    const start = this.pos;
+    this.pos += 'defer'.length;
+    const trigger = this.readHeader('defer') || null;
+    const node: DeferBlock = {
+      type: 'Defer',
+      trigger,
+      children: this.parseBlockBody(),
+      placeholder: null,
+      loading: null,
+      error: null,
+      loc: { start, end: start },
+    };
+    // these words are branches only here, after the `}` of a `defer` block or of its branches
+    for (;;) {
+      const word = DEFER_BRANCHES.find((w) => this.lookaheadKeyword(w));
+      if (!word) break;
+      const at = this.pos - word.length;
+      if (node[word]) this.error(`A 'defer' block can have one '${word}' branch`, at);
+      this.skipInlineSpace();
+      const params = this.readHeader(word) || null;
+      if (word === 'error' && params) this.error("'error' takes no parameters", at);
+      node[word] = { params, children: this.parseBlockBody() };
+    }
+    node.loc.end = this.pos;
+    return node;
   }
 
   // -------------------------------------------------------------- elements

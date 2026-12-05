@@ -36,6 +36,8 @@ function childLists(node: Node): Node[][] {
     case 'Key':
     case 'Snippet':
       return [node.children];
+    case 'Defer':
+      return [node.children, node.placeholder?.children, node.loading?.children, node.error?.children].filter((x) => x !== undefined);
     default:
       return [];
   }

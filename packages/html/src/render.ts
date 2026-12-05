@@ -552,6 +552,8 @@ class RenderCompiler {
           this.emit('}');
         });
       }
+      case 'Defer':
+        return this.fail("'defer' block is not supported by the html target. It is Angular's", node.loc.start);
       case 'Key':
         this.expr(node.expression, node.loc.start);
         return this.block('{', () => this.printNodes(node.children, depth));

@@ -1,0 +1,1 @@
+'defer' block is not supported by the 'react' target. It is Angular's

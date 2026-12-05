@@ -268,6 +268,9 @@ export function vueDialect(ast: Template): MarkupDialect {
           return ctx.printElement(only, depth, [`:key=${quoteAttr(copy(node.expression))}`]);
         }
 
+        case 'Defer':
+          return unsupported(ctx, "'defer' block", node.loc.start, 'It is Angular\'s. Use defineAsyncComponent');
+
         case 'Await':
           return unsupported(ctx, "'await' block", node.loc.start, 'Use <Suspense> with an async component');
 

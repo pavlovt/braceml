@@ -194,6 +194,15 @@ class Formatter {
       }
       case 'Key':
         return [`${pad}key ${node.expression} {`, ...this.printList(node.children, depth + 1), close];
+      case 'Defer': {
+        const named = (word: string, value: string | null) => (value ? `${word} ${value}` : word);
+        const out = [`${pad}${named('defer', node.trigger)} {`, ...this.printList(node.children, depth + 1)];
+        for (const word of ['placeholder', 'loading', 'error'] as const) {
+          const branch = node[word];
+          if (branch) out.push(`${pad}} ${named(word, branch.params)} {`, ...this.printList(branch.children, depth + 1));
+        }
+        return [...out, close];
+      }
       case 'Snippet':
         return [`${pad}snippet ${node.signature} {`, ...this.printList(node.children, depth + 1), close];
     }

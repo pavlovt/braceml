@@ -43,6 +43,11 @@ export const BLOCKS: Keyword[] = [
     doc: "Renders the first case whose value equals the subject (`===`), or `default`.\n\n```braceml\nswitch status { case 'ok' { } case 'error', 'offline' { } default { } }\n```\n\nSvelte: an `{#if}` chain",
   },
   {
+    label: 'defer',
+    snippet: 'defer on ${1:viewport} {\n\t$0\n} placeholder {\n}',
+    doc: "Angular only: loads its children later. `placeholder`, `loading` and `error` branches follow it.\n\n```braceml\ndefer on viewport { } placeholder minimum 500ms { } loading { } error { }\n```\n\nAngular: `@defer (on viewport) {…}`",
+  },
+  {
     label: 'doctype',
     snippet: 'doctype ${1:html}',
     doc: 'Prints a document type declaration. Runs to the end of the line. HTML only.\n\n```braceml\ndoctype html\n```\n\nHTML: `<!DOCTYPE html>`',
@@ -50,6 +55,9 @@ export const BLOCKS: Keyword[] = [
 ];
 
 export const CONTINUATIONS: Record<string, string> = {
+  placeholder: 'Angular `@placeholder`: shown before a `defer` block loads.',
+  loading: 'Angular `@loading`: shown while a `defer` block loads.',
+  error: "Angular `@error`: shown when a `defer` block can't load.",
   else: 'Runs when the `if` conditions are false, or when an `each` list is empty.',
   then: 'Runs when the `await` promise resolves.\n\nSvelte: `{:then value}`',
   catch: 'Runs when the `await` promise rejects.\n\nSvelte: `{:catch error}`',

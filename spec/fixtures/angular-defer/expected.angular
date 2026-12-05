@@ -1,0 +1,15 @@
+@defer (on viewport; prefetch on idle) {
+  <app-chart></app-chart>
+} @placeholder (minimum 500ms) {
+  <p>Chart</p>
+} @loading (after 100ms; minimum 1s) {
+  <app-spinner></app-spinner>
+} @error {
+  <p>Could not load the chart</p>
+}
+@defer (when ready(items[0])) {
+  <p>{{ items.length }}</p>
+}
+@defer {
+  <p>x</p>
+}
