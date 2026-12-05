@@ -188,7 +188,9 @@ globals, and prints its children with `@render children()`. Express and NestJS:
 `app.engine('braceml', braceml())` from `@braceml/express`. Hono:
 `c.html(render('home', data))` with `createRenderer({ views })` from `@braceml/html/node`.
 Eleventy: `addPlugin(braceml)` from `@braceml/eleventy`, and a layout prints the page with
-`@html content`. Text in `script` and `style` is raw: `{x}` there is not an expression.
+`@html content`. A component file can declare what it takes on its first line:
+`@props title, items = [], class: className, ...rest` (an undeclared attribute is then an error).
+Text in `script` and `style` is raw: `{x}` there is not an expression.
 
 ## Common mistakes
 

@@ -12,6 +12,8 @@ export type { InterpolationPart } from './interpolation.js';
 export { extractLineOffsets, generatedPosition, joinWithMap, markColumn, markLines, originalOffset } from './sourcemap.js';
 export type { LineOffsets, MappedPiece, Segment, SourceMap } from './sourcemap.js';
 export { classNames } from './classes.js';
+export { parseProps } from './props.js';
+export type { Prop, Props } from './props.js';
 export { fileKind, findTemplates, formatTemplates } from './templates.js';
 export type { FileKind, TemplateRegion } from './templates.js';
 export { switchToIf, walk } from './walk.js';

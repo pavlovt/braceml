@@ -1,6 +1,10 @@
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { contextAt, findRegions, getCompletions, getDiagnostics, getHover } from '../src/index.js';
+import { contextAt, findRegions, getCompletions, getDefinition, getDiagnostics, getHover } from '../src/index.js';
 
 const braceml = (text: string) => TextDocument.create('file:///a.braceml', 'braceml', 1, text);
 const svelte = (text: string) => TextDocument.create('file:///a.svelte', 'svelte', 1, text);
@@ -319,5 +323,19 @@ describe('JSX templates', () => {
     const text = `${head}const a = braceml\`\n  each xs as x { }\n\`;\n`;
     const doc = jsx(text);
     expect(getHover(doc, doc.positionAt(text.indexOf('each') + 1))).not.toBeNull();
+  });
+});
+
+describe('a component with @props', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'braceml-ls-props-'));
+  writeFileSync(join(dir, 'package.json'), '{}');
+  writeFileSync(join(dir, 'Card.braceml'), "// a card\n@props title, count = 1\np '{title}'\n");
+  const doc = (text: string) => TextDocument.create(pathToFileURL(join(dir, 'page.braceml')).href, 'braceml', 1, text);
+
+  it('completes, shows and finds the declaration', () => {
+    const items = getCompletions(doc('Card '), { line: 0, character: 5 });
+    expect(items.map((i) => [i.label, i.detail])).toEqual([['title', undefined], ['count', '= 1']]);
+    expect(JSON.stringify(getHover(doc('Card title="x"'), { line: 0, character: 1 })?.contents)).toContain('@props title, count = 1');
+    expect(getDefinition(doc('Card'), { line: 0, character: 1 })?.range.start).toEqual({ line: 1, character: 0 });
   });
 });

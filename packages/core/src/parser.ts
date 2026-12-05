@@ -1,3 +1,5 @@
+import { parseProps } from './props.js';
+import { walk } from './walk.js';
 import type {
   Attribute,
   AwaitBlock,
@@ -36,7 +38,7 @@ export interface ParseOptions {
 
 const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet']);
 const CONTINUATION_KEYWORDS = new Set(['else', 'then', 'catch']);
-const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug']);
+const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug', 'props']);
 
 const TAG_START = /[A-Za-z]/;
 const TAG_CHAR = /[A-Za-z0-9:_-]/;
@@ -320,6 +322,12 @@ class Parser {
 
   parseTemplate(): Template {
     const children = this.parseNodes(null);
+    const first = children.find((node) => node.type !== 'Comment');
+    walk(children, (node) => {
+      if (node.type === 'Special' && node.kind === 'props' && node !== first) {
+        this.recoverable(() => this.error("'@props' must be the first node in the file", node.loc.start));
+      }
+    });
     // an element's own errors, such as a repeated attribute, are found after its children's
     this.errors?.sort((a, b) => a.offset - b.offset);
     return { type: 'Template', children };
@@ -674,11 +682,18 @@ class Parser {
     this.pos++; // @
     const kind = this.readWord();
     if (!SPECIAL_KINDS.has(kind)) {
-      this.error(`Unknown special tag '@${kind}'. Expected @render, @html, @const or @debug`, start);
+      this.error(`Unknown special tag '@${kind}'. Expected @render, @html, @const, @debug or @props`, start);
     }
     this.skipInlineSpace();
     const expression = this.readLineExpression();
     if (!expression && kind !== 'debug') this.error(`'@${kind}' requires an expression`, start);
+    if (kind === 'props') {
+      try {
+        parseProps(expression);
+      } catch (err) {
+        this.error((err as Error).message, start);
+      }
+    }
     return { type: 'Special', kind: kind as SpecialTag['kind'], expression, loc: { start, end: this.pos } };
   }
 

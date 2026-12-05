@@ -842,6 +842,41 @@ switch status {
 - SVG has a `<switch>` element. `switch` followed by an expression is the block; `switch {`
   and `switch(` … `)` are the element.
 
+#### 4.8 Declared props
+
+```
+@props title, subtitle = '', class: className = '', ...rest
+article {...rest} class={className} {
+  h2 '{title}'
+  if subtitle {
+    p '{subtitle}'
+  }
+  @render children?.()
+}
+```
+
+A component file for the html target and server rendering, such as `views/Card.braceml`, can state
+what it takes. `@props` runs to the end of the line and must be the first node in the file. It lists:
+
+- `name`: an attribute, read by that name;
+- `name = value`: with an expression used when the attribute isn't passed, which can use the names
+  before it;
+- `name: local`, optionally with a default: read by another name, needed for reserved words such as
+  `class`, and for names with a hyphen, written `'data-id': id`;
+- `...rest`, last: an object of the other attributes, for `div {...rest}`.
+
+`children` is always available and isn't listed. Nested patterns aren't supported.
+
+A caller that passes a component an attribute, a selector class or id, or a snippet that it doesn't
+declare is a compile error, unless it has `...rest`. A spread isn't checked, and neither is the data
+passed to a view from code. Declared names are read from the attributes or the data only, not from
+globals; other names are read as without `@props`, so a misspelled one still prints nothing.
+
+`braceml preview` uses the defaults for props missing from the sample data. In the other targets,
+`@props` is an error: declare props with `$props()`, the function's parameters, `defineProps`,
+`input()` or `Astro.props`. The language server completes a component's attributes from its
+`@props`, shows the line when hovering the tag and goes to it from there.
+
 ### 5. Targets
 
 #### 5.1 html
@@ -1112,6 +1147,7 @@ See the [Astro guide](astro.md).
   props pass through.
 - In `.astro` files, put the markup in `<template lang="braceml">` and add the integration
   from `@braceml/astro`.
+
 
 ### 6. Errors
 

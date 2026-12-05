@@ -74,6 +74,11 @@ export const SPECIALS: Keyword[] = [
     doc: 'Declares a constant inside a block. Runs to the end of the line.\n\nSvelte: `{@const name = value}`',
   },
   {
+    label: 'props',
+    snippet: 'props ${1:name}',
+    doc: "Declares what a component takes, as the first line of its `.braceml` file: `@props title, items = [], ...rest`. Html target and server rendering only.",
+  },
+  {
     label: 'debug',
     snippet: 'debug ${1:value}',
     doc: 'Logs a value when it changes. Runs to the end of the line.\n\nSvelte: `{@debug value}`',

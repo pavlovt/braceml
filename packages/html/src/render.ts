@@ -1,5 +1,5 @@
-import { BraceMLError, doctype, mixedContent, parse, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
-import type { TextNode, Attribute, ElementNode, Node, Template } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, parse, parseProps, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
+import type { Props, TextNode, Attribute, ElementNode, Node, Template } from '@braceml/core';
 
 /**
  * Compiles a template to the source of a JavaScript function, `render(data)`,
@@ -260,6 +260,13 @@ export interface RenderCompileOptions {
   preview?: boolean;
 }
 
+/** What the template's `@props` declares, or null without one. */
+function propsOf(ast: Template): (Props & { offset: number }) | null {
+  const node = ast.children.find((n) => n.type !== 'Comment');
+  if (node?.type !== 'Special' || node.kind !== 'props') return null;
+  return { ...parseProps(node.expression), offset: node.loc.start };
+}
+
 /** A template compiled to one function of the output: the page, or a component it uses. */
 interface Unit {
   fn: string;
@@ -328,13 +335,15 @@ class RenderCompiler {
 
   compile(ast: Template, fn: string): string {
     this.printNodes(ast.children, 0);
-    const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$'));
+    const { declared, destructure } = this.props(ast);
+    const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !declared.has(n));
     return [
       // globals are a scope behind the data, shared with every component, and JavaScript's
       // globals one behind those; $$ctx.pad is the indentation of the caller of a component
       `${this.async ? 'async ' : ''}function ${fn}($$data, $$globals, $$ctx = { pad: '' }) {`,
       names.length ? '  const $$scope = { ...$$globals, ...$$data };' : '',
       names.length ? `  const ${names.map((n) => `${n} = $$get($$scope, ${JSON.stringify(n)})`).join(', ')};` : '',
+      destructure,
       "  let $$out = '';",
       '  {',
       ...this.code,
@@ -344,6 +353,23 @@ class RenderCompiler {
     ]
       .filter((line) => line !== '')
       .join('\n');
+  }
+
+  /** the names `@props` declares, and the statement that reads them from the data */
+  private props(ast: Template): { declared: Set<string>; destructure: string } {
+    const found = propsOf(ast);
+    if (!found) return { declared: new Set(), destructure: '' };
+    const { props, rest, offset } = found;
+    const entries = props.map((p) => {
+      if (p.default === null) return `${JSON.stringify(p.name)}: ${p.local}`;
+      // a default reads names like any other expression, including the props before it
+      return `${JSON.stringify(p.name)}: ${p.local} = ${this.expr(p.default, offset)}`;
+    });
+    // taken out of `rest`, which holds attributes
+    entries.push('children');
+    if (rest !== null) entries.push(`...${rest}`);
+    const declared = new Set([...props.map((p) => p.local), 'children', ...(rest === null ? [] : [rest])]);
+    return { declared, destructure: `  const { ${entries.join(', ')} } = { ...$$data };` };
   }
 
   private fail(message: string, offset: number): never {
@@ -442,6 +468,9 @@ class RenderCompiler {
         return node.component ? this.printComponent(node, depth) : this.printElement(node, depth);
       case 'Special':
         switch (node.kind) {
+          // read into names before anything is printed, in `compile`
+          case 'props':
+            return;
           case 'render': {
             // as in Svelte, only a call: its result is inserted unescaped
             if (!/^[\p{ID_Start}_$][\p{ID_Continue}$\s.?]*\([\s\S]*\)$/u.test(node.expression.trim())) {
@@ -708,6 +737,27 @@ class RenderCompiler {
     this.line([...pad, { lit: '</div>' }]);
   }
 
+  /** an attribute the component's `@props` doesn't declare is a mistake; a spread isn't checked */
+  private checkProps(el: ElementNode, unit: Unit): void {
+    const found = propsOf(unit.ast);
+    if (!found || found.rest !== null) return;
+    const declared = new Set(found.props.map((p) => p.name));
+    const check = (name: string, offset: number) => {
+      if (declared.has(name) || name === 'children') return;
+      const list = declared.size ? `It declares ${[...declared].join(', ')}` : 'It declares none';
+      this.fail(`'${el.name}' has no prop '${name}'. ${list}`, offset);
+    };
+    if (el.id !== null) check('id', el.loc.start);
+    if (el.classes.length) check('class', el.loc.start);
+    for (const a of el.attributes) {
+      // directives are reported or left out on their own
+      if ('name' in a && !a.name.includes(':') && !(this.opts.preview && previewAttribute(a) === null)) check(a.name, a.loc.start);
+    }
+    for (const child of el.children ?? []) {
+      if (child.type === 'Snippet') check(child.signature.slice(0, child.signature.indexOf('(')).trim(), child.loc.start);
+    }
+  }
+
   private printComponent(el: ElementNode, depth: number): void {
     if (this.opts.preview && !this.components.has(el.name)) return this.printBox(el, depth);
     const props: string[] = [];
@@ -733,6 +783,7 @@ class RenderCompiler {
 
     // a component that wasn't resolved to a source is read from the data like any other name
     const resolved = this.components.get(el.name);
+    if (resolved) this.checkProps(el, resolved);
     if (!resolved) scanNames(el.name, this.names);
     const children = el.children ?? [];
     const snippets = children.filter((c) => c.type === 'Snippet');

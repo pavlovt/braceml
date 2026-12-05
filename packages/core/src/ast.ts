@@ -137,7 +137,7 @@ export interface SnippetBlock {
 
 export interface SpecialTag {
   type: 'Special';
-  kind: 'render' | 'html' | 'const' | 'debug';
+  kind: 'render' | 'html' | 'const' | 'debug' | 'props';
   expression: string;
   loc: Loc;
 }

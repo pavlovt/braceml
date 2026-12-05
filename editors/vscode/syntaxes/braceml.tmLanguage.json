@@ -209,7 +209,7 @@
       ]
     },
     "special": {
-      "match": "(@)(render|html|const|debug)\\b(.*?)(?=\\}|$)",
+      "match": "(@)(render|html|const|debug|props)\\b(.*?)(?=\\}|$)",
       "captures": {
         "1": {
           "name": "punctuation.definition.keyword.braceml"

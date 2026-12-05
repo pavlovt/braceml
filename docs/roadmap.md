@@ -748,7 +748,11 @@ Every target drops it, and `braceml preview` uses it when there is no data file.
 language change (spec, grammar, fmt, LS), so 16.1 ships with data files only, and this waits
 until the files have been used for a while.
 
-## 17. Declared props
+## 17. Declared props. Done, in the next release, without the check of names
+
+A misspelled name inside a template isn't reported. Globals are only known when a page renders,
+and telling which names an expression reads needs a JavaScript parser, which BraceML doesn't
+have. Hover and definition work on the component's tag. 15.3 (a `strict` option) wasn't built.
 
 A composable states what it takes: `fun Card(title: String, subtitle: String = "")`. A
 component file for the html target, such as `views/Card.braceml`, reads whatever attributes

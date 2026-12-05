@@ -316,6 +316,8 @@ export function angularDialect(ast: Template): MarkupDialect {
               return ctx.fail(`'@html' must be the only child of an HTML element in the ${NAME} target`, node.loc.start);
             case 'debug':
               return unsupported(ctx, "'@debug'", node.loc.start);
+            case 'props':
+              return unsupported(ctx, "'@props'", node.loc.start, 'Declare them with input() in the component class');
           }
       }
     },

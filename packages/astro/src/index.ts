@@ -71,6 +71,10 @@ const NAME = 'astro';
  * directives, no keys, and `await` as an async expression, which Astro awaits.
  */
 class AstroPrinter extends JsxPrinter {
+  protected override get propsHint(): string {
+    return 'Read them from Astro.props in the frontmatter';
+  }
+
   /** Astro reads the content of `script` and `style` as it is */
   protected printRaw(value: string): string {
     return value;

@@ -3,6 +3,8 @@ import { MarkupKind } from 'vscode-languageserver';
 import type { Hover, Position } from 'vscode-languageserver';
 import { contextAt } from './context.js';
 import { BLOCKS, CONTINUATIONS, SPECIALS } from './data.js';
+import { componentProps } from './features.js';
+import { componentAt, parseLenient } from './navigation.js';
 import { regionAt } from './regions.js';
 
 const BLOCK_DOCS = new Map(BLOCKS.map((b) => [b.label, b.doc]));
@@ -21,6 +23,18 @@ export function getHover(document: TextDocument, position: Position): Hover | nu
   while (end < source.length && /\w/.test(source[end])) end++;
   const word = source.slice(start, end);
   if (!word) return null;
+
+  // a component's name shows what it declares
+  const component = componentAt(parseLenient(source), inner);
+  if (component) {
+    const declared = componentProps(document, component.name);
+    if (!declared) return null;
+    const at = region.start + component.start;
+    return {
+      contents: { kind: MarkupKind.Markdown, value: `\`\`\`braceml\n${declared.line}\n\`\`\`` },
+      range: { start: document.positionAt(at), end: document.positionAt(at + component.name.length) },
+    };
+  }
 
   // `} else if x {`: the `if` belongs to the `else` before it
   const context = contextAt(source, end);

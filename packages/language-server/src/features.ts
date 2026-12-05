@@ -1,7 +1,8 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { Node, Template } from '@braceml/core';
+import { parseProps } from '@braceml/core';
+import type { Node, Props, Template } from '@braceml/core';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { FoldingRangeKind, SymbolKind } from 'vscode-languageserver';
 import type { DocumentSymbol, FoldingRange, Location, Position, Range, WorkspaceEdit } from 'vscode-languageserver';
@@ -42,7 +43,31 @@ export function getDefinition(document: TextDocument, position: Position): Locat
   const binding = bindingAt(ast, region.source, offset);
   if (binding) return { uri: document.uri, range: range(document, region, binding.start, binding.name.length) };
   const component = componentAt(ast, offset);
-  return component ? componentDefinition(document, component.name) : null;
+  if (!component) return null;
+  return componentProps(document, component.name)?.location ?? componentDefinition(document, component.name);
+}
+
+/** What the `@props` of a component's .braceml file declares, the line as written and where it is. */
+export function componentProps(document: TextDocument, name: string): (Props & { line: string; location: Location }) | null {
+  if (documentKind(document) !== 'braceml') return null;
+  let file: Location | null;
+  let source: string;
+  try {
+    file = componentDefinition(document, name);
+    if (!file) return null;
+    source = readFileSync(fileURLToPath(file.uri), 'utf8');
+  } catch {
+    return null;
+  }
+  const node = parseLenient(source).children.find((n) => n.type !== 'Comment');
+  if (node?.type !== 'Special' || node.kind !== 'props') return null;
+  const before = source.slice(0, node.loc.start).split('\n');
+  const start = { line: before.length - 1, character: before[before.length - 1].length };
+  return {
+    ...parseProps(node.expression),
+    line: `@props ${node.expression}`,
+    location: { uri: file.uri, range: { start, end: { ...start, character: start.character + '@props'.length } } },
+  };
 }
 
 /** Find references: every use of a snippet, `@const` or component in the file. */

@@ -437,6 +437,11 @@ export class JsxPrinter {
     return this.within(node.expression, node);
   }
 
+  /** where the target declares props, for the error about `@props` */
+  protected get propsHint(): string {
+    return "Declare them as the component's parameters";
+  }
+
   protected printSpecial(node: SpecialTag): string {
     switch (node.kind) {
       case 'render':
@@ -447,6 +452,8 @@ export class JsxPrinter {
         return this.fail(`'@html' must be the only child of an HTML element in the '${this.target}' target`, node.loc.start);
       case 'const':
         return this.fail("'@const' is misplaced", node.loc.start);
+      case 'props':
+        return this.fail(`'@props' is not supported by the '${this.target}' target. ${this.propsHint}`, node.loc.start);
     }
   }
 

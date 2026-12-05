@@ -312,6 +312,8 @@ export function vueDialect(ast: Template): MarkupDialect {
               return ctx.fail(`'@html' must be the only child of an HTML element in the ${NAME} target`, node.loc.start);
             case 'const':
               return unsupported(ctx, "'@const'", node.loc.start, 'Use a computed value in <script setup>');
+            case 'props':
+              return unsupported(ctx, "'@props'", node.loc.start, 'Declare props with defineProps in <script setup>');
             case 'debug':
               return unsupported(ctx, "'@debug'", node.loc.start);
           }

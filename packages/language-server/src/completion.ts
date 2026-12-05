@@ -15,6 +15,7 @@ import {
   SVELTE_ELEMENTS,
   TAG_ATTRIBUTES,
 } from './data.js';
+import { componentProps } from './features.js';
 import { regionAt } from './regions.js';
 
 const RETRIGGER = { title: 'Suggest', command: 'editor.action.triggerSuggest' };
@@ -53,7 +54,7 @@ function itemsFor(context: Exclude<Context, { kind: 'none' }>, document: TextDoc
     case 'render':
       return snippetNames(source).map((label) => ({ label, kind: CompletionItemKind.Function, insert: `${label}($1)` }));
     case 'attribute':
-      return /^[A-Z]/.test(context.tag) ? [] : attributeItems(context.tag);
+      return /^[A-Z]/.test(context.tag) ? propItems(document, context.tag) : attributeItems(context.tag);
     case 'value':
       return (ATTRIBUTE_VALUES[`${context.tag}.${context.attribute}`] ?? []).map((label) => ({
         label,
@@ -79,6 +80,16 @@ function nodeItems(document: TextDocument, chained: boolean): Item[] {
     }
   }
   return items;
+}
+
+/** the attributes a component declares with `@props` */
+function propItems(document: TextDocument, tag: string): Item[] {
+  return (componentProps(document, tag)?.props ?? []).map(({ name, default: value }) => ({
+    label: name,
+    kind: CompletionItemKind.Property,
+    detail: value === null ? undefined : `= ${value}`,
+    insert: `${name}="$1"`,
+  }));
 }
 
 function attributeItems(tag: string): Item[] {

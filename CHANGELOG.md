@@ -13,6 +13,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core, html: `@props` declares what a component file takes, with defaults and `...rest`; an attribute it doesn't
+  declare is an error. The language server completes and shows them (roadmap 17).
 - cli: `braceml fmt --sort-classes` sorts Tailwind classes with the project's `prettier-plugin-tailwindcss`
   (roadmap 11.2).
 - vscode: **BraceML: Open Preview** shows the page of `braceml preview` beside the editor, updated as you type

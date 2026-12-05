@@ -234,6 +234,10 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           }
           return [pad + doctype(node.value)];
         case 'Special':
+          if (node.kind === 'props') {
+            const hint = target === 'svelte' ? 'Declare props with $props() in <script>' : 'It needs a render function: use compileHtmlFunction or --module';
+            ctx.fail(`'@props' is not supported by the '${target}' target. ${hint}`, node.loc.start);
+          }
           svelteOnly(ctx, `'@${node.kind}'`, node.loc.start);
           return [`${pad}{@${node.kind}${node.expression ? ' ' + copy(node.expression) : ''}}`];
         case 'Switch':
