@@ -214,7 +214,10 @@ npx @braceml/cli classes src --watch
 `braceml classes [dir]` writes every selector class, `class` value, string in `class={…}` and
 `class:x` name in the `.braceml` files and in the templates in `.svelte`, `.vue`, `.astro` and
 `.jsx`/`.tsx` files under `dir` to `.braceml/classes.txt` (`-o` changes the file), and only
-when the list changes. Add `.braceml/` to `.gitignore`. A selector class can't contain a dot,
+when the list changes. The React, Vue and Astro Vite plugins do the same when you pass
+`braceml({ classes: true })`: they write the list when a build starts and when a template
+changes (`classes: 'path'` writes it elsewhere). In a Svelte project, run the command. Add
+`.braceml/` to `.gitignore`. A selector class can't contain a dot,
 so write `class="w-1.5"` for those:
 
 ```svelte braceml

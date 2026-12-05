@@ -24,3 +24,31 @@ describe('classNames', () => {
     expect(classNames('.a {', 'braceml')).toEqual([]);
   });
 });
+
+describe('the classes option of the Vite plugins', () => {
+  it('writes the list when a build starts and when a template changes', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { braceml: vue } = await import('@braceml/vue/vite');
+    const { braceml: react } = await import('@braceml/react/vite');
+    const { braceml: astro } = await import('@braceml/astro/vite');
+    for (const make of [vue, react, astro]) {
+      const root = mkdtempSync(join(tmpdir(), 'braceml-plugin-'));
+      mkdirSync(join(root, 'src'));
+      const file = join(root, 'src', 'a.braceml');
+      writeFileSync(file, '.a.b\n');
+      const off = make() as any;
+      off.configResolved({ root });
+      off.buildStart();
+      expect(existsSync(join(root, '.braceml', 'classes.txt'))).toBe(false);
+      const plugin = make({ classes: true }) as any;
+      plugin.configResolved({ root });
+      plugin.buildStart();
+      expect(readFileSync(join(root, '.braceml', 'classes.txt'), 'utf8')).toBe('a\nb\n');
+      writeFileSync(file, '.a.b.c\n');
+      plugin.watchChange(file);
+      expect(readFileSync(join(root, '.braceml', 'classes.txt'), 'utf8')).toBe('a\nb\nc\n');
+    }
+  });
+});

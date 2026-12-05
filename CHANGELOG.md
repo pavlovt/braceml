@@ -16,6 +16,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli, core: `braceml classes [dir] [-o file] [--watch]` writes every class the BraceML templates under a folder use
   to `.braceml/classes.txt`, for Tailwind's `@source`; Tailwind reads only the last class of `.card.flex.gap-2`. core
   exports `classNames(text, kind)`.
+- core, react, vue, astro: `braceml({ classes: true })` in the Vite plugins writes the same list when a build starts and
+  when a template changes. `@braceml/core/node` exports `collectClasses`, `writeClasses` and `classListHooks`.
 - core: the formatter keeps a children block that was written on one line, such as `p { 'a ' strong 'b' '.' }`, on
   one line when it holds only texts and elements that print on one line and fits the width.
 - angular: `key x { }` prints a loop over one item, `@for ($key of [x]; track $key) { }`, which recreates its content

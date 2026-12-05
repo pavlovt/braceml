@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { classNames, fileKind } from '@braceml/core';
+import { dirname, join, resolve } from 'node:path';
+import { classNames } from './classes.js';
+import { fileKind } from './templates.js';
 
 /** Every class name the BraceML templates under `dir` write, sorted and without repeats. */
 export function collectClasses(dir: string): string[] {
@@ -27,4 +28,26 @@ export function writeClasses(classes: string[], file: string): boolean {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, text);
   return true;
+}
+
+/**
+ * Hooks that keep the class list up to date in a Vite plugin: it is written when a build starts
+ * and again when a template changes. `option` is `true` for `.braceml/classes.txt` in the project
+ * root, a path to write somewhere else, or off. The Vite plugins spread this into themselves.
+ */
+export function classListHooks(option: boolean | string | undefined) {
+  let root = process.cwd();
+  const write = (): void => {
+    if (!option) return;
+    writeClasses(collectClasses(root), typeof option === 'string' ? resolve(root, option) : join(root, '.braceml', 'classes.txt'));
+  };
+  return {
+    configResolved(config: { root: string }) {
+      root = config.root;
+    },
+    buildStart: write,
+    watchChange(id: string) {
+      if (fileKind(id.split('?')[0]) !== null) write();
+    },
+  };
 }

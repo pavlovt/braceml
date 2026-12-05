@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { classNames } from '@braceml/core';
-import { collectClasses, writeClasses } from '../packages/cli/src/classes.js';
+import { collectClasses, writeClasses } from '@braceml/core/node';
 
 // Tailwind is a dependency of the playground, so resolve it from there
 const playground = createRequire(fileURLToPath(new URL('../playground/package.json', import.meta.url)));

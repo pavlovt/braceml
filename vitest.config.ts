@@ -6,6 +6,7 @@ const pkg = (name: string) => fileURLToPath(new URL(`./packages/${name}/src/inde
 export default defineConfig({
   resolve: {
     alias: {
+      '@braceml/core/node': fileURLToPath(new URL('./packages/core/src/node.ts', import.meta.url)),
       '@braceml/core': pkg('core'),
       '@braceml/convert': pkg('convert'),
       '@braceml/html/node': fileURLToPath(new URL('./packages/html/src/node.ts', import.meta.url)),

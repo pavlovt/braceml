@@ -1,8 +1,11 @@
 import { joinWithMap, parse } from '@braceml/core';
+import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece } from '@braceml/core';
 import { printAstro } from './index.js';
 
 export interface BraceMLAstroOptions {
+  /** write the classes the templates use to `.braceml/classes.txt` (or this path), for Tailwind's `@source` */
+  classes?: boolean | string;
   /** value of the `lang` attribute to look for, default `braceml` */
   lang?: string;
   indent?: string;
@@ -46,6 +49,7 @@ export function transformAstro(code: string, filename: string, options: BraceMLA
 export function braceml(options: BraceMLAstroOptions = {}) {
   return {
     name: 'braceml-astro',
+    ...classListHooks(options.classes),
     enforce: 'pre' as const,
     transform: {
       // Astro compiles .astro files in its own `pre` transform, which comes first among plugins

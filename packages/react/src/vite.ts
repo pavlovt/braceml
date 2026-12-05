@@ -1,5 +1,6 @@
 import { parse } from '@babel/parser';
 import { joinWithMap } from '@braceml/core';
+import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece } from '@braceml/core';
 import { compileJsx } from './compiler.js';
 
@@ -9,6 +10,8 @@ const AWAIT = '__BraceML_Await';
 const CX = '__BraceML_cx';
 
 export interface BraceMLPluginOptions {
+  /** write the classes the templates use to `.braceml/classes.txt` (or this path), for Tailwind's `@source` */
+  classes?: boolean | string;
   indent?: string;
   allowUnknownTags?: boolean;
 }
@@ -109,6 +112,7 @@ export function transformBraceML(code: string, filename: string, options: BraceM
 export function braceml(options: BraceMLPluginOptions = {}) {
   return {
     name: 'braceml',
+    ...classListHooks(options.classes),
     enforce: 'pre' as const,
     transform(code: string, id: string) {
       const filename = id.split('?')[0];

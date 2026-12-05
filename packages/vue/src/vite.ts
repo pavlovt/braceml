@@ -1,8 +1,11 @@
 import { joinWithMap, parse, printMarkupTracked } from '@braceml/core';
+import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece } from '@braceml/core';
 import { vueDialect } from './index.js';
 
 export interface BraceMLPluginOptions {
+  /** write the classes the templates use to `.braceml/classes.txt` (or this path), for Tailwind's `@source` */
+  classes?: boolean | string;
   /** value of the `lang` attribute to look for, default `braceml` */
   lang?: string;
   indent?: string;
@@ -64,6 +67,7 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
 export function braceml(options: BraceMLPluginOptions = {}) {
   return {
     name: 'braceml-vue',
+    ...classListHooks(options.classes),
     enforce: 'pre' as const,
     transform(code: string, id: string) {
       const filename = id.split('?')[0];

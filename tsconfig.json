@@ -13,6 +13,9 @@
       "node"
     ],
     "paths": {
+      "@braceml/core/node": [
+        "./packages/core/src/node.ts"
+      ],
       "@braceml/core": [
         "./packages/core/src/index.ts"
       ],

@@ -869,7 +869,7 @@ form for bold, links and code, and the `md` prefix already exists and is highlig
 handles the rest with syntax that is already there. 18.2 is the most powerful, but a second
 element syntax inside strings is a lot of language for the cases Markdown doesn't cover.
 
-## 19. Selector classes with Tailwind. `braceml classes` is done; the Vite plugins are not
+## 19. Selector classes with Tailwind. Done, in the next release
 
 `.card.flex.gap-2` is BraceML's shortest form for classes, and the docs tell Tailwind users
 not to use it (cookbook, "Tailwind"), because Tailwind's scanner doesn't read selector classes.

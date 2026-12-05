@@ -5,6 +5,7 @@ import { parseArgs } from 'node:util';
 import { compileAngular } from '@braceml/angular';
 import { compileAstro } from '@braceml/astro';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
+import { collectClasses, writeClasses } from '@braceml/core/node';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
@@ -13,7 +14,6 @@ import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
-import { collectClasses, writeClasses } from './classes.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
