@@ -9,6 +9,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md) and
 [language-server](packages/language-server/CHANGELOG.md).
 
+## Unreleased
+
+### Changed
+
+- zed: the extension uses the grammar that reads `defer` blocks and `@props`.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added

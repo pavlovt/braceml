@@ -8,5 +8,5 @@ repository = "https://github.com/pavlovt/braceml"
 
 [grammars.braceml]
 repository = "https://github.com/pavlovt/braceml"
-rev = "b23cef956512c311c9c826dd508b86a2724f1d75"
+rev = "f339c206b3ea9ffe1b49b30ae8086011b7a28f16"
 path = "editors/tree-sitter-braceml"
