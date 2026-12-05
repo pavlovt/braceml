@@ -236,6 +236,15 @@ describe('TextMate grammar', () => {
     expect(tokens[tokens.length - 1]).toEqual(['p', 'entity.name.tag.braceml']);
   });
 
+  it('highlights backtick text, with a language name and across lines', async () => {
+    const tokens = await tokenize(["p `Don't {n}`", 'pre > code js`', '  x = null', '  `', 'p']);
+    expect(tokens.some(([t, s]) => t.includes("Don't") && s === 'string.quoted.backtick.braceml')).toBe(true);
+    expect(tokens).toContainEqual(['{', 'punctuation.section.embedded.begin.braceml']);
+    expect(tokens).toContainEqual(['js', 'storage.type.language.braceml']);
+    expect(tokens).toContainEqual(['null', 'constant.language.null.js']);
+    expect(tokens[tokens.length - 1]).toEqual(['p', 'entity.name.tag.braceml']);
+  });
+
   it('highlights the /- marker as a comment', async () => {
     const tokens = await tokenize(["/-p 'x'"]);
     expect(tokens.find(([t]) => t === '/-')?.[1]).toBe('comment.block.node.braceml');

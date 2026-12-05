@@ -36,6 +36,8 @@
    the text on the next lines and the closing `'''` on its own line; its indentation is
    removed from every line. `js'''`, `html'''` or `md'''`, with no space before the quotes,
    only tells editors how to highlight the text: `pre > code js'''`.
+   A backtick text, `` p `Don't say "no"` ``, needs no escape for either quote; a backtick at the end of a
+   line opens a multi-line text that a backtick alone on its line closes. `${x}` is an error: write `{x}`.
 5. `{` opens an expression ONLY right after `=` (or as a spread `{...props}`, or an
    attachment `{@attach fn}`). Anywhere else `{` opens children, except inside `tag(` … `)`,
    where `{src}` is the shorthand for `src={src}`: `img({src} {alt})`.

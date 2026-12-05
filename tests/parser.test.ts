@@ -318,3 +318,31 @@ describe('node comments', () => {
     expect(() => parse('div {\n  /-\n}')).toThrow("Expected a node after '/-'");
   });
 });
+
+describe('backtick text', () => {
+  const text = (src: string) => (parse(src).children[0] as any);
+  const body = (src: string) => text(src).children[0];
+
+  it('is text without escapes for the other quotes', () => {
+    expect(body('p `Don\'t say "no"`')).toMatchObject({ type: 'Text', value: 'Don\'t say "no"' });
+    expect(body('p `a \\` b \\\\ c`').value).toBe('a ` b \\ c');
+    expect(text('`x`')).toMatchObject({ type: 'Text', value: 'x' });
+    expect(body('li > `x {a ? `b` : \'c\'}`').value).toBe("x {a ? `b` : 'c'}");
+    expect(body('p { `a` }').value).toBe('a');
+  });
+
+  it('opens a multi-line text with a backtick at the end of a line', () => {
+    const src = 'pre > code js`\n  const x = 1\n  if (x) run()\n  `';
+    const node = (parse(src).children[0] as any).children[0].children[0];
+    expect(node).toMatchObject({ type: 'Text', lang: 'js', value: 'const x = 1\nif (x) run()' });
+    expect(body('p `\n    a ` b\n    c\n    `').value).toBe('a ` b\nc');
+    expect(() => parse('p `\n  a`')).toThrow('Unterminated string');
+    expect(() => parse('p `\n  a\n b\n  `')).toThrow('This line is indented less than the closing `');
+  });
+
+  it('reports ${x} and an unterminated text', () => {
+    expect(() => parse('p `Hi ${name}`')).toThrow("Use '{name}' instead of '${name}'");
+    expect(body('p `Hi {`${a}`}`').value).toBe('Hi {`${a}`}');
+    expect(() => parse('p `abc')).toThrow('Unterminated string');
+  });
+});

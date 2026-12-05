@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core, fmt, language server, grammar: backtick text, `` `…` `` as a third quote form that needs no escape for
+  either other quote, and a backtick at the end of a line opens a multi-line text like `'''`. `${x}` is an error that
+  suggests `{x}`. In a `.jsx` or `.tsx` file the formatter now reads the template without its `` \` `` escapes and writes
+  them back.
 - cli, core: `braceml classes [dir] [-o file] [--watch]` writes every class the BraceML templates under a folder use
   to `.braceml/classes.txt`, for Tailwind's `@source`; Tailwind reads only the last class of `.card.flex.gap-2`. core
   exports `classNames(text, kind)`.

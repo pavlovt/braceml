@@ -1,0 +1,12 @@
+p `Don't say "no"`
+p `Hi {name}, you said {'"yes"'}`
+p `a \` and \ b`
+li > `after a chain`
+div { `inside a block` }
+pre > code js`
+  const x = 1
+  if (x) run()
+  `
+p md`
+  Some *markdown*
+  `

@@ -532,7 +532,7 @@ SvelteKit, the doctype is in `app.html`.
 
 ### 3. Text
 
-Text is always quoted: `'...'` or `"..."`. To use the same quote inside a string,
+Text is always quoted: `'...'`, `"..."` or `` `...` ``. To use the same quote inside a string,
 escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
 
 Text is emitted **as is**, so it may contain entities (`&nbsp;`) and inline markup. In the
@@ -567,6 +567,33 @@ pre > code '''
 
 The formatter moves the lines and the closing quotes one level deeper than the line the
 string starts on, which doesn't change the text.
+
+#### 3.1.1 Backtick text
+
+`` `…` `` needs no escape for either of the other quotes, so `` p `Don't say "no"` `` works as it
+is. On one line it is text like `'…'`: `{expr}` is an expression, `` \` `` is a backtick and `\\` a
+backslash. Quotes inside a balanced `{…}` are JavaScript's.
+
+A backtick at the end of a line opens a multi-line text, with the rules of `'''` (3.1) and one
+backtick in place of three:
+
+```svelte braceml
+pre > code js`
+  const x = 1
+  if (x) run()
+  `
+```
+
+- The text starts on the next line. The closing backtick is the first one alone on its line, and
+  its indentation is removed from every line.
+- There is no triple-backtick form.
+- `${x}` is an error that suggests `{x}`: without it, a habit from JavaScript would print a `$`
+  and then the value.
+- A language name works before it (3.2): ``js`…` ``, ``md`…` ``, ``html`…` ``. It works wherever a
+  text can go: as a node, as an element's body and after `>`. Attribute values stay `'…'` and
+  `"…"`.
+- In a `.jsx` or `.tsx` file the template is itself a `braceml` tagged template, so write
+  `` \` `` there, or use `'''`.
 
 #### 3.2 A language name before a text
 

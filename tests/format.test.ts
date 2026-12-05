@@ -329,3 +329,22 @@ describe('one-line children blocks', () => {
     expect(format(wide)).toContain('\n  strong');
   });
 });
+
+describe('backtick text', () => {
+  it('keeps the backticks and re-indents a multi-line text like a triple quote', () => {
+    expect(format("p `Don't say \"no\"`\n")).toBe("p `Don't say \"no\"`\n");
+    const messy = 'div {\n      pre > code js`\n    const x = 1\n    if (x) run()\n    `\n}\n';
+    const once = format(messy);
+    expect(once).toBe('div {\n  pre > code js`\n    const x = 1\n    if (x) run()\n    `\n}\n');
+    expect(format(once)).toBe(once);
+  });
+});
+
+describe('backtick text in a JSX template', () => {
+  it('formats a template literal and keeps its backticks escaped', () => {
+    const src = "import { braceml } from '@braceml/react';\nconst x = braceml`\n  p   \\`Don't say \"no\"\\`\n`;\n";
+    const out = formatTemplates(src, 'jsx');
+    expect(out).toContain("p \\`Don't say \"no\"\\`");
+    expect(formatTemplates(out, 'jsx')).toBe(out);
+  });
+});

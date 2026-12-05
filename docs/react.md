@@ -48,7 +48,8 @@ The syntax is the same as in every other target. See the
 [language reference](language.md).
 
 Write `{expression}`, not `${expression}`. A template has no JavaScript holes, because the
-compiler reads it as source code. To use a backtick inside a template, write `` \` ``.
+compiler reads it as source code. To use a backtick inside a template, write `` \` ``. That includes backtick text: write
+`` p \`Don't say "no"\` ``, or use `'''` for text with both quotes.
 
 ### Attributes
 

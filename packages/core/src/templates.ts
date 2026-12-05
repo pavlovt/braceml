@@ -7,6 +7,9 @@ export type FileKind = 'braceml' | 'svelte' | 'vue' | 'astro' | 'jsx';
 export interface TemplateRegion {
   /** offset of the first BraceML character */
   start: number;
+  /** offset after the last character, in the file */
+  end: number;
+  /** In a .jsx or .tsx file, a backtick, a backslash and `${` are escaped in the file and not here. */
   source: string;
 }
 
@@ -26,10 +29,11 @@ export function fileKind(filename: string): FileKind | null {
 
 /** .braceml files are one region; other files have one per template. */
 export function findTemplates(text: string, kind: FileKind): TemplateRegion[] {
-  if (kind === 'braceml') return [{ start: 0, source: text }];
+  if (kind === 'braceml') return [{ start: 0, end: text.length, source: text }];
   if (kind === 'svelte' || kind === 'vue' || kind === 'astro') {
     return [...text.matchAll(SVELTE_TEMPLATE)].map((m) => ({
       start: m.index + m[0].indexOf('>') + 1,
+      end: m.index + m[0].lastIndexOf('</template>'),
       source: m[1],
     }));
   }
@@ -42,7 +46,7 @@ export function findTemplates(text: string, kind: FileKind): TemplateRegion[] {
     const start = match.index + match[0].length;
     let end = start;
     while (end < text.length && text[end] !== '`') end += text[end] === '\\' ? 2 : 1;
-    regions.push({ start, source: text.slice(start, end) });
+    regions.push({ start, end, source: text.slice(start, end).replace(/\\([`$\\])/g, '$1') });
   }
   return regions;
 }
@@ -58,16 +62,18 @@ export function formatTemplates(text: string, kind: FileKind, options: FormatOpt
 
   let output = '';
   let last = 0;
-  for (const { start, source } of findTemplates(input, kind)) {
+  for (const { start, end, source } of findTemplates(input, kind)) {
     if (!source.trim()) continue;
     const lineStart = input.lastIndexOf('\n', start - 1) + 1;
     const outer = /^[ \t]*/.exec(input.slice(lineStart))![0];
     const unit = options.indent ?? '  ';
     // padding keeps error positions pointing at the file
     const padded = input.slice(0, start).replace(/[^\n]/g, ' ') + source;
-    const body = format(padded, { ...options, baseIndent: outer + unit });
+    const formatted = format(padded, { ...options, baseIndent: outer + unit });
+    // a template literal needs these escaped again
+    const body = kind === 'jsx' ? formatted.replace(/[`\\]|\$\{/g, (m) => `\\${m}`) : formatted;
     output += `${input.slice(last, start)}\n${body}${outer}`;
-    last = start + source.length;
+    last = end;
   }
   output += input.slice(last);
   return crlf ? output.replace(/\n/g, '\r\n') : output;

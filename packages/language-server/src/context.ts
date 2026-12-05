@@ -35,7 +35,7 @@ class Scanner {
   private skipString(): boolean {
     const single = this.s[this.i];
     // a `'''` string ends at the next `'''`
-    const quote = this.s.startsWith(single.repeat(3), this.i) ? single.repeat(3) : single;
+    const quote = single !== '`' && this.s.startsWith(single.repeat(3), this.i) ? single.repeat(3) : single;
     this.i += quote.length;
     while (!this.done) {
       if (this.s[this.i] === '\\') this.i += 2;
@@ -105,7 +105,7 @@ class Scanner {
         const end = s.indexOf('*/', this.i);
         if (end === -1) return NONE;
         this.i = end + 2;
-      } else if (c === "'" || c === '"') {
+      } else if (c === "'" || c === '"' || c === '`') {
         if (!this.skipString()) return NONE;
       } else if (c === '{' || c === '}') {
         this.i++;
@@ -160,7 +160,7 @@ class Scanner {
           return null;
         }
         if (!this.skipBraces()) return NONE;
-      } else if (c === "'" || c === '"') {
+      } else if (c === "'" || c === '"' || c === '`') {
         return this.skipString() ? null : NONE;
       } else if (c === '>') {
         this.i++;
@@ -178,7 +178,7 @@ class Scanner {
   private scanAttribute(tag: string): Context | null {
     const { s } = this;
     const start = this.i;
-    while (!this.done && !/[\s=>{}'"]/.test(s[this.i])) this.i++;
+    while (!this.done && !/[\s=>{}'"`]/.test(s[this.i])) this.i++;
     const attribute = s.slice(start, this.i);
     if (this.done) return { kind: 'attribute', tag, prefix: attribute };
     if (s[this.i] !== '=') {

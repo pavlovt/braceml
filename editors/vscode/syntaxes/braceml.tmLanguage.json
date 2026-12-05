@@ -63,7 +63,7 @@
       "patterns": [
         {
           "comment": "js'''…''': a text in JavaScript, with {…} interpolation on top",
-          "begin": "(?<![\\w$:.#-])(js)('''|\"\"\"|'|\")",
+          "begin": "(?<![\\w$:.#-])(js)('''|\"\"\"|'|\"|`)",
           "beginCaptures": {
             "1": { "name": "storage.type.language.braceml" },
             "2": { "name": "punctuation.definition.string.begin.braceml" }
@@ -81,7 +81,7 @@
         },
         {
           "comment": "html'''…''': a text in HTML, with {…} interpolation on top",
-          "begin": "(?<![\\w$:.#-])(html)('''|\"\"\"|'|\")",
+          "begin": "(?<![\\w$:.#-])(html)('''|\"\"\"|'|\"|`)",
           "beginCaptures": {
             "1": { "name": "storage.type.language.braceml" },
             "2": { "name": "punctuation.definition.string.begin.braceml" }
@@ -99,7 +99,7 @@
         },
         {
           "comment": "md'''…''': a text in Markdown, with {…} interpolation on top",
-          "begin": "(?<![\\w$:.#-])(md)('''|\"\"\"|'|\")",
+          "begin": "(?<![\\w$:.#-])(md)('''|\"\"\"|'|\"|`)",
           "beginCaptures": {
             "1": { "name": "storage.type.language.braceml" },
             "2": { "name": "punctuation.definition.string.begin.braceml" }
@@ -132,6 +132,19 @@
           "name": "string.quoted.single.braceml",
           "begin": "'",
           "end": "'",
+          "patterns": [
+            {
+              "include": "#escape"
+            },
+            {
+              "include": "#interpolation"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.backtick.braceml",
+          "begin": "`",
+          "end": "`",
           "patterns": [
             {
               "include": "#escape"

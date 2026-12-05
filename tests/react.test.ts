@@ -175,3 +175,10 @@ describe('vite plugin', () => {
 it('the tag throws when the plugin is missing', () => {
   expect(() => braceml`p 'x'`).toThrow("wasn't compiled");
 });
+
+describe('backtick text', () => {
+  it('is written with an escaped backtick in a tagged template', () => {
+    const code = "import { braceml } from '@braceml/react';\nexport const x = braceml`\n  p \\`Don't say \"no\"\\`\n`;\n";
+    expect(transformBraceML(code, 'x.jsx')!.code).toContain(`Don't say "no"`);
+  });
+});

@@ -17,6 +17,7 @@ import type {
   TextNode,
 } from './ast.js';
 import { BraceMLError } from './errors.js';
+import { splitInterpolation } from './interpolation.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -393,7 +394,7 @@ class Parser {
 
   private parseNode(): Node {
     const c = this.peek();
-    if (c === "'" || c === '"' || this.atTextLanguage()) return this.parseText();
+    if (c === "'" || c === '"' || c === '`' || this.atTextLanguage()) return this.parseText();
     if (c === '@') return this.parseSpecial();
 
     const word = this.peekWord();
@@ -434,20 +435,30 @@ class Parser {
 
   /** at `html`, `js` or `md` right before a quote, which names the language of the text */
   private atTextLanguage(): boolean {
-    return /^(?:html|js|md)['"]/.test(this.src.slice(this.pos, this.pos + 5));
+    return /^(?:html|js|md)['"`]/.test(this.src.slice(this.pos, this.pos + 5));
   }
 
   private parseText(): TextNode {
     const start = this.pos;
-    const lang = /^(html|js|md)(?=['"])/.exec(this.src.slice(this.pos, this.pos + 5))?.[1] as TextNode['lang'];
+    const lang = /^(html|js|md)(?=['"`])/.exec(this.src.slice(this.pos, this.pos + 5))?.[1] as TextNode['lang'];
     if (lang) this.pos += lang.length;
     const node = this.parseQuotedText(start);
     return lang ? { ...node, lang } : node;
   }
 
+  /** the cursor is on a backtick that is the last character of its line, ignoring spaces */
+  private opensBlock(): boolean {
+    let i = this.pos + 1;
+    while (this.src[i] === ' ' || this.src[i] === '\t') i++;
+    return this.src[i] === '\n' || (this.src[i] === '\r' && this.src[i + 1] === '\n');
+  }
+
   private parseQuotedText(start: number): TextNode {
     const quote = this.peek();
-    if (this.startsWith(quote.repeat(3))) return this.parseTripleText(start);
+    if (quote === '`' && this.opensBlock()) {
+      return this.parseBacktickBlock(start);
+    }
+    if (quote !== '`' && this.startsWith(quote.repeat(3))) return this.parseTripleText(start);
     this.pos++;
     let value = '';
     while (!this.eof()) {
@@ -465,6 +476,7 @@ class Parser {
       }
       if (c === quote) {
         this.pos++;
+        if (quote === '`') this.checkDollarBrace(value, start);
         return { type: 'Text', value, loc: { start, end: this.pos } };
       }
       // quotes inside a balanced `{…}` on this line are JavaScript's, so they don't end the text
@@ -522,6 +534,11 @@ class Parser {
     const unescape = (s: string) => s.replace(/\\([\\'"])/g, '$1');
     if (!raw.includes('\n')) return { type: 'Text', value: unescape(raw), loc: { start, end: this.pos } };
 
+    return { type: 'Text', value: unescape(this.dedent(raw, bodyStart, end, delimiter)), loc: { start, end: this.pos } };
+  }
+
+  /** The lines of a multi-line text without the indentation of the closing delimiter, which is on its own line. */
+  private dedent(raw: string, bodyStart: number, end: number, delimiter: string): string {
     const lines = raw.split('\n');
     if (lines[0].trim()) this.error(`Text after ${delimiter} must start on the next line`, bodyStart);
     const indent = lines[lines.length - 1];
@@ -536,7 +553,39 @@ class Parser {
       if (!line.startsWith(indent)) this.error(`This line is indented less than the closing ${delimiter}`, lineStart);
       return line.slice(indent.length);
     });
-    return { type: 'Text', value: unescape(body.join('\n')), loc: { start, end: this.pos } };
+    return body.join('\n');
+  }
+
+  /**
+   * A backtick at the end of a line opens a multi-line text, as in `'''`. It is closed by the first
+   * backtick that is alone on its line; any other backtick needs a `\` or is part of the text.
+   */
+  private parseBacktickBlock(start: number): TextNode {
+    this.pos++;
+    const bodyStart = this.pos;
+    let end = -1;
+    for (let i = bodyStart; i < this.src.length; i++) {
+      if (this.src[i] === '\\') i++;
+      else if (this.src[i] === '`' && /^[ \t]*$/.test(this.src.slice(this.src.lastIndexOf('\n', i - 1) + 1, i))) {
+        end = i;
+        break;
+      }
+    }
+    if (end === -1) this.error('Unterminated string', start);
+    this.pos = end + 1;
+    const value = this.dedent(this.src.slice(bodyStart, end), bodyStart, end, '`').replace(/\\([\\`])/g, '$1');
+    this.checkDollarBrace(value, start);
+    return { type: 'Text', value, loc: { start, end: this.pos } };
+  }
+
+  /** `${x}` in a backtick text is a habit from JavaScript: it would print a `$` and then the value */
+  private checkDollarBrace(value: string, start: number): void {
+    const parts = splitInterpolation(value);
+    parts.forEach((part, i) => {
+      if (part.kind === 'text' && part.value.endsWith('$') && parts[i + 1]?.kind === 'expression') {
+        this.error(`Use '{${parts[i + 1].value}}' instead of '\${${parts[i + 1].value}}'. Backtick text has no \${…}`, start);
+      }
+    });
   }
 
   // --------------------------------------------------------------- doctype
@@ -856,7 +905,7 @@ class Parser {
         syntax.body = 'block';
         break;
       }
-      if (c === "'" || c === '"' || this.atTextLanguage()) {
+      if (c === "'" || c === '"' || c === '`' || this.atTextLanguage()) {
         if (grouped) this.error("Missing ')' before the text", groupOpen);
         el.children = [this.parseText()];
         syntax.body = 'text';
@@ -867,7 +916,7 @@ class Parser {
         this.pos++;
         this.skipInlineSpace();
         const n = this.peek();
-        if (n === "'" || n === '"' || this.atTextLanguage()) el.children = [this.parseText()];
+        if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = [this.parseText()];
         else if (TAG_START.test(n) || n === '.' || n === '#') el.children = [this.parseElement()];
         else if (/^@(render|html)(?![\w$])/.test(this.src.slice(this.pos, this.pos + 8))) el.children = [this.parseSpecial()];
         else this.error("Expected an element, text, '@render' or '@html' after '>'");

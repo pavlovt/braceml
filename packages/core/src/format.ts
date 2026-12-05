@@ -106,10 +106,10 @@ class Formatter {
     // a language name before the quotes, `js'''`, stays on the first line
     const lang = node.type === 'Text' ? (node.lang ?? '') : '';
     const raw = this.slice(node).slice(lang.length);
-    const delimiter = raw.slice(0, 3);
-    if ((delimiter !== "'''" && delimiter !== '"""') || !raw.includes('\n')) return lang + raw;
+    const delimiter = raw.startsWith('`') ? '`' : raw.slice(0, 3);
+    if ((delimiter !== "'''" && delimiter !== '"""' && delimiter !== '`') || !raw.includes('\n')) return lang + raw;
     const lines = raw.split('\n');
-    const indent = lines[lines.length - 1].slice(0, -3);
+    const indent = lines[lines.length - 1].slice(0, -delimiter.length);
     const inner = this.pad(depth + 1);
     const body = lines.slice(1, -1).map((line) => (line.trim() ? inner + line.slice(indent.length) : ''));
     return [lang + delimiter, ...body, inner + delimiter].join('\n');

@@ -909,7 +909,7 @@ source offset of the text it copies, so the start is to hand. `braceml check` er
 printer, the react printer, `sourcemap.ts`. Tests: the mapped column of an attribute
 expression and of an expression in the middle of a text, for each target that returns maps.
 
-## 22. Backtick text (agreed)
+## 22. Backtick text (agreed). Done, in the next release
 
 `` `…` `` becomes a third quote form for text, next to `'…'` and `"…"`. It needs no escape for
 either of the other quotes, so `` p `Don't say "no"` `` works as it is, and one backtick
