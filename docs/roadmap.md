@@ -1034,7 +1034,12 @@ fix:
 - `svelte-check` in the copy doesn't run `braceml()` again from the copied `vite.config`: the
   copy is plain Svelte already.
 
-### 24.4 Upgrading a BraceML project from Kit 2 to Kit 3
+### 24.4 Upgrading a BraceML project from Kit 2 to Kit 3. Done, in the next release
+
+Tried with `sv` 1.7.1: it neither skips nor reads the BraceML files. It stops at the first one and
+leaves the project half upgraded. With the blocks hidden in comments it finishes, and `braceml
+check` reports the `$page`, `$navigating` and `base` left in the templates. `docs/svelte.md` has the
+steps and the script that hides the blocks.
 
 `sv migrate sveltekit-3` rewrites code inside `.svelte` files, for example `$page.url` from
 `$app/stores` into `page.url`. It parses each file with `svelte/compiler`, which can't read a

@@ -9,6 +9,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md) and
 [language-server](packages/language-server/CHANGELOG.md).
 
+## Unreleased
+
+### Docs
+
+- svelte: `docs/svelte.md` says how to upgrade a BraceML project from SvelteKit 2 to 3. `sv migrate sveltekit-3`
+  stops at the first BraceML block, so the blocks are hidden while it runs (roadmap 24.4).
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

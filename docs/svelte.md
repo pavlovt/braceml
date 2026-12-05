@@ -120,6 +120,58 @@ turning it off loses nothing in those files: run `braceml check` instead (see
 }
 ```
 
+## Upgrading from SvelteKit 2 to 3
+
+`sv migrate sveltekit-3` reads every `.svelte` file with the Svelte compiler, which can't read a
+BraceML block. In a BraceML project it stops at the first one with `Expected token }`, and leaves
+the project half upgraded: `package.json`, `tsconfig.json` and the Vite config are rewritten, and
+the later steps don't run. (Tried with `sv` 1.7.1.)
+
+To get through, hide the blocks while it runs. Commit your work first, and save this as
+`braceml-blocks.mjs` in the project root:
+
+```js
+// node braceml-blocks.mjs hide | show
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+const hide = process.argv[2] === 'hide';
+const block = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
+const hidden = /<!--braceml-hidden:([A-Za-z0-9+/=]+)-->/g;
+
+for (const name of readdirSync('src', { recursive: true })) {
+  if (!name.endsWith('.svelte')) continue;
+  const file = `src/${name}`;
+  const text = readFileSync(file, 'utf8');
+  const next = hide
+    ? text.replace(block, (b) => `<!--braceml-hidden:${Buffer.from(b).toString('base64')}-->`)
+    : text.replace(hidden, (_, b) => Buffer.from(b, 'base64').toString());
+  if (next !== text) writeFileSync(file, next);
+}
+```
+
+```sh
+node braceml-blocks.mjs hide
+npx sv migrate sveltekit-3
+node braceml-blocks.mjs show
+npm install
+npx braceml check
+```
+
+If you already ran the migration and it failed, undo its changes before you start again.
+
+The migration rewrites the scripts but not the hidden templates, so change those by hand.
+`braceml check` reports the names that no longer exist, for example:
+
+| In the template | The migration changes the script to | Write in the template |
+|-----------------|-------------------------------------|-----------------------|
+| `$page.url` | `page` from `$app/state` | `page.url` |
+| `if $navigating` | `navigating` from `$app/state` | `if navigating.to` |
+| `href="{base}/"` | `resolve` from `$app/paths` | `href="{resolve('')}/"` |
+
+`navigating` is always an object, so `if navigating` is always true: test `navigating.to`.
+Also follow the `MIGRATION_TASKS.md` file the migration writes. It was written while the templates
+were hidden, so look in them for the same things. Delete `braceml-blocks.mjs` when you're done.
+
 ## Writing components
 
 The [language reference](language.md) covers the full syntax. This section covers
