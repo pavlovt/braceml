@@ -1,0 +1,1 @@
+'{…}' is not supported inside 'v-pre' in the 'vue' target. Write &#123; and &#125; for braces

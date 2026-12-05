@@ -32,6 +32,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- vue: `{…}` in the text of a `v-pre` element is an error; it printed a garbled `{{ … }}` that Vue showed on the
+  page (roadmap 12.2).
 - react, astro: source maps point at the column of an expression in an attribute or a text, as the svelte, vue and
   angular targets already did, instead of the start of the element (roadmap 21).
 - react: positions after an escaped backtick in a `braceml` template are no longer shifted.

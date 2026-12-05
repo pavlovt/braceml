@@ -77,10 +77,14 @@ function binding(expressions: string[], entries: string[]): string | null {
 /** The Vue dialect for one template; it needs the template to know which snippets are component children. */
 export function vueDialect(ast: Template): MarkupDialect {
   const slots = new Set<SnippetBlock>();
+  // text that Vue shows as it is, so a `{{ … }}` printed there would be seen on the page
+  const verbatim = new Set<Node>();
   walk(ast, (node) => {
-    if (node.type === 'Element' && node.component) {
+    if (node.type !== 'Element') return;
+    if (node.component) {
       for (const child of node.children ?? []) if (child.type === 'Snippet') slots.add(child);
     }
+    if (node.attributes.some((a) => 'name' in a && a.name === 'v-pre')) walk(node.children ?? [], (child) => void verbatim.add(child));
   });
 
   const unsupported = (ctx: MarkupContext, what: string, offset: number, hint?: string): never =>
@@ -157,7 +161,12 @@ export function vueDialect(ast: Template): MarkupDialect {
       return el.name;
     },
 
-    printText: (value, node, ctx) => text(value, sourceCursor(ctx, node.loc.start, node.loc.end)),
+    printText(value, node, ctx) {
+      if (verbatim.has(node) && hasExpression(value)) {
+        ctx.fail(`'{…}' is not supported inside 'v-pre' in the ${NAME} target. Write &#123; and &#125; for braces`, node.loc.start);
+      }
+      return text(value, sourceCursor(ctx, node.loc.start, node.loc.end));
+    },
 
     innerHtml: (expression) => `v-html=${quoteAttr(expression)}`,
 

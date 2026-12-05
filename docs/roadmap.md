@@ -541,11 +541,12 @@ Done as proposed, with a number test added (`each 5 as n`). The test now reads t
 because `xs?.size` didn't type-check with `vue-tsc` on an array; the render test is in
 `packages/vue/test/vue.test.ts` rather than a fixture, since fixtures are only compiled.
 
-### 12.2 Interpolation inside `v-pre`
+### 12.2 Interpolation inside `v-pre`. Done, in the next release
 
 `p v-pre '{{ raw }}'` prints `<p v-pre>{{ { raw } }}</p>`: the text is BraceML text, so
 `{ raw }` is an expression, and Vue then shows the printed `{{ … }}` as it is. Report an
-error for `{…}` in the text of a `v-pre` element, with the hint to escape it as `\{`.
+error for `{…}` in the text of a `v-pre` element, with the hint to write `&#123;` and `&#125;`
+(BraceML has no `\{` escape).
 
 ### 12.3 Kept as errors
 
