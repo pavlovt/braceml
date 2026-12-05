@@ -1,0 +1,14 @@
+import { Await } from '@braceml/react';
+
+<Await
+  promise={import('./Map.svelte')}
+  pending={
+    <p>loading</p>
+  }
+  resolved={({ default: Map }) => (
+    <Map clickable />
+  )}
+  rejected={({ message }) => (
+    <p>{message}</p>
+  )}
+/>

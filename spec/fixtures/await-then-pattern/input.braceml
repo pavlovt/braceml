@@ -1,0 +1,7 @@
+await import('./Map.svelte') {
+  p 'loading'
+} then { default: Map } {
+  Map clickable
+} catch { message } {
+  p '{message}'
+}

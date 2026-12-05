@@ -298,6 +298,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
       // merge selector classes with a `class` attribute; `"` is escaped only outside `{…}`,
       // where Svelte reads JavaScript
       const classIdx = attrs.findIndex((a) => 'name' in a && a.name === 'class');
+      const afterId = parts.length;
       if (el.classes.length || classIdx !== -1) {
         const merged = el.classes.map(escapeAttr);
         if (classIdx !== -1) {
@@ -322,8 +323,13 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         }
         if (merged.length) parts.push(`class="${merged.join(' ')}"`);
       }
+      // a `class` written after a spread stays after it, where it overrides the spread's own
+      const classParts = parts.splice(afterId);
+      const classAfterSpread = classIdx !== -1 && attrs.slice(0, classIdx).some((a) => a.kind === 'spread');
+      if (!classAfterSpread) parts.push(...classParts);
 
-      for (const a of attrs) {
+      for (const [index, a] of attrs.entries()) {
+        if (classAfterSpread && index === classIdx) parts.push(...classParts);
         const at = ctx.mark(a.loc.start);
         if (a.kind === 'spread') {
           svelteOnly(ctx, 'A spread attribute', a.loc.start);
@@ -343,6 +349,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           parts.push(`${at}${a.name}=${quoted}`);
         }
       }
+      if (classAfterSpread && classIdx >= attrs.length) parts.push(...classParts);
       return parts;
     },
   };

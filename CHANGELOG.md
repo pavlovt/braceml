@@ -53,6 +53,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, convert, cli: found by converting svelte.dev, Hugging Face chat-ui and Immich with `braceml migrate`. A comment
+  inside an `{expression}` no longer has its apostrophes read as a string; `then { default: Map } {` takes a
+  destructuring pattern; the svelte target keeps a `class` written after a spread after it, where it used to move it
+  before the spread and change which value won; `marquee`, `center` and `font` are known tags. `migrate` joins a special
+  tag that Svelte wrote over several lines, no longer puts sibling components on one line, ignores comment layout and
+  an empty `class=""` when it compares, and says why it leaves a file: text right against an element, a lower-case
+  component such as `<data.component>`, or a `{const x = $derived()}` declaration.
 - core: a children block whose first line is a bare `...`, as a placeholder in an example, is an error ("Expected an
   expression after '...'") instead of an element with no children, and children after the `...` are no longer read
   as a spread. `{...}` with nothing after the dots reports the same error. A spread `{...props}` must now start on

@@ -71,7 +71,13 @@ export async function migrate(dir: string, options: MigrateOptions = {}): Promis
       }
       const back = compileSvelteFile(output, { filename: file })?.code;
       if (back === undefined || !convert.sameSvelteMarkup(source, back)) {
-        result.left.push({ file: name, reason: 'The BraceML does not compile back to the same markup' });
+        const spacing = back !== undefined && convert.differOnlyInTextSpacing(source, back);
+        result.left.push({
+          file: name,
+          reason: spacing
+            ? 'Text sits right against an element with no space, and BraceML would put a space there'
+            : 'The BraceML does not compile back to the same markup',
+        });
         continue;
       }
     } catch (error) {

@@ -69,6 +69,35 @@ class Converter {
     return this.src.slice(node.start, node.end);
   }
 
+  /**
+   * A special tag runs to the end of the line, so an expression that Svelte wrote over several
+   * lines is joined into one. A line comment or a line break inside a template literal would
+   * change, so those fail.
+   */
+  private oneLine(node: { start: number; end: number }): string {
+    const text = this.slice(node);
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        while (j < text.length && text[j] !== c) j += text[j] === String.fromCharCode(92) ? 2 : 1;
+        const literal = text.slice(i, j + 1);
+        if (literal.includes(String.fromCharCode(10))) this.fail('A string over several lines in a special tag is not supported', node);
+        out += literal;
+        i = j;
+      } else if (c === '/' && text[i + 1] === '/') {
+        this.fail('A line comment in a special tag is not supported', node);
+      } else if (c === String.fromCharCode(10) || c === String.fromCharCode(13) || c === String.fromCharCode(9)) {
+        out = out.trimEnd() + ' ';
+        while (/\s/.test(text[i + 1] ?? 'x')) i++;
+      } else {
+        out += c;
+      }
+    }
+    return out.trim();
+  }
+
   private fail(message: string, node: { start: number }): never {
     throw new UnsupportedError(message, node.start);
   }
@@ -142,15 +171,16 @@ class Converter {
       case 'SnippetBlock':
         return this.block(`snippet ${this.snippetHeader(node)}`, node.body);
       case 'RenderTag':
-        return [`@render ${this.slice(node.expression)}`];
+        return [`@render ${this.oneLine(node.expression)}`];
       case 'HtmlTag':
-        return [`@html ${this.slice(node.expression)}`];
+        return [`@html ${this.oneLine(node.expression)}`];
       case 'ConstTag':
-        return [`@const ${this.slice(node.declaration).replace(/^const\s+/, '')}`];
+        return [`@const ${this.oneLine(node.declaration).replace(/^const\s+/, '')}`];
       case 'DebugTag':
         return [`@debug ${node.identifiers.map((i: N) => this.slice(i)).join(', ')}`];
       default:
         if (node.fragment && node.attributes) return this.element(node);
+        if (node.type === 'DeclarationTag') return this.fail("'{const x = $derived(…)}' declarations in markup are not supported", node);
         return this.fail(`'${node.type}' is not supported`, node);
     }
   }
@@ -245,6 +275,9 @@ class Converter {
 
   private element(el: N): string[] {
     const attributes: string[] = [];
+    if (el.type === 'Component' && /^[a-z_$]/.test(el.name)) {
+      this.fail(`The component '<${el.name}>' starts with a lower-case letter, and BraceML reads that as an element. Use <svelte:component this={…}> or rename it`, el);
+    }
     if (el.type === 'SvelteElement') attributes.push(`this={${this.slice(el.tag)}}`);
     if (el.type === 'SvelteComponent') attributes.push(`this={${this.slice(el.expression)}}`);
     for (const a of el.attributes) attributes.push(this.attribute(a));
@@ -265,7 +298,7 @@ class Converter {
     // text next to elements stays on one line when it is short
     const mixed = children.some((n) => n.type === 'Text' || n.type === 'ExpressionTag');
     const oneLine = `${head[last]} { ${lines.join(' ')} }`;
-    if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && /^['"`]/.test(groups[i + 1]?.[0] ?? ''))) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
+    if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && i < groups.length - 1)) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
     return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
   }
 }
@@ -278,12 +311,18 @@ function quoteText(body: string): string {
 
 /** The markup of two .svelte files with positions, quote styles and layout whitespace left out. */
 export function sameSvelteMarkup(a: string, b: string): boolean {
-  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+  return JSON.stringify(normalizeSvelteMarkup(a)) === JSON.stringify(normalizeSvelteMarkup(b));
+}
+
+/** True when the two files differ only in the whitespace between an element and the text next to it. */
+export function differOnlyInTextSpacing(a: string, b: string): boolean {
+  const strip = (_key: string, value: unknown) => (_key === 'data' && typeof value === 'string' ? value.replace(/\s+/g, '') : value);
+  return JSON.stringify(normalizeSvelteMarkup(a), strip) === JSON.stringify(normalizeSvelteMarkup(b), strip);
 }
 
 const DROP = new Set(['start', 'end', 'loc', 'metadata', 'raw', 'name_loc', 'range', 'comments', 'js']);
 
-function normalize(source: string): unknown {
+export function normalizeSvelteMarkup(source: string): unknown {
   const ast: N = parse(source, { modern: true });
   // a script and a style block are not part of the markup
   return clean(ast.fragment);
@@ -299,8 +338,16 @@ function clean(value: N): unknown {
   }
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v);
+  // comments keep no layout, and an empty pending, then or catch part is the same as a missing one
+  if (value.type === 'Comment') out.data = String(value.data).replace(/\s+/g, ' ').trim();
+  if (value.type === 'AwaitBlock') {
+    for (const part of ['pending', 'then', 'catch']) {
+      if (Array.isArray(out[part]) && (out[part] as unknown[]).length === 0) out[part] = null;
+    }
+  }
   // the target prints `class` before `id`, so attributes are compared in order of name, between spreads
-  if (Array.isArray(out.attributes)) out.attributes = sortAttributes(out.attributes as N[]);
+  // an empty `class=""` is dropped by the target
+  if (Array.isArray(out.attributes)) out.attributes = sortAttributes((out.attributes as N[]).filter((a) => !(a.type === 'Attribute' && a.name === 'class' && Array.isArray(a.value) && a.value.length === 1 && a.value[0].data === '')));
   return out;
 }
 
@@ -314,12 +361,12 @@ function sortAttributes(list: N[]): N[] {
   const out: N[] = [];
   let run: N[] = [];
   const flush = () => {
-    run.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    run.sort((a, b) => String(a.name ?? '@attach').localeCompare(String(b.name ?? '@attach')));
     out.push(...run);
     run = [];
   };
   for (const a of list) {
-    if (a.type === 'SpreadAttribute' || a.type === 'AttachTag') {
+    if (a.type === 'SpreadAttribute') {
       flush();
       out.push(a);
     } else run.push(a);

@@ -149,6 +149,23 @@ describe('expressions', () => {
     expect(out).toContain('{#if check({ a: 1 })}');
   });
 
+  it('skips comments inside an expression, where an apostrophe is not a string', () => {
+    const out = compileSvelte("div class={[\n  // it's one class\n  'a',\n  /* don't drop */ on && 'b',\n]} title={\n  // the owner's name\n  name\n} 'x'");
+    expect(out).toContain("// it's one class");
+    expect(out).toContain('name');
+    expect(() => parse("div title={a / b} 'x'")).not.toThrow();
+  });
+
+  it('reads a destructuring pattern after then and catch', () => {
+    const [block] = parse("await load() {\n p 'a'\n} then { default: Map } {\n Map\n} catch { message } {\n p 'e'\n}").children;
+    expect(block).toMatchObject({ type: 'Await', expression: 'load()', thenValue: '{ default: Map }', catchError: '{ message }' });
+  });
+
+  it('keeps a class written after a spread after it', () => {
+    expect(compileSvelte('span {...props} class="a"')).toBe('<span {...props} class="a"></span>\n');
+    expect(compileSvelte('span class="a" {...props}')).toBe('<span class="a" {...props}></span>\n');
+  });
+
   it('stops a special tag at a closing brace on the same line', () => {
     expect(compileSvelte('div { @html raw }')).toBe('<div>\n  {@html raw}\n</div>\n');
   });

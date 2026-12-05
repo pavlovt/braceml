@@ -158,6 +158,19 @@ class Parser {
     this.error('Unterminated string in expression', i);
   }
 
+  /** i on a slash; returns the index after a line or block comment starting there, or i when it is not one */
+  private skipJsComment(i: number): number {
+    if (this.src[i + 1] === '/') {
+      const end = this.src.indexOf(String.fromCharCode(10), i);
+      return end === -1 ? this.src.length : end;
+    }
+    if (this.src[i + 1] === '*') {
+      const end = this.src.indexOf('*/', i + 2);
+      return end === -1 ? i : end + 2;
+    }
+    return i;
+  }
+
   /** i on `{`; returns index after the matching `}` */
   private skipJsBraces(i: number): number {
     const open = i;
@@ -167,6 +180,13 @@ class Parser {
       if (c === '"' || c === "'" || c === '`') {
         i = this.skipJsString(i);
         continue;
+      }
+      if (c === '/') {
+        const after = this.skipJsComment(i);
+        if (after !== i) {
+          i = after;
+          continue;
+        }
       }
       if (c === '{') depth++;
       else if (c === '}') {
@@ -187,6 +207,13 @@ class Parser {
       if (c === '"' || c === "'" || c === '`') {
         i = this.skipJsString(i);
         continue;
+      }
+      if (c === '/') {
+        const after = this.skipJsComment(i);
+        if (after !== i) {
+          i = after;
+          continue;
+        }
       }
       if (c === '(' || c === '[' || c === '{') depth++;
       else if (c === ')' || c === ']' || c === '}') {
@@ -225,7 +252,7 @@ class Parser {
       if (c === '(' || c === '[') depth++;
       else if (c === ')' || c === ']') depth--;
       else if (c === '{') {
-        if (depth === 0 && !(keyword === 'each' && this.eachHeaderBraces(start, i))) break;
+        if (depth === 0 && !(keyword === 'each' && this.eachHeaderBraces(start, i)) && !this.awaitPatternBraces(keyword, start, i)) break;
         i = this.skipJsBraces(i);
         continue;
       }
@@ -249,6 +276,17 @@ class Parser {
     while (this.src[j] === ' ' || this.src[j] === '\t') j++;
     const c = this.src[j];
     return c === '{' || c === ',' || (this.src.startsWith('as', j) && /\s/.test(this.src[j + 2] ?? ''));
+  }
+
+  /** A destructuring pattern after `then` or `catch` (`then { default: Map } {`), when a block's `{` follows it. */
+  private awaitPatternBraces(keyword: string, start: number, i: number): boolean {
+    if (keyword !== 'await' && keyword !== 'then' && keyword !== 'catch') return false;
+    const before = this.src.slice(start, i).trim();
+    const own = keyword === 'await' ? /(^|\s)(then|catch)$/ : /^(then|catch)?$/;
+    if (!own.test(before)) return false;
+    let j = this.skipJsBraces(i);
+    while (this.src[j] === ' ' || this.src[j] === String.fromCharCode(9)) j++;
+    return this.src[j] === '{';
   }
 
   /** reads an expression up to end of line or an unbalanced `}` */

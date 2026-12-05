@@ -1,0 +1,3 @@
+span {...props} class="a" title="t"
+span.x title="t" {...props} class="b"
+span class="c" {...props}

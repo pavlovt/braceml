@@ -1,0 +1,12 @@
+{(async () => {
+  try {
+    const { default: Map } = await import('./Map.svelte');
+    return (
+      <Map clickable />
+    );
+  } catch ({ message }) {
+    return (
+      <p>{message}</p>
+    );
+  }
+})()}

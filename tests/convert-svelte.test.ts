@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { sameSvelteMarkup, svelteToBraceml, UnsupportedError } from '@braceml/convert/svelte';
+import { differOnlyInTextSpacing, sameSvelteMarkup, svelteToBraceml, UnsupportedError } from '@braceml/convert/svelte';
 import { compileSvelteFile } from '@braceml/svelte';
 
 /** converts, compiles back and compares, as `braceml migrate` does */
@@ -77,6 +77,45 @@ describe('svelteToBraceml', () => {
     expect(sameSvelteMarkup('<p>a  b</p>', '<p>a b</p>')).toBe(true);
     expect(sameSvelteMarkup('<p>a</p>', '<p>b</p>')).toBe(false);
     expect(sameSvelteMarkup('<p class="a">x</p>', '<p class="b">x</p>')).toBe(false);
+  });
+});
+
+describe('what real projects needed', () => {
+  it('joins a special tag that Svelte wrote over several lines', () => {
+    const source = '{#if a}\n  {@const total =\n    items.length +\n      1}\n  {@render row(\n    total,\n    "x"\n  )}\n{/if}\n';
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('@const total = items.length + 1');
+    expect(braceml).toContain('@render row( total, "x" )');
+    expect(same).toBe(true);
+  });
+
+  it('does not put sibling components on one line', () => {
+    const { braceml, same } = roundTrip('<script>import Box from "./Box.svelte";</script>\n\n<div>\n  <Box />\n  <Box />\n</div>\n');
+    expect(braceml).not.toContain('Box Box');
+    expect(same).toBe(true);
+  });
+
+  it('reads a destructured then value, and apostrophes in comments inside expressions', () => {
+    const source = '{#await load() then { default: Map }}\n  <Map />\n{/await}\n<p class={[\n  // it\'s one\n  "a",\n]}>x</p>\n';
+    expect(roundTrip(source).same).toBe(true);
+  });
+
+  it('keeps a class after a spread, and ignores comment layout, an empty class and a missing pending part', () => {
+    const source = '{#await p then v}<span {...props} class="a">{v}</span>{/await}\n<!--\n   a   note\n--><i class="">x</i>\n';
+    expect(roundTrip(source).same).toBe(true);
+  });
+
+  it('refuses a lower-case component name, and says so', () => {
+    expect(() => svelteToBraceml('<script>let page = {};</script>\n\n<page.component />\n')).toThrow(/lower-case/);
+  });
+
+  it('tells a spacing change from other differences', () => {
+    const source = '{#if a}<b>x</b>OK{/if}\n';
+    const { braceml } = roundTrip(source);
+    const back = compileSvelteFile(braceml)!.code;
+    expect(sameSvelteMarkup(source, back)).toBe(false);
+    expect(differOnlyInTextSpacing(source, back)).toBe(true);
+    expect(differOnlyInTextSpacing(source, '{#if a}<i>x</i>OK{/if}\n')).toBe(false);
   });
 });
 
