@@ -9,7 +9,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md) and
 [language-server](packages/language-server/CHANGELOG.md).
 
-## Unreleased
+## [0.7.0] - 2026-12-05
 
 ### Added
 
@@ -512,6 +512,7 @@ The first version. It was not published to npm.
 
 - CI, and a release workflow with Changesets. ([930a016])
 
+[0.7.0]: https://github.com/pavlovt/braceml/compare/e5b6e10...f6374c7
 [0.6.0]: https://github.com/pavlovt/braceml/compare/8ef2f2c...e5b6e10
 [0.5.0]: https://github.com/pavlovt/braceml/compare/d829c57...8ef2f2c
 [0.4.0]: https://github.com/pavlovt/braceml/compare/2ceef45...d829c57
