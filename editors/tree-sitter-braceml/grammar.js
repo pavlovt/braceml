@@ -136,14 +136,16 @@ module.exports = grammar({
 
     expression: ($) => seq('{', repeat($._js_part), '}'),
 
-    _js_part: ($) => choice($.js_string, $.js_template, $.js_braces, $.js_text),
+    _js_part: ($) => choice($.js_string, $.js_template, $.js_braces, $.js_text, alias($._js_slash, $.js_text)),
     js_braces: ($) => seq('{', repeat($._js_part), '}'),
-    js_text: (_) => token(prec(-1, /[^{}'"`]+/)),
+    js_text: (_) => token(prec(-1, /[^{}'"`/]+/)),
+    // a lone slash is division; `//` and `/*` are comments, which the extras take (they are longer)
+    _js_slash: (_) => token('/'),
     js_string: (_) => token(choice(/'([^'\\\n]|\\.)*'/, /"([^"\\\n]|\\.)*"/)),
     js_template: (_) => token(/`([^`\\]|\\[\s\S])*`/),
 
-    _js_part_paren: ($) => choice($.js_string, $.js_template, $.js_braces, alias(token(prec(-1, /[^(){}\[\]'"`]+/)), $.js_text), seq('(', repeat($._js_part_paren), ')')),
-    _js_part_bracket: ($) => choice($.js_string, $.js_template, $.js_braces, alias(token(prec(-1, /[^(){}\[\]'"`]+/)), $.js_text), seq('(', repeat($._js_part_paren), ')'), seq('[', repeat($._js_part_bracket), ']')),
+    _js_part_paren: ($) => choice($.js_string, $.js_template, $.js_braces, alias(token(prec(-1, /[^(){}\[\]'"`/]+/)), $.js_text), alias($._js_slash, $.js_text), seq('(', repeat($._js_part_paren), ')')),
+    _js_part_bracket: ($) => choice($.js_string, $.js_template, $.js_braces, alias(token(prec(-1, /[^(){}\[\]'"`/]+/)), $.js_text), alias($._js_slash, $.js_text), seq('(', repeat($._js_part_paren), ')'), seq('[', repeat($._js_part_bracket), ']')),
 
     // ----------------------------------------------------------------- blocks
 

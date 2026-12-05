@@ -47,6 +47,16 @@ class Scanner {
     return false;
   }
 
+  /** i on `//` or a block comment: moves past it; false when it doesn't end before the cursor, null when it is no comment */
+  private skipComment(): boolean | null {
+    const line = this.s.startsWith('//', this.i);
+    if (!line && !this.s.startsWith('/*', this.i)) return null;
+    const end = this.s.indexOf(line ? String.fromCharCode(10) : '*/', this.i + 2);
+    if (end === -1) return false;
+    this.i = end + (line ? 0 : 2);
+    return true;
+  }
+
   /** i on `{`; false when the braces don't close before the cursor */
   private skipBraces(): boolean {
     let depth = 0;
@@ -56,6 +66,9 @@ class Scanner {
         if (!this.skipString()) return false;
         continue;
       }
+      const comment = c === '/' ? this.skipComment() : null;
+      if (comment === false) return false;
+      if (comment) continue;
       if (c === '{') depth++;
       else if (c === '}' && --depth === 0) {
         this.i++;
@@ -75,6 +88,9 @@ class Scanner {
         if (!this.skipString()) return false;
         continue;
       }
+      const comment = c === '/' ? this.skipComment() : null;
+      if (comment === false) return false;
+      if (comment) continue;
       if (c === '(' || c === '[') depth++;
       else if (c === ')' || c === ']') depth--;
       else if (c === '{') {

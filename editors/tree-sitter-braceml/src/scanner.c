@@ -72,9 +72,10 @@ static bool scan_header(TSLexer *l, bool each, int symbol) {
   int depth = 0;
   bool any = false;
   // the word being read, and whether the word before it was exactly `as`
-  char word[3] = {0, 0, 0};
+  char word[8] = {0};
   int length = 0;
   bool after_as = false;
+  bool after_then = false;
   while (!l->eof(l)) {
     int32_t c = l->lookahead;
     if (c == '"' || c == '\'' || c == '`') {
@@ -83,6 +84,7 @@ static bool scan_header(TSLexer *l, bool each, int symbol) {
       any = true;
       length = 0;
       after_as = false;
+      after_then = false;
       continue;
     }
     if (c == '}' && depth <= 0) break;
@@ -99,6 +101,22 @@ static bool scan_header(TSLexer *l, bool each, int symbol) {
         any = true;
         length = 0;
         after_as = false;
+      after_then = false;
+        continue;
+      }
+      if (!each && length == 0 && (after_then || !any)) {
+        // `then { default: Map } {`: a destructuring pattern, when the block's `{` follows it
+        if (!skip_braces(l)) return false;
+        while (l->lookahead == ' ' || l->lookahead == 9) next(l);
+        if (l->lookahead != '{') {
+          if (!any) return false;
+          break;
+        }
+        l->mark_end(l);
+        any = true;
+        length = 0;
+        after_as = false;
+        after_then = false;
         continue;
       }
       if (!inside) break;
@@ -106,6 +124,7 @@ static bool scan_header(TSLexer *l, bool each, int symbol) {
       l->mark_end(l);
       length = 0;
       after_as = false;
+      after_then = false;
       continue;
     }
     if (c == '(' || c == '[') depth++;
@@ -114,6 +133,8 @@ static bool scan_header(TSLexer *l, bool each, int symbol) {
     if (is_space(c)) {
       if (length > 0) {
         after_as = length == 2 && word[0] == 'a' && word[1] == 's';
+        after_then = (length == 4 && word[0] == 't' && word[1] == 'h' && word[2] == 'e' && word[3] == 'n') ||
+                     (length == 5 && word[0] == 'c' && word[1] == 'a' && word[2] == 't' && word[3] == 'c' && word[4] == 'h');
         length = 0;
       }
       continue;
@@ -121,11 +142,12 @@ static bool scan_header(TSLexer *l, bool each, int symbol) {
     l->mark_end(l);
     any = true;
     if (word_char(c)) {
-      if (length < 3) word[length] = (char)c;
+      if (length < 7) word[length] = (char)c;
       length++;
     } else {
       length = 0;
       after_as = false;
+      after_then = false;
     }
   }
   if (!any) return false;

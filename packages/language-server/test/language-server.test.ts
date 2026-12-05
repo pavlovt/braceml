@@ -169,6 +169,9 @@ describe('cursor context', () => {
   it('keeps the tag name for attributes', () => {
     expect(kind('input.a#b(\n  |')).toMatchObject({ kind: 'attribute', tag: 'input' });
     expect(kind('ul > li > a |')).toMatchObject({ kind: 'attribute', tag: 'a' });
+    // an apostrophe in a comment inside an expression is not a string
+    expect(kind("p title={\n  // it's the owner's\n  name\n} |")).toMatchObject({ kind: 'attribute', tag: 'p' });
+    expect(kind("if a /* don't */ {\n  p |")).toMatchObject({ kind: 'attribute', tag: 'p' });
     expect(kind('.row |')).toMatchObject({ kind: 'attribute', tag: 'div' });
   });
 

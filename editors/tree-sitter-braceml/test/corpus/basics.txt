@@ -116,3 +116,48 @@ switch { text 'x' }
           (string_start)
           (string_content)
           (string_end))))))
+
+==================
+Comments and division inside an expression
+==================
+
+div title={
+  // it's the owner's name
+  a / b /* don't */
+}
+
+---
+
+(source_file
+  (element
+    (selector
+      (tag_name))
+    (attribute
+      (attribute_name)
+      (expression
+        (comment)
+        (js_text)
+        (js_text)
+        (js_text)
+        (comment)))))
+
+==================
+Destructured then
+==================
+
+await load() { p } then { default: Map } { Map }
+
+---
+
+(source_file
+  (await_block
+    (header)
+    (block
+      (element
+        (selector
+          (tag_name))))
+    (header)
+    (block
+      (element
+        (selector
+          (tag_name))))))

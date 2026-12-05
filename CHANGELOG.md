@@ -53,6 +53,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- editors: the tree-sitter grammar and the language server read a `//` or `/* */` comment inside an `{expression}` as a
+  comment, so an apostrophe in it no longer starts a string. The grammar also reads `then { default: Map } {`. VS Code
+  was already right, as it hands expressions to the JavaScript grammar.
 - core, convert, cli: found by converting svelte.dev, Hugging Face chat-ui and Immich with `braceml migrate`. A comment
   inside an `{expression}` no longer has its apostrophes read as a string; `then { default: Map } {` takes a
   destructuring pattern; the svelte target keeps a `class` written after a spread after it, where it used to move it

@@ -968,6 +968,15 @@
         {
           "type": "SYMBOL",
           "name": "js_text"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_js_slash"
+          },
+          "named": true,
+          "value": "js_text"
         }
       ]
     },
@@ -998,8 +1007,15 @@
         "value": -1,
         "content": {
           "type": "PATTERN",
-          "value": "[^{}'\"`]+"
+          "value": "[^{}'\"`/]+"
         }
+      }
+    },
+    "_js_slash": {
+      "type": "TOKEN",
+      "content": {
+        "type": "STRING",
+        "value": "/"
       }
     },
     "js_string": {
@@ -1049,9 +1065,18 @@
               "value": -1,
               "content": {
                 "type": "PATTERN",
-                "value": "[^(){}\\[\\]'\"`]+"
+                "value": "[^(){}\\[\\]'\"`/]+"
               }
             }
+          },
+          "named": true,
+          "value": "js_text"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_js_slash"
           },
           "named": true,
           "value": "js_text"
@@ -1102,9 +1127,18 @@
               "value": -1,
               "content": {
                 "type": "PATTERN",
-                "value": "[^(){}\\[\\]'\"`]+"
+                "value": "[^(){}\\[\\]'\"`/]+"
               }
             }
+          },
+          "named": true,
+          "value": "js_text"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_js_slash"
           },
           "named": true,
           "value": "js_text"

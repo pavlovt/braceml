@@ -541,6 +541,11 @@
     }
   },
   {
+    "type": "js_text",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "key_block",
     "named": true,
     "fields": {},
@@ -762,6 +767,10 @@
     "named": false
   },
   {
+    "type": "/",
+    "named": false
+  },
+  {
     "type": "/-",
     "named": false
   },
@@ -840,10 +849,6 @@
   },
   {
     "type": "js_template",
-    "named": true
-  },
-  {
-    "type": "js_text",
     "named": true
   },
   {
