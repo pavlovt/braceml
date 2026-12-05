@@ -77,6 +77,9 @@
 
 ## In a .svelte file
 
+Set up with `preprocess: [braceml(), vitePreprocess()]`, `braceml` from `@braceml/svelte`: in
+`svelte.config.js`, or in SvelteKit 3 in the `sveltekit({ preprocess })` options in `vite.config`.
+
 ```svelte
 <script lang="ts">
   let { items } = $props();

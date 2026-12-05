@@ -989,7 +989,11 @@ Today `braceml check` finds a project with no `svelte.config.js` and the generat
 SvelteKit 3 (`check.ts`), but nothing runs against a real SvelteKit 3 project: the only
 example, `examples/sveltekit`, uses Kit 2, vite-plugin-svelte 5 and Vite 6.
 
-### 24.1 A SvelteKit 3 example in CI
+### 24.1 A SvelteKit 3 example in CI. Done, in the next release
+
+The example was written by hand, not with `sv migrate`, which 24.4 still has to try on BraceML
+files. The deliberate type error is in `tests/check-kit3.test.ts`, which adds it to a copy of the
+example, so that `braceml check` on the example itself passes.
 
 Add `examples/sveltekit-3`, a copy of `examples/sveltekit` upgraded with
 `sv migrate sveltekit-3`, with `braceml()` in the `sveltekit()` options. CI builds it and runs
@@ -999,7 +1003,9 @@ template, checked the same way as in the Kit 2 example.
 
 Done when: both examples build and `braceml check` passes on both in CI.
 
-### 24.2 The config in `vite.config`
+### 24.2 The config in `vite.config`. Done, in the next release
+
+`preprocess` is passed through: the dev server, the build and `svelte-check` all run `braceml()`.
 
 Check that `sveltekit({ preprocess: [braceml(), vitePreprocess()] })` runs the preprocessor in
 dev, in the build, and for `svelte-check`, which reads the plugin options instead of
@@ -1012,7 +1018,10 @@ troubleshooting note that says "Check `svelte.config.js`"), the JSDoc example in
 `pnpm agents:update`). The error in `packages/cli/src/index.ts` that names only
 `svelte.config.js` mentions `vite.config` too.
 
-### 24.3 `braceml check` on SvelteKit 3
+### 24.3 `braceml check` on SvelteKit 3. Done, in the next release
+
+No fix was needed. `#lib` and `./$types` resolve in the copy. `svelte-check` there still runs
+`braceml()` from the copied `vite.config`, which does nothing to files that are already plain Svelte.
 
 Things to check on the example from 24.1, each with a test in the CLI's tests if it needs a
 fix:

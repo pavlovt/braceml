@@ -14,6 +14,26 @@ import { braceml } from "@braceml/svelte";
 export default { preprocess: [braceml(), vitePreprocess()] };
 ```
 
+SvelteKit 3 has no `svelte.config.js`, so pass `preprocess` to the `sveltekit()` plugin:
+
+```js
+// vite.config.js
+import adapter from "@sveltejs/adapter-static";
+import { sveltekit } from "@sveltejs/kit/vite";
+import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
+import { braceml } from "@braceml/svelte";
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  plugins: [
+    sveltekit({
+      preprocess: [braceml(), vitePreprocess()],
+      adapter: adapter(),
+    }),
+  ],
+});
+```
+
 ```svelte
 <script lang="ts">
   let count = $state(0);

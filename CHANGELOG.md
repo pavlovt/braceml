@@ -13,6 +13,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- svelte: SvelteKit 3 support is tested, next to SvelteKit 2. `examples/sveltekit-3` passes `preprocess` to the
+  `sveltekit()` plugin in `vite.config.ts`, and a test runs `braceml check` on a Kit 3 project with `#lib` imports
+  and `./$types` (roadmap 24.1–24.3).
 - editors: a tree-sitter grammar for BraceML in `editors/tree-sitter-braceml/`, with an external scanner for the
   newline that ends an element head, a corpus test and a check that every fixture parses without error nodes. Queries for highlights,
   JavaScript injections, folds and indents, a Zed extension in `editors/zed`, and Neovim and Helix setup in
@@ -71,6 +74,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- svelte, cli: `docs/svelte.md`, the `@braceml/svelte` README, the README and `docs/llms.txt` show the setup for
+  SvelteKit 3, and the error of `braceml check` outside a project mentions its `vite.config`.
 - `docs/roadmap.md` sections 16 and 17 take two ideas from Jetpack Compose: previews (`braceml preview`, which
   renders a template with sample data and reloads on change, then a VS Code preview panel and maybe a `preview`
   block later) and `@props` for html-target component files, with defaults, `...rest` and checked names and
@@ -88,6 +93,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `docs/roadmap.md` section 24: supporting SvelteKit 3 next to SvelteKit 2 (an example in CI, the config in
   `vite.config`, `braceml check` with `#lib`, upgrading a BraceML project with `sv migrate`) and trial migrations
   of svelte.dev, Hugging Face chat-ui and Immich web.
+
+### Infrastructure
+
+- CI: the `braceml check` step failed with `braceml: not found`, because the command is linked only once
+  `@braceml/cli` is built. The playground is now built before it is
+  checked, and it runs on Node 22 only, as the SvelteKit 3 example does.
 
 ## [0.5.0] - 2026-11-29
 

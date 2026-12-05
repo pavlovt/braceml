@@ -231,6 +231,9 @@ export default {
 };
 ```
 
+In SvelteKit 3, which has no `svelte.config.js`, pass the same `preprocess` to the `sveltekit()`
+plugin in `vite.config.js`.
+
 ```svelte
 <script lang="ts">
   let count = $state(0);
@@ -407,6 +410,7 @@ instructions stay untouched and running the command again updates it. For Claude
 | [hono-site](examples/hono-site) | The same blog on Hono |
 | [eleventy-site](examples/eleventy-site) | The same blog as a static Eleventy site |
 | [sveltekit](examples/sveltekit) | A small SvelteKit app |
+| [sveltekit-3](examples/sveltekit-3) | The same app on SvelteKit 3 |
 
 ## Related projects
 

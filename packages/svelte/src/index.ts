@@ -36,6 +36,9 @@ interface MarkupInput {
  * // svelte.config.js
  * import { braceml } from '@braceml/svelte';
  * export default { preprocess: [braceml()] };
+ *
+ * // SvelteKit 3, in vite.config.js
+ * export default defineConfig({ plugins: [sveltekit({ preprocess: [braceml()] })] });
  * ```
  */
 export function braceml(options: BraceMLPreprocessorOptions = {}) {

@@ -27,7 +27,8 @@ Svelte markup before the Svelte compiler runs.
 
 ## Setup
 
-You need Svelte 5. These steps are the same for SvelteKit and for plain Svelte with Vite.
+You need Svelte 5. These steps are the same for SvelteKit 2 and 3 and for plain Svelte with Vite;
+only the file that holds the preprocessor differs in SvelteKit 3.
 
 ### 1. Install the preprocessor
 
@@ -35,9 +36,12 @@ You need Svelte 5. These steps are the same for SvelteKit and for plain Svelte w
 npm i -D @braceml/svelte
 ```
 
-### 2. Add it to `svelte.config.js`
+### 2. Add it to the configuration
+
+SvelteKit 2 and plain Svelte use `svelte.config.js`:
 
 ```js
+// svelte.config.js
 import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import { braceml } from '@braceml/svelte';
 
@@ -47,7 +51,28 @@ export default {
 };
 ```
 
-In SvelteKit, keep your existing `kit` options next to `preprocess`.
+In SvelteKit 2, keep your existing `kit` options next to `preprocess`.
+
+SvelteKit 3 has no `svelte.config.js`. Pass `preprocess` to the `sveltekit()` plugin, next to your
+other options. The dev server, the build and `svelte-check` all read it from there:
+
+```js
+// vite.config.js
+import adapter from '@sveltejs/adapter-static';
+import { sveltekit } from '@sveltejs/kit/vite';
+import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
+import { braceml } from '@braceml/svelte';
+import { defineConfig } from 'vite';
+
+export default defineConfig({
+  plugins: [
+    sveltekit({
+      preprocess: [braceml(), vitePreprocess()],
+      adapter: adapter(),
+    }),
+  ],
+});
+```
 
 ### 3. Use it in a component
 
@@ -61,7 +86,7 @@ In SvelteKit, keep your existing `kit` options next to `preprocess`.
 </template>
 ```
 
-Restart the dev server after changing `svelte.config.js`.
+Restart the dev server after changing the configuration.
 
 BraceML only applies inside the template block, so you can convert a project one
 component at a time. Files without a block are left untouched. To convert existing
@@ -340,7 +365,8 @@ with a template block.
 
 **The component renders nothing and shows no error.** The preprocessor isn't running.
 Without it, the block is an ordinary HTML `<template>`, which browsers don't display.
-Check `svelte.config.js`, restart the dev server, and make sure `lang="braceml"` is
+Check `svelte.config.js` (in SvelteKit 3, the `sveltekit()` options in
+`vite.config`), restart the dev server, and make sure `lang="braceml"` is
 spelled correctly.
 
 **`Unknown element 'name'`.** You most likely wrote an expression without quotes:
@@ -454,6 +480,7 @@ export default { preprocess: [braceml(), vitePreprocess()] };
 
 ## A complete app
 
-[examples/sveltekit](../examples/sveltekit) is a small SvelteKit app written in BraceML.
+[examples/sveltekit](../examples/sveltekit) is a small SvelteKit app written in BraceML, and
+[examples/sveltekit-3](../examples/sveltekit-3) is the same app on SvelteKit 3.
 [examples/todo-svelte](../examples/todo-svelte) is a todo app, and
 [examples/todo-react](../examples/todo-react) is the same app in React.

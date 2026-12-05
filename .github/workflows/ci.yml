@@ -21,17 +21,31 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm build
+      # pnpm links a package's command only if its file exists, so install again to get `braceml`
+      - run: pnpm install --frozen-lockfile
       - run: pnpm test
-      - name: Build SvelteKit example
-        run: pnpm --filter braceml-example-sveltekit build
-      - name: Type-check the examples and the playground with braceml check
-        run: pnpm --filter braceml-example-sveltekit --filter braceml-example-todo-vue --filter braceml-example-todo-angular --filter braceml-playground check
+      - name: Build and type-check the SvelteKit example
+        run: |
+          pnpm --filter braceml-example-sveltekit build
+          pnpm --filter braceml-example-sveltekit check
+      # SvelteKit 3, which the playground uses too, needs Node 22.17
+      - name: Build and type-check the SvelteKit 3 example
+        if: matrix.node >= 22
+        run: |
+          pnpm --filter braceml-example-sveltekit-3 build
+          pnpm --filter braceml-example-sveltekit-3 check
+      # the build comes first: it generates the Paraglide files the check needs
+      - name: Build and type-check the playground
+        if: matrix.node >= 22
+        run: |
+          pnpm --filter braceml-playground build
+          pnpm --filter braceml-playground check
+      - name: Type-check the Vue and Angular examples
+        run: pnpm --filter braceml-example-todo-vue --filter braceml-example-todo-angular check
       - name: Build todo examples
         run: pnpm --filter "braceml-example-todo-*" build
       - name: Build the Astro examples
         run: pnpm --filter "braceml-example-astro-*" build
-      - name: Build the playground
-        run: pnpm --filter braceml-playground build
 
   tree-sitter:
     runs-on: ubuntu-latest
