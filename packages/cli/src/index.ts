@@ -14,12 +14,14 @@ import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
+import { migrate, setupSteps } from './migrate.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch]
        braceml check [dir] [--watch]      Type-check a Svelte, Vue or Angular project
                                           with svelte-check, vue-tsc or ngc
+       braceml migrate [dir] [--dry-run]  Convert a Svelte project's templates to BraceML
        braceml classes [dir] [-o file]    List the classes a project's templates use,
                                           for Tailwind's @source
        braceml convert <file.html> [options]
@@ -44,6 +46,9 @@ Check options:
   --watch                            Check again when a file changes
   --threshold <error|warning>        Passed to svelte-check, like --fail-on-warnings
                                      (Svelte projects only)
+
+Migrate options:
+  --dry-run                          Print the converted files and write nothing
 
 Classes options:
   -o, --out <file>                   Default: .braceml/classes.txt
@@ -72,6 +77,7 @@ const { values, positionals } = parseArgs({
     'fail-on-warnings': { type: 'boolean' },
     components: { type: 'string', multiple: true },
     'class-attribute': { type: 'boolean' },
+    'dry-run': { type: 'boolean' },
     help: { type: 'boolean', short: 'h' },
     version: { type: 'boolean', short: 'v' },
   },
@@ -208,6 +214,25 @@ function classes(dir = '.'): number {
   return 0;
 }
 
+async function migrateProject(dir = '.'): Promise<number> {
+  const result = await migrate(dir, { dryRun: values['dry-run'], log: console.log }).catch((err: Error) => {
+    throw new CliError(err.message);
+  });
+  const verb = values['dry-run'] ? 'Would convert' : 'Converted';
+  console.log(`${verb} ${result.converted.length} file${result.converted.length === 1 ? '' : 's'}.`);
+  if (result.skipped) console.log(`${result.skipped} had no markup, or were BraceML already.`);
+  if (result.left.length) {
+    console.log(`\nLeft as they were (${result.left.length}):`);
+    for (const { file, reason } of result.left) console.log(`  ${file}: ${reason}`);
+  }
+  const root = findProjectRoot(dir);
+  if (root && result.converted.length && !values['dry-run']) {
+    console.log('\nTo finish, by hand:');
+    for (const step of setupSteps(root)) console.log(`  ${step}`);
+  }
+  return 0;
+}
+
 function agents(file = 'AGENTS.md'): number {
   const reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
@@ -236,10 +261,11 @@ function main(): number | Promise<number> {
     output(htmlToBraceml(read(rest[0]), { classAttribute: values['class-attribute'] }));
     return 0;
   }
+  if (command === 'migrate' && rest.length <= 1) return migrateProject(rest[0]);
   if (command === 'classes' && rest.length <= 1) return classes(rest[0]);
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
   if (command === 'build' && rest.length === 1) return build(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes'].includes(command)) return compile(command);
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'migrate'].includes(command)) return compile(command);
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }

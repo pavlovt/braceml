@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml migrate [dir] [--dry-run]` converts the `.svelte` files of a Svelte project to BraceML in place. A file is
+  written only when the BraceML compiles back to the same markup; the others are listed with a reason. It refuses a
+  working tree with uncommitted changes, and prints the setup steps instead of editing the configuration. Vue, Angular and
+  React are not converted yet.
 - convert: `@braceml/convert/svelte` exports `svelteToBraceml(source)`, which converts the markup of a `.svelte` file to a
   `<template lang="braceml">` block and keeps `<script>` and `<style>`, and `sameSvelteMarkup(a, b)`. Every fixture's
   `expected.svelte` converts and compiles back to the same markup. `svelte` is an optional peer dependency. This is the

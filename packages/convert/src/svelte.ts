@@ -29,6 +29,8 @@ const PRESERVE = new Set(['pre', 'textarea', 'script', 'style']);
  * compile the result back and compare it with `sameSvelteMarkup`.
  */
 export function svelteToBraceml(source: string, options: SvelteConvertOptions = {}): string | null {
+  // Svelte's parser can't read a BraceML block, so a file that has one is skipped before it is parsed
+  if (/<template\b[^>]*\blang=["']braceml["']/.test(source)) return null;
   const ast: N = parse(source, { modern: true });
   if (ast.options) throw new UnsupportedError("'<svelte:options>' stays where it is; move it by hand", ast.options.start);
   const nodes: N[] = ast.fragment.nodes;

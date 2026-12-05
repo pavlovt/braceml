@@ -319,7 +319,30 @@ The converter uses selectors, chains and short bodies where it can. Text mixed w
 tags stays one string, which keeps its spacing. Add `--class-attribute` for Tailwind.
 
 It reads plain HTML. Svelte or JSX syntax in the input stays as text, and an element that
-BraceML doesn't know needs the `allowUnknownTags` option to compile.
+BraceML doesn't know needs the `allowUnknownTags` option to compile. To convert a Svelte
+project, use `braceml migrate`.
+
+### Migrating a Svelte project
+
+```sh
+npx braceml migrate src --dry-run   # print the converted files, write nothing
+npx braceml migrate src             # convert every .svelte file under src, in place
+```
+
+`migrate` parses each `.svelte` file with Svelte's own compiler and replaces its markup with
+a `<template lang="braceml">` block. `<script>` and `<style>` stay as they are. A file is
+written only when the BraceML compiles back to the markup it came from, ignoring layout
+whitespace, attribute order and the `[…]` that the target puts around a `class` value. Any
+other file is left alone and listed with the reason, so the migration never makes a project
+worse. It stops on a working tree with uncommitted changes (use `--dry-run` to look anyway),
+so the result is one change to review.
+
+It doesn't edit your configuration. When it has converted files it prints what to add: install
+`@braceml/svelte`, put `braceml()` in `preprocess` before `vitePreprocess()`, and run
+`braceml agents`.
+
+Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, a `<script>` between
+the markup, `each` without `as`, and Vue, Angular and React projects.
 
 ### Source maps
 

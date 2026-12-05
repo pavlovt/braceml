@@ -276,7 +276,7 @@ smaller change. Skipping the quotes is friendlier, but it changes how existing t
 listed dotted names as supported. Now an upper-case tag followed by `.Upper` is a member
 component (spec 2.1 Selector), and a class on a component can't start upper-case.
 
-## 6. Migrating a project: `braceml migrate`
+## 6. Migrating a project: `braceml migrate`. Svelte is done, in the next release
 
 `braceml convert page.html` converts one plain HTML file and prints it. Svelte, Vue,
 Angular and JSX syntax in it stays as text, so nobody can move an existing app to BraceML

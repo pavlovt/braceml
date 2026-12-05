@@ -7,6 +7,7 @@ npx @braceml/cli page.braceml                       # HTML to stdout
 npx @braceml/cli page.braceml -t svelte -o out.svelte
 npx @braceml/cli build src -t angular --watch       # x.component.html per x.component.braceml
 npx @braceml/cli check --watch                      # svelte-check, vue-tsc or ngc on BraceML templates
+npx @braceml/cli migrate src --dry-run              # convert a Svelte project's templates
 npx @braceml/cli classes src --watch               # class list for Tailwind's @source
 npx @braceml/cli agents                             # add the BraceML reference to AGENTS.md
 ```

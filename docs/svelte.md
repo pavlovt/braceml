@@ -64,7 +64,9 @@ In SvelteKit, keep your existing `kit` options next to `preprocess`.
 Restart the dev server after changing `svelte.config.js`.
 
 BraceML only applies inside the template block, so you can convert a project one
-component at a time. Files without a block are left untouched.
+component at a time. Files without a block are left untouched. To convert existing
+components, run `npx braceml migrate src` (see the
+[language guide](language.md#migrating-a-svelte-project)).
 
 ### 4. Optional: editor support
 

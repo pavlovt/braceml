@@ -83,3 +83,50 @@ describe('braceml classes', () => {
     expect(run('classes', dir).stdout).toBe('');
   });
 });
+
+describe('braceml migrate', () => {
+  const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  function project(files: Record<string, string>, commit = true): string {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-migrate-'));
+    writeFileSync(join(dir, 'package.json'), '{ "devDependencies": { "svelte": "^5" } }\n');
+    mkdirSync(join(dir, 'src'));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, 'src', name), text);
+    git(dir, 'init', '-q');
+    if (commit) {
+      git(dir, 'add', '-A');
+      git(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init');
+    }
+    return dir;
+  }
+  const good = '<script>\n  let name = "x";\n</script>\n\n<p class="a">Hello {name}</p>\n';
+
+  it('converts a template in place, lists a file it cannot convert, and prints the setup', () => {
+    const dir = project({ 'Good.svelte': good, 'Pre.svelte': '<pre>\n  keeps\n</pre>\n', 'Script.svelte': '<script>let a = 1</script>\n' });
+    const { status, stdout } = run('migrate', dir);
+    expect(status).toBe(0);
+    expect(stdout).toContain('Converted 1 file.');
+    expect(stdout).toContain('Pre.svelte:1: Text inside <pre>');
+    expect(stdout).toContain("add braceml() to preprocess");
+    expect(readFileSync(join(dir, 'src', 'Good.svelte'), 'utf8')).toContain('<template lang="braceml">\n  p class="a" \'Hello {name}\'\n</template>');
+    expect(readFileSync(join(dir, 'src', 'Pre.svelte'), 'utf8')).toBe('<pre>\n  keeps\n</pre>\n');
+  });
+
+  it('refuses a working tree with changes, and writes nothing with --dry-run', () => {
+    const dir = project({ 'Good.svelte': good });
+    writeFileSync(join(dir, 'src', 'Other.svelte'), '<p>new</p>\n');
+    const refused = run('migrate', dir);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('uncommitted changes');
+    const dry = run('migrate', dir, '--dry-run');
+    expect(dry.status).toBe(0);
+    expect(dry.stdout).toContain('Would convert 2 files.');
+    expect(readFileSync(join(dir, 'src', 'Good.svelte'), 'utf8')).toBe(good);
+  });
+
+  it('needs a Svelte project', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-migrate-'));
+    const { status, stderr } = run('migrate', dir);
+    expect(status).toBe(1);
+    expect(stderr).toContain('No Svelte project');
+  });
+});
