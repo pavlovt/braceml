@@ -176,5 +176,6 @@ Eleventy: `addPlugin(braceml)` from `@braceml/eleventy`, and a layout prints the
 - The same attribute twice (`a#home id=x`, two `class=`). Each name may appear once;
   only `on:` and `use:` directives may repeat.
 - A space before a multi-line group (`input (`). Write `input(`.
+- Several children fit on one line: `p { 'No closing tags, and ' strong 'text is always quoted' '.' }`.
 - Text on the same line as an element becomes that element's body: `input ' Name'` is an error.
   Put sibling text on its own line.

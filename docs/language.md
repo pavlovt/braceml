@@ -188,6 +188,14 @@ p {
 <p>No closing tags, and <strong>text is always quoted</strong>.</p>
 ```
 
+The same children fit on one line, which suits a sentence with a few elements in it. The
+formatter keeps a block that you wrote on one line, when it holds only texts and elements
+that print on one line and fits within 100 characters:
+
+```svelte braceml
+p { 'No closing tags, and ' strong 'text is always quoted' '.' }
+```
+
 ### Tailwind
 
 Use the `class` attribute. Tailwind scans source files and doesn't detect classes written
@@ -278,7 +286,7 @@ error, which suits CI. It works on `.braceml` files and on the templates in `.sv
 `.jsx` and `.tsx` files. In VS Code, use Format Document.
 
 The formatter only changes layout. It fixes indentation, puts each child on its own line,
-keeps one blank line where you left one, and moves a head wider than 100 characters to
+keeps one blank line where you left one, keeps a block of texts and one-line elements on one line when you wrote it on one line, and moves a head wider than 100 characters to
 `tag(` ... `)`. Attributes, text, expressions and comments stay exactly as written. A `//`
 comment between `}` and `else` moves to the start of the block after it.
 

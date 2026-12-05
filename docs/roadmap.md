@@ -855,7 +855,7 @@ one rule for every target. The costs: a second syntax inside strings, quotes nes
 quotes, and `#[` taking a meaning in text that was plain characters until now. It reads worse
 than Markdown for the common cases (bold, links, code).
 
-### 18.3 Documenting one-line children
+### 18.3 Documenting one-line children. Done, in the next release
 
 No language change: document `p { 'a ' strong 'b' '.' }` in the cookbook and llms.txt, and
 make the formatter keep a block of only texts and one-line elements on one line, where today it

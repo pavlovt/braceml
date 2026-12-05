@@ -232,6 +232,21 @@ class Formatter {
     return text.slice(0, at) + sorted + text.slice(at + attribute.expression.length);
   }
 
+  /**
+   * `p { 'a ' strong 'b' '.' }` stays on one line when it was written on one line, holds only
+   * texts and elements that print on one line, and fits the width.
+   */
+  private oneLineBlock(el: ElementNode, depth: number, head: string): string | null {
+    const children = el.children ?? [];
+    if (el.syntax!.body !== 'block' || !children.length || this.src.slice(el.loc.start, el.loc.end).includes('\n')) return null;
+    if (!children.every((c) => c.type === 'Text' || c.type === 'Element')) return null;
+    if (el.attributes.some((a) => (a.kind === 'expression' && a.shorthand) || a.kind === 'attach') || el.syntax!.multilineGroup) return null;
+    const parts = children.map((c) => this.printNode(c, 0));
+    if (parts.some((p) => p.length !== 1)) return null;
+    const line = `${this.pad(depth)}${head} { ${parts.map((p) => p[0]).join(' ')} }`;
+    return line.length <= this.width ? line : null;
+  }
+
   private printElement(el: ElementNode, depth: number): string[] {
     const pad = this.pad(depth);
     const syntax = el.syntax!;
@@ -253,6 +268,8 @@ class Formatter {
     }
 
     const inline = [selector, ...attributes].join(' ');
+    const oneLine = this.oneLineBlock(el, depth, inline);
+    if (oneLine) return [oneLine];
     const firstLine = (inline + suffix).split('\n')[0];
     const tooWide = attributes.length > 1 && pad.length + firstLine.length > this.width;
     if (attributes.length && (syntax.multilineGroup || syntax.groupComments.length || tooWide)) {

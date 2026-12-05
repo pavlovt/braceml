@@ -314,3 +314,18 @@ describe('htmlToBraceml', () => {
     '<svg viewBox="0 0 10 10"><path d="M0 0 L1 1"></path></svg>',
   ])('round trips %s', roundTrip);
 });
+
+describe('one-line children blocks', () => {
+  it('keeps texts and one-line elements on one line when they were written so', () => {
+    const one = "p { 'No closing tags, and ' strong 'text is always quoted' '.' }\n";
+    expect(format(one)).toBe(one);
+    expect(format("p { 'a ' ul { li 'x' } }\n")).toBe("p { 'a ' ul { li 'x' } }\n");
+  });
+
+  it('splits a block written on several lines, or with a comment, or too wide', () => {
+    expect(format("p {\n  'a '\n  strong 'b'\n}\n")).toBe("p {\n  'a '\n  strong 'b'\n}\n");
+    expect(format("p { // c\n 'a' }\n")).toBe("p {\n  // c\n  'a'\n}\n");
+    const wide = `p { '${'x'.repeat(100)}' strong 'b' }\n`;
+    expect(format(wide)).toContain('\n  strong');
+  });
+});

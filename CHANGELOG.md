@@ -13,6 +13,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: the formatter keeps a children block that was written on one line, such as `p { 'a ' strong 'b' '.' }`, on
+  one line when it holds only texts and elements that print on one line and fits the width.
 - angular: `key x { }` prints a loop over one item, `@for ($key of [x]; track $key) { }`, which recreates its content
   when `x` changes, instead of an error.
 - react: `svelte:element this={tag}` compiles to a dynamic tag, `(($Tag) => <$Tag …>…</$Tag>)(tag)`, instead of an error.
