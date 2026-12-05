@@ -101,7 +101,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - CI: the `braceml check` step failed with `braceml: not found`, because the command is linked only once
   `@braceml/cli` is built. The playground is now built before it is
-  checked, and it runs on Node 22 only, as the SvelteKit 3 example does.
+  checked. On Node 20, CI skips what needs a newer Node: the playground, the
+  SvelteKit 3 example, the Angular example's build and the Astro examples.
 
 ## [0.5.0] - 2026-11-29
 

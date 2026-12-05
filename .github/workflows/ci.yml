@@ -42,9 +42,11 @@ jobs:
           pnpm --filter braceml-playground check
       - name: Type-check the Vue and Angular examples
         run: pnpm --filter braceml-example-todo-vue --filter braceml-example-todo-angular check
+      # the Angular CLI and Astro need a newer Node than 20
       - name: Build todo examples
-        run: pnpm --filter "braceml-example-todo-*" build
+        run: pnpm --filter "braceml-example-todo-*" ${{ matrix.node < 22 && '--filter "!braceml-example-todo-angular"' || '' }} build
       - name: Build the Astro examples
+        if: matrix.node >= 22
         run: pnpm --filter "braceml-example-astro-*" build
 
   tree-sitter:
