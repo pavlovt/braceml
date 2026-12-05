@@ -346,10 +346,11 @@ the markup, `each` without `as`, and Vue, Angular and React projects.
 
 ### Source maps
 
-The Svelte preprocessor and the React Vite plugin both return source maps, so compiler
-errors, stack traces and breakpoints point at your template. Maps are accurate to the
-line and the start of the element, not to a position inside it. The CLI doesn't write
-source maps.
+The Svelte preprocessor and the React, Vue and Astro Vite plugins return source maps, so
+compiler errors, stack traces and breakpoints point at your template. A position inside an
+expression, in an attribute or in a text, maps to its own column. Elsewhere, such as in a tag
+name, maps are accurate to the line and the start of the element or attribute. The CLI writes
+maps only for `braceml build --source-map`.
 
 ## Related projects
 

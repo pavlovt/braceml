@@ -1,5 +1,5 @@
-import { BraceMLError, extractLineOffsets, markLines, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
-import type { Attribute, ElementNode, Node, SpecialTag, SnippetBlock, Template } from '@braceml/core';
+import { BraceMLError, extractLineOffsets, markCopy, markLines, sourceCursor, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
+import type { Attribute, ElementNode, Node, Segment, SpecialTag, SnippetBlock, Template, TextNode } from '@braceml/core';
 
 export interface JsxPrinterOptions {
   indent?: string;
@@ -18,6 +18,8 @@ export interface JsxOutput {
   uses: { Fragment: boolean; Await: boolean; cx: boolean };
   /** the source offset of each output line; only with the track option */
   offsets?: (number | null)[];
+  /** for each line, the columns where copied source starts, such as an expression; only with track */
+  segments?: Segment[][];
 }
 
 const ATTRIBUTE_NAMES: Record<string, string> = {
@@ -226,6 +228,43 @@ export class JsxPrinter {
     throw new BraceMLError(message, this.opts.source, offset, this.opts.filename);
   }
 
+  get source(): string {
+    return this.opts.source;
+  }
+
+  /**
+   * `text` marked as a copy of the source where it is first found between `from` and `to`, so a
+   * diagnostic inside it maps to its own column. The text unchanged when not tracking. Public
+   * for `sourceCursor`.
+   */
+  copy(text: string, from: number, to?: number): string {
+    return this.opts.track ? markCopy(this.opts.source, text, from, to) : text;
+  }
+
+  /** `copy` within one node or attribute */
+  protected within(text: string, at: { loc: { start: number; end: number } }): string {
+    return this.copy(text, at.loc.start, at.loc.end);
+  }
+
+  /** each call copies the next expression of a node or attribute */
+  protected cursor(at: { loc: { start: number; end: number } }): (text: string) => string {
+    return sourceCursor(this, at.loc.start, at.loc.end);
+  }
+
+  /** a text or quoted value with the expression in each `{…}` marked, when tracking */
+  protected marked(value: string, at: { loc: { start: number; end: number } }): string {
+    if (!this.opts.track || !value.includes('{')) return value;
+    const copy = this.cursor(at);
+    return splitInterpolation(value)
+      .map((part) => {
+        if (part.kind !== 'expression') return part.value;
+        // the spaces around the expression stay outside the mark: interpolate() trims them
+        const [, before, expression, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(part.value)!;
+        return `{${before}${copy(expression)}${after}}`;
+      })
+      .join('');
+  }
+
   protected mark(lines: string[], node: Node): string[] {
     return this.opts.track ? markLines(lines, node.loc.start) : lines;
   }
@@ -280,7 +319,7 @@ export class JsxPrinter {
     const rest = nodes.filter((n) => !isDeclaration(n));
     for (const node of nodes) {
       if (node.type === 'Snippet') out.push(...this.printSnippet(node, depth));
-      else if (node.type === 'Special' && node.kind === 'const') out.push(`${pad}const ${node.expression};`);
+      else if (node.type === 'Special' && node.kind === 'const') out.push(`${pad}const ${this.within(node.expression, node)};`);
     }
     const value = key === null ? this.printExpression(rest, depth + 1) : this.printKeyed(rest, depth + 1, key);
     out.push(`${pad}return (`, ...value, `${pad});`);
@@ -302,8 +341,15 @@ export class JsxPrinter {
     return [`${pad}${prefix}(${params}) => (`, ...value, `${pad})${suffix}`];
   }
 
-  protected printSnippet(node: SnippetBlock, depth: number): string[] {
+  /** `snippetParts`, with the name and the parameters marked */
+  protected markedSnippet(node: SnippetBlock): [string, string, string] {
     const [name, params, generics] = this.snippetParts(node);
+    const copy = this.cursor(node);
+    return [copy(name), copy(params), generics];
+  }
+
+  protected printSnippet(node: SnippetBlock, depth: number): string[] {
+    const [name, params, generics] = this.markedSnippet(node);
     return this.printArrow(`const ${name} = ${generics}`, params, node.children, depth, ';');
   }
 
@@ -331,8 +377,8 @@ export class JsxPrinter {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
-        if (this.inPre && keepsLineBreaks(node.value)) return [`${pad}{${interpolate(node.value)}}`];
-        return [pad + this.printText(node.value)];
+        if (this.inPre && keepsLineBreaks(node.value)) return [`${pad}{${interpolate(this.marked(node.value, node))}}`];
+        return [pad + this.printText(this.marked(node.value, node))];
       case 'Comment':
         return [`${pad}{/* ${node.value} */}`];
       case 'Doctype':
@@ -353,19 +399,20 @@ export class JsxPrinter {
         return this.printEach(node, depth, '{', '}');
       case 'Await': {
         const tag = this.await();
-        const out = [`${pad}<${tag}`, `${pad}${this.indentUnit}promise={${node.expression}}`];
+        const copy = this.cursor(node);
+        const out = [`${pad}<${tag}`, `${pad}${this.indentUnit}promise={${copy(node.expression)}}`];
         const inner = depth + 1;
         if (node.pending) {
           out.push(`${this.pad(inner)}pending={`, ...this.printValue(node.pending, inner + 1), `${this.pad(inner)}}`);
         }
-        if (node.then) out.push(...this.printArrow('resolved={', node.thenValue ?? '', node.then, inner, '}'));
-        if (node.catch) out.push(...this.printArrow('rejected={', node.catchError ?? '', node.catch, inner, '}'));
+        if (node.then) out.push(...this.printArrow('resolved={', copy(node.thenValue ?? ''), node.then, inner, '}'));
+        if (node.catch) out.push(...this.printArrow('rejected={', copy(node.catchError ?? ''), node.catch, inner, '}'));
         out.push(`${pad}/>`);
         return out;
       }
       case 'Key': {
         const tag = this.fragment();
-        return [`${pad}<${tag} key={${node.expression}}>`, ...this.printSiblings(node.children, depth + 1), `${pad}</${tag}>`];
+        return [`${pad}<${tag} key={${this.within(node.expression, node)}}>`, ...this.printSiblings(node.children, depth + 1), `${pad}</${tag}>`];
       }
       case 'Snippet':
         return this.fail("'snippet' block is misplaced", node.loc.start);
@@ -381,7 +428,7 @@ export class JsxPrinter {
   protected renderExpression(node: SpecialTag): string {
     // children is a value in React, not a function
     if (/^children\s*(\?\.)?\s*\(\s*\)$/.test(node.expression)) return 'children';
-    return node.expression;
+    return this.within(node.expression, node);
   }
 
   protected printSpecial(node: SpecialTag): string {
@@ -389,7 +436,7 @@ export class JsxPrinter {
       case 'render':
         return `{${this.renderExpression(node)}}`;
       case 'debug':
-        return node.expression ? `{console.log({ ${node.expression} })}` : '{(() => { debugger; })()}';
+        return node.expression ? `{console.log({ ${this.within(node.expression, node)} })}` : '{(() => { debugger; })()}';
       case 'html':
         return this.fail(`'@html' must be the only child of an HTML element in the '${this.target}' target`, node.loc.start);
       case 'const':
@@ -401,9 +448,10 @@ export class JsxPrinter {
     const pad = this.pad(depth);
     const out: string[] = [];
     let hasElse = false;
+    const copy = this.cursor(node);
     node.branches.forEach((b, i) => {
-      if (i === 0) out.push(`${pad}${open}${b.test} ? (`);
-      else if (b.test !== null) out.push(`${pad}) : ${b.test} ? (`);
+      if (i === 0) out.push(`${pad}${open}${copy(b.test!)} ? (`);
+      else if (b.test !== null) out.push(`${pad}) : ${copy(b.test)} ? (`);
       else {
         out.push(`${pad}) : (`);
         hasElse = true;
@@ -416,17 +464,20 @@ export class JsxPrinter {
 
   protected printEach(node: Extract<Node, { type: 'Each' }>, depth: number, open: string, close: string): string[] {
     const pad = this.pad(depth);
-    const collection = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
+    const copy = this.cursor(node);
+    const source = copy(node.collection);
+    const collection = /^[\w$.]+$/.test(node.collection) ? source : `(${source})`;
+    const pattern = node.pattern ? copy(node.pattern) : '$item';
     // like Svelte, an each block without a key is keyed by position
-    const index = node.index ?? (this.keyed && node.key === null ? '$index' : null);
-    const params = [node.pattern || '$item', index].filter(Boolean).join(', ');
-    const key = this.keyed ? (node.key ?? index!) : null;
+    const index = node.index !== null ? copy(node.index) : this.keyed && node.key === null ? '$index' : null;
+    const params = [pattern, index].filter(Boolean).join(', ');
+    const key = this.keyed ? (node.key !== null ? copy(node.key) : index!) : null;
     // Svelte also loops over iterables, such as a Map or a Set, and array-likes such as
     // `{ length: 3 }`, which have no .map, and null, which is empty; an array literal is the one
     // case that surely has it
     const literal = node.collection.startsWith('[');
     // an object literal, such as `{ length: 3 }`, is never null
-    const items = node.collection.startsWith('{') ? node.collection : `${collection} ?? []`;
+    const items = node.collection.startsWith('{') ? source : `${collection} ?? []`;
     if (!node.fallback) {
       const map = literal ? `${collection}.map(` : `Array.from(${items}, `;
       return this.printArrow(`${open}${map}`, params, node.children, depth, `)${close}`, key);
@@ -463,12 +514,12 @@ export class JsxPrinter {
     for (const a of attrs) {
       if (!('name' in a)) continue;
       if (a.name === 'class') {
-        if (a.kind === 'expression') items.push(a.expression);
-        else if (a.value?.includes('{')) items.push((text = interpolate(a.value)));
+        if (a.kind === 'expression') items.push(this.within(a.expression, a));
+        else if (a.value?.includes('{')) items.push((text = interpolate(this.marked(a.value, a))));
         else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
       } else if (a.name.startsWith('class:')) {
         const name = a.name.slice('class:'.length);
-        const test = a.kind === 'expression' ? a.expression : name;
+        const test = a.kind === 'expression' ? this.within(a.expression, a) : name;
         items.push(`${test} && ${singleQuote(name)}`);
       }
     }
@@ -494,9 +545,9 @@ export class JsxPrinter {
       if (!('name' in a)) continue;
       if (a.name === 'style') {
         found = true;
-        if (a.kind === 'expression') whole = a.expression;
+        if (a.kind === 'expression') whole = this.within(a.expression, a);
         else {
-          for (const decl of splitDeclarations(a.value ?? '')) {
+          for (const decl of splitDeclarations(this.marked(a.value ?? '', a))) {
             const colon = decl.indexOf(':');
             if (colon === -1) continue;
             entries.push(`${property(decl.slice(0, colon).trim())}: ${literal(decl.slice(colon + 1).trim())}`);
@@ -505,7 +556,7 @@ export class JsxPrinter {
       } else if (a.name.startsWith('style:')) {
         found = true;
         const name = a.name.slice('style:'.length);
-        const value = a.kind === 'expression' ? a.expression : a.value === null ? camelCase(name) : literal(a.value);
+        const value = a.kind === 'expression' ? this.within(a.expression, a) : a.value === null ? camelCase(name) : literal(this.marked(a.value, a));
         entries.push(`${property(name)}: ${value}`);
       }
     }
@@ -525,10 +576,10 @@ export class JsxPrinter {
     let bound: string | null = null;
     let at: Attribute | null = null;
     for (const a of attrs) {
-      if (a.kind === 'attach') attachments.push(a.expression);
+      if (a.kind === 'attach') attachments.push(this.within(a.expression, a));
       else if ('name' in a && a.name === 'bind:this') {
         if (a.kind !== 'expression') this.fail("'bind:this' needs an {expression}", a.loc.start);
-        bound = a.expression;
+        bound = this.within(a.expression, a);
       } else continue;
       at ??= a;
     }
@@ -565,7 +616,7 @@ export class JsxPrinter {
 
     for (const a of attrs) {
       if (a.kind === 'spread') {
-        parts.push(`{...${a.expression}}`);
+        parts.push(`{...${this.within(a.expression, a)}}`);
         continue;
       }
       // attachments and bind:this make one ref, printed where the first of them is
@@ -580,9 +631,9 @@ export class JsxPrinter {
       if (!/^[A-Za-z_$][\w$-]*$/.test(name)) {
         this.fail(`'${name}' is not a valid attribute in the '${this.target}' target`, a.loc.start);
       }
-      if (a.kind === 'expression') parts.push(`${name}={${a.expression}}`);
+      if (a.kind === 'expression') parts.push(`${name}={${this.within(a.expression, a)}}`);
       else if (a.value === null) parts.push(name);
-      else if (a.value.includes('{')) parts.push(`${name}={${interpolate(a.value)}}`);
+      else if (a.value.includes('{')) parts.push(`${name}={${interpolate(this.marked(a.value, a))}}`);
       else parts.push(`${name}=${quoteAttr(a.value)}`);
     }
     if (html !== null) parts.push(`dangerouslySetInnerHTML={{ __html: ${html} }}`);
@@ -598,7 +649,7 @@ export class JsxPrinter {
     if (!at || at.kind !== 'expression') this.fail("'svelte:element' needs this={tag}", el.loc.start);
     const pad = this.pad(depth);
     const rest: ElementNode = { ...el, name: '$Tag', component: true, attributes: el.attributes.filter((a) => a !== at) };
-    return [`${pad}(($Tag) => (`, ...this.printElement(rest, depth + 1, key), `${pad}))(${at.expression})`];
+    return [`${pad}(($Tag) => (`, ...this.printElement(rest, depth + 1, key), `${pad}))(${this.within(at.expression, at)})`];
   }
 
   protected printElement(el: ElementNode, depth: number, key: string | null = null): string[] {
@@ -617,13 +668,13 @@ export class JsxPrinter {
     let html: string | null = null;
     const only = children.filter((n) => n.type !== 'Comment');
     if (!el.component && only.length === 1 && only[0].type === 'Special' && only[0].kind === 'html') {
-      html = only[0].expression;
+      html = this.within(only[0].expression, only[0]);
       children = [];
     }
 
     const open = `<${el.name}${this.printAttributes(el, key, html)}`;
     const props = snippets.flatMap((s) => {
-      const [name, params, generics] = this.snippetParts(s);
+      const [name, params, generics] = this.markedSnippet(s);
       return this.printArrow(`${name}={${generics}`, params, s.children, depth + 1, '}');
     });
 
@@ -642,8 +693,9 @@ export class JsxPrinter {
     if (props.length) return [`${pad}${open}`, ...props, `${pad}>`, ...lines, `${pad}</${el.name}>`];
 
     if (children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
-      const { value } = children[0];
-      if (preserve && keepsLineBreaks(value)) return [`${pad}${open}>{${interpolate(value)}}</${el.name}>`];
+      const text = children[0] as TextNode;
+      const value = this.marked(text.value, text);
+      if (preserve && keepsLineBreaks(text.value)) return [`${pad}${open}>{${interpolate(value)}}</${el.name}>`];
       return [`${pad}${open}>${value}</${el.name}>`];
     }
     return [`${pad}${open}>`, ...lines, `${pad}</${el.name}>`];

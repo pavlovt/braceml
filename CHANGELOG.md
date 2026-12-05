@@ -23,6 +23,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - svelte: `docs/svelte.md` says how to upgrade a BraceML project from SvelteKit 2 to 3. `sv migrate sveltekit-3`
   stops at the first BraceML block, so the blocks are hidden while it runs (roadmap 24.4).
 
+### Fixed
+
+- react, astro: source maps point at the column of an expression in an attribute or a text, as the svelte, vue and
+  angular targets already did, instead of the start of the element (roadmap 21).
+- react: positions after an escaped backtick in a `braceml` template are no longer shifted.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

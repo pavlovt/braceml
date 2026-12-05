@@ -906,7 +906,11 @@ comment to the HTML (Angular would print it). `braceml check` already maps error
 for the Angular dev server and browser tools, and for html-target files served as is. Touches:
 cli, docs. Test: a mapped position in a built file.
 
-## 21. Source maps inside an element
+## 21. Source maps inside an element. Done, in the next release
+
+The shared printer already did this for the svelte, vue and angular targets. What was missing was
+the react and astro printers, which mapped lines only, and the react plugin's columns after an
+escaped backtick.
 
 Maps are accurate to the line and the start of the element (language.md, "Source maps"), so an
 error in `onclick={() => save(item.id)}` points at `button`, not at `item`. Map every attribute

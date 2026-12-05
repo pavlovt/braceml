@@ -1,7 +1,12 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { compile, preprocess } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
-import { generatedPosition, joinWithMap, originalOffset } from '@braceml/core';
+import { generatedPosition, joinWithMap, originalOffset, parse } from '@braceml/core';
+import { compileJsx } from '@braceml/react/compiler';
+import { printAstro } from '../packages/astro/src/index.js';
 import { braceml, compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
@@ -222,4 +227,117 @@ describe('vite plugin', () => {
     const { code } = transformBraceML(file, '/App.jsx')!;
     expect(code.split('\n')[1]).toBe('const before = 1;');
   });
+});
+
+describe('react source map columns', () => {
+  const template = [
+    '  div {',
+    "    p 'Hi {e1.name} and { e2 }'",
+    '    a href="/u/{e3.id}" title={e4} {...e5} class={e6} class:on={e7} style:color={e8} onclick={e9} {',
+    "      'x'",
+    '    }',
+    '    img({e10} alt=x)',
+    '    if e11 > 1 {',
+    "      p 'a'",
+    '    } else if e12 {',
+    "      p 'b'",
+    '    }',
+    '    each e13 as e14, e15 (e14.id) {',
+    '      @const e16 = e14.n',
+    '      @render e17(e16)',
+    '    }',
+    '    await e18 then e19 {',
+    '      div {',
+    '        @html e20',
+    '      }',
+    '    } catch e21 {',
+    "      p '{e21}'",
+    '    }',
+    '    key e22 {',
+    "      p 'k'",
+    '    }',
+    '    snippet e23(e24: string) {',
+    '      @debug e25',
+    '    }',
+    '    p {',
+    "      'one {e26}'",
+    "      b 'two'",
+    '    }',
+    '    div style="color: {e27}" class="a {e28}" {@attach e29}',
+    '  }',
+  ];
+  const file = [`import { braceml } from '@braceml/react';`, 'export const A = () => braceml`', ...template, '`;', ''].join('\n');
+
+  it('maps each expression to its own column', () => {
+    const { code, segments, map } = transformBraceML(file, '/App.tsx')!;
+    sameColumns(mapped(code, segments, file, names(29)));
+    const line = file.split('\n').findIndex((l) => l.includes('title={e4}'));
+    expect(trace(map, code, 'e4')).toMatchObject({ line: line + 1, column: file.split('\n')[line].indexOf('e4') });
+  });
+
+  it('counts the columns in the file, where a backtick is escaped', () => {
+    const escaped = [`import { braceml } from '@braceml/react';`, 'export const A = () => braceml`', "  p title='\\`\\`' data-x={e1} 'x'", '`;', ''].join('\n');
+    const { code, segments } = transformBraceML(escaped, '/App.jsx')!;
+    sameColumns(mapped(code, segments, escaped, names(1)));
+  });
+});
+
+describe('astro source map columns', () => {
+  const template = [
+    "  p 'Hi {e1.name} and {e2}'",
+    '  a href="/u/{e3.id}" title={e4} {...e5} class={e6} class:on={e7} style:color={e8} {',
+    "    'x'",
+    '  }',
+    '  if e9 {',
+    "    p 'a'",
+    '  }',
+    '  each e10 as e11 {',
+    '    @html e12',
+    '  }',
+    '  await e13 then e14 {',
+    "    p '{e14}'",
+    '  }',
+  ];
+  const file = ['---', '---', '', '<template lang="braceml">', ...template, '</template>', ''].join('\n');
+
+  it('maps each expression to its own column', () => {
+    const { code, segments } = transformAstro(file, 'Page.astro')!;
+    sameColumns(mapped(code, segments, file, names(14)));
+  });
+});
+
+it('maps an expression in a quoted class in the svelte target', () => {
+  const file = ['<template lang="braceml">', '  p.a class="b {e1} c" \'x\'', '</template>', ''].join('\n');
+  const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte' })!;
+  sameColumns(mapped(code, segments, file, names(1)));
+});
+
+it('prints the same react and astro code with and without column marks, for every fixture', () => {
+  const fixtures = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+  let compared = 0;
+  for (const name of readdirSync(fixtures)) {
+    const input = join(fixtures, name, 'input.braceml');
+    if (!existsSync(input)) continue;
+    const source = readFileSync(input, 'utf8').replace(/\r\n/g, '\n');
+    for (const [target, plain, tracked] of [
+      ['react', () => compileJsx(source).code, () => compileJsx(source, { track: true }).code],
+      ['astro', () => printAstro(parse(source), { source }).code, () => printAstro(parse(source), { source, track: true }).code],
+    ] as const) {
+      let expected: string;
+      try {
+        expected = plain();
+      } catch {
+        continue; // a fixture for what the target rejects
+      }
+      expect(tracked(), `${name} (${target})`).toBe(expected);
+      compared++;
+    }
+  }
+  expect(compared).toBeGreaterThan(50);
+});
+
+it('still reads @render children() as the children when tracking', () => {
+  expect(compileJsx('Card {\n  @render children?.()\n}\ndiv {\n  @render children()\n}\n', { track: true }).code).toContain('{children}');
+  const slot = 'div {\n  @render children()\n}\n';
+  expect(printAstro(parse(slot), { source: slot, track: true }).code).toContain('<slot />');
 });

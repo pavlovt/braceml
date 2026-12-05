@@ -32,8 +32,8 @@ export function transformAstro(code: string, filename: string, options: BraceMLA
     // keep offsets, and so line numbers in error messages, pointing at the .astro file
     const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
-    const { code: markup, offsets } = printAstro(ast, { source: padded, filename, indent: options.indent, track: true });
-    pieces.push({ start: last, end: match.index }, { code: markup.trimEnd(), offsets });
+    const { code: markup, offsets, segments } = printAstro(ast, { source: padded, filename, indent: options.indent, track: true });
+    pieces.push({ start: last, end: match.index }, { code: markup.trimEnd(), offsets, segments });
     last = match.index + match[0].length;
   }
   if (last === 0) return null;

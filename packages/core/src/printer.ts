@@ -105,11 +105,8 @@ class MarkupPrinter implements MarkupContext {
     return this.opts.track ? markColumn(offset) : '';
   }
 
-  copy(text: string, from: number, to = this.source.length): string {
-    if (!this.opts.track || !text) return text;
-    const at = findInSource(this.source, text, from, to);
-    if (at === -1) return text;
-    return markColumn(at) + text + markColumn(at + text.length);
+  copy(text: string, from: number, to?: number): string {
+    return this.opts.track ? markCopy(this.source, text, from, to) : text;
   }
 
   /** above 0 while printing a subtree on one line, which adds no whitespace */
@@ -355,8 +352,19 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
   };
 }
 
+/**
+ * `text` between marks that map it to where it is first found in the source between `from`
+ * and `to`, for `extractLineOffsets`; the text unchanged when it isn't there.
+ */
+export function markCopy(source: string, text: string, from: number, to = source.length): string {
+  if (!text) return text;
+  const at = findInSource(source, text, from, to);
+  if (at === -1) return text;
+  return markColumn(at) + text + markColumn(at + text.length);
+}
+
 /** each call copies the next expression of a node, searching on from the one before */
-export function sourceCursor(ctx: MarkupContext, from: number, to: number): (text: string) => string {
+export function sourceCursor(ctx: Pick<MarkupContext, 'source' | 'copy'>, from: number, to: number): (text: string) => string {
   return (text) => {
     const at = findInSource(ctx.source, text, from, to);
     if (at === -1) return text;

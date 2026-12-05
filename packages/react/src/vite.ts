@@ -72,7 +72,15 @@ export function transformBraceML(code: string, filename: string, options: BraceM
 
     const start = quasi.quasis[0].start;
     // keep line numbers in error messages pointing at the source file
-    const padded = code.slice(0, start).replace(/[^\n]/g, ' ') + quasi.quasis[0].value.raw.replace(/\\([`$\\])/g, '$1');
+    const padding = code.slice(0, start).replace(/[^\n]/g, ' ');
+    // offsets in the template without its escapes, where each one removed a backslash
+    const removed: number[] = [];
+    const template = quasi.quasis[0].value.raw.replace(/\\([`$\\])/g, (_, c: string, at: number) => {
+      removed.push(padding.length + at - removed.length);
+      return c;
+    });
+    const padded = padding + template;
+    const inFile = (offset: number) => offset + removed.filter((at) => at <= offset).length;
     const output = compileJsx(padded, {
       filename,
       indent: options.indent,
@@ -84,7 +92,9 @@ export function transformBraceML(code: string, filename: string, options: BraceM
     uses.Await ||= output.uses.Await;
     uses.cx ||= output.uses.cx;
     pieces.push({ start: last, end: node.start });
-    pieces.push({ code: `(\n${output.code})`, offsets: [null, ...output.offsets!.slice(0, -1), null] });
+    const offsets = output.offsets!.slice(0, -1).map((offset) => (offset === null ? null : inFile(offset)));
+    const segments = output.segments!.slice(0, -1).map((line) => line.map((s) => ({ column: s.column, offset: inFile(s.offset) })));
+    pieces.push({ code: `(\n${output.code})`, offsets: [null, ...offsets, null], segments: [[], ...segments, []] });
     last = node.end;
   });
   if (last === 0) return null;
