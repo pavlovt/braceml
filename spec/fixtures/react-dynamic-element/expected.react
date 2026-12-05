@@ -1,0 +1,16 @@
+<>
+  {(($Tag) => (
+    <$Tag className="card">Title</$Tag>
+  ))(tag)}
+  <ul>
+    {Array.from(items ?? [], (item) => (
+      <li key={item.id}>
+        {(($Tag) => (
+          <$Tag {...item.props}>
+            <span>{item.name}</span>
+          </$Tag>
+        ))(item.tag)}
+      </li>
+    ))}
+  </ul>
+</>

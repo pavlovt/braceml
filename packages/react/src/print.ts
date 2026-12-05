@@ -337,8 +337,12 @@ export class JsxPrinter {
         return [`${pad}{/* ${node.value} */}`];
       case 'Doctype':
         return this.fail(`'doctype' is not supported by the '${this.target}' target`, node.loc.start);
-      case 'Element':
-        return this.printElement(node, depth);
+      case 'Element': {
+        const lines = this.printElement(node, depth);
+        if (!lines[0].trimStart().startsWith('(($Tag) =>')) return lines;
+        // a dynamic tag is an expression, which a child needs in braces
+        return [`${pad}{${lines[0].slice(pad.length)}`, ...lines.slice(1, -1), `${lines[lines.length - 1]}}`];
+      }
       case 'Special':
         return [pad + this.printSpecial(node)];
       case 'If':
@@ -585,8 +589,21 @@ export class JsxPrinter {
     return parts.length ? ' ' + parts.join(' ') : '';
   }
 
+  /**
+   * `svelte:element this={tag}`: JSX needs a capitalized name for a dynamic tag, so the element is
+   * printed with the parameter of an arrow function that is called with the tag.
+   */
+  private printDynamicElement(el: ElementNode, depth: number, key: string | null): string[] {
+    const at = el.attributes.find((a) => a.kind !== 'spread' && a.kind !== 'attach' && a.name === 'this');
+    if (!at || at.kind !== 'expression') this.fail("'svelte:element' needs this={tag}", el.loc.start);
+    const pad = this.pad(depth);
+    const rest: ElementNode = { ...el, name: '$Tag', component: true, attributes: el.attributes.filter((a) => a !== at) };
+    return [`${pad}(($Tag) => (`, ...this.printElement(rest, depth + 1, key), `${pad}))(${at.expression})`];
+  }
+
   protected printElement(el: ElementNode, depth: number, key: string | null = null): string[] {
     const pad = this.pad(depth);
+    if (el.name === 'svelte:element') return this.printDynamicElement(el, depth, key);
     if (el.name.includes(':')) this.fail(`<${el.name}> is not supported by the '${this.target}' target`, el.loc.start);
 
     let children = el.children ?? [];

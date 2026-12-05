@@ -134,6 +134,9 @@ Table rows={users} {
 shows the pending state during server rendering. Create the promise outside the render, for
 example with `useMemo`, or it starts again on every render.
 
+`svelte:element this={tag}` is a dynamic tag. JSX needs a capitalized name for one, so it is printed
+as `(($Tag) => <$Tag …>…</$Tag>)(tag)`.
+
 ### Whitespace
 
 Unlike HTML, JSX removes line breaks between elements, and the compiler keeps only the

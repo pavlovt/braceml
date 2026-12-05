@@ -635,7 +635,7 @@ a row, naming `useMemo`. A `use()`-and-`Suspense` form for frameworks that cache
 (React Server Components, route loaders) can come later as an option; it has the same
 requirement.
 
-### 14.3 `svelte:element`
+### 14.3 `svelte:element`. Done, in the next release
 
 `svelte:element this={tag}` is an error. JSX can render a dynamic tag through a capitalized
 variable, so print `<$Tag …>` with `const $Tag = tag;` in the function the template is already

@@ -1,0 +1,10 @@
+svelte:element this={tag} class=card 'Title'
+ul {
+  each items as item (item.id) {
+    li {
+      svelte:element this={item.tag} {...item.props} {
+        span '{item.name}'
+      }
+    }
+  }
+}

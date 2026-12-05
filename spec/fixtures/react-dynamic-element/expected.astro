@@ -1,0 +1,20 @@
+{(() => {
+  const Tag$ = tag;
+  return (
+    <Tag$ class="card">Title</Tag$>
+  );
+})()}
+<ul>
+  {Array.from(items ?? [], (item) => (
+    <li>
+      {(() => {
+        const Tag$ = item.tag;
+        return (
+          <Tag$ {...item.props}>
+            <span>{item.name}</span>
+          </Tag$>
+        );
+      })()}
+    </li>
+  ))}
+</ul>

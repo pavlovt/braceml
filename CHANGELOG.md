@@ -13,6 +13,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- react: `svelte:element this={tag}` compiles to a dynamic tag, `(($Tag) => <$Tag …>…</$Tag>)(tag)`, instead of an error.
 - html: `svelte:element this={tag}` renders in the server renderer (`compileHtmlFunction`, `createRenderer`). The tag
   name is read from the data and checked when the page renders; a void element gets no closing tag.
 

@@ -1,1 +1,1 @@
-<svelte:element> is not supported by the 'react' target
+'bind:checked' is not supported by the 'react' target. Use a value prop and an onChange handler
