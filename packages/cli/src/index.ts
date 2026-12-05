@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { compileAngular } from '@braceml/angular';
+import { compileAngular, compileAngularWithMap } from '@braceml/angular';
 import { compileAstro } from '@braceml/astro';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
 import { collectClasses, writeClasses } from '@braceml/core/node';
@@ -18,7 +18,7 @@ import { migrate, setupSteps } from './migrate.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
-       braceml build <dir> -t angular [--watch]
+       braceml build <dir> -t angular [--watch] [--source-map]
        braceml check [dir] [--watch]      Type-check a Svelte, Vue or Angular project
                                           with svelte-check, vue-tsc or ngc
        braceml migrate [dir] [--dry-run]  Convert a Svelte project's templates to BraceML
@@ -41,6 +41,7 @@ Build options:
   -t angular                         Write x.component.html next to each
                                      x.component.braceml under <dir>
   --watch                            Rebuild a file when it changes
+  --source-map                       Also write x.component.html.map; the HTML gets no comment
 
 Check options:
   --watch                            Check again when a file changes
@@ -73,6 +74,7 @@ const { values, positionals } = parseArgs({
     check: { type: 'boolean' },
     module: { type: 'boolean' },
     watch: { type: 'boolean' },
+    'source-map': { type: 'boolean' },
     threshold: { type: 'string' },
     'fail-on-warnings': { type: 'boolean' },
     components: { type: 'string', multiple: true },
@@ -167,7 +169,15 @@ function componentTemplates(dir: string): string[] {
 function buildFile(file: string): boolean {
   const out = file.replace(/\.braceml$/, '.html');
   try {
-    writeFileSync(out, compileAngular(readFileSync(file, 'utf8'), { filename: file }));
+    const source = readFileSync(file, 'utf8');
+    if (values['source-map']) {
+      const { code, map } = compileAngularWithMap(source, { filename: file });
+      writeFileSync(out, code);
+      // the names are relative to the map, which sits next to both files
+      writeFileSync(`${out}.map`, JSON.stringify({ ...map, file: basename(out), sources: [basename(file)] }));
+    } else {
+      writeFileSync(out, compileAngular(source, { filename: file }));
+    }
     console.log(`Wrote ${out}`);
     return true;
   } catch (err) {

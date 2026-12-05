@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -40,6 +41,26 @@ describe('braceml build', () => {
       '<ul>\n  @for (x of xs; track $index) {\n    <li>{{ x }}</li>\n  }\n</ul>\n',
     );
     expect(existsSync(join(dir, 'app', 'notes.html'))).toBe(false);
+  });
+
+  it('writes a source map next to each output with --source-map, and no comment', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    const source = "ul {\n  li title={name} 'x'\n}\n";
+    writeFileSync(join(dir, 'list.component.braceml'), source);
+    expect(run('build', dir, '-t', 'angular', '--source-map').status).toBe(0);
+    const html = readFileSync(join(dir, 'list.component.html'), 'utf8');
+    expect(html).toBe('<ul>\n  <li [title]="name">x</li>\n</ul>\n');
+    const map = JSON.parse(readFileSync(join(dir, 'list.component.html.map'), 'utf8'));
+    expect(map).toMatchObject({ version: 3, file: 'list.component.html', sources: ['list.component.braceml'], sourcesContent: [source] });
+    const column = html.split('\n')[1].indexOf('name');
+    expect(originalPositionFor(new TraceMap(map), { line: 2, column })).toMatchObject({ line: 2, column: source.split('\n')[1].indexOf('name') });
+  });
+
+  it('writes no source map without the option', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    writeFileSync(join(dir, 'a.component.braceml'), "p 'x'\n");
+    expect(run('build', dir, '-t', 'angular').status).toBe(0);
+    expect(existsSync(join(dir, 'a.component.html.map'))).toBe(false);
   });
 
   it('reports an error per file and exits 1', () => {

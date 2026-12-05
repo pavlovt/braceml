@@ -1018,7 +1018,7 @@ This target produces an Angular 17+ template. See the [Angular guide](angular.md
 - `braceml check` type-checks the templates with `ngc` and reports errors at the
   `.braceml` file.
 - `braceml build <dir> -t angular` writes `x.component.html` next to each
-  `x.component.braceml`.
+  `x.component.braceml`. `--source-map` adds `x.component.html.map`.
 
 #### 5.5 vue
 

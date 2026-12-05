@@ -13,6 +13,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml build --source-map` writes `x.component.html.map` next to each output, and adds no comment to the HTML
+  (roadmap 20).
 - react: in development, `Await` warns once when it gets a new promise on five renders in a row, which is what
   `await load() { }` does, and names `useMemo` (roadmap 14.2).
 

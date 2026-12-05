@@ -893,7 +893,9 @@ A class with a dot (`w-1.5`) still needs `class=`, as rule 2.1 says. Touches: cl
 plugins (react, vue, svelte, astro), docs. Tests: a Tailwind 4 build of a fixture that uses only
 selector classes, checked for each class in the CSS.
 
-## 20. Source maps from the CLI
+## 20. Source maps from the CLI. Done, in the next release
+
+`braceml build --source-map`, for the angular target, the only one `build` compiles.
 
 The Svelte preprocessor and the React Vite plugin return source maps; `braceml build` writes
 none. For Angular this matters most, because the `x.component.html` that the app loads is the

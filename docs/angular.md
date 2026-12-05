@@ -72,6 +72,10 @@ files. Add it to your scripts:
 `x.component.braceml` under `<dir>`, and skips `node_modules`. Only files named
 `*.component.braceml` are compiled.
 
+With `--source-map` it also writes `x.component.html.map` next to each output, which leads from a
+position in the HTML back to the `.braceml` file. The HTML gets no `sourceMappingURL` comment,
+because Angular would print it, so point your tool at the map file.
+
 While you work, run `npm run watch:templates` in a second terminal next to `npm start`.
 The watcher rewrites a component's `.html` file when you save its `.braceml` file, and
 `ng serve` reloads the page.
