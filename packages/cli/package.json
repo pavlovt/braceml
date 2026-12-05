@@ -45,11 +45,15 @@
   },
   "peerDependencies": {
     "@angular/compiler-cli": ">=17",
+    "prettier-plugin-tailwindcss": ">=0.7.0",
     "svelte-check": ">=4",
     "vue-tsc": ">=2"
   },
   "peerDependenciesMeta": {
     "@angular/compiler-cli": {
+      "optional": true
+    },
+    "prettier-plugin-tailwindcss": {
       "optional": true
     },
     "svelte-check": {

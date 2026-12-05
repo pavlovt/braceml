@@ -10,10 +10,13 @@ npx @braceml/cli check --watch                      # svelte-check, vue-tsc or n
 npx @braceml/cli migrate src --dry-run              # convert a Svelte project's templates
 npx @braceml/cli classes src --watch               # class list for Tailwind's @source
 npx @braceml/cli preview Card.braceml              # a page with sample data, reloaded on change
+npx braceml fmt src/*.braceml --sort-classes       # format, with Tailwind classes in order
 npx @braceml/cli agents                             # add the BraceML reference to AGENTS.md
 ```
 
-Installed in a project, the command is `braceml`. `braceml preview` is described in
+Installed in a project, the command is `braceml`. `--sort-classes` uses the project's
+`prettier-plugin-tailwindcss` (0.7 or later); give `--tailwind-stylesheet src/app.css` (Tailwind v4) or
+`--tailwind-config` (v3) so your own classes sort too. The Prettier config is not read. `braceml preview` is described in
 [Previews](https://github.com/pavlovt/braceml/blob/main/docs/language.md#previews). `braceml check` uses the project's own checker:
 `svelte-check` in a Svelte project, `vue-tsc` in a Vue project and `@angular/compiler-cli` in an
 Angular one. See Type-checking in the [Svelte](https://github.com/pavlovt/braceml/blob/main/docs/svelte.md#type-checking),

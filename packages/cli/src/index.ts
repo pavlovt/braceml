@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import { existsSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { compileAngular, compileAngularWithMap } from '@braceml/angular';
 import { compileAstro } from '@braceml/astro';
@@ -67,6 +69,10 @@ Preview options:
 
 Format options:
   --check                            Report unformatted files and change nothing
+  --sort-classes                     Sort Tailwind classes, with the project's
+                                     prettier-plugin-tailwindcss (0.7 or later)
+  --tailwind-stylesheet <file>       With --sort-classes: the stylesheet (Tailwind v4)
+  --tailwind-config <file>           With --sort-classes: the config (Tailwind v3)
 
 Convert options:
   -o, --out <file>                   Write to a file instead of stdout
@@ -82,6 +88,9 @@ const { values, positionals } = parseArgs({
     target: { type: 'string', short: 't', default: 'html' },
     out: { type: 'string', short: 'o' },
     check: { type: 'boolean' },
+    'sort-classes': { type: 'boolean' },
+    'tailwind-stylesheet': { type: 'string' },
+    'tailwind-config': { type: 'string' },
     module: { type: 'boolean' },
     watch: { type: 'boolean' },
     'source-map': { type: 'boolean' },
@@ -121,7 +130,33 @@ function read(file: string): string {
   }
 }
 
-function formatFiles(files: string[]): number {
+type SortClasses = (lists: string[]) => string[];
+
+/** Tailwind's class sorter for `file`, from the project it is in */
+async function classSorter(file: string): Promise<SortClasses> {
+  let path: string;
+  try {
+    path = createRequire(resolve(file)).resolve('prettier-plugin-tailwindcss/sorter');
+  } catch {
+    throw new CliError("--sort-classes needs prettier-plugin-tailwindcss 0.7 or later: npm install -D prettier prettier-plugin-tailwindcss");
+  }
+  const setting = (name: 'tailwind-stylesheet' | 'tailwind-config') => {
+    const value = values[name];
+    if (value !== undefined && !existsSync(value)) throw new CliError(`Can't read '${value}': file not found.`);
+    return value;
+  };
+  const { createSorter } = await import(pathToFileURL(path).href);
+  const sorter = await createSorter({
+    filepath: resolve(file),
+    stylesheetPath: setting('tailwind-stylesheet'),
+    configPath: setting('tailwind-config'),
+    // sorting only reorders: the formatter checks that every class is still there
+    preserveDuplicates: true,
+  });
+  return (lists) => sorter.sortClassAttributes(lists);
+}
+
+async function formatFiles(files: string[]): Promise<number> {
   let unformatted = 0;
   for (const file of files) {
     const kind = fileKind(file);
@@ -130,7 +165,8 @@ function formatFiles(files: string[]): number {
       return 1;
     }
     const text = read(file);
-    const formatted = formatTemplates(text, kind, { filename: file });
+    const sortClasses = values['sort-classes'] ? await classSorter(file) : undefined;
+    const formatted = formatTemplates(text, kind, { filename: file, sortClasses });
     if (formatted === text) continue;
     if (values.check) {
       console.log(file);

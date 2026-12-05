@@ -378,6 +378,7 @@ npx @braceml/cli fmt src/App.svelte src/page.braceml   # format in place
 npx @braceml/cli fmt --check src/App.tsx               # for CI
 npx @braceml/cli convert page.html -o page.braceml
 npx @braceml/cli preview Card.braceml                  # in a browser, with Card.preview.json
+npx braceml fmt src/*.braceml --sort-classes           # Tailwind order, in an installed project
 ```
 
 `fmt` formats `.braceml` files and the templates in `.svelte`, `.vue`, `.jsx` and `.tsx` files. For

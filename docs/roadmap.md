@@ -487,7 +487,8 @@ keeps template-literal text and unknown blocks verbatim, so the formatted BraceM
 
 Done as proposed. The sorter is created with `preserveDuplicates`, so sorting only reorders,
 and the formatter ignores a sorter result that has different classes. `braceml fmt
---sort-classes` isn't added yet.
+--sort-classes` is in the next release; it takes `--tailwind-stylesheet` and `--tailwind-config`
+instead of reading the Prettier config.
 
 `prettier-plugin-tailwindcss` sorts classes in HTML, Svelte, Vue, JSX and others, but it
 can't see inside BraceML, so `.p-4.flex` and `class="p-4 flex"` stay unsorted. Since 0.7 it

@@ -13,6 +13,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml fmt --sort-classes` sorts Tailwind classes with the project's `prettier-plugin-tailwindcss`
+  (roadmap 11.2).
 - vscode: **BraceML: Open Preview** shows the page of `braceml preview` beside the editor, updated as you type
   (roadmap 16.2).
 - cli: `braceml preview <file>` renders a template with sample data from `Name.preview.json`, serves it and reloads on

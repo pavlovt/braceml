@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +8,12 @@ import { describe, expect, it } from 'vitest';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (...args: string[]) =>
-  spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', ...args], { cwd: root, encoding: 'utf8' });
+  spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', ...args], {
+    cwd: root,
+    encoding: 'utf8',
+    // pnpm sets NODE_PATH for its scripts, which would find packages from any folder
+    env: { ...process.env, NODE_PATH: '' },
+  });
 
 describe('braceml CLI with a missing input file', () => {
   it.each([
@@ -149,5 +154,32 @@ describe('braceml migrate', () => {
     const { status, stderr } = run('migrate', dir);
     expect(status).toBe(1);
     expect(stderr).toContain('No Svelte project');
+  });
+});
+
+describe('braceml fmt --sort-classes', () => {
+  it("sorts with the project's Tailwind plugin", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-sort-'));
+    mkdirSync(join(dir, 'node_modules'));
+    // the project's copy is a link to the one the Prettier plugin is tested with
+    symlinkSync(join(root, 'packages/prettier-plugin/node_modules/prettier-plugin-tailwindcss'), join(dir, 'node_modules/prettier-plugin-tailwindcss'), 'junction');
+    const file = join(dir, 'a.braceml');
+    writeFileSync(file, ".p-4.flex class='underline mt-2' 'x'\n");
+    expect(run('fmt', file).status).toBe(0);
+    expect(readFileSync(file, 'utf8')).toContain('.p-4.flex');
+    const { status, stderr } = run('fmt', file, '--sort-classes');
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe(".flex.p-4 class='mt-2 underline' 'x'\n");
+    expect(run('fmt', file, '--sort-classes', '--check').status).toBe(0);
+  }, 30_000);
+
+  it('says what to install', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-sort-'));
+    const file = join(dir, 'a.braceml');
+    writeFileSync(file, '.p-4.flex\n');
+    const without = run('fmt', file, '--sort-classes');
+    expect(without.status).toBe(1);
+    expect(without.stderr).toContain('prettier-plugin-tailwindcss');
   });
 });
