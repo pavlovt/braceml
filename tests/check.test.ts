@@ -141,6 +141,36 @@ describe('braceml check in a Vue project', () => {
     expect(output).toContain('vue-tsc found 0 errors and 0 warnings');
   }, 60_000);
 
+  it('type-checks the empty test of each…else for every kind of collection', async () => {
+    const collections = ['list', 'set', 'map', 'record', 'count', 'maybe'];
+    const dir = project(
+      'vue-each-else',
+      {
+        'src/App.vue': [
+          '<script setup lang="ts">',
+          'const list: string[] = [];',
+          'const set = new Set<string>();',
+          'const map = new Map<string, number>();',
+          'const record: Record<string, number> = {};',
+          'const count: number = 0;',
+          'const maybe = undefined as string[] | undefined;',
+          '</script>',
+          '',
+          '<template lang="braceml">',
+          '  div {',
+          ...collections.flatMap((name) => [`    each ${name} as x {`, "      p '{x}'", '    } else {', "      p 'none'", '    }']),
+          '  }',
+          '</template>',
+          '',
+        ].join('\n'),
+      },
+      'vue',
+    );
+    const { code, output } = await run(dir);
+    expect(output).toContain('vue-tsc found 0 errors and 0 warnings');
+    expect(code).toBe(0);
+  }, 60_000);
+
   it('reads a tsconfig.json with comments and trailing commas', async () => {
     const commented = tsconfig.replace('{', '{\n  /* written by a template */\n').replace(/\}$/, ',\n}');
     const dir = project('vue-jsonc', { 'src/Item.vue': item, 'tsconfig.json': commented }, 'vue');

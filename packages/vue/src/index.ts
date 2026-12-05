@@ -244,7 +244,8 @@ export function vueDialect(ast: Template): MarkupDialect {
           if (node.fallback) {
             const c = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
             // v-for also loops over numbers, iterables and objects, which have no length
-            const size = `typeof ${c} === 'number' ? ${c} : ${c}?.length ?? ${c}?.size ?? Object.keys(${c} ?? {}).length`;
+            // Object() is typed any, so vue-tsc accepts reading both names from any kind of collection
+            const size = `typeof ${c} === 'number' ? ${c} : Object(${c}).length ?? Object(${c}).size ?? Object.keys(Object(${c})).length`;
             out.push(...withDirective(ctx, node.fallback, depth, [`v-if=${quoteAttr(`!(${size})`)}`]));
           }
           return out;

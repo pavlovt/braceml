@@ -536,7 +536,8 @@ Proposal: a Vue template can't import a helper, so print the test inline:
 appears with an `else` branch. Fixture: `vue-each-else-iterables`, rendered, not only
 compiled.
 
-Done as proposed, with a number test added (`each 5 as n`); the render test is in
+Done as proposed, with a number test added (`each 5 as n`). The test now reads through `Object(xs)`,
+because `xs?.size` didn't type-check with `vue-tsc` on an array; the render test is in
 `packages/vue/test/vue.test.ts` rather than a fixture, since fixtures are only compiled.
 
 ### 12.2 Interpolation inside `v-pre`

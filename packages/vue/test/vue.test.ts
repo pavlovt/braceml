@@ -32,7 +32,7 @@ describe('compileVue', () => {
 
   it('parenthesizes the collection in the empty check', () => {
     expect(vue("each xs.filter(f) as x { p } else { p 'none' }")).toContain(
-      `<p v-if="!(typeof (xs.filter(f)) === 'number' ? (xs.filter(f)) : (xs.filter(f))?.length ?? (xs.filter(f))?.size ?? Object.keys((xs.filter(f)) ?? {}).length)">none</p>`,
+      `<p v-if="!(typeof (xs.filter(f)) === 'number' ? (xs.filter(f)) : Object((xs.filter(f))).length ?? Object((xs.filter(f))).size ?? Object.keys(Object((xs.filter(f)))).length)">none</p>`,
     );
   });
 

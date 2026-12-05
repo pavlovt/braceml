@@ -56,6 +56,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- vue: the output of `each … else` type-checks. Since 0.5.0 its empty test read `xs?.size` and `xs?.length` directly,
+  so `vue-tsc` and `braceml check` reported "Property 'size' does not exist" for an array, and the same for `length` on a
+  Set or a Map. It reads them through `Object(xs)` now.
 - editors: the tree-sitter grammar and the language server read a `//` or `/* */` comment inside an `{expression}` as a
   comment, so an apostrophe in it no longer starts a string. The grammar also reads `then { default: Map } {`. VS Code
   was already right, as it hands expressions to the JavaScript grammar.
