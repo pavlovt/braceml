@@ -1,0 +1,10 @@
+ul.list#top {
+// <- tag
+//  ^ attribute
+//       ^ constant
+  li > a href=/x 'Hi {name}'
+//   ^ operator
+//     ^ tag
+//       ^ property
+//                ^ string
+}
