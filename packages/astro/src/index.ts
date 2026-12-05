@@ -71,6 +71,11 @@ const NAME = 'astro';
  * directives, no keys, and `await` as an async expression, which Astro awaits.
  */
 class AstroPrinter extends JsxPrinter {
+  /** Astro reads the content of `script` and `style` as it is */
+  protected printRaw(value: string): string {
+    return value;
+  }
+
   protected override readonly target = NAME;
   protected override readonly keyed = false;
   /** snippets declared in the template; `@render` of any other name renders a slot */

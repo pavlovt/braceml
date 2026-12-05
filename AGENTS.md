@@ -188,7 +188,7 @@ globals, and prints its children with `@render children()`. Express and NestJS:
 `app.engine('braceml', braceml())` from `@braceml/express`. Hono:
 `c.html(render('home', data))` with `createRenderer({ views })` from `@braceml/html/node`.
 Eleventy: `addPlugin(braceml)` from `@braceml/eleventy`, and a layout prints the page with
-`@html content`. Put CSS in a file: `{` in a text node starts an expression.
+`@html content`. Text in `script` and `style` is raw: `{x}` there is not an expression.
 
 ## Common mistakes
 

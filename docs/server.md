@@ -249,8 +249,9 @@ complete.
 
 ### Styles and scripts
 
-In BraceML text, `{` always starts an expression, so CSS and JavaScript don't fit in a
-`style` or `script` text node. Link them from a file instead:
+Text in `style` and `script` is raw, as in HTML, so CSS and JavaScript can be written in
+place with `'''` (see [Text](language.md#3-text)). Nothing there is interpolated: pass a value in
+an attribute, such as `script data-config={config}`. Larger files are better linked:
 
 ```svelte braceml
 link rel=stylesheet href=/style.css
@@ -318,7 +319,7 @@ doesn't use `await`. Write `await x() { … } then value { … }`.
 **`View not found`.** The name is relative to the views directory, without
 `.braceml`. Check the `views` option or `app.set('views', …)`.
 
-**CSS breaks the template.** See [Styles and scripts](#styles-and-scripts).
+**A value in a script or style isn't filled in.** See [Styles and scripts](#styles-and-scripts).
 
 **Where did an error happen?** Errors name the view or component file and the line, and
 show the code around it.

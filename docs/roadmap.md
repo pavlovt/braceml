@@ -668,7 +668,7 @@ from the data, as the other targets do. The name is checked at render time again
 `/^[a-z][a-z0-9-]*$/i`, and a void element gets no closing tag. Fixture:
 `html-dynamic-element`, rendered.
 
-### 15.2 `script` and `style` text
+### 15.2 `script` and `style` text. Done, in the next release
 
 `script '''…'''` and `style '''…'''` read `{` as an expression, so `if (a) { run() }` calls
 `run` at render time and `p { color: red }` fails to compile. `docs/server.md` says to link a

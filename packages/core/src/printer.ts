@@ -142,6 +142,7 @@ class MarkupPrinter implements MarkupContext {
   }
 
   private text(node: TextNode): string {
+    if (node.raw) return node.value;
     return this.dialect.printText ? this.dialect.printText(node.value, node, this) : node.value;
   }
 

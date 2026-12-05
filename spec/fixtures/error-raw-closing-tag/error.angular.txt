@@ -1,0 +1,1 @@
+Text inside 'script' can't contain '</script'. Write '<\/script' in a string

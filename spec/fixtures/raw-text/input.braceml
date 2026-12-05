@@ -1,0 +1,9 @@
+div {
+  style '''
+    .a > p { color: red }
+  '''
+  script js`if (a < 1 && b) { go(`${x}`) }`
+  script {
+    'let o = {}'
+  }
+}

@@ -56,6 +56,8 @@ export interface TextNode {
   value: string;
   /** the language named before the quotes, `js'''…'''`, which only editors use */
   lang?: 'html' | 'js' | 'md';
+  /** the text is inside `script` or `style`: `{` in it is an ordinary character, and it is printed as it is */
+  raw?: true;
   loc: Loc;
 }
 

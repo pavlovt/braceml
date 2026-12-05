@@ -595,6 +595,19 @@ its line is an ordinary character, so `p 'Use { to open'` still works in the htm
 The escapes work inside the braces as outside: `\'` in single-quoted text, `\"` in
 double-quoted text, and `\\`.
 
+In `script` and `style`, as in HTML, text is raw in every target: `{` and `}` are ordinary
+characters, nothing is escaped as HTML, `md'…'` is not compiled and `${x}` in a backtick text is
+left to JavaScript. The quotes and their escapes are as everywhere else, so write `\\` for one
+backslash. The text can't contain the element's own closing tag; in a JavaScript string write
+`<\/script`. To put a value from the data in, use `@html` as the only child, which prints it
+without escaping, or pass it in an attribute such as `data-config={config}`.
+
+```
+style '''
+  .card { color: red }
+'''
+```
+
 #### 3.1 Triple-quoted text
 
 `'''…'''` and `"""…"""` need no escape for the quote character, so `p '''It's "here"'''`

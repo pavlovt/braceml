@@ -1,5 +1,5 @@
 import { BraceMLError, doctype, mixedContent, parse, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
-import type { Attribute, ElementNode, Node, Template } from '@braceml/core';
+import type { TextNode, Attribute, ElementNode, Node, Template } from '@braceml/core';
 
 /**
  * Compiles a template to the source of a JavaScript function, `render(data)`,
@@ -202,7 +202,7 @@ function* expressionsOf(node: Node): Generator<string> {
   };
   switch (node.type) {
     case 'Text':
-      yield* interpolated(node.value);
+      if (!node.raw) yield* interpolated(node.value);
       break;
     case 'Element':
       for (const a of node.attributes) {
@@ -410,9 +410,10 @@ class RenderCompiler {
     return this.async ? 'await ' : '';
   }
 
-  private textParts(value: string, offset: number): Part[] {
-    return splitInterpolation(value).map((p) =>
-      'text' in p ? { lit: p.text } : { code: `$$esc(${this.expr(p.expression, offset)})` },
+  private textParts(node: TextNode): Part[] {
+    if (node.raw) return [{ lit: node.value }];
+    return splitInterpolation(node.value).map((p) =>
+      'text' in p ? { lit: p.text } : { code: `$$esc(${this.expr(p.expression, node.loc.start)})` },
     );
   }
 
@@ -432,7 +433,7 @@ class RenderCompiler {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
-        return this.line([...pad, ...this.textParts(node.value, node.loc.start)]);
+        return this.line([...pad, ...this.textParts(node)]);
       case 'Comment':
         return this.line([...pad, { lit: `<!-- ${node.value} -->` }]);
       case 'Doctype':
@@ -586,7 +587,7 @@ class RenderCompiler {
 
     const only = children[0];
     if (children.length === 1 && only.type === 'Text' && !only.value.includes('\n')) {
-      return this.line([...pad, ...open, { lit: '>' }, ...this.textParts(only.value, only.loc.start), ...closeTag]);
+      return this.line([...pad, ...open, { lit: '>' }, ...this.textParts(only), ...closeTag]);
     }
 
     this.line([...pad, ...open, { lit: '>' }]);

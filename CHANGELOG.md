@@ -38,6 +38,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   angular targets already did, instead of the start of the element (roadmap 21).
 - react: positions after an escaped backtick in a `braceml` template are no longer shifted.
 
+### Changed
+
+- core: text in `script` and `style` has no interpolation in any target, as HTML reads it; `{expr}` there was run when
+  the page was rendered, and CSS braces were an error (roadmap 15.2).
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

@@ -315,6 +315,9 @@ class Parser {
 
   // ------------------------------------------------------------- structure
 
+  /** the `script` or `style` element being parsed, or null */
+  private rawText: string | null = null;
+
   parseTemplate(): Template {
     const children = this.parseNodes(null);
     // an element's own errors, such as a repeated attribute, are found after its children's
@@ -479,7 +482,7 @@ class Parser {
 
   /** An `md` text becomes the nodes of its inline Markdown. Tools that print the source again keep the text as written. */
   private expand(node: Node): Node[] {
-    return node.type === 'Text' && node.lang === 'md' && !this.keepComments ? markdownInline(node) : [node];
+    return node.type === 'Text' && node.lang === 'md' && !node.raw && !this.keepComments ? markdownInline(node) : [node];
   }
 
   private parseText(): TextNode {
@@ -487,7 +490,26 @@ class Parser {
     const lang = /^(html|js|md)(?=['"`])/.exec(this.src.slice(this.pos, this.pos + 5))?.[1] as TextNode['lang'];
     if (lang) this.pos += lang.length;
     const node = this.parseQuotedText(start);
-    return lang ? { ...node, lang } : node;
+    if (lang) node.lang = lang;
+    if (this.rawText) {
+      // HTML ends the element at the first closing tag, wherever it is
+      if (node.value.toLowerCase().includes(`</${this.rawText}`)) {
+        this.error(`Text inside '${this.rawText}' can't contain '</${this.rawText}'. Write '<\\/${this.rawText}' in a string`, start);
+      }
+      node.raw = true;
+    }
+    return node;
+  }
+
+  /** parses the body of `el`: inside `script` and `style`, text is raw */
+  private body<T>(el: ElementNode, parse: () => T): T {
+    const outer = this.rawText;
+    if (el.name === 'script' || el.name === 'style') this.rawText = el.name;
+    try {
+      return parse();
+    } finally {
+      this.rawText = outer;
+    }
   }
 
   /** the cursor is on a backtick that is the last character of its line, ignoring spaces */
@@ -624,6 +646,8 @@ class Parser {
 
   /** `${x}` in a backtick text is a habit from JavaScript: it would print a `$` and then the value */
   private checkDollarBrace(value: string, start: number): void {
+    // in a script, `${x}` is JavaScript's own
+    if (this.rawText) return;
     const parts = splitInterpolation(value);
     parts.forEach((part, i) => {
       if (part.kind === 'text' && part.value.endsWith('$') && parts[i + 1]?.kind === 'expression') {
@@ -945,13 +969,13 @@ class Parser {
       }
       if (c === '{') {
         this.checkAttributeShorthand(el);
-        el.children = this.parseBlockBody();
+        el.children = this.body(el, () => this.parseBlockBody());
         syntax.body = 'block';
         break;
       }
       if (c === "'" || c === '"' || c === '`' || this.atTextLanguage()) {
         if (grouped) this.error("Missing ')' before the text", groupOpen);
-        el.children = this.expand(this.parseText());
+        el.children = this.body(el, () => this.expand(this.parseText()));
         syntax.body = 'text';
         break;
       }
@@ -960,8 +984,8 @@ class Parser {
         this.pos++;
         this.skipInlineSpace();
         const n = this.peek();
-        if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = this.expand(this.parseText());
-        else if (TAG_START.test(n) || n === '.' || n === '#') el.children = [this.parseElement()];
+        if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = this.body(el, () => this.expand(this.parseText()));
+        else if (TAG_START.test(n) || n === '.' || n === '#') el.children = this.body(el, () => [this.parseElement()]);
         else if (/^@(render|html)(?![\w$])/.test(this.src.slice(this.pos, this.pos + 8))) el.children = [this.parseSpecial()];
         else this.error("Expected an element, text, '@render' or '@html' after '>'");
         syntax.body = 'chain';

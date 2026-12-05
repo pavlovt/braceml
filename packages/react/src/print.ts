@@ -377,6 +377,7 @@ export class JsxPrinter {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
+        if (node.raw) return [pad + this.printRaw(node.value)];
         if (this.inPre && keepsLineBreaks(node.value)) return [`${pad}{${interpolate(this.marked(node.value, node))}}`];
         return [pad + this.printText(this.marked(node.value, node))];
       case 'Comment':
@@ -417,6 +418,11 @@ export class JsxPrinter {
       case 'Snippet':
         return this.fail("'snippet' block is misplaced", node.loc.start);
     }
+  }
+
+  /** the text of `script` and `style`, as a string, where braces and `<` are not JSX */
+  protected printRaw(value: string): string {
+    return `{${JSON.stringify(value)}}`;
   }
 
   /** JSX drops whitespace at the ends of a line, so make it explicit */
@@ -694,6 +700,7 @@ export class JsxPrinter {
 
     if (children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
       const text = children[0] as TextNode;
+      if (text.raw) return [`${pad}${open}>${this.printRaw(text.value)}</${el.name}>`];
       const value = this.marked(text.value, text);
       if (preserve && keepsLineBreaks(text.value)) return [`${pad}${open}>{${interpolate(value)}}</${el.name}>`];
       return [`${pad}${open}>${value}</${el.name}>`];
