@@ -109,6 +109,10 @@ describe('what real projects needed', () => {
     expect(() => svelteToBraceml('<script>let page = {};</script>\n\n<page.component />\n')).toThrow(/lower-case/);
   });
 
+  it('leaves a file with enhanced:img, which its plugin reads before the preprocessors', () => {
+    expect(() => svelteToBraceml('<enhanced:img src="./a.png" alt="a" />')).toThrow(/enhanced-img/);
+  });
+
   it('tells a spacing change from other differences', () => {
     const source = '{#if a}<b>x</b>OK{/if}\n';
     const { braceml } = roundTrip(source);

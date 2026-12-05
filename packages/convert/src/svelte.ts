@@ -278,6 +278,9 @@ class Converter {
     if (el.type === 'Component' && /^[a-z_$]/.test(el.name)) {
       this.fail(`The component '<${el.name}>' starts with a lower-case letter, and BraceML reads that as an element. Use <svelte:component this={…}> or rename it`, el);
     }
+    if (el.name.startsWith('enhanced:')) {
+      this.fail(`<${el.name}> is read by @sveltejs/enhanced-img before the preprocessors run, which can't read BraceML`, el);
+    }
     if (el.type === 'SvelteElement') attributes.push(`this={${this.slice(el.tag)}}`);
     if (el.type === 'SvelteComponent') attributes.push(`this={${this.slice(el.expression)}}`);
     for (const a of el.attributes) attributes.push(this.attribute(a));
