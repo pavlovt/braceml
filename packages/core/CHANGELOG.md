@@ -1,5 +1,14 @@
 # @braceml/core
 
+## 0.7.0
+
+### Minor Changes
+
+- f2066b3: `defer` blocks, with `placeholder`, `loading` and `error` branches, for the angular target.
+- 15b4488: Source maps of the react and astro targets point at the column of each expression, and the react plugin no longer shifts positions after an escaped backtick. `@braceml/core` exports `markCopy`.
+- b6415fb: `@props` declares what a component file takes in the html target and server rendering.
+- 87ccd94: **Breaking:** text in `script` and `style` is printed as it is: `{expr}` there is no longer an expression. To put a value in, use `@html` or a data attribute.
+
 ## 0.6.0
 
 ### Minor Changes

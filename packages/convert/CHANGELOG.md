@@ -1,5 +1,15 @@
 # @braceml/convert
 
+## 0.7.0
+
+### Patch Changes
+
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+  - @braceml/core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

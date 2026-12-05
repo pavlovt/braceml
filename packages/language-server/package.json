@@ -1,6 +1,6 @@
 {
   "name": "@braceml/language-server",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "BraceML language server: diagnostics, completion and hover for .braceml files and template blocks in Svelte, Vue and Astro files",
   "keywords": [
     "braceml",

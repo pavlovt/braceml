@@ -1,6 +1,6 @@
 {
   "name": "@braceml/vue",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "BraceML for Vue 3: compiler and Vite plugin",
   "keywords": [
     "braceml",

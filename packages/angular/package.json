@@ -1,6 +1,6 @@
 {
   "name": "@braceml/angular",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Compile BraceML templates to Angular 17+ templates",
   "keywords": [
     "braceml",

@@ -1,5 +1,16 @@
 # @braceml/vue
 
+## 0.7.0
+
+### Patch Changes
+
+- 153160a: `{…}` in the text of a `v-pre` element is an error. Write `&#123;` and `&#125;` for braces.
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+  - @braceml/core@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes

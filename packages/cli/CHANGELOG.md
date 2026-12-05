@@ -1,5 +1,31 @@
 # @braceml/cli
 
+## 0.7.0
+
+### Minor Changes
+
+- ca9de28: `braceml build --source-map` writes `x.component.html.map` next to each output, with no comment in the HTML.
+- da01f76: `braceml preview <file>` shows a template with sample data in a browser and reloads it on change. `@braceml/html` has a `preview` compile option for it, which leaves out handlers and directives.
+- 61e5c36: `braceml fmt --sort-classes` sorts Tailwind classes with the project's `prettier-plugin-tailwindcss`.
+
+### Patch Changes
+
+- Updated dependencies [c7058e4]
+- Updated dependencies [f2066b3]
+- Updated dependencies [15b4488]
+- Updated dependencies [da01f76]
+- Updated dependencies [b6415fb]
+- Updated dependencies [87ccd94]
+- Updated dependencies [153160a]
+  - @braceml/react@0.7.0
+  - @braceml/core@0.7.0
+  - @braceml/angular@0.7.0
+  - @braceml/astro@0.7.0
+  - @braceml/html@0.7.0
+  - @braceml/vue@0.7.0
+  - @braceml/convert@0.7.0
+  - @braceml/svelte@0.7.0
+
 ## 0.6.0
 
 ### Minor Changes
