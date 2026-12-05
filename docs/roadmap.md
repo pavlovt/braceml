@@ -678,7 +678,9 @@ change (spec first), and it changes what existing templates mean when they rely 
 interpolation there, which is unlikely but possible; the svelte target would print the text
 with `{` escaped.
 
-### 15.3 Names that aren't in the data
+### 15.3 Names that aren't in the data. Waiting
+
+Decided with 17: not built until there is a need for it.
 
 `p '{missing}'` prints `<p></p>`, so a typo in a name goes unnoticed. Proposal: a `strict`
 option for `compileHtmlFunction` and `createRenderer` that throws on a name that is neither in
@@ -733,7 +735,7 @@ updated as you type, with the data file found as in 16.1. The extension runs the
 server from 16.1 instead of rendering itself. A preview of a Svelte, Vue or React component
 shows its markup, not its behavior; the panel says so in a line at the top.
 
-### 16.3 Sample data in the template (needs agreement)
+### 16.3 Sample data in the template. Waiting for the data files to be used
 
 Compose keeps a preview next to the composable. A `preview` block could do the same:
 

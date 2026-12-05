@@ -335,7 +335,7 @@ A `{…}` whose content starts with a name, a comma and `plural`, `select` or
 
 These have no Angular equivalent and are errors: `await` (use
 `@if (promise | async; as value)`), `@debug`, spreads (`{...props}`), `{@attach}`,
-`use:`, `transition:`, `svelte:` elements and `doctype`. `@defer` has no BraceML block yet.
+`use:`, `transition:`, `svelte:` elements, `doctype` and `@props` (declare props with `input()`).
 
 ### Styles
 
@@ -441,7 +441,6 @@ ngc found 1 error and 0 warnings in 1 file
 - The language server checks `.braceml` files with the Svelte rules, not the Angular ones.
 - Templates must be in separate files. Inline `template:` strings in a component aren't
   compiled.
-- `@defer` has no BraceML block yet.
 
 ## A complete app
 

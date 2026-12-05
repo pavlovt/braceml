@@ -33,6 +33,10 @@
   "switch"
   "case"
   "default"
+  "defer"
+  "placeholder"
+  "loading"
+  "error"
 ] @keyword
 
 (special_name) @function.special

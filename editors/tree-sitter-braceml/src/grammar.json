@@ -46,6 +46,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "defer_block"
+        },
+        {
+          "type": "SYMBOL",
           "name": "special_tag"
         },
         {
@@ -1499,6 +1503,76 @@
         }
       ]
     },
+    "defer_block": {
+      "type": "PREC_RIGHT",
+      "value": 0,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "defer"
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "header"
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
+          },
+          {
+            "type": "SYMBOL",
+            "name": "block"
+          },
+          {
+            "type": "REPEAT",
+            "content": {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "STRING",
+                      "value": "placeholder"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "loading"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "error"
+                    }
+                  ]
+                },
+                {
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "header"
+                    },
+                    {
+                      "type": "BLANK"
+                    }
+                  ]
+                },
+                {
+                  "type": "SYMBOL",
+                  "name": "block"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
     "special_tag": {
       "type": "SEQ",
       "members": [
@@ -1522,6 +1596,10 @@
               {
                 "type": "STRING",
                 "value": "@debug"
+              },
+              {
+                "type": "STRING",
+                "value": "@props"
               }
             ]
           },

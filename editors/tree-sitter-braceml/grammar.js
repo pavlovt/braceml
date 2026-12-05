@@ -42,6 +42,7 @@ module.exports = grammar({
         $.key_block,
         $.snippet_block,
         $.switch_block,
+        $.defer_block,
         $.special_tag,
         $.doctype,
         $.dropped,
@@ -180,10 +181,19 @@ module.exports = grammar({
     case_clause: ($) => seq('case', $.header, $.block),
     default_clause: ($) => seq('default', $.block),
 
+    // Angular's @defer; the branch words are keywords only after its block
+    defer_block: ($) =>
+      prec.right(seq(
+        'defer',
+        optional($.header),
+        $.block,
+        repeat(seq(choice('placeholder', 'loading', 'error'), optional($.header), $.block)),
+      )),
+
     // ---------------------------------------------------------------- special
 
     special_tag: ($) =>
-      seq(alias(choice('@render', '@html', '@const', '@debug'), $.special_name), optional($.line_expr)),
+      seq(alias(choice('@render', '@html', '@const', '@debug', '@props'), $.special_name), optional($.line_expr)),
 
     doctype: ($) => seq('doctype', $.doctype_value),
     doctype_value: (_) => token(/[^\n]+/),

@@ -123,6 +123,10 @@
           "named": true
         },
         {
+          "type": "defer_block",
+          "named": true
+        },
+        {
           "type": "doctype",
           "named": true
         },
@@ -247,6 +251,10 @@
           "named": true
         },
         {
+          "type": "defer_block",
+          "named": true
+        },
+        {
           "type": "doctype",
           "named": true
         },
@@ -305,6 +313,25 @@
     }
   },
   {
+    "type": "defer_block",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "block",
+          "named": true
+        },
+        {
+          "type": "header",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "doctype",
     "named": true,
     "fields": {},
@@ -329,6 +356,10 @@
       "types": [
         {
           "type": "await_block",
+          "named": true
+        },
+        {
+          "type": "defer_block",
           "named": true
         },
         {
@@ -620,6 +651,10 @@
           "named": true
         },
         {
+          "type": "defer_block",
+          "named": true
+        },
+        {
           "type": "doctype",
           "named": true
         },
@@ -812,6 +847,10 @@
     "named": false
   },
   {
+    "type": "defer",
+    "named": false
+  },
+  {
     "type": "doctype",
     "named": false
   },
@@ -825,6 +864,10 @@
   },
   {
     "type": "else",
+    "named": false
+  },
+  {
+    "type": "error",
     "named": false
   },
   {
@@ -858,6 +901,14 @@
   {
     "type": "line_expr",
     "named": true
+  },
+  {
+    "type": "loading",
+    "named": false
+  },
+  {
+    "type": "placeholder",
+    "named": false
   },
   {
     "type": "shorthand_attribute",
