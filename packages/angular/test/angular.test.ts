@@ -41,6 +41,10 @@ describe('compileAngular', () => {
     expect(ng("p '{a, b}'")).toBe('<p>{{ a, b }}</p>');
   });
 
+  it('prints key as a loop over one item', () => {
+    expect(ng('key route {\n  app-page\n}')).toBe('@for ($key of [route]; track $key) {\n  <app-page></app-page>\n}');
+  });
+
   it('renders a snippet without arguments by name', () => {
     expect(ng('@render header?.()')).toBe('<ng-container *ngTemplateOutlet="header" />');
   });
@@ -48,7 +52,6 @@ describe('compileAngular', () => {
   it.each([
     ['Card', '<Card> is a component. Angular templates use its selector, such as <app-card>'],
     ['UserCard', 'such as <app-user-card>'],
-    ['key x { p }', "'key' block is not supported by the 'angular' target"],
     ['@debug x', "'@debug' is not supported by the 'angular' target"],
     ['div {...props}', "A spread attribute is not supported by the 'angular' target"],
     ['div use:tip', "'use:tip' is not supported by the 'angular' target. Use an attribute directive"],

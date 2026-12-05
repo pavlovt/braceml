@@ -1,0 +1,10 @@
+import { Fragment } from 'react';
+
+<>
+  <Fragment key={route}>
+    <app-page></app-page>
+  </Fragment>
+  <Fragment key={user.id}>
+    <p>Hi {user.name}</p>
+  </Fragment>
+</>

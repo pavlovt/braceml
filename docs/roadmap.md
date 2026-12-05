@@ -588,7 +588,7 @@ with an element: custom elements need a hyphen and components are upper-case.
 AST: `{ type: 'Defer'; trigger: string | null; children; placeholder; loading; error }`, each
 branch with its own parameters. Spec section in `docs/language.md`, fixture `angular-defer`.
 
-### 13.2 `key`
+### 13.2 `key`. Done, in the next release
 
 `key x { }` is an error. Angular has no `key`, but a one-item `@for` recreates its content when
 the item changes: `@for ($key of [x]; track $key) { … }`. Print that instead of the error, and

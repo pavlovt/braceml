@@ -262,7 +262,8 @@ export function angularDialect(ast: Template): MarkupDialect {
           return unsupported(ctx, "'await' block", node.loc.start, "Use '@if (promise | async; as value)' in an Angular template");
 
         case 'Key':
-          return unsupported(ctx, "'key' block", node.loc.start);
+          // Angular has no key, but a loop over one item recreates its content when the item changes
+          return [`${pad}@for ($key of [${find(node.expression)}]; track $key) {`, ...body(node.children), `${pad}}`];
 
         case 'Snippet': {
           const [name, params] = snippetParts(node.signature);

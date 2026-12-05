@@ -1,0 +1,6 @@
+key route {
+  app-page
+}
+key user.id {
+  p 'Hi {user.name}'
+}

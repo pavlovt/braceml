@@ -1,0 +1,6 @@
+@for ($key of [route]; track $key) {
+  <app-page></app-page>
+}
+@for ($key of [user.id]; track $key) {
+  <p>Hi {{ user.name }}</p>
+}

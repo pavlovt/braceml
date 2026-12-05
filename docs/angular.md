@@ -277,6 +277,8 @@ each orders() as order (order.id) {
   be used inside the loop.
 - `@for` can't destructure, so `each rows as [id, name]` and `each rows as { id }` are errors. Write
   `each rows as row` and use `@const` inside the loop.
+- `key x { }` has no Angular form, so it is a loop over one item: `@for ($key of [x]; track $key) { }`.
+  Its content is recreated when `x` changes.
 - A `case` with several values (`case 'a', 'b'`) becomes an `@if` chain, because `@case`
   takes one value.
 - Tags starting with `@` run to the end of the line.
@@ -327,7 +329,7 @@ A `{…}` whose content starts with a name, a comma and `plural`, `select` or
 ### Not supported
 
 These have no Angular equivalent and are errors: `await` (use
-`@if (promise | async; as value)`), `key`, `@debug`, spreads (`{...props}`), `{@attach}`,
+`@if (promise | async; as value)`), `@debug`, spreads (`{...props}`), `{@attach}`,
 `use:`, `transition:`, `svelte:` elements and `doctype`. `@defer` has no BraceML block yet.
 
 ### Styles
