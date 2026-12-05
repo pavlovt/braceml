@@ -2,7 +2,11 @@
   <pre>
     <code>const total = items.length;</code>
   </pre>
-  <div className="help">Press **Save** to keep your changes.</div>
+  <div className="help">
+    Press{' '}
+    <strong>Save</strong>
+    {' '}to keep your changes.
+  </div>
   <p>
     <b>Bold</b> text
     {' '}and more

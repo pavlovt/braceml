@@ -346,3 +346,34 @@ describe('backtick text', () => {
     expect(() => parse('p `abc')).toThrow('Unterminated string');
   });
 });
+
+describe('inline Markdown in md text', () => {
+  const kids = (src: string, options = {}) => (parse(src, options).children[0] as any).children as any[];
+  const shape = (nodes: any[]): any[] => nodes.map((n) => (n.type === 'Text' ? n.value : [n.name, ...shape(n.children)]));
+
+  it('turns markers into elements, and leaves unmatched ones as text', () => {
+    expect(shape(kids("p md'a **b** *c* _d_ `e` ~~f~~'"))).toEqual(['a ', ['strong', 'b'], ' ', ['em', 'c'], ' ', ['em', 'd'], ' ', ['code', 'e'], ' ', ['del', 'f']]);
+    expect(shape(kids("p md'**unclosed and snake_case and 2 * 3 * 4'"))).toEqual(['**unclosed and snake_case and 2 * 3 * 4']);
+    expect(shape(kids("p md'**[a](b)** and **x *y* z**'"))).toEqual([['strong', ['a', 'a']], ' and ', ['strong', 'x ', ['em', 'y'], ' z']].map((x) => x));
+  });
+
+  it('keeps expressions, also in a link, and does not read markers inside them', () => {
+    const nodes = kids("p md'{a * b} and [x](/u/{id}) **{name}**'");
+    expect(nodes[0].value).toBe('{a * b} and ');
+    expect(nodes[1]).toMatchObject({ name: 'a', attributes: [{ name: 'href', value: '/u/{id}' }] });
+    expect(nodes[3].children[0].value).toBe('{name}');
+  });
+
+  it('keeps braces literal inside code, honours escapes, and leaves other text alone', () => {
+    expect(kids("p md'`{x}`'")[0].children[0].value).toBe('&#123;x&#125;');
+    expect(kids("p md'\\*a\\* \\\\ \\`b\\`'")[0].value).toBe('*a* \\ `b`');
+    const plain = kids("p md'Press <kbd>S</kbd>'");
+    expect(plain).toHaveLength(1);
+    expect(plain[0]).toMatchObject({ value: 'Press <kbd>S</kbd>', lang: 'md' });
+    expect(kids("p 'a **b**'")[0].value).toBe('a **b**');
+  });
+
+  it('keeps the text as written when keepComments is set, for formatters and editors', () => {
+    expect(kids("p md'a **b**'", { keepComments: true })).toMatchObject([{ type: 'Text', value: 'a **b**' }]);
+  });
+});

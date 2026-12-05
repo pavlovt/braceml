@@ -1,0 +1,2 @@
+p md'Write `{x}` in a text and `if (a < b && c) { run() }` in code'
+p md'Outside code, {x} is an expression, and ``a ` b`` has a backtick'

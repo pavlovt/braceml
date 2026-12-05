@@ -799,7 +799,7 @@ already compile in every target, and neither is documented as the answer:
 
 Three ways to do better:
 
-### 18.1 Markdown in `md` text (agreed)
+### 18.1 Markdown in `md` text (agreed). Inline is done, in the next release; blocks are not
 
 The `md` prefix (section 3.2) already says that a text is Markdown, but only to editors. It
 would also compile it: inline Markdown becomes element nodes in the parser, so every target

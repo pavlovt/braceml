@@ -1,0 +1,13 @@
+p md'No closing tags, and **text is always quoted**.'
+p md'Read the [getting started guide](/docs/start "Start here") or run `braceml init`.'
+li md'Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to *save*, _really_ and ~~never~~ always.'
+p md"Nested: **bold with *em* and [a link](/x)** and `code`"
+p md'Plain text keeps snake_case, 2 * 3 * 4 and **an unclosed marker'
+div {
+  md'A text on its own, with **strong** in the middle. '
+  md'''
+    Several lines with *em*
+    and `code`.
+    '''
+}
+li > md'After a chain: **x**'

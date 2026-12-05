@@ -348,3 +348,10 @@ describe('backtick text in a JSX template', () => {
     expect(formatTemplates(out, 'jsx')).toBe(out);
   });
 });
+
+describe('md text', () => {
+  it('is kept as written, not turned into elements', () => {
+    const src = "p md'a **b** and [c](/d)'\n";
+    expect(format(src)).toBe(src);
+  });
+});

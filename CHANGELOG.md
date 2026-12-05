@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: inline Markdown in `md` text. `p md'Read the **guide**'` compiles `**strong**`, `*em*`, `_em_`, `` `code` ``,
+  `[text](url "title")` and `~~del~~` to elements in every target; `{expr}` stays an expression, braces in a code span
+  are literal, and `\` escapes a marker. The formatter and the language server keep the text as written. Blocks (headings,
+  lists, paragraphs) are not read yet.
 - core, fmt, language server, grammar: backtick text, `` `…` `` as a third quote form that needs no escape for
   either other quote, and a backtick at the end of a line opens a multi-line text like `'''`. `${x}` is an error that
   suggests `{x}`. In a `.jsx` or `.tsx` file the formatter now reads the template without its `` \` `` escapes and writes
@@ -29,6 +33,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - react: `svelte:element this={tag}` compiles to a dynamic tag, `(($Tag) => <$Tag …>…</$Tag>)(tag)`, instead of an error.
 - html: `svelte:element this={tag}` renders in the server renderer (`compileHtmlFunction`, `createRenderer`). The tag
   name is read from the data and checked when the page renders; a void element gets no closing tag.
+
+### Changed
+
+- core: a text with the `md` prefix that contains `*`, `_`, `` ` `` or `[` now reads them as Markdown, which is what the
+  prefix says. Before, they printed as they were written. Escape a marker with a backslash to keep it.
 
 ### Fixed
 

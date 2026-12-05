@@ -18,6 +18,7 @@ import type {
 } from './ast.js';
 import { BraceMLError } from './errors.js';
 import { splitInterpolation } from './interpolation.js';
+import { markdownInline } from './markdown.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -318,7 +319,7 @@ class Parser {
       }
       const start = this.pos;
       const node = this.recoverable(() => this.parseNode());
-      if (node) nodes.push(node);
+      if (node) nodes.push(...this.expand(node));
       else this.skipBrokenNode(start);
     }
   }
@@ -436,6 +437,11 @@ class Parser {
   /** at `html`, `js` or `md` right before a quote, which names the language of the text */
   private atTextLanguage(): boolean {
     return /^(?:html|js|md)['"`]/.test(this.src.slice(this.pos, this.pos + 5));
+  }
+
+  /** An `md` text becomes the nodes of its inline Markdown. Tools that print the source again keep the text as written. */
+  private expand(node: Node): Node[] {
+    return node.type === 'Text' && node.lang === 'md' && !this.keepComments ? markdownInline(node) : [node];
   }
 
   private parseText(): TextNode {
@@ -907,7 +913,7 @@ class Parser {
       }
       if (c === "'" || c === '"' || c === '`' || this.atTextLanguage()) {
         if (grouped) this.error("Missing ')' before the text", groupOpen);
-        el.children = [this.parseText()];
+        el.children = this.expand(this.parseText());
         syntax.body = 'text';
         break;
       }
@@ -916,7 +922,7 @@ class Parser {
         this.pos++;
         this.skipInlineSpace();
         const n = this.peek();
-        if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = [this.parseText()];
+        if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = this.expand(this.parseText());
         else if (TAG_START.test(n) || n === '.' || n === '#') el.children = [this.parseElement()];
         else if (/^@(render|html)(?![\w$])/.test(this.src.slice(this.pos, this.pos + 8))) el.children = [this.parseSpecial()];
         else this.error("Expected an element, text, '@render' or '@html' after '>'");

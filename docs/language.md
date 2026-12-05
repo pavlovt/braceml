@@ -598,8 +598,8 @@ pre > code js`
 #### 3.2 A language name before a text
 
 `html`, `js` or `md` written right before the opening quotes, with no space, says what the
-text contains. Editors highlight the text as that language. The compiler drops the name, so
-the output is the same as without it:
+text contains. Editors highlight the text as that language. The compiler drops the name,
+except for `md`, which is also compiled (3.3). `html` and `js` change nothing in the output:
 
 ```svelte braceml
 pre > code js'''
@@ -610,6 +610,8 @@ pre > code js'''
   '''
 ```
 
+The `md` text above prints `Press <strong>Save</strong> to keep your changes.`
+
 - It works on every quote form (`js'a = 1'`, `html"""`, …) and wherever a text can go: as a
   node, as an element's body and after `>`. It is mostly useful on multi-line text.
 - Only these three names are read this way. With a space, the name is what it was before:
@@ -619,8 +621,39 @@ pre > code js'''
 - `{…}` balanced on one line is still an expression inside the text, in the targets that read
   expressions (section 3). JS such as `if (x) { run() }` on one line prints the value of
   `run()` there. Put the braces on separate lines, or write `&#123;` and `&#125;`.
-- Backticks are not a quote form, because a template in a .jsx or .tsx file is a
-  `` braceml`…` `` tagged template, which ends at the first backtick.
+- It works on backtick text too (3.1.1), where it is most useful: ``js`…` ``.
+
+#### 3.3 Markdown in `md` text
+
+A text with the `md` prefix is read as inline Markdown, and each marker becomes an element in
+every target:
+
+```svelte braceml
+p md'No closing tags, and **text is always quoted**.'
+p md'Read the [getting started guide](/docs/start) or run `braceml init`.'
+p md'Signed in as **{user.name}**. [Your profile](/u/{user.id})'
+```
+
+```html
+<p>No closing tags, and <strong>text is always quoted</strong>.</p>
+<p>Read the <a href="/docs/start">getting started guide</a> or run <code>braceml init</code>.</p>
+<p>Signed in as <strong>{user.name}</strong>. <a href="/u/{user.id}">Your profile</a></p>
+```
+
+- Inline Markdown: `**strong**`, `*em*` and `_em_`, `` `code` ``, `[text](url)` and
+  `[text](url "title")`, `~~del~~`, and `\` before a marker to write it as it is. HTML tags and
+  entities pass through as in other text, so `<kbd>Ctrl</kbd>` works.
+- A marker with no partner stays as text, `_` inside a word (`snake_case`) is not emphasis,
+  and `*` followed by a space is not either.
+- `{expr}` stays an expression, also in a link URL, and a `*` inside it is JavaScript's. Inside
+  a code span the braces are literal: `` md'Write `{x}`' `` prints `{x}` (as `&#123;x&#125;`),
+  and `<` and `&` are escaped there.
+- It works in every quote form, including `md'''` and ``md` ``. Blocks (headings, lists,
+  paragraphs) and reference links are not read: a text that needs them is an `@html` of
+  rendered Markdown.
+- A class or an event handler on an inline element is out of scope. Style the output from its
+  parent, for example with Tailwind's `prose`, or write the children on one line (section 3).
+- The formatter and the editors keep the text as written.
 
 Whitespace inside `pre` and `textarea` is content, so the html and svelte targets print
 their whole subtree on one line, adding no whitespace. The react target prints

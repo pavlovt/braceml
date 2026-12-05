@@ -5,4 +5,4 @@
 <div>inside a block</div>
 <pre><code>const x = 1
 if (x) run()</code></pre>
-<p>Some *markdown*</p>
+<p>Some <em>markdown</em></p>
