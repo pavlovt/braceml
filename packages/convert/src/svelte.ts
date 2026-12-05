@@ -1,0 +1,346 @@
+import { formatTemplates } from '@braceml/core';
+import { parse } from 'svelte/compiler';
+
+/** A Svelte construct that has no BraceML form, or that this converter doesn't read yet. */
+export class UnsupportedError extends Error {
+  constructor(
+    message: string,
+    readonly offset: number,
+  ) {
+    super(message);
+    this.name = 'UnsupportedError';
+  }
+}
+
+export interface SvelteConvertOptions {
+  indent?: string;
+  printWidth?: number;
+}
+
+type N = any;
+
+const MAX_ONE_LINE = 80;
+const PRESERVE = new Set(['pre', 'textarea', 'script', 'style']);
+
+/**
+ * Converts the markup of a .svelte file to a `<template lang="braceml">` block and leaves the
+ * `<script>` and `<style>` blocks as they are. Returns null when the file has no markup or is
+ * already BraceML, and throws `UnsupportedError` for what it can't convert. The caller should
+ * compile the result back and compare it with `sameSvelteMarkup`.
+ */
+export function svelteToBraceml(source: string, options: SvelteConvertOptions = {}): string | null {
+  const ast: N = parse(source, { modern: true });
+  if (ast.options) throw new UnsupportedError("'<svelte:options>' stays where it is; move it by hand", ast.options.start);
+  const nodes: N[] = ast.fragment.nodes;
+  const content = nodes.filter((n) => !(n.type === 'Text' && !n.data.trim()));
+  if (content.length === 0) return null;
+  if (content.some((n) => n.type === 'RegularElement' && n.name === 'template' && attributeValue(n, 'lang') === 'braceml')) return null;
+
+  const first = content[0];
+  const last = content[content.length - 1];
+  for (const block of [ast.instance, ast.module, ast.css]) {
+    if (block && block.start > first.start && block.start < last.end) {
+      throw new UnsupportedError('A <script> or <style> block between the markup is not supported', block.start);
+    }
+  }
+
+  const lines = new Converter(source).nodes(nodes.slice(nodes.indexOf(first), nodes.indexOf(last) + 1), true, true);
+  const template = `<template lang="braceml">\n${lines.map((l) => (l ? `  ${l}` : l)).join('\n')}\n</template>`;
+  const before = source.slice(0, first.start).trimEnd();
+  const after = source.slice(last.end).trimStart();
+  const file = `${[before, template, after].filter(Boolean).join('\n\n').trimEnd()}\n`;
+  return formatTemplates(file, 'svelte', { indent: options.indent, printWidth: options.printWidth });
+}
+
+function attributeValue(el: N, name: string): string | null {
+  const a = el.attributes.find((x: N) => x.type === 'Attribute' && x.name === name);
+  return a && Array.isArray(a.value) && a.value.length === 1 && a.value[0].type === 'Text' ? a.value[0].data : null;
+}
+
+class Converter {
+  /** the lines of elements that have no body, which a text on the same line would become the body of */
+  private readonly bodyless = new WeakSet<string[]>();
+
+  constructor(private readonly src: string) {}
+
+  private slice(node: { start: number; end: number }): string {
+    return this.src.slice(node.start, node.end);
+  }
+
+  private fail(message: string, node: { start: number }): never {
+    throw new UnsupportedError(message, node.start);
+  }
+
+  nodes(list: N[], atStart: boolean, atEnd: boolean, preserve = false): string[] {
+    return this.groups(list, atStart, atEnd, preserve).flat();
+  }
+
+  /** The lines for each node in a list of siblings. `atStart` and `atEnd` say that the list begins or ends its parent. */
+  private groups(list: N[], atStart: boolean, atEnd: boolean, preserve = false): string[][] {
+    const out: string[][] = [];
+    let run: { raw: string; parts: string[] } | null = null;
+    const flush = (end: boolean): void => {
+      if (!run) return;
+      const text = this.textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
+      if (text) out.push([text]);
+      run = null;
+    };
+    for (const node of list) {
+      if (node.type === 'Text' || node.type === 'ExpressionTag') {
+        if (preserve && node.type === 'Text' && node.data.trim()) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', node);
+        run ??= { raw: '', parts: [] };
+        if (node.type === 'Text') {
+          run.raw += node.data;
+          run.parts.push(this.escapeText(node.raw));
+        } else {
+          run.raw += '{}';
+          run.parts.push(this.escapeExpression(this.slice(node)));
+        }
+        continue;
+      }
+      flush(false);
+      out.push(this.node(node));
+    }
+    flush(true);
+    return out;
+  }
+
+  /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
+  private textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string): string {
+    // whitespace-only runs between nodes are layout when they contain a line break, and a space otherwise
+    if (!raw.trim() && !raw.includes('{')) return /\n/.test(raw) || atStart || atEnd ? '' : quoteText(' ');
+    let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
+    if (atStart) body = body.trimStart();
+    if (atEnd) body = body.trimEnd();
+    return body ? quoteText(body) : '';
+  }
+
+  private escapeText(raw: string): string {
+    return raw.replace(/\\/g, '\\\\');
+  }
+
+  /** `{expr}` is copied as written; inside the braces BraceML reads `\\` as one backslash, as outside. */
+  private escapeExpression(tag: string): string {
+    return tag.replace(/\\/g, '\\\\');
+  }
+
+  private node(node: N): string[] {
+    switch (node.type) {
+      case 'Comment':
+        if (node.data.includes('*/')) this.fail("A comment that contains '*/' is not supported", node);
+        return [`/*${node.data}*/`];
+      case 'IfBlock':
+        return this.ifBlock(node);
+      case 'EachBlock':
+        return this.eachBlock(node);
+      case 'AwaitBlock':
+        return this.awaitBlock(node);
+      case 'KeyBlock':
+        return this.block(`key ${this.slice(node.expression)}`, node.fragment);
+      case 'SnippetBlock':
+        return this.block(`snippet ${this.snippetHeader(node)}`, node.body);
+      case 'RenderTag':
+        return [`@render ${this.slice(node.expression)}`];
+      case 'HtmlTag':
+        return [`@html ${this.slice(node.expression)}`];
+      case 'ConstTag':
+        return [`@const ${this.slice(node.declaration).replace(/^const\s+/, '')}`];
+      case 'DebugTag':
+        return [`@debug ${node.identifiers.map((i: N) => this.slice(i)).join(', ')}`];
+      default:
+        if (node.fragment && node.attributes) return this.element(node);
+        return this.fail(`'${node.type}' is not supported`, node);
+    }
+  }
+
+  private body(fragment: N, preserve: boolean): string[] {
+    return this.nodes(fragment.nodes, true, true, preserve);
+  }
+
+  private block(head: string, fragment: N): string[] {
+    return [`${head} {`, ...this.body(fragment, false).map((l) => (l ? `  ${l}` : l)), '}'];
+  }
+
+  private ifBlock(node: N): string[] {
+    const out = [`if ${this.slice(node.test)} {`];
+    let current = node;
+    for (;;) {
+      out.push(...this.body(current.consequent, false).map((l) => `  ${l}`));
+      const alt = current.alternate;
+      if (!alt) break;
+      const only = alt.nodes.length === 1 && alt.nodes[0].type === 'IfBlock' && alt.nodes[0].elseif ? alt.nodes[0] : null;
+      if (only) {
+        out.push(`} else if ${this.slice(only.test)} {`);
+        current = only;
+        continue;
+      }
+      out.push('} else {', ...this.body(alt, false).map((l) => `  ${l}`));
+      break;
+    }
+    out.push('}');
+    return out;
+  }
+
+  private eachBlock(node: N): string[] {
+    if (!node.context) this.fail("'each' without 'as' is not supported", node);
+    let head = `each ${this.slice(node.expression)} as ${this.slice(node.context)}`;
+    if (node.index) head += `, ${node.index}`;
+    if (node.key) head += ` (${this.slice(node.key)})`;
+    const out = [`${head} {`, ...this.body(node.body, false).map((l) => `  ${l}`)];
+    if (node.fallback) out.push('} else {', ...this.body(node.fallback, false).map((l) => `  ${l}`));
+    out.push('}');
+    return out;
+  }
+
+  private awaitBlock(node: N): string[] {
+    const part = (head: string, fragment: N | null): string[] => (fragment ? [head, ...this.body(fragment, false).map((l) => `  ${l}`)] : []);
+    const out = [`await ${this.slice(node.expression)} {`, ...(node.pending ? this.body(node.pending, false).map((l) => `  ${l}`) : [])];
+    if (node.then) out.push(...part(`} then${node.value ? ` ${this.slice(node.value)}` : ''} {`, node.then));
+    if (node.catch) out.push(...part(`} catch${node.error ? ` ${this.slice(node.error)}` : ''} {`, node.catch));
+    out.push('}');
+    return out;
+  }
+
+  /** `row(x, { y })` or `row<T>(x: T)`: the source between the name and the `}` that closes the tag */
+  private snippetHeader(node: N): string {
+    let depth = 0;
+    let end = node.expression.end;
+    for (; end < this.src.length; end++) {
+      const c = this.src[end];
+      if (c === '"' || c === "'" || c === '`') {
+        for (end++; end < this.src.length && this.src[end] !== c; end += this.src[end] === '\\' ? 2 : 1);
+      } else if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']') depth--;
+      else if (c === '}') {
+        if (depth === 0) break;
+        depth--;
+      }
+    }
+    return this.src.slice(node.expression.start, end).trim();
+  }
+
+  private attribute(a: N): string {
+    switch (a.type) {
+      case 'Attribute':
+        // `{name}` is `name={name}`
+        if (a.value !== true && !Array.isArray(a.value) && this.src[a.start] === '{') return `${a.name}={${a.name}}`;
+        return this.slice(a);
+      case 'SpreadAttribute':
+      case 'AttachTag':
+      case 'BindDirective':
+      case 'ClassDirective':
+      case 'OnDirective':
+      case 'UseDirective':
+      case 'TransitionDirective':
+      case 'AnimateDirective':
+      case 'StyleDirective':
+      case 'LetDirective':
+        return this.slice(a);
+      default:
+        return this.fail(`The attribute '${a.type}' is not supported`, a);
+    }
+  }
+
+  private element(el: N): string[] {
+    const attributes: string[] = [];
+    if (el.type === 'SvelteElement') attributes.push(`this={${this.slice(el.tag)}}`);
+    if (el.type === 'SvelteComponent') attributes.push(`this={${this.slice(el.expression)}}`);
+    for (const a of el.attributes) attributes.push(this.attribute(a));
+
+    const grouped = attributes.some((a) => a.includes('\n'));
+    const head = grouped ? [`${el.name}(`, ...attributes.map((a) => `  ${a}`), ')'] : [[el.name, ...attributes].join(' ')];
+    const children: N[] = el.fragment.nodes;
+    const groups = this.groups(children, true, true, PRESERVE.has(el.name));
+    const lines = groups.flat();
+    const last = head.length - 1;
+    if (lines.length === 0) {
+      this.bodyless.add(head);
+      return head;
+    }
+
+    // one text: `p 'Hello'`
+    if (lines.length === 1 && /^['"`]/.test(lines[0])) return [...head.slice(0, last), `${head[last]} ${lines[0]}`];
+    // text next to elements stays on one line when it is short
+    const mixed = children.some((n) => n.type === 'Text' || n.type === 'ExpressionTag');
+    const oneLine = `${head[last]} { ${lines.join(' ')} }`;
+    if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && /^['"`]/.test(groups[i + 1]?.[0] ?? ''))) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
+    return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
+  }
+}
+
+function quoteText(body: string): string {
+  if (!body.includes("'")) return `'${body}'`;
+  if (!body.includes('"')) return `"${body}"`;
+  return `'${body.replace(/'/g, "\\'")}'`;
+}
+
+/** The markup of two .svelte files with positions, quote styles and layout whitespace left out. */
+export function sameSvelteMarkup(a: string, b: string): boolean {
+  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
+}
+
+const DROP = new Set(['start', 'end', 'loc', 'metadata', 'raw', 'name_loc', 'range', 'comments', 'js']);
+
+function normalize(source: string): unknown {
+  const ast: N = parse(source, { modern: true });
+  // a script and a style block are not part of the markup
+  return clean(ast.fragment);
+}
+
+function clean(value: N): unknown {
+  if (Array.isArray(value)) return value.map(clean);
+  if (value === null || typeof value !== 'object') return value;
+  if (value.type === 'Fragment') return fragment(value.nodes);
+  // the svelte target prints `class={x}` as `class={[x]}`, which means the same
+  if (value.type === 'Attribute' && value.name === 'class' && value.value?.type === 'ExpressionTag') {
+    value = { ...value, value: { ...value.value, expression: unwrapClass(value.value.expression) } };
+  }
+  const out: Record<string, unknown> = {};
+  for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v);
+  // the target prints `class` before `id`, so attributes are compared in order of name, between spreads
+  if (Array.isArray(out.attributes)) out.attributes = sortAttributes(out.attributes as N[]);
+  return out;
+}
+
+function unwrapClass(expression: N): N {
+  let e = expression;
+  while (e.type === 'ArrayExpression' && e.elements.length === 1 && e.elements[0] && e.elements[0].type !== 'SpreadElement') e = e.elements[0];
+  return e;
+}
+
+function sortAttributes(list: N[]): N[] {
+  const out: N[] = [];
+  let run: N[] = [];
+  const flush = () => {
+    run.sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    out.push(...run);
+    run = [];
+  };
+  for (const a of list) {
+    if (a.type === 'SpreadAttribute' || a.type === 'AttachTag') {
+      flush();
+      out.push(a);
+    } else run.push(a);
+  }
+  flush();
+  return out;
+}
+
+/** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
+function fragment(nodes: N[]): unknown[] {
+  const out: N[] = [];
+  for (const n of nodes) {
+    if (n.type !== 'Text') {
+      out.push(clean(n));
+      continue;
+    }
+    const data = n.data.replace(/\s+/g, ' ');
+    const previous = out[out.length - 1];
+    if (previous?.type === 'Text') previous.data += data;
+    else out.push({ type: 'Text', data });
+  }
+  if (out[0]?.type === 'Text') out[0].data = out[0].data.trimStart();
+  const end = out.length - 1;
+  if (out[end]?.type === 'Text') out[end].data = out[end].data.trimEnd();
+  return out.filter((n) => !(n.type === 'Text' && !n.data.trim()));
+}

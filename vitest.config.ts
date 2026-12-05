@@ -8,6 +8,7 @@ export default defineConfig({
     alias: {
       '@braceml/core/node': fileURLToPath(new URL('./packages/core/src/node.ts', import.meta.url)),
       '@braceml/core': pkg('core'),
+      '@braceml/convert/svelte': fileURLToPath(new URL('./packages/convert/src/svelte.ts', import.meta.url)),
       '@braceml/convert': pkg('convert'),
       '@braceml/html/node': fileURLToPath(new URL('./packages/html/src/node.ts', import.meta.url)),
       '@braceml/html': pkg('html'),

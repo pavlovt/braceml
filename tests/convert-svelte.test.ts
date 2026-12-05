@@ -1,0 +1,109 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { sameSvelteMarkup, svelteToBraceml, UnsupportedError } from '@braceml/convert/svelte';
+import { compileSvelteFile } from '@braceml/svelte';
+
+/** converts, compiles back and compares, as `braceml migrate` does */
+function roundTrip(source: string): { braceml: string; same: boolean } {
+  const braceml = svelteToBraceml(source)!;
+  const back = compileSvelteFile(braceml)!.code;
+  return { braceml, same: sameSvelteMarkup(source, back) };
+}
+
+describe('svelteToBraceml', () => {
+  it('converts elements, attributes, text and expressions, and keeps script and style', () => {
+    const source = [
+      '<script>',
+      '  let name = "x";',
+      '</script>',
+      '',
+      '<div class="card {big ? "big" : ""}" {id} onclick={() => name = "y"} bind:value={name} {...rest} disabled>',
+      '  Hello {name}! <b>bold</b> and <a href="/x">link</a>.',
+      '  <input type="text" />',
+      '  <p>Text</p>',
+      '</div>',
+      '',
+      '<style>',
+      '  p { color: red }',
+      '</style>',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(same).toBe(true);
+    expect(braceml.startsWith('<script>\n  let name = "x";\n</script>\n\n<template lang="braceml">\n')).toBe(true);
+    expect(braceml).toContain('id={id}');
+    expect(braceml).toContain("p 'Text'");
+    expect(braceml.endsWith('</template>\n\n<style>\n  p { color: red }\n</style>\n')).toBe(true);
+  });
+
+  it('converts blocks, snippets and special tags', () => {
+    const source = [
+      '{#if a}<p>y</p>{:else if b}z{:else}w{/if}',
+      '{#each xs as { id }, i (id)}<i>{i}</i>{:else}none{/each}',
+      '{#await p}wait{:then v}{v}{:catch e}{e}{/await}',
+      '{#key k}<span>k</span>{/key}',
+      '{#snippet row(x, { y })}<li>{x}</li>{/snippet}',
+      '{@render row(1)}',
+      '{@html h}',
+      '{#if a}{@const q = 1}<b>{q}</b>{/if}',
+      '{@debug a, b}',
+      '<!-- note -->',
+      '<svelte:element this={tag} class="a">x</svelte:element>',
+      '<Foo.Bar x="1">child</Foo.Bar>',
+      '<svelte:head><title>T</title></svelte:head>',
+    ].join('\n');
+    expect(roundTrip(source).same).toBe(true);
+  });
+
+  it('keeps text with quotes and backslashes', () => {
+    expect(roundTrip(`<p>It's "quoted" \\ and {'a\\'b'}</p>`).same).toBe(true);
+  });
+
+  it('returns null without markup or when the file is already BraceML', () => {
+    expect(svelteToBraceml('<script>let a = 1</script>\n')).toBeNull();
+    expect(svelteToBraceml(`<template lang="braceml">\n  p 'x'\n</template>\n`)).toBeNull();
+  });
+
+  it('reports what it does not convert', () => {
+    expect(() => svelteToBraceml('<svelte:options runes />\n<p>x</p>')).toThrow(UnsupportedError);
+    expect(() => svelteToBraceml('<pre>\n  keeps\n</pre>')).toThrow('whitespace');
+    expect(() => svelteToBraceml('<p>x</p><script>a</script><p>y</p>')).toThrow('between the markup');
+  });
+
+  it('is told apart by sameSvelteMarkup when the markup differs', () => {
+    expect(sameSvelteMarkup('<p>a</p>', '<p>a</p>\n')).toBe(true);
+    expect(sameSvelteMarkup('<p>a  b</p>', '<p>a b</p>')).toBe(true);
+    expect(sameSvelteMarkup('<p>a</p>', '<p>b</p>')).toBe(false);
+    expect(sameSvelteMarkup('<p class="a">x</p>', '<p class="b">x</p>')).toBe(false);
+  });
+});
+
+describe('the fixtures as a corpus', () => {
+  it('converts each expected.svelte, and what converts compiles back to the same markup', () => {
+    const root = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+    const failures: string[] = [];
+    let converted = 0;
+    for (const name of readdirSync(root)) {
+      const file = join(root, name, 'expected.svelte');
+      if (!existsSync(file) || existsSync(join(root, name, 'svelte.no-compile'))) continue;
+      // the fixtures hold markup only, so any script is in script.svelte.js
+      const scriptFile = ['script.svelte.ts', 'script.svelte.js'].map((f) => join(root, name, f)).find(existsSync);
+      const ts = !!scriptFile && scriptFile.endsWith('.ts');
+      const markup = (scriptFile ? `<script${ts ? ' lang="ts"' : ''}>${readFileSync(scriptFile, 'utf8')}</script>
+` : '') + readFileSync(file, 'utf8');
+      try {
+        const out = svelteToBraceml(markup);
+        if (out === null) continue;
+        converted++;
+        const back = compileSvelteFile(out)!.code;
+        if (!sameSvelteMarkup(markup, back)) failures.push(`${name}: differs`);
+      } catch (error) {
+        if (!(error instanceof UnsupportedError)) failures.push(`${name}: ${(error as Error).message.split('\n')[0]}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(converted).toBeGreaterThan(20);
+  });
+});

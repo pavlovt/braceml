@@ -355,3 +355,10 @@ describe('md text', () => {
     expect(format(src)).toBe(src);
   });
 });
+
+describe('one-line children in an embedded template', () => {
+  it('has no extra spaces from the base indent', () => {
+    const src = `<template lang="braceml">\n  div {\n    p { 'a ' b 'c' }\n  }\n</template>\n`;
+    expect(formatTemplates(src, 'svelte')).toBe(src);
+  });
+});

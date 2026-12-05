@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert: `@braceml/convert/svelte` exports `svelteToBraceml(source)`, which converts the markup of a `.svelte` file to a
+  `<template lang="braceml">` block and keeps `<script>` and `<style>`, and `sameSvelteMarkup(a, b)`. Every fixture's
+  `expected.svelte` converts and compiles back to the same markup. `svelte` is an optional peer dependency. This is the
+  first part of `braceml migrate` (roadmap 6).
 - core: inline Markdown in `md` text. `p md'Read the **guide**'` compiles `**strong**`, `*em*`, `_em_`, `` `code` ``,
   `[text](url "title")` and `~~del~~` to elements in every target; `{expr}` stays an expression, braces in a code span
   are literal, and `\` escapes a marker. The formatter and the language server keep the text as written. Blocks (headings,

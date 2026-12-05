@@ -19,6 +19,9 @@
       "@braceml/core": [
         "./packages/core/src/index.ts"
       ],
+      "@braceml/convert/svelte": [
+        "./packages/convert/src/svelte.ts"
+      ],
       "@braceml/convert": [
         "./packages/convert/src/index.ts"
       ],

@@ -241,7 +241,7 @@ class Formatter {
     if (el.syntax!.body !== 'block' || !children.length || this.src.slice(el.loc.start, el.loc.end).includes('\n')) return null;
     if (!children.every((c) => c.type === 'Text' || c.type === 'Element')) return null;
     if (el.attributes.some((a) => (a.kind === 'expression' && a.shorthand) || a.kind === 'attach') || el.syntax!.multilineGroup) return null;
-    const parts = children.map((c) => this.printNode(c, 0));
+    const parts = children.map((c) => this.printNode(c, 0).map((line) => line.trimStart()));
     if (parts.some((p) => p.length !== 1)) return null;
     const line = `${this.pad(depth)}${head} { ${parts.map((p) => p[0]).join(' ')} }`;
     return line.length <= this.width ? line : null;
