@@ -1,0 +1,20 @@
+{
+  "grammars": [
+    {
+      "name": "braceml",
+      "camelcase": "Braceml",
+      "scope": "source.braceml",
+      "path": ".",
+      "file-types": ["braceml"],
+      "highlights": "queries/highlights.scm",
+      "injections": "queries/injections.scm"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "BraceML grammar for tree-sitter",
+    "authors": [{ "name": "pavlovt" }],
+    "links": { "repository": "https://github.com/pavlovt/braceml" }
+  }
+}

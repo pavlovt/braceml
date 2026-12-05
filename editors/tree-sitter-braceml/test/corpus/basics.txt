@@ -1,0 +1,118 @@
+==================
+Element with text
+==================
+
+p.lead#top 'Hello {name}'
+
+---
+
+(source_file
+  (element
+    (selector
+      (tag_name)
+      (class_name)
+      (id_name))
+    (text
+      (string_start)
+      (string_content)
+      (interpolation
+        (js_text))
+      (string_end))))
+
+==================
+Children and chain
+==================
+
+ul { li > a href=/ 'Home' }
+
+---
+
+(source_file
+  (element
+    (selector
+      (tag_name))
+    (children
+      (element
+        (selector
+          (tag_name))
+        (chain
+          (element
+            (selector
+              (tag_name))
+            (attribute
+              (attribute_name)
+              (unquoted_value))
+            (text
+              (string_start)
+              (string_content)
+              (string_end))))))))
+
+==================
+Blocks
+==================
+
+if a { p 'x' } else { p 'y' }
+each items as { id }, i (id) { li }
+
+---
+
+(source_file
+  (if_block
+    (header)
+    (block
+      (element
+        (selector
+          (tag_name))
+        (text
+          (string_start)
+          (string_content)
+          (string_end))))
+    (block
+      (element
+        (selector
+          (tag_name))
+        (text
+          (string_start)
+          (string_content)
+          (string_end)))))
+  (each_block
+    (header)
+    (block
+      (element
+        (selector
+          (tag_name))))))
+
+==================
+Switch block and svg switch
+==================
+
+switch s { case 'a' { p } default { p } }
+switch { text 'x' }
+
+---
+
+(source_file
+  (switch_block
+    (header)
+    (case_clause
+      (header)
+      (block
+        (element
+          (selector
+            (tag_name)))))
+    (default_clause
+      (block
+        (element
+          (selector
+            (tag_name))))))
+  (element
+    (selector
+      (tag_name))
+    (children
+      (element
+        (selector
+          (tag_name))
+        (text
+          (string_start)
+          (string_content)
+          (string_end))))))

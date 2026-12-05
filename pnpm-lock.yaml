@@ -90,6 +90,12 @@ importers:
         specifier: ^3.3.14
         version: 3.3.14(typescript@5.9.3)
 
+  editors/tree-sitter-braceml:
+    devDependencies:
+      tree-sitter-cli:
+        specifier: ^0.25.0
+        version: 0.25.10
+
   editors/vscode:
     dependencies:
       vscode-languageclient:
@@ -406,6 +412,9 @@ importers:
       parse5:
         specifier: ^7.2.0
         version: 7.3.0
+      svelte:
+        specifier: '>=5'
+        version: 5.57.3
 
   packages/core: {}
 
@@ -5950,6 +5959,11 @@ packages:
 
   tree-kill@1.2.2:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
+    hasBin: true
+
+  tree-sitter-cli@0.25.10:
+    resolution: {integrity: sha512-KoebQguKMCIghisEOdA372TIbrUl0kdnfZ9YQIBRAeOvNSKe85XbU4LuFW7hduRUwJj0rAG7pX5wo9sZhbBF1g==}
+    engines: {node: '>=12.0.0'}
     hasBin: true
 
   trim-lines@3.0.1:
@@ -11781,6 +11795,8 @@ snapshots:
       punycode: 2.3.1
 
   tree-kill@1.2.2: {}
+
+  tree-sitter-cli@0.25.10: {}
 
   trim-lines@3.0.1: {}
 

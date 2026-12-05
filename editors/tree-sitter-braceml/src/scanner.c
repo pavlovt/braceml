@@ -1,0 +1,229 @@
+#include "tree_sitter/parser.h"
+
+// External tokens:
+//   _head_end    ends an element without a body: at a newline, before a `}` and at the end of the file.
+//                A newline anywhere else is whitespace, which the extras skip because it is not valid there.
+//   header       a block header (`if x`, `await p`, `then v`, `case 'a'`...) up to the `{` that opens the block
+//   each_header  the same for `each`, where an object pattern after `as`, or a leading `{ length: 3 }`, stays inside
+//   line_expr    what follows `@render`, `@html`, `@const` and `@debug`: to the end of the line or an unbalanced `}`
+//   switch_keyword  `switch` that opens a block: `switch x {` is one, `switch {` and `switch(` are SVG's element
+//   spread_expr  what follows a bare `...` in an element head: `...a.b('x')`, up to a blank at the top level
+//
+// The header rules mirror readHeader() in packages/core/src/parser.ts.
+
+enum TokenType { HEAD_END, HEADER, EACH_HEADER, LINE_EXPR, SWITCH_KEYWORD, SPREAD_EXPR };
+
+void *tree_sitter_braceml_external_scanner_create(void) { return NULL; }
+void tree_sitter_braceml_external_scanner_destroy(void *payload) { (void)payload; }
+unsigned tree_sitter_braceml_external_scanner_serialize(void *payload, char *buffer) {
+  (void)payload;
+  (void)buffer;
+  return 0;
+}
+void tree_sitter_braceml_external_scanner_deserialize(void *payload, const char *buffer, unsigned length) {
+  (void)payload;
+  (void)buffer;
+  (void)length;
+}
+
+static void next(TSLexer *l) { l->advance(l, false); }
+static bool is_space(int32_t c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n'; }
+static bool word_char(int32_t c) {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '$';
+}
+
+// Consumes a quoted string starting at the quote; false when it runs to the end of the file.
+static bool skip_string(TSLexer *l) {
+  int32_t q = l->lookahead;
+  next(l);
+  while (!l->eof(l)) {
+    if (l->lookahead == 0x5c) {  // backslash
+      next(l);
+      if (!l->eof(l)) next(l);
+    } else if (l->lookahead == q) {
+      next(l);
+      return true;
+    } else {
+      next(l);
+    }
+  }
+  return false;
+}
+
+// Consumes a balanced {...} starting at the `{`.
+static bool skip_braces(TSLexer *l) {
+  int depth = 0;
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '"' || c == '\'' || c == '`') {
+      if (!skip_string(l)) return false;
+      continue;
+    }
+    next(l);
+    if (c == '{') depth++;
+    else if (c == '}' && --depth == 0) return true;
+  }
+  return false;
+}
+
+// Reads a block header up to the `{` that opens the block, which is left unconsumed.
+static bool scan_header(TSLexer *l, bool each, int symbol) {
+  while (is_space(l->lookahead)) l->advance(l, true);
+  int depth = 0;
+  bool any = false;
+  // the word being read, and whether the word before it was exactly `as`
+  char word[3] = {0, 0, 0};
+  int length = 0;
+  bool after_as = false;
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '"' || c == '\'' || c == '`') {
+      if (!skip_string(l)) return false;
+      l->mark_end(l);
+      any = true;
+      length = 0;
+      after_as = false;
+      continue;
+    }
+    if (c == '}' && depth <= 0) break;
+    if (c == '{' && depth <= 0) {
+      bool inside = false;
+      if (each && length == 0 && after_as) inside = true;
+      if (each && !any) {
+        // `each { length: 3 }, i {`: a leading object, when the header goes on after it
+        if (!skip_braces(l)) return false;
+        while (l->lookahead == ' ' || l->lookahead == '\t') next(l);
+        int32_t n = l->lookahead;
+        if (n != '{' && n != ',' && n != 'a') return false;
+        l->mark_end(l);
+        any = true;
+        length = 0;
+        after_as = false;
+        continue;
+      }
+      if (!inside) break;
+      if (!skip_braces(l)) return false;
+      l->mark_end(l);
+      length = 0;
+      after_as = false;
+      continue;
+    }
+    if (c == '(' || c == '[') depth++;
+    else if (c == ')' || c == ']') depth--;
+    next(l);
+    if (is_space(c)) {
+      if (length > 0) {
+        after_as = length == 2 && word[0] == 'a' && word[1] == 's';
+        length = 0;
+      }
+      continue;
+    }
+    l->mark_end(l);
+    any = true;
+    if (word_char(c)) {
+      if (length < 3) word[length] = (char)c;
+      length++;
+    } else {
+      length = 0;
+      after_as = false;
+    }
+  }
+  if (!any) return false;
+  l->result_symbol = symbol;
+  return true;
+}
+
+// Reads to the end of the line or an unbalanced `}`.
+static bool scan_line_expr(TSLexer *l) {
+  while (l->lookahead == ' ' || l->lookahead == '\t') l->advance(l, true);
+  int depth = 0;
+  bool any = false;
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '\n') break;
+    if (c == '"' || c == '\'' || c == '`') {
+      if (!skip_string(l)) break;
+      l->mark_end(l);
+      any = true;
+      continue;
+    }
+    if (c == '}' && depth == 0) break;
+    if (c == '(' || c == '[' || c == '{') depth++;
+    else if (c == ')' || c == ']' || c == '}') depth--;
+    next(l);
+    if (!is_space(c)) {
+      l->mark_end(l);
+      any = true;
+    }
+  }
+  if (!any) return false;
+  l->result_symbol = LINE_EXPR;
+  return true;
+}
+
+// `switch` followed by blanks and something other than a `{` or a line break
+static bool scan_switch(TSLexer *l) {
+  while (is_space(l->lookahead)) l->advance(l, true);
+  const char *word = "switch";
+  for (int i = 0; word[i]; i++) {
+    if (l->lookahead != word[i]) return false;
+    next(l);
+  }
+  l->mark_end(l);
+  if (l->lookahead != ' ' && l->lookahead != 9) return false;
+  while (l->lookahead == ' ' || l->lookahead == 9) next(l);
+  if (l->eof(l) || l->lookahead == '{' || l->lookahead == 10 || l->lookahead == 13) return false;
+  l->result_symbol = SWITCH_KEYWORD;
+  return true;
+}
+
+// `...props.fields[name]?.as("x", { y: 1 })`: to the first blank outside brackets, strings and braces
+static bool scan_spread(TSLexer *l) {
+  if (is_space(l->lookahead) || l->lookahead == '{' || l->lookahead == ')' || l->lookahead == '}') return false;
+  int depth = 0;
+  bool any = false;
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '"' || c == 39 || c == '`') {
+      if (!skip_string(l)) break;
+      l->mark_end(l);
+      any = true;
+      continue;
+    }
+    if (depth == 0 && (is_space(c) || c == ')' || c == '}')) break;
+    if (c == '(' || c == '[' || c == '{') depth++;
+    else if (c == ')' || c == ']' || c == '}') depth--;
+    next(l);
+    l->mark_end(l);
+    any = true;
+  }
+  if (!any) return false;
+  l->result_symbol = SPREAD_EXPR;
+  return true;
+}
+
+bool tree_sitter_braceml_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
+  (void)payload;
+  if (valid_symbols[SPREAD_EXPR] && scan_spread(lexer)) return true;
+  if (valid_symbols[SWITCH_KEYWORD] && scan_switch(lexer)) return true;
+  if (valid_symbols[EACH_HEADER]) return scan_header(lexer, true, EACH_HEADER);
+  if (valid_symbols[HEADER]) return scan_header(lexer, false, HEADER);
+  if (valid_symbols[LINE_EXPR]) return scan_line_expr(lexer);
+  if (!valid_symbols[HEAD_END]) return false;
+
+  while (lexer->lookahead == ' ' || lexer->lookahead == '\t' || lexer->lookahead == '\r') {
+    lexer->advance(lexer, true);
+  }
+  if (lexer->lookahead == '\n') {
+    next(lexer);
+    lexer->mark_end(lexer);
+    lexer->result_symbol = HEAD_END;
+    return true;
+  }
+  if (lexer->lookahead == '}' || lexer->eof(lexer)) {
+    lexer->mark_end(lexer);
+    lexer->result_symbol = HEAD_END;
+    return true;
+  }
+  return false;
+}

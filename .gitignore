@@ -5,3 +5,13 @@ build
 *.vsix
 *.log
 .DS_Store
+
+# tree-sitter grammar build output
+editors/tree-sitter-braceml/*.so
+editors/tree-sitter-braceml/*.dll
+editors/tree-sitter-braceml/*.dylib
+editors/tree-sitter-braceml/*.wasm
+editors/tree-sitter-braceml/build/
+editors/tree-sitter-braceml/*.obj
+editors/tree-sitter-braceml/*.lib
+editors/tree-sitter-braceml/*.exp

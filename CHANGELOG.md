@@ -13,6 +13,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- editors: a tree-sitter grammar for BraceML in `editors/tree-sitter-braceml/`, with an external scanner for the
+  newline that ends an element head, a corpus test and a check that every fixture parses without error nodes. Queries and
+  the Zed extension follow (roadmap 8).
 - cli: `braceml migrate [dir] [--dry-run]` converts the `.svelte` files of a Svelte project to BraceML in place. A file is
   written only when the BraceML compiles back to the same markup; the others are listed with a reason. It refuses a
   working tree with uncommitted changes, and prints the setup steps instead of editing the configuration. Vue, Angular and

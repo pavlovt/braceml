@@ -1,0 +1,16 @@
+{
+  "name": "tree-sitter-braceml",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tree-sitter grammar for BraceML",
+  "license": "MIT",
+  "author": "pavlovt",
+  "scripts": {
+    "generate": "tree-sitter generate",
+    "test": "tree-sitter test && node test/fixtures.mjs",
+    "parse": "tree-sitter parse"
+  },
+  "devDependencies": {
+    "tree-sitter-cli": "^0.25.0"
+  }
+}

@@ -32,3 +32,20 @@ jobs:
         run: pnpm --filter "braceml-example-astro-*" build
       - name: Build the playground
         run: pnpm --filter braceml-playground build
+
+  tree-sitter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g tree-sitter-cli@0.25.10
+      - name: The committed parser matches grammar.js
+        working-directory: editors/tree-sitter-braceml
+        run: |
+          tree-sitter generate
+          git diff --exit-code -- src
+      - name: Corpus tests and every fixture
+        working-directory: editors/tree-sitter-braceml
+        run: npm test
