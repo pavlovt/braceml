@@ -11,6 +11,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Added
+
+- html: `svelte:element this={tag}` renders in the server renderer (`compileHtmlFunction`, `createRenderer`). The tag
+  name is read from the data and checked when the page renders; a void element gets no closing tag.
+
 ### Fixed
 
 - core: a children block whose first line is a bare `...`, as a placeholder in an example, is an error ("Expected an

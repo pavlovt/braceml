@@ -32,6 +32,16 @@ describe('html render functions', () => {
     expect(checked).toBeGreaterThan(3);
   });
 
+  it('renders svelte:element from the data and checks the name', () => {
+    expect(render(`svelte:element this={tag} class=a 'hi'`, { tag: 'section' })).toBe('<section class="a">hi</section>\n');
+    expect(render('svelte:element this={tag} {...p}', { tag: 'input', p: { type: 'text' } })).toBe('<input type="text">\n');
+    expect(render('svelte:element this={tag}', { tag: 'div' })).toBe('<div></div>\n');
+    expect(render("svelte:element this={tag} {\n  p 'x'\n}", { tag: 'div' })).toBe('<div>\n  <p>x</p>\n</div>\n');
+    expect(() => render('svelte:element this={tag}', { tag: 'a b' })).toThrow('not a valid tag name');
+    expect(() => render("svelte:element this={tag} 'x'", { tag: 'br' })).toThrow('void element');
+    expect(() => compileHtmlFunction('svelte:element')).toThrow("needs this={tag}");
+  });
+
   it('reads plain names from the data and escapes expressions', () => {
     expect(render(`p 'Hello {name}'`, { name: '<b>Ada</b>' })).toBe('<p>Hello &lt;b&gt;Ada&lt;/b&gt;</p>\n');
     expect(render(`p 'Hi {user?.name ?? "guest"}'`, {})).toBe('<p>Hi guest</p>\n');

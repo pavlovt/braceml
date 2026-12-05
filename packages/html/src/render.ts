@@ -44,6 +44,11 @@ function $$attrs(list) {
   }
   return [...out.values()].join('');
 }
+function $$tag(v) {
+  if (typeof v !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(v)) throw new Error('svelte:element: ' + JSON.stringify(v) + ' is not a valid tag name');
+  return v;
+}
+function $$void(t) { return /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i.test(t); }
 function $$each(v) { return v == null ? [] : Array.isArray(v) ? v : Array.from(v); }
 function $$component(c, name) {
   if (typeof c !== 'function') throw new Error("Component '" + name + "' is not defined. Pass it in the data.");
@@ -511,36 +516,57 @@ class RenderCompiler {
   }
 
   private printElement(el: ElementNode, depth: number): void {
-    const pad = this.pad(depth);
+    if (el.name === 'svelte:element') return this.printDynamicElement(el, depth);
     if (el.name.startsWith('svelte:')) this.fail(`<${el.name}> is not supported by the html target`, el.loc.start);
-    const open: Part[] = [{ lit: `<${el.name}` }, ...this.attributes(el)];
+    this.printTag(el, depth, { lit: el.name }, !el.component && VOID_ELEMENTS.has(el.name.toLowerCase()));
+  }
+
+  /** `svelte:element this={tag}`: the name is read from the data and checked when the page renders. */
+  private printDynamicElement(el: ElementNode, depth: number): void {
+    const at = el.attributes.find((a) => a.kind !== 'spread' && a.kind !== 'attach' && a.name === 'this');
+    if (!at || at.kind !== 'expression') this.fail("'svelte:element' needs this={tag}", el.loc.start);
+    const tag = `$$tag${this.uid++}`;
+    const rest = { ...el, attributes: el.attributes.filter((a) => a !== at) };
+    this.block('{', () => {
+      this.emit(`const ${tag} = $$tag(${this.expr(at.expression, at.loc.start)});`);
+      this.printTag(rest, depth, { code: tag }, null, tag);
+    });
+  }
+
+  /** `isVoid` is null when the name is only known at render time, in `dynamic`. */
+  private printTag(el: ElementNode, depth: number, name: Part, isVoid: boolean | null, dynamic?: string): void {
+    const pad = this.pad(depth);
+    const open: Part[] = [{ lit: '<' }, name, ...this.attributes(el)];
+    const closeTag: Part[] = dynamic
+      ? [{ code: `($$void(${dynamic}) ? '' : '</' + ${dynamic} + '>')` }]
+      : [{ lit: `</${(name as { lit: string }).lit}>` }];
     const children = el.children ?? [];
-    // a component named like a void element, such as `Input`, is still a component
-    const isVoid = !el.component && VOID_ELEMENTS.has(el.name.toLowerCase());
 
     if (children.length === 0) {
-      return this.line([...pad, ...open, { lit: isVoid ? '>' : `></${el.name}>` }]);
+      const end: Part = dynamic ? { code: `($$void(${dynamic}) ? '>' : '></' + ${dynamic} + '>')` } : { lit: isVoid ? '>' : `></${(name as { lit: string }).lit}>` };
+      return this.line([...pad, ...open, end]);
     }
     if (isVoid) this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
+    if (dynamic) this.emit(`if ($$void(${dynamic})) throw new Error('<' + ${dynamic} + '> is a void element and cannot have children');`);
 
     // whitespace inside pre and textarea is content, and text next to other nodes has exactly
     // the spaces its quotes contain, so nothing may be added there
-    if (this.inline || /^(pre|textarea)$/i.test(el.name) || mixedContent(children)) {
+    if (this.inline || (!dynamic && /^(pre|textarea)$/i.test(el.name)) || mixedContent(children)) {
       this.inline++;
       this.emit(`$$out += ${joinParts([...pad, ...open, { lit: '>' }])};`);
       this.block('{', () => this.printNodes(children, depth + 1));
       this.inline--;
-      return this.line([{ lit: `</${el.name}>` }]);
+      return this.line(closeTag);
     }
 
     const only = children[0];
     if (children.length === 1 && only.type === 'Text' && !only.value.includes('\n')) {
-      return this.line([...pad, ...open, { lit: '>' }, ...this.textParts(only.value, only.loc.start), { lit: `</${el.name}>` }]);
+      return this.line([...pad, ...open, { lit: '>' }, ...this.textParts(only.value, only.loc.start), ...closeTag]);
     }
 
     this.line([...pad, ...open, { lit: '>' }]);
     this.block('{', () => this.printNodes(children, depth + 1));
-    this.line([...pad, { lit: `</${el.name}>` }]);
+    this.line([...pad, ...closeTag]);
   }
 
   /** The value of a `class:x` or `style:x` directive, as an expression. */

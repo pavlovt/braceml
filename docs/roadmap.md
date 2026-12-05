@@ -655,7 +655,7 @@ attributes, boolean and `null` attributes, spreads, `class` values and directive
 template literals in text. Event handlers, `bind:`, `use:` and `{@attach}` are errors that
 explain why.
 
-### 15.1 `svelte:element`
+### 15.1 `svelte:element`. Done, in the next release
 
 `svelte:element this={tag}` is an error, although the tag is only a string here. Print it
 from the data, as the other targets do. The name is checked at render time against
@@ -678,7 +678,7 @@ with `{` escaped.
 option for `compileHtmlFunction` and `createRenderer` that throws on a name that is neither in
 the data nor in the globals, on by default in development.
 
-### 15.4 `@debug`
+### 15.4 `@debug`. Done
 
 `@debug x` prints nothing on the server. Svelte's server output logs the values, so print
 `console.log({ x })` here too.
