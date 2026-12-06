@@ -15,8 +15,6 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
-- infrastructure: `.github/workflows/notify.yml` emails the maintainer about every change to an issue, a pull request
-  or a comment, including edits and labels, which GitHub's Watch notifications skip.
 - tree-sitter: the grammar reads `defer` blocks and `@props`, and `defer` triggers are no longer highlighted as
   JavaScript. Tests cover both.
 
