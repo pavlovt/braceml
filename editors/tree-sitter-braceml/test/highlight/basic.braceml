@@ -8,3 +8,12 @@ ul.list#top {
 //       ^ property
 //                ^ string
 }
+@props title, ...rest
+// <- function.special
+defer on viewport {
+// <- keyword
+  p 'a'
+} placeholder {
+//  ^ keyword
+  p 'b'
+}

@@ -445,7 +445,7 @@
         "members": [
           {
             "type": "PATTERN",
-            "value": "[A-Za-z_:@*#][^\\s={}'\"`>(]*"
+            "value": "[A-Za-z_:@*#][^\\s={}'\"`>()]*"
           },
           {
             "type": "PATTERN",
@@ -1517,8 +1517,13 @@
             "type": "CHOICE",
             "members": [
               {
-                "type": "SYMBOL",
-                "name": "header"
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "header"
+                },
+                "named": true,
+                "value": "defer_trigger"
               },
               {
                 "type": "BLANK"

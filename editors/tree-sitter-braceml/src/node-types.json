@@ -325,6 +325,10 @@
           "named": true
         },
         {
+          "type": "defer_trigger",
+          "named": true
+        },
+        {
           "type": "header",
           "named": true
         }
@@ -849,6 +853,10 @@
   {
     "type": "defer",
     "named": false
+  },
+  {
+    "type": "defer_trigger",
+    "named": true
   },
   {
     "type": "doctype",

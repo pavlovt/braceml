@@ -161,3 +161,92 @@ await load() { p } then { default: Map } { Map }
       (element
         (selector
           (tag_name))))))
+
+==================
+Bare attribute before the closing paren
+==================
+
+button(disabled) 'x'
+input(type=checkbox checked)
+
+---
+
+(source_file
+  (element
+    (selector
+      (tag_name))
+    (attribute_group
+      (attribute
+        (attribute_name)))
+    (text
+      (string_start)
+      (string_content)
+      (string_end)))
+  (element
+    (selector
+      (tag_name))
+    (attribute_group
+      (attribute
+        (attribute_name)
+        (unquoted_value))
+      (attribute
+        (attribute_name)))))
+
+==================
+Defer with its branches
+==================
+
+defer on viewport; prefetch on idle {
+  app-chart
+} placeholder minimum 500ms {
+  p 'Chart'
+} loading after 100ms {
+  app-spinner
+} error {
+  p 'Failed'
+}
+
+---
+
+(source_file
+  (defer_block
+    (defer_trigger)
+    (block
+      (element
+        (selector
+          (tag_name))))
+    (header)
+    (block
+      (element
+        (selector
+          (tag_name))
+        (text
+          (string_start)
+          (string_content)
+          (string_end))))
+    (header)
+    (block
+      (element
+        (selector
+          (tag_name))))
+    (block
+      (element
+        (selector
+          (tag_name))
+        (text
+          (string_start)
+          (string_content)
+          (string_end))))))
+
+==================
+Props
+==================
+
+@props title, a = { b: 1 }, ...rest
+
+---
+
+(source_file
+  (special_tag
+    (special_name)
+    (line_expr)))

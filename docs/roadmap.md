@@ -790,8 +790,9 @@ available and is not listed.
 - **16:** `braceml preview` uses the defaults for props missing from the sample data.
 
 Typed props (`title: string`) would follow `snippet`'s typed parameters later, for `braceml
-check` on server views. Fixtures: `html-props`, `html-props-defaults`, `html-props-rest`, and
-errors for an unknown name, an undeclared attribute and `@props` in another target.
+check` on server views. The tests are in `tests/props.test.ts` rather than fixtures, because a server
+view is rendered with data, as in 16.1: an unknown name, an undeclared attribute, defaults, `...rest` and
+`@props` in another target. The tree-sitter grammar has its own corpus test for `@props`.
 
 ## 18. Inline markup in text
 

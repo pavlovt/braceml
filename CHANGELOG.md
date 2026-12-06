@@ -6,14 +6,28 @@ extension, the playground, the docs and the release setup. Dates are release dat
 All `@braceml/*` packages share one version (a Changesets fixed group). Each package also has its own
 CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](packages/html/CHANGELOG.md),
 [svelte](packages/svelte/CHANGELOG.md), [react](packages/react/CHANGELOG.md), [cli](packages/cli/CHANGELOG.md),
-[convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md) and
-[language-server](packages/language-server/CHANGELOG.md).
+[convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md),
+[language-server](packages/language-server/CHANGELOG.md), [angular](packages/angular/CHANGELOG.md),
+[astro](packages/astro/CHANGELOG.md), [vue](packages/vue/CHANGELOG.md), [express](packages/express/CHANGELOG.md) and
+[eleventy](packages/eleventy/CHANGELOG.md).
 
 ## Unreleased
+
+### Added
+
+- infrastructure: `.github/workflows/notify.yml` emails the maintainer about every change to an issue, a pull request
+  or a comment, including edits and labels, which GitHub's Watch notifications skip.
+- tree-sitter: the grammar reads `defer` blocks and `@props`, and `defer` triggers are no longer highlighted as
+  JavaScript. Tests cover both.
 
 ### Changed
 
 - zed: the extension uses the grammar that reads `defer` blocks and `@props`.
+
+### Fixed
+
+- tree-sitter: a bare attribute before the closing parenthesis of a group, as in `button(disabled)` or
+  `input(type=checkbox checked)`, no longer turns the rest of the file into an error.
 
 ## [0.7.0] - 2026-12-05
 
@@ -50,7 +64,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
-- core: text in `script` and `style` has no interpolation in any target, as HTML reads it; `{expr}` there was run when
+- core: **Breaking:** text in `script` and `style` has no interpolation in any target, as HTML reads it; `{expr}` there was run when
   the page was rendered, and CSS braces were an error (roadmap 15.2).
 
 ## [0.6.0] - 2026-12-05

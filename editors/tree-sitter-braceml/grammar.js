@@ -97,7 +97,7 @@ module.exports = grammar({
         seq(alias($._event_name, $.attribute_name), field('value', $._attribute_value)),
       ),
 
-    attribute_name: (_) => token(choice(/[A-Za-z_:@*#][^\s={}'"`>(]*/, /\[[^\s={}'"`>]*/)),
+    attribute_name: (_) => token(choice(/[A-Za-z_:@*#][^\s={}'"`>()]*/, /\[[^\s={}'"`>]*/)),
     _event_name: (_) => token(/\([^\s=(){}'"`>]+\)=/),
 
     _attribute_value: ($) => choice($.expression, $.text, $.unquoted_value),
@@ -185,7 +185,7 @@ module.exports = grammar({
     defer_block: ($) =>
       prec.right(seq(
         'defer',
-        optional($.header),
+        optional(alias($.header, $.defer_trigger)),
         $.block,
         repeat(seq(choice('placeholder', 'loading', 'error'), optional($.header), $.block)),
       )),
