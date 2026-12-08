@@ -14,6 +14,7 @@ Sections 18–21 came from a review of what is still missing: inline markup in t
 classes with Tailwind, and source maps from the CLI and inside an element. Section 22 adds
 backticks as a quote form for text, and section 23 is a bug in the parser. Section 24 is
 support for SvelteKit 3 next to SvelteKit 2, and three trial migrations of real apps.
+Section 25 is two trial migrations of React apps, and what has to be solved before them.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -1093,6 +1094,50 @@ Done when, per app: the build passes, the app's own tests pass, `braceml check` 
 nothing the original didn't, and for svelte.dev the prerendered HTML is the same as before,
 whitespace aside.
 
+## 25. React trial migrations
+
+Two large React apps to build and test the React part of section 6 on, each migrated in a
+private fork. `braceml migrate` reads Svelte only so far. Both apps use Vite, which the React
+plugin needs. The versions and file counts are as of December 2026; the counts are `.tsx`
+files without tests and stories.
+
+### 25.1 Before the converter
+
+Three problems could stop a real project from using BraceML however accurate the conversion is:
+
+- **Unused names.** `tsc` with `noUnusedLocals` and ESLint read the source, so they can't see
+  the names a template uses and may report an import as unused (`docs/react.md`).
+- **Type checking.** Template expressions aren't type-checked (`docs/react.md`), and
+  `braceml check` has no React support, so a clean `tsc` run after migrating proves much less
+  than before.
+- **Translations.** Message extractors (`i18next-cli extract`, `formatjs extract`) also read
+  the source, where a template is only a string, so they are expected to miss the messages in
+  it. Not tested yet: try it on one component first.
+
+### 25.2 The apps
+
+| app | licence | size and stack | what it tests |
+|---|---|---|---|
+| Actual Budget (`actualbudget/actual`) | MIT | 1,063 files in `desktop-client` and `component-library`; React 19, Vite 8, Vitest, Playwright, i18next | Current versions, and BraceML's output going through the React Compiler. Do it first. |
+| Saleor Dashboard (`saleor/saleor-dashboard`) | BSD-3-Clause | 1,626 files in `src`; React 18, Vite 7, Jest, Vitest, Playwright, react-intl | Scale, React 18, and many forms, tables and dialogs. |
+
+Check before starting: that Actual's Playwright tests run without a separate backend, and
+whether Saleor's end-to-end tests need a local Saleor server. Actual's saved screenshots may
+not match on Windows, so take new ones before migrating.
+
+### 25.3 Per app
+
+1. Before migrating, record the type check, the tests, the build, the extracted messages and
+   screenshots.
+2. Convert a JSX tree only when it compiles back to equivalent JSX (the round trip of section
+   6); leave any other tree and report why.
+3. Run everything again and compare.
+4. Report the share of JSX trees converted and the most common reasons for leaving one. Every
+   bug found becomes a fixture in `spec/fixtures/`.
+
+Done when, per app: the type check, the tests and the build pass as before, and the extracted
+messages are the same.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -1127,3 +1172,5 @@ whitespace aside.
 17. 23 (done).
 18. 24.1–24.3 together (done), so that a release could say it supports SvelteKit 3.
     24.4 after them. 24.5 after 6 for Svelte, one app at a time, svelte.dev first.
+19. 25.1 before the React converter of section 6; then 25.2, one app at a time, Actual Budget
+    first.
