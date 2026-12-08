@@ -451,7 +451,7 @@ Projects that write their templates in BraceML:
 - [x] Formatter (`braceml fmt`) and HTML → BraceML converter
 - [x] Source maps
 - [x] Prettier plugin
-- [ ] Online playground
+- [x] Online playground
 
 ## Development
 

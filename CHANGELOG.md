@@ -31,6 +31,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - `docs/roadmap.md` and `docs/comparison.md` no longer call released features "the next release", the comparison's
   order list matches its headings, and the playground's README says its `check` script runs `braceml check`.
+- The README's roadmap lists the online playground as done.
 
 ## [0.7.0] - 2026-12-05
 
