@@ -37,6 +37,65 @@ export function hasInterpolation(value: string): boolean {
 }
 
 /**
+ * Rewrites the filters of an expression to calls: `x -> f -> g(a)` is `g(f(x), a)`. An
+ * expression without `->` outside strings, comments and brackets is returned as it is.
+ */
+export function applyFilters(expression: string): string {
+  const stages: string[] = [];
+  let start = 0;
+  eachTopLevel(expression, (i) => {
+    // `x-->0` is `x--` and `>`
+    if (expression[i] === '-' && expression[i + 1] === '>' && expression[i - 1] !== '-') {
+      stages.push(expression.slice(start, i));
+      start = i + 2;
+    }
+  });
+  if (!stages.length) return expression;
+  stages.push(expression.slice(start));
+
+  let value = stages[0].trim();
+  for (const stage of stages.slice(1)) {
+    const call = /^\s*([\p{ID_Start}_$][\p{ID_Continue}$.]*)\s*(?:\(([\s\S]*)\))?\s*$/u.exec(stage);
+    // `f(a) + g(b)` matches too: what is between the outer parentheses must close what it opens
+    if (!value || !call || (call[2] !== undefined && !eachTopLevel(call[2], () => {}))) {
+      throw new Error("A filter after '->' must be a name or a call, as in 'x -> upper' or 'x -> truncate(20)'");
+    }
+    const args = call[2]?.trim();
+    value = `${call[1]}(${args ? `${value}, ${args}` : value})`;
+  }
+  return value;
+}
+
+/**
+ * Calls `visit` for each character of `code` outside strings, template literals, comments and
+ * brackets. False when a bracket closes that wasn't opened, or something is left open.
+ */
+function eachTopLevel(code: string, visit: (i: number) => void): boolean {
+  let depth = 0;
+  let i = 0;
+  while (i < code.length) {
+    const c = code[i];
+    if (c === "'" || c === '"') i = stringEnd(code, i);
+    else if (c === '`') i = templateEnd(code, i);
+    else if (c === '/' && code[i + 1] === '*') {
+      const end = code.indexOf('*/', i + 2);
+      i = end === -1 ? -1 : end + 2;
+    } else if (c === '/' && code[i + 1] === '/') {
+      const end = code.indexOf('\n', i);
+      i = end === -1 ? code.length : end;
+    } else {
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) {
+        if (--depth < 0) return false;
+      } else if (depth === 0) visit(i);
+      i++;
+    }
+    if (i === -1) return false;
+  }
+  return depth === 0;
+}
+
+/**
  * Splits a comma-separated list, such as call arguments or parameters, at the
  * commas outside brackets, strings and template literals. Items are trimmed and
  * empty items dropped.

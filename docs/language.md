@@ -767,6 +767,30 @@ multi-line text inside them as a string, because JSX would drop the line breaks.
 contains entities stays JSX text, with each line break written as a string; text with tags
 stays JSX text as it is.
 
+#### 3.5 Filters
+
+```
+h2 '{title -> upper}'                    // upper(title)
+p '{post.date -> date("short")}'         // date(post.date, "short")
+p '{body -> strip -> truncate(120)}'     // truncate(strip(body), 120)
+a href={slug -> url} 'Read more'         // url(slug)
+```
+
+`x -> f` is a call, `f(x)`, and `x -> f(a, b)` is `f(x, a, b)`: the value is the first argument.
+The compiler writes the call, so every target gets ordinary JavaScript, and a filter is any
+function the template can read: one declared or imported by the component, a method in Angular,
+or a value in the data or the `globals` of a server.
+
+- Filters work in `{…}` in text and in quoted attribute values, and in `attr={…}`. Elsewhere, such
+  as in `if`, `each` or `@const`, write the call.
+- `->` is read outside strings, comments and brackets only, and applies to everything before it:
+  `{a || b -> upper}` is `upper(a || b)`. In `x-->0` it is `x--` and `>`.
+- After `->` comes a name, such as `upper` or `format.date`, or a call of one. Anything else is
+  an error.
+- A regular expression written outside brackets is not recognised, so `->` in one is read as a
+  filter. Put such an expression in parentheses.
+- In the angular target, `|` stays Angular's pipe.
+
 ### 4. Control flow
 
 A keyword starts a block only at the start of a node and only when it is followed by

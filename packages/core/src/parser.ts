@@ -20,7 +20,7 @@ import type {
   TextNode,
 } from './ast.js';
 import { BraceMLError } from './errors.js';
-import { splitInterpolation } from './interpolation.js';
+import { applyFilters, splitInterpolation } from './interpolation.js';
 import { markdownInline } from './markdown.js';
 import { isKnownTag } from './tags.js';
 
@@ -372,6 +372,8 @@ class Parser {
         this.recoverable(() => this.error("'@preview' is only allowed at the top level of a template", node.loc.start));
       }
     });
+    // tools that reprint the source keep `->` as written
+    if (!this.keepComments && this.src.includes('->')) this.rewriteFilters(children);
     // an element's own errors, such as a repeated attribute, are found after its children's
     this.errors?.sort((a, b) => a.offset - b.offset);
     // sample data is not output: tools that reprint the source keep the nodes
@@ -379,6 +381,31 @@ class Parser {
     const preview = this.keepComments ? [] : children.filter(sample);
     if (!preview.length) return { type: 'Template', children };
     return { type: 'Template', children: children.filter((node) => !sample(node)), preview: preview.map((node) => node.expression) };
+  }
+
+  /** writes the filters in texts and attribute values as the calls they stand for */
+  private rewriteFilters(nodes: Node[]): void {
+    const rewrite = (expression: string, offset: number): string =>
+      this.recoverable(() => {
+        try {
+          return applyFilters(expression);
+        } catch (err) {
+          this.error((err as Error).message, offset);
+        }
+      }) ?? expression;
+    const interpolated = (value: string, offset: number): string =>
+      splitInterpolation(value)
+        .map((part) => (part.kind === 'text' ? part.value : `{${rewrite(part.value, offset)}}`))
+        .join('');
+
+    walk(nodes, (node) => {
+      if (node.type === 'Text' && !node.raw) node.value = interpolated(node.value, node.loc.start);
+      if (node.type !== 'Element') return;
+      for (const a of node.attributes) {
+        if (a.kind === 'expression') a.expression = rewrite(a.expression, a.loc.start);
+        else if (a.kind === 'static' && a.value !== null) a.value = interpolated(a.value, a.loc.start);
+      }
+    });
   }
 
   /**

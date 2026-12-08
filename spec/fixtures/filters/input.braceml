@@ -1,0 +1,4 @@
+h2 title="By {author -> upper}" '{title -> upper}'
+p '{date -> format("short")} · {body -> strip -> truncate(120)}'
+a href={slug -> url} 'Read more'
+p '{tags.join(', ') -> truncate(sizes[0], '->')} {'a -> b'}'

@@ -15,6 +15,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: filters. `x -> f` is `f(x)` and `x -> f(a)` is `f(x, a)`, in `{…}` in text and quoted values and in
+  `attr={…}`, in every target. Any function the template can read works as one (comparison C14).
 - core, cli: `@preview { … }` keeps sample data in the template: an object or an array of them, over several
   lines. Every target drops it, and `braceml preview` uses it when there is no data file (roadmap 16.3). ([71fa8d0])
 - language-server, tree-sitter, vscode: `@preview` is completed and highlighted. The VS Code extension is 0.2.0.

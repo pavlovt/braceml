@@ -217,7 +217,7 @@ why text stays quoted.
 | Feature | Nunjucks | Pug | Slim/Haml | Marko | Angular | Vue | BraceML |
 |---|---|---|---|---|---|---|---|
 | Expression language | own (Python-like) | JS | Ruby | JS | own (TS subset) | JS subset | JS of the target |
-| Filters / pipes | `\| upper` | ✗ (JS) | ✗ | ✗ | `\| date` | ✗ (removed in Vue 3) | ✗ (JS calls) |
+| Filters / pipes | `\| upper` | ✗ (JS) | ✗ | ✗ | `\| date` | ✗ (removed in Vue 3) | ✓ `x -> f`, sugar for `f(x)` (C14) |
 | Sandbox for untrusted templates | partial | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Inline code statements | ✗ | `- code` | `- code` | `$ code` | ✗ | ✗ | ✗ (by design) |
 
@@ -937,7 +937,7 @@ mirror doesn't resolve `$lib`, phase 2 writes the paths out instead. The languag
   tag name starts, and `originalOffset` maps a position back with its distance from the
   mark, so a diagnostic in the middle of an expression keeps its own column.
 
-#### C14. Filters as function-call sugar (proposal, not scheduled)
+#### C14. Filters as function-call sugar. Done
 
 Nunjucks, Liquid and Twig users reach for `{{ title | upper }}`. BraceML can't use `|`,
 because it is JavaScript's bitwise or and Angular's pipe. A filter can instead be sugar for
@@ -1049,7 +1049,7 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
 | Feature | From | Why not |
 |---|---|---|
 | Significant indentation | Pug, Slim, Haml | Braces exist so that pasting and reformatting never change meaning. |
-| Filters / pipes (`x \| upper`) | Nunjucks, Liquid, Angular | Every target already has functions. `\|` is JavaScript's bitwise or. Angular pipes pass through anyway. C14 proposes `x -> upper` as sugar for `upper(x)` instead. |
+| Filters / pipes (`x \| upper`) | Nunjucks, Liquid, Angular | Every target already has functions. `\|` is JavaScript's bitwise or. Angular pipes pass through anyway. `x -> upper` is sugar for `upper(x)` instead (C14). |
 | Template inheritance (`extends`, `block`) | Nunjucks, Pug, Twig | C7 covers it with components and snippets, the model all targets share. Two composition models would be one too many. |
 | A sandboxed expression language | Liquid, Handlebars | BraceML would need its own expression parser and runtime, against goal 2. |
 | Inline code statements (`- code`) | Pug, Slim, EJS | Logic belongs in `<script>`. `@const` covers derived values. |
@@ -1072,4 +1072,4 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
    on the easy case; Vue then added the directive-on-element mapping. C13 followed.
 6. **C15 Astro is done:** islands, the astro target, the integration and the tools.
 7. **Tier 5 is done:** the "Coming from …" page, error recovery, C16 `braceml check` and C13
-   (the same check for Vue and Angular). C14 filters are a proposal, not scheduled.
+   (the same check for Vue and Angular). C14 filters are done.

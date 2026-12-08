@@ -63,6 +63,9 @@
     `onclick={fn}`.
 11. `class={…}` takes a string, an array or an object, nested, as clsx does, in every
     target: `class={['a', { on: x }, busy && 'busy']}`. Falsy values are dropped.
+12. Filters: `x -> f` is `f(x)` and `x -> f(a)` is `f(x, a)`, chained left to right:
+    `p '{body -> strip -> truncate(120)}'`. Only in `{…}` in text and quoted values and in
+    `attr={…}`. A filter is any function the template can read. Don't use `|`.
 
 ## Svelte ↔ BraceML
 

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hasInterpolation, splitInterpolation } from '@braceml/core';
+import { hasInterpolation, parse, splitInterpolation } from '@braceml/core';
+import { compileHtmlFunction } from '@braceml/html';
+import { applyFilters } from '../packages/core/src/interpolation.js';
 
 const text = (value: string) => ({ kind: 'text', value });
 const expr = (value: string) => ({ kind: 'expression', value });
@@ -33,5 +35,42 @@ describe('splitInterpolation', () => {
     expect(splitInterpolation('a {b')).toEqual([text('a {b')]);
     expect(hasInterpolation('a {b')).toBe(false);
     expect(hasInterpolation('a {b}')).toBe(true);
+  });
+});
+
+describe('applyFilters', () => {
+  it('writes each filter as a call, with the value first', () => {
+    expect(applyFilters('title -> upper')).toBe('upper(title)');
+    expect(applyFilters(' d -> date("short") ')).toBe('date(d, "short")');
+    expect(applyFilters('body -> strip -> truncate(120, end)')).toBe('truncate(strip(body), 120, end)');
+    expect(applyFilters('a || b -> fmt.upper()')).toBe('fmt.upper(a || b)');
+    expect(applyFilters('x\n  -> f(g(1), [2])')).toBe('f(x, g(1), [2])');
+  });
+
+  it('leaves alone what is not a filter', () => {
+    for (const code of ['i-->0', "'a -> b'", '`a -> ${b}`', 'x /* -> y */', 'f(a -> b)', '[1, (x) => x]', "/'/.test(s)"]) {
+      expect(applyFilters(code)).toBe(code);
+    }
+  });
+
+  it('rejects what is not a name or a call', () => {
+    for (const code of ['x -> ', '-> f', 'x -> 1', 'x -> f(a) + g(b)', 'x -> y => y', 'c ? x -> f : y']) {
+      expect(() => applyFilters(code)).toThrow("A filter after '->' must be a name or a call");
+    }
+  });
+
+  it('calls functions from the data or the globals in a render function', () => {
+    const render = compileHtmlFunction("p title={name -> up} '{name -> up -> wrap(2)}'", { strict: true });
+    const globals = { up: (s: string) => s.toUpperCase(), wrap: (s: string, n: number) => s.repeat(n) };
+    expect(render({ name: 'ab' }, globals)).toBe('<p title="AB">ABAB</p>\n');
+  });
+
+  it('is applied by the parser, except with keepComments, and reports where it fails', () => {
+    const source = "p title={a -> f} '{b -> g}'";
+    expect(parse(source).children[0]).toMatchObject({ attributes: [{ expression: 'f(a)' }], children: [{ value: '{g(b)}' }] });
+    expect(parse(source, { keepComments: true }).children[0]).toMatchObject({ children: [{ value: '{b -> g}' }] });
+    expect(() => parse("div {\n  p '{b -> 1}'\n}", { filename: 'x.braceml' })).toThrow(/x\.braceml:2:\d+/);
+    // script and style text is raw
+    expect(parse("script 'a({ b -> c })'").children[0]).toMatchObject({ children: [{ value: 'a({ b -> c })' }] });
   });
 });
