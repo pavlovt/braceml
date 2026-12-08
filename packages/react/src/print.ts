@@ -492,6 +492,9 @@ export class JsxPrinter {
         return this.fail("'@const' is misplaced", node.loc.start);
       case 'props':
         return this.fail(`'@props' is not supported by the '${this.target}' target. ${this.propsHint}`, node.loc.start);
+      // the parser leaves `@preview` out of the AST
+      case 'preview':
+        return '';
     }
   }
 

@@ -17,6 +17,9 @@
           "include": "#string"
         },
         {
+          "include": "#preview"
+        },
+        {
           "include": "#special"
         },
         {
@@ -205,6 +208,53 @@
         },
         {
           "include": "source.js"
+        }
+      ]
+    },
+    "preview": {
+      "begin": "(@)(preview)\\b\\s*(?=[\\[{])",
+      "beginCaptures": {
+        "1": {
+          "name": "punctuation.definition.keyword.braceml"
+        },
+        "2": {
+          "name": "keyword.control.braceml"
+        }
+      },
+      "end": "(?<=[\\]}])",
+      "patterns": [
+        {
+          "include": "#preview-value"
+        }
+      ]
+    },
+    "preview-value": {
+      "patterns": [
+        {
+          "name": "meta.embedded.expression.braceml",
+          "begin": "\\{",
+          "end": "\\}",
+          "patterns": [
+            {
+              "include": "#preview-value"
+            },
+            {
+              "include": "source.js"
+            }
+          ]
+        },
+        {
+          "name": "meta.embedded.expression.braceml",
+          "begin": "\\[",
+          "end": "\\]",
+          "patterns": [
+            {
+              "include": "#preview-value"
+            },
+            {
+              "include": "source.js"
+            }
+          ]
         }
       ]
     },

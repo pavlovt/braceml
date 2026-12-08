@@ -87,6 +87,11 @@ export const SPECIALS: Keyword[] = [
     doc: "Declares what a component takes, as the first line of its `.braceml` file: `@props title, items = [], ...rest`. Html target and server rendering only.",
   },
   {
+    label: 'preview',
+    snippet: 'preview { $1 }',
+    doc: 'Sample data for `braceml preview`: `@preview { title: \'Laptop\' }`, an object or an array of them. Top level only; no target prints it.',
+  },
+  {
     label: 'debug',
     snippet: 'debug ${1:value}',
     doc: 'Logs a value when it changes. Runs to the end of the line.\n\nSvelte: `{@debug value}`',

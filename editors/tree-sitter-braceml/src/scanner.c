@@ -8,10 +8,11 @@
 //   line_expr    what follows `@render`, `@html`, `@const` and `@debug`: to the end of the line or an unbalanced `}`
 //   switch_keyword  `switch` that opens a block: `switch x {` is one, `switch {` and `switch(` are SVG's element
 //   spread_expr  what follows a bare `...` in an element head: `...a.b('x')`, up to a blank at the top level
+//   preview_value  the object or array after `@preview`, to the bracket that closes it
 //
 // The header rules mirror readHeader() in packages/core/src/parser.ts.
 
-enum TokenType { HEAD_END, HEADER, EACH_HEADER, LINE_EXPR, SWITCH_KEYWORD, SPREAD_EXPR };
+enum TokenType { HEAD_END, HEADER, EACH_HEADER, LINE_EXPR, SWITCH_KEYWORD, SPREAD_EXPR, PREVIEW_VALUE };
 
 void *tree_sitter_braceml_external_scanner_create(void) { return NULL; }
 void tree_sitter_braceml_external_scanner_destroy(void *payload) { (void)payload; }
@@ -183,6 +184,40 @@ static bool scan_line_expr(TSLexer *l) {
   return true;
 }
 
+// `@preview`'s object or array, to the bracket that closes it; comments may hold quotes and brackets
+static bool scan_preview(TSLexer *l) {
+  while (l->lookahead == ' ' || l->lookahead == '\t') l->advance(l, true);
+  if (l->lookahead != '{' && l->lookahead != '[') return false;
+  int depth = 0;
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '"' || c == '\'' || c == '`') {
+      if (!skip_string(l)) return false;
+      continue;
+    }
+    next(l);
+    if (c == '/' && l->lookahead == '/') {
+      while (!l->eof(l) && l->lookahead != '\n') next(l);
+    } else if (c == '/' && l->lookahead == '*') {
+      next(l);
+      int32_t before = 0;
+      while (!l->eof(l)) {
+        int32_t d = l->lookahead;
+        next(l);
+        if (before == '*' && d == '/') break;
+        before = d;
+      }
+    } else if (c == '(' || c == '[' || c == '{') {
+      depth++;
+    } else if ((c == ')' || c == ']' || c == '}') && --depth == 0) {
+      l->mark_end(l);
+      l->result_symbol = PREVIEW_VALUE;
+      return true;
+    }
+  }
+  return false;
+}
+
 // `switch` followed by blanks and something other than a `{` or a line break
 static bool scan_switch(TSLexer *l) {
   while (is_space(l->lookahead)) l->advance(l, true);
@@ -231,6 +266,7 @@ bool tree_sitter_braceml_external_scanner_scan(void *payload, TSLexer *lexer, co
   if (valid_symbols[EACH_HEADER]) return scan_header(lexer, true, EACH_HEADER);
   if (valid_symbols[HEADER]) return scan_header(lexer, false, HEADER);
   if (valid_symbols[LINE_EXPR]) return scan_line_expr(lexer);
+  if (valid_symbols[PREVIEW_VALUE]) return scan_preview(lexer);
   if (!valid_symbols[HEAD_END]) return false;
 
   while (lexer->lookahead == ' ' || lexer->lookahead == '\t' || lexer->lookahead == '\r') {

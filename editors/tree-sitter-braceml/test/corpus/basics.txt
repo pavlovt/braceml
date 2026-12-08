@@ -250,3 +250,31 @@ Props
   (special_tag
     (special_name)
     (line_expr)))
+
+==================
+Sample data
+==================
+
+@preview {
+  title: 'a }',
+  // it's skipped )
+}
+@preview [{}]
+p 'x'
+
+---
+
+(source_file
+  (special_tag
+    (special_name)
+    (line_expr))
+  (special_tag
+    (special_name)
+    (line_expr))
+  (element
+    (selector
+      (tag_name))
+    (text
+      (string_start)
+      (string_content)
+      (string_end))))

@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import type { ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, parse as parsePath, resolve } from 'node:path';
-import { fileKind, findTemplates } from '@braceml/core';
+import { fileKind, findTemplates, parse } from '@braceml/core';
 import type { MarkdownConverter } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
@@ -15,7 +15,10 @@ import { componentResolver } from '@braceml/html/node';
 export interface PreviewOptions {
   /** a .braceml file, or a .svelte, .vue, .astro, .jsx or .tsx file with templates */
   file: string;
-  /** a JSON file: an object of props, or an array of them; default: `Name.preview.json` next to the file */
+  /**
+   * a JSON file: an object of props, or an array of them; default: `Name.preview.json` next to the
+   * file, or else the template's `@preview` blocks
+   */
   data?: string;
   /** directories searched for `Name.braceml`; default: the file's own */
   components?: string[];
@@ -53,6 +56,18 @@ function stamp(path: string): string {
   }
 }
 
+/** the entries of a template's `@preview` blocks, which are JavaScript like the rest of it */
+function samples(blocks: string[], file: string): Record<string, unknown>[] {
+  return blocks.flatMap((block): Record<string, unknown>[] => {
+    try {
+      const value = new Function(`return (${block}\n);`)() as Record<string, unknown> | Record<string, unknown>[];
+      return [value].flat();
+    } catch (err) {
+      throw new Error(`${file}: @preview: ${(err as Error).message}`);
+    }
+  });
+}
+
 /** the page for the current files, and the files it was built from */
 async function build(options: PreviewOptions): Promise<{ html: string; files: string[] }> {
   const file = resolve(options.file);
@@ -77,7 +92,8 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
     const regions = findTemplates(text, kind);
     if (!regions.length) throw new Error(`'${file}' has no BraceML template.`);
 
-    let data: unknown = {};
+    // without a data file, each template renders its own `@preview` entries
+    let data: unknown;
     if (options.data || existsSync(dataFile) || options.read?.(dataFile) !== undefined) {
       try {
         data = JSON.parse(read(dataFile));
@@ -87,9 +103,10 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
     }
 
     const search = componentResolver(options.components?.length ? options.components : dirname(file));
-    const templates = regions.map((region) =>
+    const templates = regions.map((region) => {
       // padding keeps the line numbers of errors those of the file
-      compileHtmlFunction(text.slice(0, region.start).replace(/[^\n]/g, ' ') + region.source, {
+      const source = text.slice(0, region.start).replace(/[^\n]/g, ' ') + region.source;
+      const render = compileHtmlFunction(source, {
         filename: file,
         preview: true,
         markdown: options.markdown,
@@ -99,13 +116,20 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
           files.push(found.filename);
           return { ...found, source: read(found.filename) };
         },
-      }),
-    );
+      });
+      return { render, preview: parse(source, { filename: file, markdown: options.markdown }).preview ?? [] };
+    });
 
-    const entries = (Array.isArray(data) ? data : [data]) as Record<string, unknown>[];
     const rendered: string[] = [];
-    for (const entry of entries) {
-      for (const render of templates) rendered.push(await render(entry));
+    if (data !== undefined) {
+      for (const entry of [data].flat() as Record<string, unknown>[]) {
+        for (const { render } of templates) rendered.push(await render(entry));
+      }
+    } else {
+      for (const { render, preview } of templates) {
+        const own = samples(preview, file);
+        for (const entry of own.length ? own : [{}]) rendered.push(await render(entry));
+      }
     }
     body = rendered.join('<hr>\n');
   } catch (err) {

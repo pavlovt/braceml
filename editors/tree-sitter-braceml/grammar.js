@@ -23,7 +23,7 @@ function quoted($, open, close, content) {
 module.exports = grammar({
   name: 'braceml',
 
-  externals: ($) => [$._head_end, $.header, $.each_header, $.line_expr, $.switch_keyword, $.spread_expr],
+  externals: ($) => [$._head_end, $.header, $.each_header, $.line_expr, $.switch_keyword, $.spread_expr, $.preview_value],
 
   extras: ($) => [/\s/, $.comment],
 
@@ -193,7 +193,11 @@ module.exports = grammar({
     // ---------------------------------------------------------------- special
 
     special_tag: ($) =>
-      seq(alias(choice('@render', '@html', '@const', '@debug', '@props'), $.special_name), optional($.line_expr)),
+      choice(
+        seq(alias(choice('@render', '@html', '@const', '@debug', '@props'), $.special_name), optional($.line_expr)),
+        // its value may go on over lines, unlike the others'; queries see one kind of expression
+        seq(alias('@preview', $.special_name), alias($.preview_value, $.line_expr)),
+      ),
 
     doctype: ($) => seq('doctype', $.doctype_value),
     doctype_value: (_) => token(/[^\n]+/),

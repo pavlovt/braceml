@@ -3,7 +3,7 @@
   "private": true,
   "displayName": "BraceML",
   "description": "Syntax highlighting, snippets, diagnostics, completion and preview for BraceML, including <template lang=\"braceml\"> in Svelte, Vue and Astro files",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "pavlovt",
   "license": "MIT",
   "repository": {

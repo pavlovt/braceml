@@ -362,3 +362,10 @@ describe('one-line children in an embedded template', () => {
     expect(formatTemplates(src, 'svelte')).toBe(src);
   });
 });
+
+describe('format with @preview', () => {
+  it('keeps the sample data as written', () => {
+    const source = "@preview {\n  title: 'Laptop',\n}\n\ndiv {\np '{title}'\n}\n";
+    expect(format(source)).toBe("@preview {\n  title: 'Laptop',\n}\n\ndiv {\n  p '{title}'\n}\n");
+  });
+});

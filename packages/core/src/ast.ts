@@ -157,7 +157,8 @@ export interface DeferBlock {
 
 export interface SpecialTag {
   type: 'Special';
-  kind: 'render' | 'html' | 'const' | 'debug' | 'props';
+  /** `preview` is only a node with the keepComments option: see `Template.preview` */
+  kind: 'render' | 'html' | 'const' | 'debug' | 'props' | 'preview';
   expression: string;
   loc: Loc;
 }
@@ -165,4 +166,6 @@ export interface SpecialTag {
 export interface Template {
   type: 'Template';
   children: Node[];
+  /** the object or array of each `@preview`, which `children` doesn't hold */
+  preview?: string[];
 }

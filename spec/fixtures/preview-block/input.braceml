@@ -1,0 +1,8 @@
+// sample data for `braceml preview`: no target prints it
+@preview {
+  title: 'Laptop',
+  // a comment's apostrophe and bracket ) are skipped
+  tags: ['a }', "b {"],
+}
+@preview [{ title: 'Phone' }]
+h1 'Products'

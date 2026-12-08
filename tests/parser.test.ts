@@ -394,3 +394,21 @@ describe('inline Markdown in md text', () => {
     expect(kids("p md'a **b**'", { keepComments: true })).toMatchObject([{ type: 'Text', value: 'a **b**' }]);
   });
 });
+
+describe('@preview', () => {
+  it('is kept apart from the nodes, over several lines', () => {
+    const ast = parse("@preview {\n  a: '}',\n}\n@preview [{}] // two\np 'x'");
+    expect(ast.preview).toEqual(["{\n  a: '}',\n}", '[{}] // two']);
+    expect(ast.children).toHaveLength(1);
+    expect(parse("/- @preview { a: 1 }\np 'x'").preview).toBeUndefined();
+    expect(parse("@preview { a: 1 }", { keepComments: true }).children).toMatchObject([{ kind: 'preview' }]);
+  });
+
+  it('is an object or an array, at the top level, with its brackets closed', () => {
+    expect(() => parse('@preview title')).toThrow("'@preview' takes an object or an array");
+    expect(() => parse('@preview\n{ a: 1 }')).toThrow("'@preview' requires an expression");
+    expect(() => parse("@preview { a: 1\np 'x'")).toThrow("Unclosed bracket in '@preview'");
+    expect(() => parse("div {\n  @preview { a: 1 }\n}")).toThrow("'@preview' is only allowed at the top level");
+    expect(() => parse("@preview {}\n@props a")).toThrow("'@props' must be the first node");
+  });
+});

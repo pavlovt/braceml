@@ -347,7 +347,7 @@ the markup, `each` without `as`, and Vue, Angular and React projects.
 ### Previews
 
 ```sh
-npx braceml preview src/Card.braceml                      # reads src/Card.preview.json
+npx braceml preview src/Card.braceml                      # reads src/Card.preview.json, or @preview
 npx braceml preview src/Card.braceml --data phones.json --css dist/app.css
 npx braceml preview src/App.vue                           # the templates in a component file
 ```
@@ -355,7 +355,8 @@ npx braceml preview src/App.vue                           # the templates in a c
 `preview` renders a template with the html target and sample data, serves it on this machine and
 reloads the page when the file, its data, a component it uses or the stylesheet changes. The data
 is a JSON object of values the template reads by name, or an array of them, which renders the
-template once per entry. `Name.braceml` is looked up next to the file, or in each `--components`
+template once per entry. Without a data file, the template's [`@preview`](#410-sample-data) blocks
+are the data. `Name.braceml` is looked up next to the file, or in each `--components`
 directory. `--css` puts a stylesheet in the page; with Tailwind, run its own `--watch` build and
 name the output. `--port` fixes the port.
 
@@ -939,6 +940,28 @@ globals; other names are read as without `@props`, so a misspelled one still pri
 `@props` is an error: declare props with `$props()`, the function's parameters, `defineProps`,
 `input()` or `Astro.props`. The language server completes a component's attributes from its
 `@props`, shows the line when hovering the tag and goes to it from there.
+
+#### 4.10 Sample data
+
+```
+@preview { title: 'Laptop', price: 999 }
+@preview [
+  { title: 'Phone', price: 499 },
+  { title: 'A very long product name that has to wrap', price: 0 },
+]
+h2 '{title}'
+p '{price} €'
+```
+
+`@preview` holds sample data for [`braceml preview`](#previews), next to the markup that reads it.
+
+- It takes a JavaScript object, or an array of objects. It starts on the line of `@preview` and goes
+  on over the following lines while a bracket is open.
+- It is allowed at the top level of a template only, after `@props` when there is one, and any number
+  of times. The preview renders the template once for each object.
+- Every target drops it: nothing of it is in the output. It is not type-checked.
+- A data file wins: with `--data`, or a `Name.preview.json` next to the file, `@preview` is not read.
+- Like the template's other JavaScript, it runs on your machine when you preview.
 
 ### 5. Targets
 

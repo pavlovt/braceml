@@ -190,6 +190,15 @@ describe('TextMate grammar', () => {
     expect(scopesOf('return')).toEqual(['keyword.control.tsx', 'keyword.control.tsx']);
   });
 
+  it('highlights @preview data that goes on over lines', async () => {
+    const tokens = await tokenize(['@preview [', '  { a: null },', ']', "p 'x'"]);
+    const scopeOf = (text: string) => tokens.find(([t]) => t === text)?.[1];
+    expect(scopeOf('preview')).toBe('keyword.control.braceml');
+    expect(scopeOf('null')).toBe('constant.language.null.js');
+    // the value ends with its bracket
+    expect(scopeOf('p')).toBe('entity.name.tag.braceml');
+  });
+
   it('highlights the main constructs', async () => {
     const tokens = await tokenize([
       'form.login#main onsubmit={save} {',

@@ -77,6 +77,29 @@ describe('braceml preview', () => {
     await until('<h2>Tablet</h2>');
   });
 
+  it("renders the template's @preview data when there is no data file", async () => {
+    const dir = project({
+      'Card.braceml': "@preview [\n  { title: 'Laptop', money: (n) => `${n} EUR` },\n  { title: 'Phone', money: String },\n]\n@preview { title: 'Tablet', money: String }\nh2 '{title} {money(2)}'\n",
+    });
+    preview = await startPreview({ file: join(dir, 'Card.braceml') });
+    const first = await page();
+    expect(first).toContain('<h2>Laptop 2 EUR</h2>');
+    expect(first).toContain('<h2>Phone 2</h2>');
+    expect(first).toContain('<h2>Tablet 2</h2>');
+
+    // a data file wins
+    writeFileSync(join(dir, 'Card.preview.json'), JSON.stringify({ title: 'From the file' }));
+    writeFileSync(join(dir, 'Card.braceml'), "@preview { title: 'Ignored' }\nh2 '{title}'\n");
+    await until('<h2>From the file</h2>');
+    expect(await page()).not.toContain('Ignored');
+  });
+
+  it('shows what is wrong in @preview', async () => {
+    const dir = project({ 'A.braceml': "@preview { title: nope }\nh2 '{title}'\n" });
+    preview = await startPreview({ file: join(dir, 'A.braceml') });
+    expect(await page()).toMatch(/A\.braceml: @preview: nope is not defined/);
+  });
+
   it('shows an error in the page and recovers', async () => {
     const dir = project({ 'A.braceml': 'div {\n' });
     preview = await startPreview({ file: join(dir, 'A.braceml') });

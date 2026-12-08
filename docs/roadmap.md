@@ -741,20 +741,16 @@ updated as you type, with the data file found as in 16.1. The extension runs the
 server from 16.1 instead of rendering itself. A preview of a Svelte, Vue or React component
 shows its markup, not its behavior; the panel says so in a line at the top.
 
-### 16.3 Sample data in the template. Waiting for the data files to be used
+### 16.3 Sample data in the template. Done
 
-Compose keeps a preview next to the composable. A `preview` block could do the same:
+Built as a special tag with a JavaScript object, not as a block of its own:
 
 ```
-preview {
-  title = 'Laptop'
-  price = 999
-}
+@preview { title: 'Laptop', price: 999 }
 ```
 
-Every target drops it, and `braceml preview` uses it when there is no data file. This is a
-language change (spec, grammar, fmt, LS), so 16.1 ships with data files only, and this waits
-until the files have been used for a while.
+Every target drops it, and `braceml preview` uses it when there is no data file. It is described
+in the language reference, 4.10.
 
 ## 17. Declared props. Done, without the check of names
 

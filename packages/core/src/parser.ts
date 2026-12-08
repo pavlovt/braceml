@@ -48,7 +48,7 @@ export type MarkdownConverter = (text: TextNode, block: boolean) => Node[];
 const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'defer']);
 const DEFER_BRANCHES = ['placeholder', 'loading', 'error'] as const;
 const CONTINUATION_KEYWORDS = new Set(['else', 'then', 'catch']);
-const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug', 'props']);
+const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug', 'props', 'preview']);
 
 const TAG_START = /[A-Za-z]/;
 const TAG_CHAR = /[A-Za-z0-9:_-]/;
@@ -327,6 +327,34 @@ class Parser {
     return this.src.slice(start, i).trim();
   }
 
+  /** `@preview`'s value: it ends at the end of a line, but not while a bracket is open */
+  private readPreviewValue(tag: number): string {
+    const start = this.pos;
+    let depth = 0;
+    let i = this.pos;
+    while (i < this.src.length) {
+      const c = this.src[i];
+      if (c === '"' || c === "'" || c === '`') {
+        i = this.skipJsString(i);
+        continue;
+      }
+      const afterComment = c === '/' ? this.skipJsComment(i) : i;
+      if (afterComment !== i) {
+        i = afterComment;
+        continue;
+      }
+      if (c === '(' || c === '[' || c === '{') depth++;
+      else if (c === ')' || c === ']' || c === '}') {
+        if (depth === 0) break;
+        depth--;
+      } else if (c === '\n' && depth === 0) break;
+      i++;
+    }
+    if (depth > 0) this.error("Unclosed bracket in '@preview'", tag);
+    this.pos = i;
+    return this.src.slice(start, i).trim();
+  }
+
   // ------------------------------------------------------------- structure
 
   /** the `script` or `style` element being parsed, or null */
@@ -336,13 +364,21 @@ class Parser {
     const children = this.parseNodes(null);
     const first = children.find((node) => node.type !== 'Comment');
     walk(children, (node) => {
-      if (node.type === 'Special' && node.kind === 'props' && node !== first) {
+      if (node.type !== 'Special') return;
+      if (node.kind === 'props' && node !== first) {
         this.recoverable(() => this.error("'@props' must be the first node in the file", node.loc.start));
+      }
+      if (node.kind === 'preview' && !children.includes(node)) {
+        this.recoverable(() => this.error("'@preview' is only allowed at the top level of a template", node.loc.start));
       }
     });
     // an element's own errors, such as a repeated attribute, are found after its children's
     this.errors?.sort((a, b) => a.offset - b.offset);
-    return { type: 'Template', children };
+    // sample data is not output: tools that reprint the source keep the nodes
+    const sample = (node: Node): node is SpecialTag => node.type === 'Special' && node.kind === 'preview';
+    const preview = this.keepComments ? [] : children.filter(sample);
+    if (!preview.length) return { type: 'Template', children };
+    return { type: 'Template', children: children.filter((node) => !sample(node)), preview: preview.map((node) => node.expression) };
   }
 
   /**
@@ -711,11 +747,14 @@ class Parser {
     this.pos++; // @
     const kind = this.readWord();
     if (!SPECIAL_KINDS.has(kind)) {
-      this.error(`Unknown special tag '@${kind}'. Expected @render, @html, @const, @debug or @props`, start);
+      this.error(`Unknown special tag '@${kind}'. Expected @render, @html, @const, @debug, @props or @preview`, start);
     }
     this.skipInlineSpace();
-    const expression = this.readLineExpression();
+    const expression = kind === 'preview' ? this.readPreviewValue(start) : this.readLineExpression();
     if (!expression && kind !== 'debug') this.error(`'@${kind}' requires an expression`, start);
+    if (kind === 'preview' && !/^[{[]/.test(expression)) {
+      this.error("'@preview' takes an object or an array, such as @preview { title: 'Laptop' }", start);
+    }
     if (kind === 'props') {
       try {
         parseProps(expression);

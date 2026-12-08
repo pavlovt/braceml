@@ -331,6 +331,9 @@ export function angularDialect(ast: Template): MarkupDialect {
               return unsupported(ctx, "'@debug'", node.loc.start);
             case 'props':
               return unsupported(ctx, "'@props'", node.loc.start, 'Declare them with input() in the component class');
+            // the parser leaves `@preview` out of the AST
+            case 'preview':
+              return [];
           }
       }
     },

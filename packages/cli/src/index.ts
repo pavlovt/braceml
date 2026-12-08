@@ -69,7 +69,7 @@ Classes options:
 
 Preview options:
   --data <file.json>                 An object of props, or an array of them; default:
-                                     Name.preview.json next to the file
+                                     Name.preview.json next to the file, or its @preview
   --components <dir>                 Where Name.braceml is looked up; default: next
                                      to the file (repeat for several)
   --css <file>                       A stylesheet to include, such as Tailwind's output

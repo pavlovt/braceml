@@ -1579,47 +1579,75 @@
       }
     },
     "special_tag": {
-      "type": "SEQ",
+      "type": "CHOICE",
       "members": [
         {
-          "type": "ALIAS",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "STRING",
-                "value": "@render"
-              },
-              {
-                "type": "STRING",
-                "value": "@html"
-              },
-              {
-                "type": "STRING",
-                "value": "@const"
-              },
-              {
-                "type": "STRING",
-                "value": "@debug"
-              },
-              {
-                "type": "STRING",
-                "value": "@props"
-              }
-            ]
-          },
-          "named": true,
-          "value": "special_name"
-        },
-        {
-          "type": "CHOICE",
+          "type": "SEQ",
           "members": [
             {
-              "type": "SYMBOL",
-              "name": "line_expr"
+              "type": "ALIAS",
+              "content": {
+                "type": "CHOICE",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "@render"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "@html"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "@const"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "@debug"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "@props"
+                  }
+                ]
+              },
+              "named": true,
+              "value": "special_name"
             },
             {
-              "type": "BLANK"
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "SYMBOL",
+                  "name": "line_expr"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "@preview"
+              },
+              "named": true,
+              "value": "special_name"
+            },
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "SYMBOL",
+                "name": "preview_value"
+              },
+              "named": true,
+              "value": "line_expr"
             }
           ]
         }
@@ -1682,6 +1710,10 @@
     {
       "type": "SYMBOL",
       "name": "spread_expr"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "preview_value"
     }
   ],
   "inline": [],

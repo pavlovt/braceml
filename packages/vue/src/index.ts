@@ -321,6 +321,9 @@ export function vueDialect(ast: Template): MarkupDialect {
               return unsupported(ctx, "'@props'", node.loc.start, 'Declare props with defineProps in <script setup>');
             case 'debug':
               return unsupported(ctx, "'@debug'", node.loc.start);
+            // the parser leaves `@preview` out of the AST
+            case 'preview':
+              return [];
           }
       }
     },
