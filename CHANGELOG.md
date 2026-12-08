@@ -15,9 +15,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- react: a `suspense` option for the compiler and the Vite plugin. `await` becomes React 19's `<Suspense>` and
+  `use()`, with the new `@braceml/react/use`, so a server renders the value. A `catch` branch is then an error
+  (roadmap 14.2).
 - html, express, eleventy: a `strict` option for the server renderer, off by default. Reading a name that is in
   neither the data nor the globals throws, naming the view or component file, instead of printing nothing.
-  Not for `compileHtmlModule` (roadmap 15.3).
+  Not for `compileHtmlModule` (roadmap 15.3). ([8c077f9])
 - cli, convert: `braceml migrate` converts React projects. Each JSX tree in a `.jsx` or `.tsx` file becomes a
   `braceml` template when it compiles back to equivalent code; others stay JSX and are listed with the reason.
   `@braceml/convert/react` exports `reactToBraceml` and `sameReactCode` (roadmap 6). ([efe99d6])
@@ -605,3 +608,4 @@ The first version. It was not published to npm.
 [c489df6]: https://github.com/pavlovt/braceml/commit/c489df6
 [875ad11]: https://github.com/pavlovt/braceml/commit/875ad11
 [efe99d6]: https://github.com/pavlovt/braceml/commit/efe99d6
+[8c077f9]: https://github.com/pavlovt/braceml/commit/8c077f9

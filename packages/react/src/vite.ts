@@ -8,6 +8,8 @@ const RUNTIME = '@braceml/react';
 const FRAGMENT = '__BraceML_Fragment';
 const AWAIT = '__BraceML_Await';
 const CX = '__BraceML_cx';
+const SUSPENSE = '__BraceML_Suspense';
+const RESOLVE = '__BraceML_Resolve';
 
 export interface BraceMLPluginOptions {
   /** write the classes the templates use to `.braceml/classes.txt` (or this path), for Tailwind's `@source` */
@@ -16,6 +18,8 @@ export interface BraceMLPluginOptions {
   allowUnknownTags?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: MarkdownConverter;
+  /** compile `await` to React 19's `<Suspense>` and `use()` (default false) */
+  suspense?: boolean;
 }
 
 interface AstNode {
@@ -57,7 +61,7 @@ export function transformBraceML(code: string, filename: string, options: BraceM
   if (tags.size === 0) return null;
 
   const pieces: MappedPiece[] = [];
-  const uses = { Fragment: false, Await: false, cx: false };
+  const uses = { Fragment: false, Await: false, cx: false, Suspense: false };
   let last = 0;
 
   visit(program, (node) => {
@@ -87,12 +91,14 @@ export function transformBraceML(code: string, filename: string, options: BraceM
       indent: options.indent,
       allowUnknownTags: options.allowUnknownTags,
       markdown: options.markdown,
-      names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX },
+      suspense: options.suspense,
+      names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX, Suspense: SUSPENSE, Resolve: RESOLVE },
       track: true,
     });
     uses.Fragment ||= output.uses.Fragment;
     uses.Await ||= output.uses.Await;
     uses.cx ||= output.uses.cx;
+    uses.Suspense ||= output.uses.Suspense;
     pieces.push({ start: last, end: node.start });
     const offsets = output.offsets!.slice(0, -1).map((offset) => (offset === null ? null : inFile(offset)));
     const segments = output.segments!.slice(0, -1).map((line) => line.map((s) => ({ column: s.column, offset: inFile(s.offset) })));
@@ -103,7 +109,9 @@ export function transformBraceML(code: string, filename: string, options: BraceM
   pieces.push({ start: last, end: code.length });
 
   const imports: string[] = [];
-  if (uses.Fragment) imports.push(`import { Fragment as ${FRAGMENT} } from 'react';`);
+  const react = [uses.Fragment && `Fragment as ${FRAGMENT}`, uses.Suspense && `Suspense as ${SUSPENSE}`].filter(Boolean);
+  if (react.length) imports.push(`import { ${react.join(', ')} } from 'react';`);
+  if (uses.Suspense) imports.push(`import { Resolve as ${RESOLVE} } from '${RUNTIME}/use';`);
   const runtime = [uses.Await && `Await as ${AWAIT}`, uses.cx && `cx as ${CX}`].filter(Boolean);
   if (runtime.length) imports.push(`import { ${runtime.join(', ')} } from '${RUNTIME}';`);
   if (imports.length) {

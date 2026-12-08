@@ -25,6 +25,7 @@ export default defineConfig({
       '@braceml/svelte': pkg('svelte'),
       '@braceml/react/compiler': fileURLToPath(new URL('./packages/react/src/compiler.ts', import.meta.url)),
       '@braceml/react/vite': fileURLToPath(new URL('./packages/react/src/vite.ts', import.meta.url)),
+      '@braceml/react/use': fileURLToPath(new URL('./packages/react/src/use.ts', import.meta.url)),
       '@braceml/react': pkg('react'),
     },
   },

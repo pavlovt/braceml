@@ -633,10 +633,11 @@ Done more simply: `each` prints `Array.from(xs, (x) => …)`, which the target a
 for array-likes, and `else` tests `Array.from(xs).length > 0`, so no helper is needed. An array
 literal keeps `.map`. The astro target shares this printer and had the same bug.
 
-### 14.2 `await` with a promise created in the template. The warning is done
+### 14.2 `await` with a promise created in the template. Done
 
 It counts the renders of `Await` from outside, five in a row with a new promise, and warns once.
-A promise that rightly changes that often is warned about too. The `use()` form isn't done.
+A promise that rightly changes that often is warned about too. The `use()` form is the
+`suspense` option of the React compiler and Vite plugin.
 
 `await load() { }` passes a new promise to `Await` on every render, so it starts again each
 time; `docs/react.md` says to create the promise outside the render. That's easy to miss.

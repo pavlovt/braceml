@@ -43,6 +43,10 @@
       "types": "./dist/compiler.d.ts",
       "import": "./dist/compiler.js"
     },
+    "./use": {
+      "types": "./dist/use.d.ts",
+      "import": "./dist/use.js"
+    },
     "./vite": {
       "types": "./dist/vite.d.ts",
       "import": "./dist/vite.js"

@@ -1,7 +1,7 @@
 import { parse } from '@braceml/core';
 import type { MarkdownConverter } from '@braceml/core';
 import { printJsx } from './print.js';
-import type { JsxOutput } from './print.js';
+import type { JsxOutput, JsxPrinterOptions } from './print.js';
 
 export type { JsxOutput };
 export type { JsxPrinterOptions } from './print.js';
@@ -16,15 +16,21 @@ export interface CompileReactOptions {
   allowUnknownTags?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: MarkdownConverter;
+  /**
+   * compile `await` to React 19's `<Suspense>` and `use()`, for promises a framework or a
+   * cache keeps between renders. A `catch` branch is then an error (default false).
+   */
+  suspense?: boolean;
 }
 
 /** Compiles BraceML to one JSX expression, and reports the helpers it needs. */
 export function compileJsx(
   source: string,
-  options: CompileReactOptions & { names?: { Fragment?: string; Await?: string; cx?: string }; track?: boolean } = {},
+  options: CompileReactOptions & { names?: JsxPrinterOptions['names']; track?: boolean } = {},
 ): JsxOutput {
   const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
-  return printJsx(ast, { source, filename: options.filename, indent: options.indent, names: options.names, track: options.track });
+  const { filename, indent, names, track, suspense } = options;
+  return printJsx(ast, { source, filename, indent, names, track, suspense });
 }
 
 /**
@@ -34,7 +40,9 @@ export function compileJsx(
 export function compileReact(source: string, options: CompileReactOptions = {}): string {
   const { code, uses } = compileJsx(source, options);
   const imports: string[] = [];
-  if (uses.Fragment) imports.push("import { Fragment } from 'react';");
+  const react = [uses.Fragment && 'Fragment', uses.Suspense && 'Suspense'].filter(Boolean);
+  if (react.length) imports.push(`import { ${react.join(', ')} } from 'react';`);
+  if (uses.Suspense) imports.push("import { Resolve } from '@braceml/react/use';");
   const runtime = [uses.Await && 'Await', uses.cx && 'cx'].filter(Boolean);
   if (runtime.length) imports.push(`import { ${runtime.join(', ')} } from '@braceml/react';`);
   return imports.length ? `${imports.join('\n')}\n\n${code}` : code;

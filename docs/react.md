@@ -137,6 +137,34 @@ example with `useMemo`, or it starts again on every render. In development, `Awa
 gets a new promise on five renders in a row. A promise that really does change that often, such
 as one request for each key typed, gets the same warning.
 
+### `await` with Suspense
+
+With React 19, `await` can use `<Suspense>` and `use()` instead:
+
+```js
+// vite.config.js
+plugins: [braceml({ suspense: true }), react()],
+```
+
+```svelte braceml
+await comments {
+  p 'Loading…'
+} then list {
+  each list as comment (comment.id) {
+    p '{comment.text}'
+  }
+}
+```
+
+becomes `<Suspense fallback={<p>Loading…</p>}>` around a component that reads the promise with
+`use()`, so a server that streams or prerenders renders the value, not only the pending branch.
+
+- The promise must be the same between renders, so it has to come from somewhere that keeps it:
+  a React Server Component's props, a route loader, a data library or your own cache. A promise
+  created during the render starts again each time, and no warning says so.
+- A `catch` branch is an error. A rejected promise goes to the nearest error boundary.
+- The option is for the whole build, not for one block. `braceml check` compiles without it.
+
 `svelte:element this={tag}` is a dynamic tag. JSX needs a capitalized name for one, so it is printed
 as `(($Tag) => <$Tag …>…</$Tag>)(tag)`.
 

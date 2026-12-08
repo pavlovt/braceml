@@ -6,7 +6,9 @@ export interface JsxPrinterOptions {
   source: string;
   filename?: string;
   /** local names of the helpers the output refers to */
-  names?: { Fragment?: string; Await?: string; cx?: string };
+  names?: { Fragment?: string; Await?: string; cx?: string; Suspense?: string; Resolve?: string };
+  /** print `await` with React's `Suspense` and `use()` instead of `Await` */
+  suspense?: boolean;
   /** record which source node each output line came from */
   track?: boolean;
 }
@@ -14,8 +16,8 @@ export interface JsxPrinterOptions {
 export interface JsxOutput {
   /** a single JavaScript expression */
   code: string;
-  /** helpers the expression needs in scope */
-  uses: { Fragment: boolean; Await: boolean; cx: boolean };
+  /** helpers the expression needs in scope; `Suspense` stands for `Resolve` too */
+  uses: { Fragment: boolean; Await: boolean; cx: boolean; Suspense: boolean };
   /** the source offset of each output line; only with the track option */
   offsets?: (number | null)[];
   /** for each line, the columns where copied source starts, such as an expression; only with track */
@@ -222,7 +224,7 @@ export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
 export class JsxPrinter {
   /** JSX joins the lines of a text, so line breaks in pre are spelled out; Astro keeps them */
   protected readonly joinsLines: boolean = true;
-  readonly uses = { Fragment: false, Await: false, cx: false };
+  readonly uses = { Fragment: false, Await: false, cx: false, Suspense: false };
   /** the target name used in error messages */
   protected readonly target: string = 'react';
   /** whether `each` puts a key on what it repeats */
@@ -411,6 +413,7 @@ export class JsxPrinter {
       case 'Each':
         return this.printEach(node, depth, '{', '}');
       case 'Await': {
+        if (this.opts.suspense) return this.printSuspense(node, depth);
         const tag = this.await();
         const copy = this.cursor(node);
         const out = [`${pad}<${tag}`, `${pad}${this.indentUnit}promise={${copy(node.expression)}}`];
@@ -432,6 +435,27 @@ export class JsxPrinter {
       case 'Snippet':
         return this.fail("'snippet' block is misplaced", node.loc.start);
     }
+  }
+
+  /** `await` for the `suspense` option: the pending branch is the fallback */
+  protected printSuspense(node: Extract<Node, { type: 'Await' }>, depth: number): string[] {
+    if (node.catch) {
+      this.fail("With suspense, a 'catch' branch is an error: a rejected promise goes to the nearest error boundary", node.loc.start);
+    }
+    this.uses.Suspense = true;
+    const suspense = this.opts.names?.Suspense ?? 'Suspense';
+    const resolve = this.opts.names?.Resolve ?? 'Resolve';
+    const pad = this.pad(depth);
+    const inner = depth + 1;
+    const copy = this.cursor(node);
+    const expression = copy(node.expression);
+    const out = node.pending
+      ? [`${pad}<${suspense}`, `${this.pad(inner)}fallback={`, ...this.printValue(node.pending, inner + 1), `${this.pad(inner)}}`, `${pad}>`]
+      : [`${pad}<${suspense} fallback={null}>`];
+    out.push(`${this.pad(inner)}<${resolve} promise={${expression}}>`);
+    out.push(...this.printArrow('{', copy(node.thenValue ?? ''), node.then ?? [], inner + 1, '}'));
+    out.push(`${this.pad(inner)}</${resolve}>`, `${pad}</${suspense}>`);
+    return out;
   }
 
   /** the text of `script` and `style`, as a string, where braces and `<` are not JSX */
