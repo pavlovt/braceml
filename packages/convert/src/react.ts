@@ -1,0 +1,524 @@
+import { parse as parseJs } from '@babel/parser';
+import { formatTemplates, parse as parseBraceml } from '@braceml/core';
+
+export interface ReactConvertOptions {
+  /** `.tsx` files are read as TypeScript */
+  filename: string;
+  indent?: string;
+}
+
+export interface ReactConversion {
+  /** the file with each converted tree as a braceml`…` template */
+  code: string;
+  /** how many JSX trees were converted */
+  converted: number;
+  /** how many `a && <x/>` became `if`, which no longer renders a falsy number such as 0 */
+  ands: number;
+  /** the trees left as JSX, and why */
+  left: { offset: number; reason: string }[];
+}
+
+type N = any;
+
+const RUNTIME = '@braceml/react';
+
+/** event props whose lower-case name BraceML turns back into this one, besides `onClick` and other single words */
+const EVENTS = new Map(
+  [
+    'onAnimationEnd', 'onContextMenu', 'onDragEnd', 'onDragEnter', 'onDragLeave', 'onDragOver', 'onDragStart', 'onKeyDown',
+    'onKeyPress', 'onKeyUp', 'onMouseDown', 'onMouseEnter', 'onMouseLeave', 'onMouseMove', 'onMouseOut', 'onMouseOver',
+    'onMouseUp', 'onPointerDown', 'onPointerEnter', 'onPointerLeave', 'onPointerMove', 'onPointerUp', 'onTouchEnd',
+    'onTouchMove', 'onTouchStart', 'onTransitionEnd',
+  ].map((name) => [name, name.toLowerCase()]),
+);
+EVENTS.set('onDoubleClick', 'ondblclick');
+
+/** A piece of JSX that BraceML can't express. */
+class Unsupported extends Error {
+  constructor(
+    message: string,
+    readonly offset: number,
+  ) {
+    super(message);
+  }
+}
+
+function parseModule(code: string, filename: string): N {
+  const plugins: ('jsx' | 'typescript')[] = /\.tsx$/.test(filename) ? ['jsx', 'typescript'] : ['jsx'];
+  return parseJs(code, { sourceType: 'module', plugins }).program;
+}
+
+const isNode = (value: unknown): value is N => typeof value === 'object' && value !== null && typeof (value as N).type === 'string';
+
+function children(node: N): N[] {
+  return Object.entries(node)
+    .filter(([key]) => key !== 'loc' && key !== 'extra' && !key.endsWith('Comments'))
+    .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
+    .filter(isNode);
+}
+
+const isJsx = (node: N) => node.type === 'JSXElement' || node.type === 'JSXFragment';
+const hasJsx = (node: N): boolean => isJsx(node) || children(node).some(hasJsx);
+
+/** The text JSX renders for a text between tags: lines are trimmed, and empty ones dropped. */
+export function cookJsxText(raw: string): string {
+  const lines = raw.split(/\r\n|\n|\r/);
+  const last = lines.reduce((found, line, i) => (/[^ \t]/.test(line) ? i : found), 0);
+  return lines
+    .map((line, i) => {
+      let text = line.replace(/\t/g, ' ');
+      if (i > 0) text = text.replace(/^ +/, '');
+      if (i < lines.length - 1) text = text.replace(/ +$/, '');
+      return text && i !== last ? `${text} ` : text;
+    })
+    .join('');
+}
+
+function quoteText(body: string): string {
+  if (!body.includes("'")) return `'${body}'`;
+  if (!body.includes('"')) return `"${body}"`;
+  return `'${body.replace(/'/g, "\\'")}'`;
+}
+
+/** BraceML reads `\\` as one backslash, in the text of a template and in its expressions */
+const escapeBackslashes = (text: string) => text.replace(/\\/g, '\\\\');
+
+const indent = (lines: string[]) => lines.map((line) => `  ${line}`);
+
+/** a piece of a run of text: literal text as it is written in a template, or an expression */
+type Part = { text: string } | { expression: string };
+
+/** One JSX tree as lines of BraceML. */
+class Converter {
+  ands = 0;
+
+  constructor(private readonly src: string) {}
+
+  private fail(message: string, node: N): never {
+    throw new Unsupported(message, node.start);
+  }
+
+  private slice(node: N): string {
+    return this.src.slice(node.start, node.end);
+  }
+
+  /** an expression for a text or a block header, which are on one line */
+  private oneLine(node: N): string {
+    const text = this.slice(node);
+    let out = '';
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (c === '"' || c === "'" || c === '`') {
+        let j = i + 1;
+        while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
+        const literal = text.slice(i, j + 1);
+        if (literal.includes('\n')) this.fail('A string over several lines is not supported there', node);
+        out += literal;
+        i = j;
+      } else if (c === '/' && text[i + 1] === '/') {
+        this.fail('A line comment inside an expression is not supported there', node);
+      } else if (c === '\n' || c === '\r' || c === '\t') {
+        while (/\s/.test(text[i + 1] ?? 'x')) i++;
+        out = out.trimEnd();
+        // a method chain written over lines stays one chain: `users.filter(…)`
+        if (!/^(\?\.|\.[^.\d]|\))/.test(text.slice(i + 1)) && !out.endsWith('(')) out += ' ';
+      } else {
+        out += c;
+      }
+    }
+    return out.trim();
+  }
+
+  /** an element or a fragment as the lines of the nodes it is */
+  tree(node: N): string[] {
+    if (node.type === 'JSXFragment') return this.siblings(node.children);
+    const name = this.name(node.openingElement.name);
+    if (name === 'Fragment' || name === 'React.Fragment') {
+      const key = node.openingElement.attributes[0];
+      if (!key) return this.siblings(node.children);
+      if (node.openingElement.attributes.length > 1 || key.name?.name !== 'key' || key.value?.type !== 'JSXExpressionContainer') {
+        this.fail('A Fragment with these attributes is not supported', node);
+      }
+      return [`key ${this.oneLine(key.value.expression)} {`, ...indent(this.siblings(node.children)), '}'];
+    }
+    return this.element(node, name, node.openingElement.attributes);
+  }
+
+  private name(node: N): string {
+    if (node.type === 'JSXIdentifier') return node.name;
+    if (node.type === 'JSXMemberExpression') return `${this.name(node.object)}.${this.name(node.property)}`;
+    return this.fail(`The element '<${this.slice(node)}>' is not supported`, node);
+  }
+
+  private element(node: N, name: string, attributes: N[]): string[] {
+    if (name.includes('.') && !name.split('.').every((part) => /^[A-Z]/.test(part))) {
+      this.fail(`BraceML reads '${name}' as a tag with a class. Give the component an upper-case name`, node);
+    }
+    // BraceML takes their text as written, which JSX can't say without a string expression
+    if ((name === 'script' || name === 'style') && node.children.length) this.fail(`The text of <${name}> is not converted`, node);
+    const component = /^[A-Z]/.test(name);
+    let spread = false;
+    const parts = attributes.map((a) => {
+      if (a.type === 'JSXSpreadAttribute') {
+        spread = true;
+        return `{...${this.slice(a.argument)}}`;
+      }
+      return this.attribute(a, component, spread);
+    });
+    const grouped = parts.some((p) => p.includes('\n'));
+    const head = grouped ? [`${name}(`, ...indent(parts), ')'] : [[name, ...parts].join(' ')];
+
+    const body = this.siblings(node.children);
+    const last = head.length - 1;
+    if (body.length === 0) return head;
+    if (body.length === 1 && /^['"]/.test(body[0])) return [...head.slice(0, last), `${head[last]} ${body[0]}`];
+    return [...head.slice(0, last), `${head[last]} {`, ...indent(body), '}'];
+  }
+
+  private attribute(a: N, component: boolean, afterSpread: boolean): string {
+    const written: string = a.name.type === 'JSXNamespacedName' ? this.slice(a.name) : a.name.name;
+    const value = a.value;
+    let name = written;
+    if (!component) {
+      if (written === 'htmlFor') name = 'for';
+      else if (EVENTS.has(written)) name = EVENTS.get(written)!;
+      else if (/^on[A-Z][a-z]+$/.test(written)) name = written.toLowerCase();
+      // `class` is printed before the other attributes, so after a spread it would lose to it; an
+      // expression in `class` goes through cx(), and an empty one is dropped
+      else if (written === 'className' && !afterSpread && value?.type === 'StringLiteral' && value.value && !value.value.includes('{')) name = 'class';
+    }
+    if (!value) return name;
+    if (value.type === 'StringLiteral') {
+      const inner = this.src.slice(value.start + 1, value.end - 1);
+      // a `{` in a quoted value would be an expression, and a line break would be re-indented
+      if (inner.includes('{') || inner.includes('\n')) return `${name}={${JSON.stringify(value.value)}}`;
+      const quote = inner.includes('"') ? "'" : '"';
+      return `${name}=${quote}${escapeBackslashes(inner)}${quote}`;
+    }
+    if (value.type === 'JSXExpressionContainer') return `${name}={${this.slice(value.expression)}}`;
+    return this.fail(`The value of '${written}' is not supported`, a);
+  }
+
+  /** the children of an element: runs of text and expressions are one quoted text each */
+  private siblings(nodes: N[]): string[] {
+    const out: string[] = [];
+    let run: Part[] = [];
+    const flush = () => {
+      const text = this.textLine(run);
+      if (text) out.push(text);
+      run = [];
+    };
+    for (const node of nodes) {
+      if (node.type === 'JSXText') {
+        const text = cookJsxText(node.extra?.raw ?? this.slice(node));
+        if (text) run.push({ text });
+      } else if (node.type === 'JSXExpressionContainer' && node.expression.type !== 'JSXEmptyExpression' && !hasJsx(node.expression)) {
+        const e = node.expression;
+        // `{' '}` and the like are text; a string with these characters means something else as text
+        if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) run.push({ text: e.value });
+        else run.push({ expression: this.oneLine(e) });
+      } else {
+        flush();
+        if (node.type === 'JSXExpressionContainer') out.push(...this.expression(node));
+        else if (isJsx(node)) out.push(...this.tree(node));
+        else this.fail(`'${node.type}' is not supported`, node);
+      }
+    }
+    flush();
+    return out;
+  }
+
+  private textLine(parts: Part[]): string {
+    if (parts.length === 0) return '';
+    // BraceML keeps one plain space at each end of a text; more, or other spaces, are an expression
+    const edge = (index: number, pattern: RegExp, start: boolean) => {
+      const part = parts[index];
+      if (!part || !('text' in part)) return;
+      const space = pattern.exec(part.text)?.[0];
+      if (!space || space === ' ') return;
+      const rest = start ? part.text.slice(space.length) : part.text.slice(0, -space.length);
+      const expression: Part = { expression: JSON.stringify(space) };
+      parts.splice(index, 1, ...(start ? [expression, { text: rest }] : [{ text: rest }, expression]));
+    };
+    edge(0, /^\s+/, true);
+    edge(parts.length - 1, /\s+$/, false);
+    const body = parts.map((p) => ('text' in p ? escapeBackslashes(p.text) : `{${escapeBackslashes(p.expression)}}`)).join('');
+    return body ? quoteText(body) : '';
+  }
+
+  /** a `{…}` child that holds JSX, or only a comment */
+  private expression(container: N): string[] {
+    const e = container.expression;
+    if (e.type === 'JSXEmptyExpression') {
+      const comment = this.src.slice(container.start + 1, container.end - 1).trim();
+      if (!comment) return [];
+      const text = comment.replace(/^\/\*|\*\/$/g, '').replace(/^\/\//, '').trim();
+      if (text.includes('*/')) this.fail('This comment is not supported', container);
+      return [`/* ${text} */`];
+    }
+    return this.block(e) ?? this.fail("JSX inside '{…}' that BraceML can't express", container);
+  }
+
+  /** `&&`, `? :` and `.map` over JSX as blocks, or null for anything else */
+  private block(e: N): string[] | null {
+    if (e.type === 'LogicalExpression' && e.operator === '&&' && !hasJsx(e.left)) {
+      const body = this.branch(e.right);
+      if (!body) return null;
+      this.ands++;
+      return [`if ${this.oneLine(e.left)} {`, ...indent(body), '}'];
+    }
+    if (e.type === 'ConditionalExpression' && !hasJsx(e.test)) {
+      const out: string[] = [];
+      let current = e;
+      for (let first = true; ; first = false) {
+        const body = this.branch(current.consequent);
+        if (!body) return null;
+        out.push(`${first ? '' : '} else '}if ${this.oneLine(current.test)} {`, ...indent(body));
+        const alternate = current.alternate;
+        if (alternate.type === 'NullLiteral') break;
+        if (alternate.type === 'ConditionalExpression' && hasJsx(alternate) && !hasJsx(alternate.test)) {
+          current = alternate;
+          continue;
+        }
+        const otherwise = this.branch(alternate);
+        if (!otherwise) return null;
+        out.push('} else {', ...indent(otherwise));
+        break;
+      }
+      return [...out, '}'];
+    }
+    return this.each(e);
+  }
+
+  /** what one side of a condition renders */
+  private branch(e: N): string[] | null {
+    if (isJsx(e)) return this.tree(e);
+    if (e.type === 'NullLiteral') return [];
+    if (hasJsx(e)) return this.block(e);
+    if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) return [this.textLine([{ text: e.value }])];
+    return [this.textLine([{ expression: this.oneLine(e) }])];
+  }
+
+  private each(e: N): string[] | null {
+    const call = e.type === 'CallExpression' || e.type === 'OptionalCallExpression' ? e : null;
+    const callee = call?.callee;
+    if (!callee || (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression')) return null;
+    if (callee.computed || callee.property.name !== 'map' || call.arguments.length !== 1 || hasJsx(callee.object)) return null;
+    const fn = call.arguments[0];
+    if (fn.type !== 'ArrowFunctionExpression' || fn.async || fn.params.length < 1 || fn.params.length > 2) return null;
+    if (fn.returnType || fn.typeParameters || !isJsx(fn.body)) return null;
+    const [item, index] = fn.params;
+    if (index && index.type !== 'Identifier') return null;
+
+    const body = fn.body;
+    const opening = body.openingElement;
+    const key = opening?.attributes.find((a: N) => a.type === 'JSXAttribute' && a.name.name === 'key');
+    if (key?.value?.type !== 'JSXExpressionContainer') this.fail('A list item needs a key={…} to become each', body);
+    const name = this.name(opening.name);
+    const rest = opening.attributes.filter((a: N) => a !== key);
+    const fragment = name === 'Fragment' || name === 'React.Fragment';
+    // a keyed Fragment is what each prints around several nodes
+    if (fragment && (rest.length || body.children.filter((c: N) => c.type !== 'JSXText' || cookJsxText(c.value)).length < 2)) return null;
+    // a key after a spread would override it, which the printed order would change
+    if (opening.attributes.slice(0, opening.attributes.indexOf(key)).some((a: N) => a.type === 'JSXSpreadAttribute')) return null;
+
+    let head = `each ${this.oneLine(callee.object)} as ${this.oneLine(item)}`;
+    if (index) head += `, ${this.oneLine(index)}`;
+    head += ` (${this.oneLine(key.value.expression)})`;
+    const inner = fragment ? this.siblings(body.children) : this.element(body, name, rest);
+    return [`${head} {`, ...indent(inner), '}'];
+  }
+}
+
+/** the outermost JSX of a module */
+function jsxRoots(node: N, out: N[] = []): N[] {
+  if (isJsx(node)) out.push(node);
+  else for (const child of children(node)) jsxRoots(child, out);
+  return out;
+}
+
+/** the range a tree is replaced in: with its parentheses, when only space is between them */
+function replacedRange(source: string, node: N): [number, number] {
+  const open = node.extra?.parenStart;
+  if (open === undefined || source.slice(open + 1, node.start).trim()) return [node.start, node.end];
+  const close = /^\s*\)/.exec(source.slice(node.end));
+  return close ? [open, node.end + close[0].length] : [node.start, node.end];
+}
+
+/**
+ * Converts the JSX of a .jsx or .tsx file to braceml`…` templates. A tree that holds something
+ * BraceML can't express stays JSX and is listed. Returns null when the file has no JSX or already
+ * uses BraceML. The caller should compile the result and compare it with `sameReactCode`.
+ */
+export function reactToBraceml(source: string, options: ReactConvertOptions): ReactConversion | null {
+  const input = source.replace(/\r\n/g, '\n');
+  const program = parseModule(input, options.filename);
+  const imports = program.body.filter((n: N) => n.type === 'ImportDeclaration');
+  if (imports.some((n: N) => n.source.value === RUNTIME && n.specifiers.some((s: N) => s.imported?.name === 'braceml'))) return null;
+  const roots = jsxRoots(program);
+  if (roots.length === 0) return null;
+
+  const result: ReactConversion = { code: input, converted: 0, ands: 0, left: [] };
+  const replacements: { range: [number, number]; text: string }[] = [];
+  for (const root of roots) {
+    const converter = new Converter(input);
+    try {
+      const body = converter.tree(root).join('\n');
+      if (!body.trim()) throw new Unsupported('An empty fragment has nothing to write', root.start);
+      try {
+        parseBraceml(body);
+      } catch (error) {
+        throw new Unsupported((error as Error).message.split('\n')[0].replace(/^.*?\d+:\d+:\s*/, ''), root.start);
+      }
+      // the template is in a template literal, which needs these escaped
+      const escaped = body.replace(/[`\\]|\$\{/g, (m) => `\\${m}`);
+      replacements.push({ range: replacedRange(input, root), text: `braceml\`\n${escaped}\n\`` });
+      result.converted++;
+      result.ands += converter.ands;
+    } catch (error) {
+      if (!(error instanceof Unsupported)) throw error;
+      result.left.push({ offset: error.offset, reason: error.message });
+    }
+  }
+  if (result.converted === 0) return result;
+
+  let code = input;
+  for (const { range, text } of replacements.reverse()) code = code.slice(0, range[0]) + text + code.slice(range[1]);
+  // after the imports, or after directives such as 'use client'
+  const after = (imports.at(-1) ?? program.directives.at(-1))?.end ?? 0;
+  const line = `import { braceml } from '${RUNTIME}';`;
+  code = after ? `${code.slice(0, after)}\n${line}${code.slice(after)}` : `${line}\n${code}`;
+  code = formatTemplates(code, 'jsx', { indent: options.indent });
+  result.code = source.includes('\r\n') ? code.replace(/\n/g, '\r\n') : code;
+  return result;
+}
+
+const POSITION_KEYS = new Set(['start', 'end', 'loc', 'range', 'extra', 'comments', 'leadingComments', 'trailingComments', 'innerComments']);
+const FRAGMENTS = new Set(['', 'Fragment', 'React.Fragment', '__BraceML_Fragment']);
+
+function jsxName(node: N): string {
+  if (node.type === 'JSXMemberExpression') return `${jsxName(node.object)}.${jsxName(node.property)}`;
+  if (node.type === 'JSXNamespacedName') return `${node.namespace.name}:${node.name.name}`;
+  return node.name;
+}
+
+function normalizeAttributes(attributes: N[]): unknown[] {
+  const out: unknown[] = [];
+  let run: { name: string; value: unknown }[] = [];
+  const flush = () => {
+    out.push(...run.sort((a, b) => a.name.localeCompare(b.name)));
+    run = [];
+  };
+  for (const a of attributes) {
+    if (a.type === 'JSXSpreadAttribute') {
+      flush();
+      out.push({ spread: normalize(a.argument) });
+      continue;
+    }
+    let value = a.value;
+    if (value?.type === 'JSXExpressionContainer') value = value.expression;
+    run.push({ name: jsxName(a.name), value: value === null ? true : value.type === 'StringLiteral' ? value.value : normalize(value) });
+  }
+  flush();
+  return out;
+}
+
+/** JSX children: text as React renders it, with fragments that have no key left out */
+function normalizeChildren(nodes: N[]): unknown[] {
+  const out: unknown[] = [];
+  const add = (item: any) => {
+    const previous = out.at(-1) as { T?: string } | undefined;
+    if (item.T !== undefined && previous?.T !== undefined) previous.T += item.T;
+    else if (item.T !== '') out.push(item);
+  };
+  for (const node of nodes) {
+    if (node.type === 'JSXText') add({ T: cookJsxText(node.value) });
+    else if (node.type === 'JSXExpressionContainer') {
+      if (node.expression.type === 'JSXEmptyExpression') continue;
+      if (node.expression.type === 'StringLiteral') add({ T: node.expression.value });
+      else add({ E: normalize(node.expression) });
+    } else {
+      const child = normalizeJsx(node);
+      if (child.J === '' && child.attributes.length === 0) child.children.forEach(add);
+      else add(child);
+    }
+  }
+  return out;
+}
+
+function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: any[] } {
+  const opening = node.openingElement;
+  const name = opening ? jsxName(opening.name) : '';
+  return {
+    J: FRAGMENTS.has(name) ? '' : name,
+    attributes: opening ? normalizeAttributes(opening.attributes) : [],
+    children: normalizeChildren(node.children),
+  };
+}
+
+/** one side of a condition: a string is text, and a fragment around one node is that node */
+function normalizeBranch(node: N): unknown {
+  if (node.type === 'NullLiteral') return null;
+  if (node.type === 'StringLiteral') return { T: node.value };
+  if (!isJsx(node)) return normalize(node);
+  const jsx = normalizeJsx(node);
+  if (jsx.J !== '' || jsx.attributes.length) return jsx;
+  if (jsx.children.length === 0) return null;
+  if (jsx.children.length > 1) return jsx;
+  const [only] = jsx.children;
+  return only.E !== undefined ? only.E : only;
+}
+
+function normalize(value: N): unknown {
+  if (Array.isArray(value)) return value.map(normalize);
+  if (value === null || typeof value !== 'object') return value;
+  if (isJsx(value)) return normalizeBranch(value);
+  // `a && <x/>` and `a ? <x/> : null` are the same condition
+  if (value.type === 'LogicalExpression' && value.operator === '&&' && hasJsx(value.right)) {
+    return { If: normalize(value.left), then: normalizeBranch(value.right), else: null };
+  }
+  if (value.type === 'ConditionalExpression' && hasJsx(value)) {
+    return { If: normalize(value.test), then: normalizeBranch(value.consequent), else: normalizeBranch(value.alternate) };
+  }
+  const map = mapCall(value);
+  if (map) return { Map: normalize(map[0]), fn: normalize(map[1]) };
+  const out: Record<string, unknown> = {};
+  for (const [key, v] of Object.entries(value)) if (!POSITION_KEYS.has(key)) out[key] = normalize(v as N);
+  return out;
+}
+
+/** `xs.map(f)`, or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */
+function mapCall(node: N): [N, N] | null {
+  if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return null;
+  const callee = node.callee;
+  if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return null;
+  const [first, second] = node.arguments;
+  if (callee.object.name === 'Array' && callee.property.name === 'from' && second && hasJsx(second)) {
+    const empty = first.type === 'LogicalExpression' && first.operator === '??' && first.right.type === 'ArrayExpression' && !first.right.elements.length;
+    return [empty ? first.left : first, second];
+  }
+  if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) return [callee.object, first];
+  return null;
+}
+
+function normalizeModule(code: string, filename: string): unknown {
+  const program = parseModule(code, filename);
+  // the tag and the helpers a compiled template imports
+  program.body = program.body.filter((node: N) => {
+    if (node.type === 'EmptyStatement') return false;
+    if (node.type !== 'ImportDeclaration' || !node.specifiers.length) return true;
+    node.specifiers = node.specifiers.filter(
+      (s: N) => !s.local.name.startsWith('__BraceML_') && !(node.source.value === RUNTIME && s.imported?.name === 'braceml'),
+    );
+    return node.specifiers.length > 0;
+  });
+  return normalize(program);
+}
+
+/**
+ * True when two modules differ only in ways that render the same: layout and quotes, the order of
+ * attributes, `&&` against `? : null`, `.map` against `Array.from`, and fragments without a key.
+ */
+export function sameReactCode(a: string, b: string, filename: string): boolean {
+  return JSON.stringify(normalizeModule(a, filename)) === JSON.stringify(normalizeModule(b, filename));
+}

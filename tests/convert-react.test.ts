@@ -1,0 +1,213 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
+import * as React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { reactToBraceml, sameReactCode } from '../packages/convert/src/react.js';
+import { transformBraceML } from '../packages/react/src/vite.js';
+
+/** converts, compiles back, and says whether the code is equivalent */
+function roundTrip(source: string, filename = 'App.jsx') {
+  const result = reactToBraceml(source, { filename })!;
+  const back = result.converted ? transformBraceML(result.code, filename)!.code : source;
+  return { ...result, back, same: sameReactCode(source, back, filename) };
+}
+
+const component = (jsx: string) => `export default function App({ items, name, on, count, props }) {\n  return (\n    ${jsx}\n  );\n}\n`;
+
+/** the template of a converted component, without the indentation it has in the file */
+function template(jsx: string): string {
+  const { code, same, left } = roundTrip(component(jsx));
+  expect(left).toEqual([]);
+  expect(same).toBe(true);
+  const body = /braceml`\n([\s\S]*?)\n *`/.exec(code)![1].split('\n');
+  const indent = body[0].length - body[0].trimStart().length;
+  return body.map((line) => line.slice(indent)).join('\n');
+}
+
+describe('reactToBraceml', () => {
+  it('converts elements, text and expressions, and imports the tag', () => {
+    const { code, same } = roundTrip(component('<div className="card"><h1>Hi {name}</h1><input type="text" disabled /></div>'));
+    expect(same).toBe(true);
+    expect(code).toContain("import { braceml } from '@braceml/react';");
+    expect(code).toContain('return braceml`');
+    expect(code).toContain('div class="card" {');
+    expect(code).toContain("h1 'Hi {name}'");
+    expect(code).toContain('input type="text" disabled');
+  });
+
+  it('writes class, for and event names as BraceML does, where they compile back', () => {
+    expect(template('<label htmlFor="a" onClick={on} onKeyDown={on} onDoubleClick={on} onClickCapture={on}>x</label>')).toBe(
+      "label for=\"a\" onclick={on} onkeydown={on} ondblclick={on} onClickCapture={on} 'x'",
+    );
+  });
+
+  it('keeps className where class would mean something else', () => {
+    expect(template('<div className={name}>x</div>')).toBe("div className={name} 'x'");
+    expect(template('<div {...props} className="a">x</div>')).toBe('div {...props} className="a" \'x\'');
+    expect(template('<Card className="a" onClick={on} />')).toBe('Card className="a" onClick={on}');
+  });
+
+  it('turns && and ternaries into if, and counts the && ones', () => {
+    const { code, ands, same } = roundTrip(component('<ul>{on && <li>a</li>}{count ? <li>b</li> : count === 0 ? <li>c</li> : <li>d</li>}</ul>'));
+    expect(same).toBe(true);
+    expect(ands).toBe(1);
+    expect(code).toContain('if on {');
+    expect(code).toContain('} else if count === 0 {');
+    expect(code).toContain('} else {');
+  });
+
+  it('turns a keyed map into each', () => {
+    expect(template('<ul>{items.map((item, i) => <li key={item.id}>{i}: {item.name}</li>)}</ul>')).toBe(
+      "ul {\n  each items as item, i (item.id) {\n    li '{i}: {item.name}'\n  }\n}",
+    );
+  });
+
+  it('joins a chain written over several lines without spaces', () => {
+    expect(template('<ul>{items\n  .filter(\n    Boolean\n  )\n  .map((x) => <li key={x}>{x}</li>)}</ul>')).toContain('each items.filter(Boolean) as x (x) {');
+  });
+
+  it('keeps the spaces JSX keeps', () => {
+    for (const jsx of ['<p><b>a</b> <i>b</i></p>', '<label><input /> Name</label>', '<p>a{" "}<b>b</b></p>', '<p>  two  <b>b</b></p>', '<p>\n      one\n      two\n      <b>b</b>\n    </p>']) {
+      template(jsx);
+    }
+  });
+
+  it('copies entities, quotes, backslashes and backticks', () => {
+    for (const jsx of ['<p>&lt;a&gt; &amp; &#123;b&#125;</p>', '<p>Don\'t say "no"</p>', "<p>C:\\temp {name.split('\\n')}</p>", '<p title={`a ${name}`}>`x` {`${count}`}</p>', '<a href="/u/{id}" title="{x}">y</a>']) {
+      template(jsx);
+    }
+  });
+
+  it('keeps comments, spreads, member components and fragments', () => {
+    template('<Tabs.Root {...props}>{/* a note */}<Tabs.Item key="a" icon={<b>i</b>} /></Tabs.Root>');
+    expect(template('<>\n      <h1>a</h1>\n      <p>b</p>\n    </>')).toBe("h1 'a'\np 'b'");
+  });
+
+  it('converts TypeScript files', () => {
+    const source = "export const List = ({ items }: { items: Item[] }) => <ul>{items.map((item: Item) => <li key={item.id}>{(item.name as string).trim()}</li>)}</ul>;\n";
+    const { same, converted } = roundTrip(source, 'List.tsx');
+    expect(converted).toBe(1);
+    expect(same).toBe(true);
+  });
+
+  it('leaves the JSX it cannot express, with its place and the reason', () => {
+    const source = [
+      'export const A = ({ xs }) => <ul>{xs.map((x) => { const y = x * 2; return <li key={x}>{y}</li>; })}</ul>;',
+      'export const B = () => <p>fine</p>;',
+      'export const C = ({ xs }) => <ul>{xs.map((x) => <li>{x}</li>)}</ul>;',
+      'export const D = () => <motion.div />;',
+      '',
+    ].join('\n');
+    const { converted, left, code, same } = roundTrip(source);
+    expect(converted).toBe(1);
+    expect(same).toBe(true);
+    expect(left.map((l) => source.slice(0, l.offset).split('\n').length)).toEqual([1, 3, 4]);
+    expect(left[0].reason).toContain('JSX inside');
+    expect(left[1].reason).toContain('key');
+    expect(left[2].reason).toContain('motion.div');
+    expect(code).toContain('<motion.div />');
+  });
+
+  it('returns null for a file with no JSX, or one that is BraceML already', () => {
+    expect(reactToBraceml('export const a = 1;\n', { filename: 'a.jsx' })).toBeNull();
+    expect(reactToBraceml("import { braceml } from '@braceml/react';\nexport const A = () => <p />;\n", { filename: 'a.jsx' })).toBeNull();
+  });
+});
+
+describe('the migrated component renders what the original did', () => {
+  /** the default export of a module that imports only from react and @braceml/react */
+  function load(code: string): (props: object) => React.ReactElement {
+    const js = transformSync(code, { loader: 'jsx', format: 'cjs', jsx: 'transform' }).code;
+    const module = { exports: {} as { default: (props: object) => React.ReactElement } };
+    new Function('module', 'exports', 'require', 'React', js)(module, module.exports, () => React, React);
+    return module.exports.default;
+  }
+
+  it('with lists, conditions, fragments and spaces', () => {
+    const source = [
+      "import { Fragment } from 'react';",
+      'export default function List({ users, title }) {',
+      '  return (',
+      '    <div className="users">',
+      '      <h2>',
+      '        {title} <span> ({users.length}) </span> &amp; more',
+      '      </h2>',
+      '      <ul>',
+      '        {users',
+      '          .filter((u) => u.name)',
+      '          .map((u) => (',
+      '            <li key={u.id}>',
+      '              <b>{u.name}</b>{" "}',
+      '              {u.admin && <em>admin</em>}',
+      '              {u.tags.length ? <small>{u.tags.join()}</small> : "none"}',
+      '            </li>',
+      '          ))}',
+      '      </ul>',
+      '      <dl>',
+      '        {users.map(({ id, name }) => (',
+      '          <Fragment key={id}>',
+      '            <dt>{id}</dt>',
+      '            <dd>{name}</dd>',
+      '          </Fragment>',
+      '        ))}',
+      '      </dl>',
+      '    </div>',
+      '  );',
+      '}',
+      '',
+    ].join('\n');
+    const { code, back, same } = roundTrip(source);
+    expect(code).toContain('braceml`');
+    expect(same).toBe(true);
+    const props = { title: 'Team', users: [{ id: 'a', name: 'Ann', admin: true, tags: [] }, { id: 'b', name: 'Bo', tags: ['x', 'y'] }] };
+    expect(renderToStaticMarkup(React.createElement(load(back), props))).toBe(renderToStaticMarkup(React.createElement(load(source), props)));
+  });
+});
+
+describe('sameReactCode', () => {
+  const same = (a: string, b: string) => sameReactCode(a, b, 'a.jsx');
+
+  it('ignores what renders the same', () => {
+    expect(same('x = a && <p/>', 'x = a ? <p></p> : null')).toBe(true);
+    expect(same('x = xs.map((x) => <p key={x}/>)', 'x = Array.from(xs ?? [], (x) => <p key={x} />)')).toBe(true);
+    expect(same('x = <p id="a" title={"t"}>{" "}b</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
+  });
+
+  it('tells the rest apart', () => {
+    expect(same('x = <p>a</p>', 'x = <p>b</p>')).toBe(false);
+    expect(same('x = <p title="a"/>', 'x = <p title="b"/>')).toBe(false);
+    expect(same('x = <p><b/></p>', 'x = <p></p>')).toBe(false);
+    expect(same('x = <p> a</p>', 'x = <p>a</p>')).toBe(false);
+    expect(same('x = <p {...y} id="a"/>', 'x = <p id="a" {...y}/>')).toBe(false);
+    expect(same('x = a || <p/>', 'x = a ? <p/> : null')).toBe(false);
+  });
+});
+
+describe('the fixtures as a corpus', () => {
+  it('converts each expected.react, and what converts compiles back to the same code', () => {
+    const root = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+    const failures: string[] = [];
+    let converted = 0;
+    for (const name of readdirSync(root)) {
+      const file = join(root, name, 'expected.react');
+      if (!existsSync(file)) continue;
+      const lines = readFileSync(file, 'utf8').split('\n');
+      const imports = lines.filter((l) => l.startsWith('import '));
+      const expression = lines.filter((l) => !l.startsWith('import ')).join('\n').trim();
+      const source = `${imports.join('\n')}\nexport default function C() {\n  return (\n${expression}\n  );\n}\n`;
+      try {
+        const result = roundTrip(source, 'C.tsx');
+        if (!result?.converted) continue;
+        converted++;
+        if (!result.same) failures.push(`${name}: differs`);
+      } catch (error) {
+        failures.push(`${name}: ${(error as Error).message.split('\n')[0]}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(converted).toBeGreaterThan(20);
+  });
+});

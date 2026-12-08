@@ -15,6 +15,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli, convert: `braceml migrate` converts React projects. Each JSX tree in a `.jsx` or `.tsx` file becomes a
+  `braceml` template when it compiles back to equivalent code; others stay JSX and are listed with the reason.
+  `@braceml/convert/react` exports `reactToBraceml` and `sameReactCode` (roadmap 6).
 - cli: `braceml check` works in React projects. It runs the project's `tsc` on a copy with the templates compiled
   and reports each error in the template. `--unused` also reports unused names, counting what templates use.
 - cli: `braceml copy-jsx <dir> [-o dir]` copies a folder with its React templates compiled to JSX, for message
@@ -33,6 +36,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: the Vite plugin keeps `'use client'` and other directives first when a template needs a helper import,
+  which used to go above them and turn them off.
 - cli: `braceml check` prints `tsc` mistakes that have no file, such as a wrong option, and runs a project with
   `references` correctly under `tsc`.
 - react: `${…}` in a template is a `BraceMLError`, with its column, like other template errors.

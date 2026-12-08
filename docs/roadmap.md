@@ -277,7 +277,7 @@ smaller change. Skipping the quotes is friendlier, but it changes how existing t
 listed dotted names as supported. Now an upper-case tag followed by `.Upper` is a member
 component (spec 2.1 Selector), and a class on a component can't start upper-case.
 
-## 6. Migrating a project: `braceml migrate`. Svelte is done
+## 6. Migrating a project: `braceml migrate`. Svelte and React are done
 
 `braceml convert page.html` converts one plain HTML file and prints it. Svelte, Vue,
 Angular and JSX syntax in it stays as text, so nobody can move an existing app to BraceML
@@ -321,6 +321,9 @@ React is the hardest part: JSX is an expression inside JavaScript, not a templat
 a JSX tree only when every `{…}` in it maps to BraceML: `cond && <x/>` and `c ? <a/> : <b/>`
 become `if`, `xs.map((x) => <li key={x.id}/>)` becomes `each xs as x (x.id)`, and anything
 else (a `.map` with a block body, JSX stored in variables) keeps that subtree as JSX.
+
+In React, a tree that holds something else stays JSX as a whole, because a template can't hold
+JSX as a child. Vue and Angular are not converted yet.
 
 Order: Svelte first (one parser, the main target), then Vue and Angular, then React.
 `htmlToBraceml` stays the html path; the framework converters go in `@braceml/convert`
@@ -1100,9 +1103,9 @@ whitespace aside.
 ## 25. React trial migrations
 
 Two large React apps to build and test the React part of section 6 on, each migrated in a
-private fork. `braceml migrate` reads Svelte only so far. Both apps use Vite, which the React
+private fork. Both apps use Vite, which the React
 plugin needs. The versions and file counts are as of December 2026; the counts are `.tsx`
-files without tests and stories.
+files without tests and stories. The converter is built; the trials (25.2, 25.3) are not done.
 
 ### 25.1 Before the converter. Done
 

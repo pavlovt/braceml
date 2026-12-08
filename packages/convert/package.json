@@ -40,10 +40,15 @@
     "./svelte": {
       "types": "./dist/svelte.d.ts",
       "import": "./dist/svelte.js"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.js"
     }
   },
   "sideEffects": false,
   "dependencies": {
+    "@babel/parser": "^7.26.0",
     "@braceml/core": "workspace:^",
     "parse5": "^7.2.0"
   },

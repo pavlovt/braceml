@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelteFile } from '@braceml/svelte';
 import { findProjectRoot, projectKind } from './check.js';
 
@@ -15,17 +16,23 @@ export interface MigrateResult {
   /** files left as they were, and why */
   left: { file: string; reason: string }[];
   skipped: number;
+  /** React: how many `a && <x/>` became `if`, which no longer renders a falsy number */
+  ands: number;
 }
 
-/** The files `braceml migrate` reads, relative to nothing: absolute paths, sorted. */
-function svelteFiles(dir: string): string[] {
+/** tests and stories keep their JSX: their runners may not run the Vite plugin */
+const SOURCES = { svelte: /\.svelte$/, react: /(?<!\.(test|spec|stories))\.[jt]sx$/ };
+
+/** The files `braceml migrate` reads: absolute paths, sorted. */
+function sourceFiles(dir: string, files: RegExp): string[] {
   return readdirSync(dir, { withFileTypes: true })
     .flatMap((entry) => {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
-        return ['node_modules', 'build', 'dist'].includes(entry.name) || entry.name.startsWith('.') ? [] : svelteFiles(path);
+        const skip = ['node_modules', 'build', 'dist', '__tests__'].includes(entry.name) || entry.name.startsWith('.');
+        return skip ? [] : sourceFiles(path, files);
       }
-      return entry.name.endsWith('.svelte') ? [path] : [];
+      return files.test(entry.name) ? [path] : [];
     })
     .sort();
 }
@@ -38,54 +45,26 @@ function dirtyTree(root: string): boolean | null {
 }
 
 /**
- * Converts the Svelte templates under `dir` to BraceML, in place. A file is written only when
- * the BraceML compiles back to the markup it came from; any other file is left alone and listed.
+ * Converts the Svelte or React templates under `dir` to BraceML, in place. A file is written only
+ * when the BraceML compiles back to the code it came from; any other file is left alone and listed.
  */
 export async function migrate(dir: string, options: MigrateOptions = {}): Promise<MigrateResult> {
   const log = options.log ?? (() => {});
   const root = findProjectRoot(dir);
-  if (!root || projectKind(root) !== 'svelte') {
-    throw new Error(`No Svelte project (svelte.config.js, or a package.json that depends on svelte) found in '${dir}' or above it. braceml migrate reads Svelte projects only so far.`);
+  const kind = root && projectKind(root);
+  if (!root || (kind !== 'svelte' && kind !== 'react')) {
+    throw new Error(`No Svelte project (svelte.config.js, or a package.json that depends on svelte) or React project (a package.json that depends on react) found in '${dir}' or above it.`);
   }
   if (!options.dryRun && dirtyTree(root)) {
     throw new Error('The working tree has uncommitted changes. Commit or stash them first, so the migration is one change to review, or use --dry-run.');
   }
 
-  let convert: typeof import('@braceml/convert/svelte');
-  try {
-    convert = await import('@braceml/convert/svelte');
-  } catch {
-    throw new Error("braceml migrate needs 'svelte' to be installed next to @braceml/cli, as it is in a Svelte project.");
-  }
-
-  const result: MigrateResult = { converted: [], left: [], skipped: 0 };
-  for (const file of svelteFiles(dir)) {
+  const result: MigrateResult = { converted: [], left: [], skipped: 0, ands: 0 };
+  const convert = kind === 'svelte' ? await svelteConverter(result) : await reactConverter(result);
+  for (const file of sourceFiles(dir, SOURCES[kind])) {
     const name = relative(root, file).replace(/\\/g, '/');
-    const source = readFileSync(file, 'utf8');
-    let output: string | null;
-    try {
-      output = convert.svelteToBraceml(source);
-      if (output === null) {
-        result.skipped++;
-        continue;
-      }
-      const back = compileSvelteFile(output, { filename: file })?.code;
-      if (back === undefined || !convert.sameSvelteMarkup(source, back)) {
-        const spacing = back !== undefined && convert.differOnlyInTextSpacing(source, back);
-        result.left.push({
-          file: name,
-          reason: spacing
-            ? 'Text sits right against an element with no space, and BraceML would put a space there'
-            : 'The BraceML does not compile back to the same markup',
-        });
-        continue;
-      }
-    } catch (error) {
-      const message = (error as Error).message.split('\n')[0];
-      const at = error instanceof convert.UnsupportedError ? `:${source.slice(0, error.offset).split('\n').length}` : '';
-      result.left.push({ file: `${name}${at}`, reason: message });
-      continue;
-    }
+    const output = convert(readFileSync(file, 'utf8'), file, name);
+    if (output === null) continue;
     result.converted.push(name);
     if (options.dryRun) log(`--- ${name}\n${output}`);
     else writeFileSync(file, output);
@@ -93,14 +72,93 @@ export async function migrate(dir: string, options: MigrateOptions = {}): Promis
   return result;
 }
 
+/** the new text of a file, or null when it stays; says why in `result` */
+type Convert = (source: string, file: string, name: string) => string | null;
+
+const lineOf = (source: string, offset: number) => source.slice(0, offset).split('\n').length;
+
+async function svelteConverter(result: MigrateResult): Promise<Convert> {
+  let convert: typeof import('@braceml/convert/svelte');
+  try {
+    convert = await import('@braceml/convert/svelte');
+  } catch {
+    throw new Error("braceml migrate needs 'svelte' to be installed next to @braceml/cli, as it is in a Svelte project.");
+  }
+  return (source, file, name) => {
+    try {
+      const output = convert.svelteToBraceml(source);
+      if (output === null) {
+        result.skipped++;
+        return null;
+      }
+      const back = compileSvelteFile(output, { filename: file })?.code;
+      if (back !== undefined && convert.sameSvelteMarkup(source, back)) return output;
+      const spacing = back !== undefined && convert.differOnlyInTextSpacing(source, back);
+      result.left.push({
+        file: name,
+        reason: spacing
+          ? 'Text sits right against an element with no space, and BraceML would put a space there'
+          : 'The BraceML does not compile back to the same markup',
+      });
+    } catch (error) {
+      const message = (error as Error).message.split('\n')[0];
+      const at = error instanceof convert.UnsupportedError ? `:${lineOf(source, error.offset)}` : '';
+      result.left.push({ file: `${name}${at}`, reason: message });
+    }
+    return null;
+  };
+}
+
+async function reactConverter(result: MigrateResult): Promise<Convert> {
+  const { reactToBraceml, sameReactCode } = await import('@braceml/convert/react');
+  return (source, file, name) => {
+    try {
+      const output = reactToBraceml(source, { filename: file });
+      if (output === null) {
+        result.skipped++;
+        return null;
+      }
+      // offsets are in the file as read with \n line ends
+      const text = source.replace(/\r\n/g, '\n');
+      const left = output.left.map(({ offset, reason }) => ({ file: `${name}:${lineOf(text, offset)}`, reason }));
+      if (!output.converted) {
+        result.left.push(...left);
+        return null;
+      }
+      const back = transformBraceML(output.code, file)?.code;
+      if (back === undefined || !sameReactCode(source, back, file)) {
+        result.left.push({ file: name, reason: 'The BraceML does not compile back to the same code' });
+        return null;
+      }
+      result.left.push(...left);
+      result.ands += output.ands;
+      return output.code;
+    } catch (error) {
+      result.left.push({ file: name, reason: (error as Error).message.split('\n')[0] });
+      return null;
+    }
+  };
+}
+
 /** What to add to the project by hand, as `migrate` doesn't edit its configuration. */
 export function setupSteps(root: string): string[] {
-  const steps: string[] = [];
-  const config = ['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts', 'vite.config.js', 'vite.config.ts'].find((f) => existsSync(join(root, f)));
-  steps.push('npm install -D @braceml/svelte');
-  steps.push(
+  const find = (...names: string[]) => names.find((f) => existsSync(join(root, f)));
+  if (projectKind(root) === 'react') {
+    const config = find('vite.config.js', 'vite.config.mjs', 'vite.config.ts') ?? 'vite.config';
+    const { dependencies, devDependencies } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+    const translated = ['i18next', 'react-i18next', 'react-intl', '@formatjs/intl', '@lingui/core'].some((d) => d in { ...dependencies, ...devDependencies });
+    return [
+      'npm install @braceml/react && npm install -D @braceml/cli',
+      `In ${config}: import { braceml } from '@braceml/react/vite' and add braceml() to plugins, before react()`,
+      'npx braceml check --unused   (type-checks templates; turn off noUnusedLocals and no-unused-vars for them)',
+      ...(translated ? ['Before extracting messages: npx braceml copy-jsx src, and extract from .braceml/extract. Extractors miss messages in templates and may delete translations'] : []),
+      'npx braceml agents   (so AI tools know the syntax)',
+    ];
+  }
+  const config = find('svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts', 'vite.config.js', 'vite.config.ts');
+  return [
+    'npm install -D @braceml/svelte',
     `In ${config ?? 'svelte.config.js'}: import { braceml } from '@braceml/svelte' and add braceml() to preprocess, before vitePreprocess()`,
-  );
-  steps.push('npx braceml agents   (so AI tools know the syntax)');
-  return steps;
+    'npx braceml agents   (so AI tools know the syntax)',
+  ];
 }

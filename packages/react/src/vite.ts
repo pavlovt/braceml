@@ -106,7 +106,15 @@ export function transformBraceML(code: string, filename: string, options: BraceM
   if (uses.Fragment) imports.push(`import { Fragment as ${FRAGMENT} } from 'react';`);
   const runtime = [uses.Await && `Await as ${AWAIT}`, uses.cx && `cx as ${CX}`].filter(Boolean);
   if (runtime.length) imports.push(`import { ${runtime.join(', ')} } from '${RUNTIME}';`);
-  if (imports.length) pieces.unshift({ code: imports.join(' ') + ' ', offsets: [null] });
+  if (imports.length) {
+    // after directives such as 'use client', which only count when nothing comes before them
+    const after = (program.directives as AstNode[] | undefined)?.at(-1)?.end;
+    if (after === undefined) pieces.unshift({ code: imports.join(' ') + ' ', offsets: [null] });
+    else {
+      const first = pieces[0] as { start: number; end: number };
+      pieces.splice(0, 1, { start: first.start, end: after }, { code: `;${imports.join(' ')} `, offsets: [null] }, { start: after, end: first.end });
+    }
+  }
   return joinWithMap(code, pieces, filename);
 }
 

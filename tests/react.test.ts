@@ -176,6 +176,18 @@ it('the tag throws when the plugin is missing', () => {
   expect(() => braceml`p 'x'`).toThrow("wasn't compiled");
 });
 
+describe('directives', () => {
+  it("stay first when a template needs a helper, with or without a semicolon", () => {
+    for (const directive of ["'use client';", "'use client'"]) {
+      const code = `${directive}\nimport { braceml } from '@braceml/react';\nexport const x = (on) => braceml\`\n  p class:on={on}\n\`;\n`;
+      const out = transformBraceML(code, 'x.jsx')!.code;
+      expect(out.startsWith(directive)).toBe(true);
+      expect(out.split('\n')[0]).toContain('__BraceML_cx');
+      expect(() => transformSync(out, { loader: 'jsx' })).not.toThrow();
+    }
+  });
+});
+
 describe('backtick text', () => {
   it('is written with an escaped backtick in a tagged template', () => {
     const code = "import { braceml } from '@braceml/react';\nexport const x = braceml`\n  p \\`Don't say \"no\"\\`\n`;\n";

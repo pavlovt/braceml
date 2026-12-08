@@ -153,6 +153,37 @@ p {
 }
 ```
 
+## Moving a project to BraceML
+
+```sh
+npx @braceml/cli migrate src --dry-run   # print the converted files and a report
+npx @braceml/cli migrate src             # convert in place
+```
+
+In a project that depends on `react`, each JSX tree in a `.jsx` or `.tsx` file becomes a
+`braceml` template: `a && <x/>` and `c ? <a/> : <b/>` become `if`, and a keyed `.map` becomes
+`each`. A file is written only when the templates compile back to equivalent code, so run it on a
+clean working tree and review the diff. Tests and stories (`*.test.*`, `*.spec.*`, `*.stories.*`,
+`__tests__/`) are not touched.
+
+A tree stays JSX, and is listed with its line, when it holds something a template can't say:
+another expression that contains JSX (a `.map` with a block body, a render function as a child),
+a list item without a `key`, text inside `<script>` or `<style>`, or a lower-case member such as
+`<motion.div>`.
+
+Check these in the diff:
+
+- `{count && <x/>}` renders `0` when `count` is `0`. As `if count { … }` it renders nothing. The
+  report says how many conditions changed.
+- `xs.map(…)` becomes `each`, which renders nothing for `null` or `undefined` instead of throwing,
+  and loops with `Array.from`. A `map` method of your own that doesn't return a list needs to stay
+  JSX.
+- An import only a converted tree used, such as `Fragment`, is now unused.
+
+Then do the setup the command prints. Read [Type-checking and unused
+names](#type-checking-and-unused-names) and, if the app is translated, [Translated
+messages](#translated-messages) first.
+
 ## Compiling without the plugin
 
 The CLI prints the JSX for a template, which is useful for moving code out of BraceML. The

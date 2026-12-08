@@ -28,7 +28,7 @@ const HELP = `Usage: braceml <file.braceml> [options]
                                           project with svelte-check, vue-tsc, tsc or ngc
        braceml copy-jsx <dir> [-o dir]    Copy a folder with its React templates compiled
                                           to JSX, for tools that read source files
-       braceml migrate [dir] [--dry-run]  Convert a Svelte project's templates to BraceML
+       braceml migrate [dir] [--dry-run]  Convert a Svelte or React project to BraceML
        braceml classes [dir] [-o file]    List the classes a project's templates use,
                                           for Tailwind's @source
        braceml preview <file> [options]   Show a template with sample data in a browser
@@ -354,6 +354,9 @@ async function migrateProject(dir = '.'): Promise<number> {
   const verb = values['dry-run'] ? 'Would convert' : 'Converted';
   console.log(`${verb} ${result.converted.length} file${result.converted.length === 1 ? '' : 's'}.`);
   if (result.skipped) console.log(`${result.skipped} had no markup, or were BraceML already.`);
+  if (result.ands) {
+    console.log(`${result.ands} \`&&\` condition${result.ands === 1 ? '' : 's'} became \`if\`, which no longer renders a falsy number such as 0.`);
+  }
   if (result.left.length) {
     console.log(`\nLeft as they were (${result.left.length}):`);
     for (const { file, reason } of result.left) console.log(`  ${file}: ${reason}`);

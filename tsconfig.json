@@ -22,6 +22,9 @@
       "@braceml/convert/svelte": [
         "./packages/convert/src/svelte.ts"
       ],
+      "@braceml/convert/react": [
+        "./packages/convert/src/react.ts"
+      ],
       "@braceml/convert": [
         "./packages/convert/src/index.ts"
       ],

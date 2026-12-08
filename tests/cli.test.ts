@@ -199,6 +199,66 @@ describe('braceml migrate', () => {
   });
 });
 
+describe('braceml migrate in a React project', () => {
+  const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
+  function project(files: Record<string, string>, dependencies = '"react": "^19"'): string {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-migrate-'));
+    writeFileSync(join(dir, 'package.json'), `{ "dependencies": { ${dependencies} } }\n`);
+    mkdirSync(join(dir, 'src'));
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, 'src', name), text);
+    git(dir, 'init', '-q');
+    git(dir, 'add', '-A');
+    git(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init');
+    return dir;
+  }
+  const app = [
+    'export function App({ items, count }) {',
+    '  return <ul className="list">{count && <li>{count}</li>}</ul>;',
+    '}',
+    'export const Loop = ({ items }) => <ul>{items.map((x) => { return <li key={x}>{x}</li>; })}</ul>;',
+    '',
+  ].join('\n');
+
+  it('converts .jsx and .tsx in place, names what it leaves, and prints the setup', () => {
+    const dir = project({ 'App.tsx': app, 'App.test.tsx': 'export const t = <p>x</p>;\n', 'util.ts': 'export const a = 1;\n' }, '"react": "^19", "i18next": "^25"');
+    const { status, stdout, stderr } = run('migrate', dir);
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    expect(stdout).toContain('Converted 1 file.');
+    expect(stdout).toContain('src/App.tsx:4: JSX inside');
+    expect(stdout).toContain('1 `&&` condition became `if`');
+    expect(stdout).toContain("import { braceml } from '@braceml/react/vite'");
+    expect(stdout).toContain('braceml check --unused');
+    expect(stdout).toContain('braceml copy-jsx src');
+    const code = readFileSync(join(dir, 'src', 'App.tsx'), 'utf8');
+    expect(code).toContain("import { braceml } from '@braceml/react';");
+    expect(code).toContain('ul class="list" {');
+    expect(code).toContain('<li key={x}>{x}</li>');
+    expect(readFileSync(join(dir, 'src', 'App.test.tsx'), 'utf8')).toBe('export const t = <p>x</p>;\n');
+  });
+
+  it('writes nothing with --dry-run, and refuses a working tree with changes', () => {
+    const dir = project({ 'App.jsx': app });
+    const dry = run('migrate', dir, '--dry-run');
+    expect(dry.status).toBe(0);
+    expect(dry.stdout).toContain('Would convert 1 file.');
+    expect(dry.stdout).not.toContain('copy-jsx');
+    expect(readFileSync(join(dir, 'src', 'App.jsx'), 'utf8')).toBe(app);
+    writeFileSync(join(dir, 'src', 'new.js'), '');
+    const refused = run('migrate', dir);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('uncommitted changes');
+  });
+
+  it('lists a file that does not parse, and goes on', () => {
+    const dir = project({ 'Bad.jsx': 'export const = <p>;\n', 'Good.jsx': 'export const G = () => <p>x</p>;\n' });
+    const { status, stdout } = run('migrate', dir);
+    expect(status).toBe(0);
+    expect(stdout).toContain('Converted 1 file.');
+    expect(stdout).toContain('src/Bad.jsx: ');
+  });
+});
+
 describe('braceml fmt --sort-classes', () => {
   it("sorts with the project's Tailwind plugin", () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-sort-'));
