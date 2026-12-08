@@ -1113,9 +1113,14 @@ Three problems could stop a real project from using BraceML however accurate the
 - **Type checking.** Template expressions aren't type-checked (`docs/react.md`), and
   `braceml check` has no React support, so a clean `tsc` run after migrating proves much less
   than before.
-- **Translations.** Message extractors (`i18next-cli extract`, `formatjs extract`) also read
-  the source, where a template is only a string, so they are expected to miss the messages in
-  it. Not tested yet: try it on one component first.
+- **Translations.** Message extractors also read the source, where a template is only a string,
+  so they miss every message in it, with no warning. Tested with `i18next-cli` 1.97.0 and
+  `@formatjs/cli` 6.23.3 on a component in JSX and in BraceML: from BraceML each found only the
+  message declared outside the template. With its default settings `i18next-cli extract` then
+  **deleted the existing translations** of the missed keys from the locale files. Both found
+  the same messages as in the JSX, and the translations stayed, when run on the output of
+  `transformBraceML` (`@braceml/react/vite`), so extracting from compiled copies, as
+  `braceml check` does for type-checking, would solve it.
 
 ### 25.2 The apps
 
