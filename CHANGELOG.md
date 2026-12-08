@@ -51,6 +51,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: the package resolves with `require` too. Vite failed to load the config of a package without
+  `"type": "module"` that imports `@braceml/react/vite`.
 - react, astro: a `class` or `style` written after a spread stays after it, as in svelte and html. It was moved
   before the spread, so the spread's own `className` or `style` won. ([73e2452])
 - react: the Vite plugin keeps `'use client'` and other directives first when a template needs a helper import,

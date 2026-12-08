@@ -37,19 +37,19 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "default": "./dist/index.js"
     },
     "./compiler": {
       "types": "./dist/compiler.d.ts",
-      "import": "./dist/compiler.js"
+      "default": "./dist/compiler.js"
     },
     "./use": {
       "types": "./dist/use.d.ts",
-      "import": "./dist/use.js"
+      "default": "./dist/use.js"
     },
     "./vite": {
       "types": "./dist/vite.d.ts",
-      "import": "./dist/vite.js"
+      "default": "./dist/vite.js"
     }
   },
   "sideEffects": false,

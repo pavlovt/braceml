@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
@@ -208,5 +209,15 @@ describe('class and style next to a spread', () => {
 
   it('keep their place in the astro target too', () => {
     expect(compileAstro(`p {...props} style="color: red" class="mine"`)).toContain(`{...props} style={{ color: 'red' }} class="mine"`);
+  });
+});
+
+describe('the package', () => {
+  // Vite loads the config of a package without "type": "module" with require
+  it('has every entry resolvable by require', () => {
+    const require = createRequire(new URL('../packages/react/package.json', import.meta.url));
+    for (const entry of ['', '/compiler', '/use', '/vite']) {
+      expect(require.resolve(`@braceml/react${entry}`)).toContain('dist');
+    }
   });
 });
