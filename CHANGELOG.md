@@ -16,8 +16,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Added
 
 - core, cli: `@preview { … }` keeps sample data in the template: an object or an array of them, over several
-  lines. Every target drops it, and `braceml preview` uses it when there is no data file (roadmap 16.3).
+  lines. Every target drops it, and `braceml preview` uses it when there is no data file (roadmap 16.3). ([71fa8d0])
 - language-server, tree-sitter, vscode: `@preview` is completed and highlighted. The VS Code extension is 0.2.0.
+  ([71fa8d0])
 - react: a `suspense` option for the compiler and the Vite plugin. `await` becomes React 19's `<Suspense>` and
   `use()`, with the new `@braceml/react/use`, so a server renders the value. A `catch` branch is then an error
   (roadmap 14.2). ([6e5809d])
@@ -42,6 +43,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- zed: the extension uses the grammar that reads `@preview`, and is 0.2.0.
 - zed: the extension uses the grammar that reads `defer` blocks and `@props`. ([317188d])
 
 ### Fixed
@@ -613,3 +615,4 @@ The first version. It was not published to npm.
 [efe99d6]: https://github.com/pavlovt/braceml/commit/efe99d6
 [8c077f9]: https://github.com/pavlovt/braceml/commit/8c077f9
 [6e5809d]: https://github.com/pavlovt/braceml/commit/6e5809d
+[71fa8d0]: https://github.com/pavlovt/braceml/commit/71fa8d0
