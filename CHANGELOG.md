@@ -44,6 +44,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - The README's roadmap lists the online playground as done.
 - `docs/roadmap.md` section 25 plans trial migrations of two React apps, Actual Budget and Saleor Dashboard, and
   lists what has to be solved first.
+- react: `docs/react.md` warns that message extractors miss the messages in templates and that `i18next-cli` can
+  then delete translations, and gives a script that compiles the templates first.
 
 ## [0.7.0] - 2026-12-05
 

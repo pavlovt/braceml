@@ -164,6 +164,48 @@ npx @braceml/cli page.braceml -t react
 
 From code, use `compileReact` from `@braceml/react/compiler`.
 
+## Translated messages
+
+**Warning: message extractors can't read templates, and may delete your translations.**
+Tools such as `i18next-cli extract` and `formatjs extract` read the source files, where a
+template is only a string. They miss every message in it, without an error. With its default
+settings, `i18next-cli` then removes the translations of the missed keys from your locale files.
+
+Run the extractor on compiled copies instead. This script copies `src` to `.braceml/extract`
+with every template compiled to JSX:
+
+```js
+// scripts/compile-templates.mjs
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { transformBraceML } from '@braceml/react/vite';
+
+const out = '.braceml/extract';
+rmSync(out, { recursive: true, force: true });
+cpSync('src', out, { recursive: true });
+for (const name of readdirSync(out, { recursive: true })) {
+  if (!/\.[jt]sx$/.test(name)) continue;
+  const file = join(out, name);
+  const result = transformBraceML(readFileSync(file, 'utf8'), file);
+  if (result) writeFileSync(file, result.code);
+}
+```
+
+Run it before every extraction, and point the extractor at the copies. For i18next, set
+`input: ['.braceml/extract/**/*.{js,jsx,ts,tsx}']` under `extract` in `i18next.config`. For
+FormatJS:
+
+```sh
+node scripts/compile-templates.mjs && npx formatjs extract ".braceml/extract/**/*.{js,jsx,ts,tsx}"
+```
+
+Keep your other extractor options, add `.braceml/` to `.gitignore`, and note that file names and
+line numbers in the extractor's output refer to the copies. If you use `@braceml/markdown`, pass
+`{ markdown: markdown() }` to `transformBraceML` as its third argument.
+
+As a safety net, `removeUnusedKeys: false` under `extract` stops `i18next-cli` from deleting
+translations. It doesn't make it find new messages in templates.
+
 ## Troubleshooting
 
 **`BraceML template wasn't compiled`.** The plugin isn't running. Check `vite.config.js`,
@@ -187,6 +229,7 @@ can't have other children. Put `@html` in its own element.
 - An unused-variable check can't see the names a template uses, because it runs on the
   source. `tsc` with `noUnusedLocals`, and ESLint, may report them.
 - Template expressions aren't type-checked, and they get no completion.
+- Message extractors don't see the messages in templates. See [Translated messages](#translated-messages).
 - Editor support only finds templates in files that import from `@braceml/react`, and only
   when the tag is called `braceml`, not an alias.
 
