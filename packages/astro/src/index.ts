@@ -75,6 +75,20 @@ const NAME = 'astro';
 class AstroPrinter extends JsxPrinter {
   protected override readonly joinsLines = false;
 
+  // Astro keeps the whitespace of its markup, so inside pre and textarea there is no
+  // indentation, no `{' '}` for a text's spaces, and no per-line mark for the source map
+  protected override pad(depth: number): string {
+    return this.inPre ? '' : super.pad(depth);
+  }
+
+  protected override printText(value: string): string {
+    return this.inPre ? value : super.printText(value);
+  }
+
+  protected override mark(lines: string[], node: Node): string[] {
+    return this.inPre ? lines : super.mark(lines, node);
+  }
+
   protected override get propsHint(): string {
     return 'Read them from Astro.props in the frontmatter';
   }

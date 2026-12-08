@@ -17,9 +17,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - markdown: a new package, `@braceml/markdown`. With `markdown: markdown()` (CLI: `--markdown`), a multi-line
   `md'''` or `` md` `` text is full CommonMark with tables and strikethrough, converted when the template is
-  compiled. One-line `md` texts stay inline, and `{expr}` stays an expression outside code.
+  compiled. One-line `md` texts stay inline, and `{expr}` stays an expression outside code. ([c489df6])
 - core, html, svelte, react, vue, angular, astro, eleventy, express, cli: the `markdown` option, which the
-  compilers, preprocessors and Vite plugins pass to the parser.
+  compilers, preprocessors and Vite plugins pass to the parser. ([c489df6])
 - tree-sitter: the grammar reads `defer` blocks and `@props`, and `defer` triggers are no longer highlighted as
   JavaScript. Tests cover both. ([f339c20])
 
@@ -29,8 +29,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
-- react: a multi-line text with entities inside `pre` or `textarea` keeps its line breaks.
+- astro: nothing is added inside `pre` and `textarea`. Indentation and line breaks between the elements there were
+  shown on the page, and the spaces of a text next to an element could be lost.
+- react: a multi-line text with entities inside `pre` or `textarea` keeps its line breaks. ([c489df6])
 - core: in a multi-line `` md` `` text, a line that starts with a code fence or a code span no longer ends the text.
+  ([c489df6])
 - tree-sitter: a bare attribute before the closing parenthesis of a group, as in `button(disabled)` or
   `input(type=checkbox checked)`, no longer turns the rest of the file into an error. ([67ed089])
 
@@ -581,3 +584,4 @@ The first version. It was not published to npm.
 [f339c20]: https://github.com/pavlovt/braceml/commit/f339c20
 [317188d]: https://github.com/pavlovt/braceml/commit/317188d
 [67ed089]: https://github.com/pavlovt/braceml/commit/67ed089
+[c489df6]: https://github.com/pavlovt/braceml/commit/c489df6

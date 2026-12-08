@@ -718,13 +718,15 @@ export class JsxPrinter {
     const lines = this.printSiblings(children, depth + 1);
     if (preserve) this.inPre--;
     if (props.length) return [`${pad}${open}`, ...props, `${pad}>`, ...lines, `${pad}</${el.name}>`];
+    // where line breaks are content, as in astro, nothing may come between the children
+    if (preserve && !this.joinsLines) return [`${pad}${open}>${lines.join('')}</${el.name}>`];
 
     if (children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
       const text = children[0] as TextNode;
       if (text.raw) return [`${pad}${open}>${this.printRaw(text.value)}</${el.name}>`];
       const value = this.marked(text.value, text);
       if (preserve && keepsLineBreaks(text.value)) return [`${pad}${open}>{${interpolate(value)}}</${el.name}>`];
-      return [`${pad}${open}>${preserve && this.joinsLines && spellsLineBreaks(text.value) ? spellLineBreaks(value) : value}</${el.name}>`];
+      return [`${pad}${open}>${preserve && spellsLineBreaks(text.value) ? spellLineBreaks(value) : value}</${el.name}>`];
     }
     return [`${pad}${open}>`, ...lines, `${pad}</${el.name}>`];
   }
