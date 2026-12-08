@@ -1,18 +1,18 @@
 <div>
   <p>
-    Press{' '}
+    {'Press '}
     <strong>Save</strong>
-    , then{' '}
+    {', then '}
     <em>wait</em>
-    :{' '}
+    {': '}
     <code>a &lt; b</code>
-    {' '}and{' '}
+    {' and '}
     <kbd>Esc</kbd>
-    {' '}&amp; more.
+    {} &amp; more.
   </p>
   <p># not a heading</p>
   <p>
-    A{' '}
+    {'A '}
     <del>gone</del>
     {' '}
     <a href="/w?a=1&amp;b=2">word</a>

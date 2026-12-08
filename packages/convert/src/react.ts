@@ -238,7 +238,10 @@ class Converter {
     return this.fail(`The value of '${written}' is not supported`, a);
   }
 
-  /** the children of an element: runs of text and expressions are one quoted text each */
+  /**
+   * The children of an element: runs of text and expressions are one quoted text each. Each
+   * stays a child of its own, as react-i18next numbers the children of a Trans by position.
+   */
   private siblings(nodes: N[]): string[] {
     const out: string[] = [];
     let run: Part[] = [];
@@ -247,14 +250,23 @@ class Converter {
       if (text) out.push(text);
       run = [];
     };
+    // two strings side by side are two texts, or, with no space between them, the second is in `{…}`
+    const add = (text: string) => {
+      const previous = run.at(-1);
+      if (previous && 'text' in previous) {
+        if (!/\s$/.test(previous.text) && !/^\s/.test(text)) return void run.push({ expression: JSON.stringify(text) });
+        flush();
+      }
+      run.push({ text });
+    };
     for (const node of nodes) {
       if (node.type === 'JSXText') {
         const text = cookJsxText(node.extra?.raw ?? this.slice(node));
-        if (text) run.push({ text });
+        if (text) add(text);
       } else if (node.type === 'JSXExpressionContainer' && node.expression.type !== 'JSXEmptyExpression' && !hasJsx(node.expression)) {
         const e = node.expression;
         // `{' '}` and the like are text; a string with these characters means something else as text
-        if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) run.push({ text: e.value });
+        if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) add(e.value);
         else run.push({ expression: this.oneLine(e) });
       } else {
         flush();
@@ -270,17 +282,15 @@ class Converter {
   private textLine(parts: Part[]): string {
     if (parts.length === 0) return '';
     // BraceML keeps one plain space at each end of a text; more, or other spaces, are an expression
-    const edge = (index: number, pattern: RegExp, start: boolean) => {
+    const edge = (index: number, pattern: RegExp) => {
       const part = parts[index];
       if (!part || !('text' in part)) return;
       const space = pattern.exec(part.text)?.[0];
       if (!space || space === ' ') return;
-      const rest = start ? part.text.slice(space.length) : part.text.slice(0, -space.length);
-      const expression: Part = { expression: JSON.stringify(space) };
-      parts.splice(index, 1, ...(start ? [expression, { text: rest }] : [{ text: rest }, expression]));
+      parts[index] = { expression: JSON.stringify(part.text) };
     };
-    edge(0, /^\s+/, true);
-    edge(parts.length - 1, /\s+$/, false);
+    edge(0, /^\s+/);
+    edge(parts.length - 1, /\s+$/);
     const body = parts.map((p) => ('text' in p ? escapeBackslashes(p.text) : `{${escapeBackslashes(p.expression)}}`)).join('');
     return body ? quoteText(body) : '';
   }
@@ -464,13 +474,11 @@ function normalizeAttributes(attributes: N[]): unknown[] {
   return out;
 }
 
-/** JSX children: text as React renders it, with fragments that have no key left out */
+/** JSX children as React gets them, one for each string, with fragments that have no key left out */
 function normalizeChildren(nodes: N[]): unknown[] {
   const out: unknown[] = [];
   const add = (item: any) => {
-    const previous = out.at(-1) as { T?: string } | undefined;
-    if (item.T !== undefined && previous?.T !== undefined) previous.T += item.T;
-    else if (item.T !== '') out.push(item);
+    if (item.T !== '') out.push(item);
   };
   for (const node of nodes) {
     if (node.type === 'JSXText') add({ T: cookJsxText(node.value) });

@@ -3,13 +3,13 @@
     <code>const total = items.length;</code>
   </pre>
   <div className="help">
-    Press{' '}
+    {'Press '}
     <strong>Save</strong>
-    {' '}to keep your changes.
+    {' to keep your changes.'}
   </div>
   <p>
     <b>Bold</b> text
-    {' '}and more
+    {' and more'}
   </p>
   <p>x = {n}</p>
   <p js>An attribute, then a text</p>

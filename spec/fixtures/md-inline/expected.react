@@ -1,49 +1,49 @@
 <>
   <p>
-    No closing tags, and{' '}
+    {'No closing tags, and '}
     <strong>text is always quoted</strong>
     .
   </p>
   <p>
-    Read the{' '}
+    {'Read the '}
     <a href="/docs/start" title="Start here">getting started guide</a>
-    {' '}or run{' '}
+    {' or run '}
     <code>braceml init</code>
     .
   </p>
   <li>
-    Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to{' '}
+    Press <kbd>Ctrl</kbd> + <kbd>S</kbd> to {}
     <em>save</em>
-    ,{' '}
+    {', '}
     <em>really</em>
-    {' '}and{' '}
+    {' and '}
     <del>never</del>
-    {' '}always.
+    {' always.'}
   </li>
   <p>
-    Nested:{' '}
+    {'Nested: '}
     <strong>
-      bold with{' '}
+      {'bold with '}
       <em>em</em>
-      {' '}and{' '}
+      {' and '}
       <a href="/x">a link</a>
     </strong>
-    {' '}and{' '}
+    {' and '}
     <code>code</code>
   </p>
   <p>Plain text keeps snake_case, 2 * 3 * 4 and **an unclosed marker</p>
   <div>
-    A text on its own, with{' '}
+    {'A text on its own, with '}
     <strong>strong</strong>
-    {' '}in the middle.{' '}
-    Several lines with{' '}
+    {' in the middle. '}
+    {'Several lines with '}
     <em>em</em>
     {' '}and{' '}
     <code>code</code>
     .
   </div>
   <li>
-    After a chain:{' '}
+    {'After a chain: '}
     <strong>x</strong>
   </li>
 </>

@@ -51,6 +51,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: a text with a space at an end is one child of its element, `{'All '}`, and no longer two, `All{' '}`.
+  A component that reads its children by position, such as react-i18next's `Trans`, saw different numbers.
+- convert: `braceml migrate` keeps the children of a React element as they were. It joined neighbouring strings,
+  which renumbered the tags inside translated messages.
 - react: the package resolves with `require` too. Vite failed to load the config of a package without
   `"type": "module"` that imports `@braceml/react/vite`.
 - react, astro: a `class` or `style` written after a spread stays after it, as in svelte and html. It was moved

@@ -1,12 +1,12 @@
 <div>
   <p>
-    No closing tags, and{' '}
+    {'No closing tags, and '}
     <strong>text is always quoted</strong>
     .
   </p>
   <label>
     <input type="checkbox" />
-    {' '}Remember me
+    {' Remember me'}
   </label>
   <ul>
     <li>One</li>

@@ -8,8 +8,8 @@ import { compileAstro } from '../packages/astro/src/index.js';
 import { compileJsx } from '@braceml/react/compiler';
 import { transformBraceML } from '@braceml/react/vite';
 
-/** Compiles a template and renders it with `scope` as its variables. */
-function render(source: string, scope: Record<string, unknown> = {}): string {
+/** Compiles a template and evaluates it with `scope` as its variables. */
+function element(source: string, scope: Record<string, unknown> = {}): any {
   const { code } = compileJsx(source, { names: { Await: 'Await', cx: 'cx' } });
   const js = transformSync(`const output = (${code});`, {
     loader: 'jsx',
@@ -19,8 +19,10 @@ function render(source: string, scope: Record<string, unknown> = {}): string {
   const names = ['createElement', 'Fragment', 'Await', 'cx', ...Object.keys(scope)];
   const fn = new Function(...names, `${js}
 return output;`);
-  return renderToStaticMarkup(fn(createElement, Fragment, Await, cx, ...Object.values(scope)));
+  return fn(createElement, Fragment, Await, cx, ...Object.values(scope));
 }
+
+const render = (source: string, scope: Record<string, unknown> = {}): string => renderToStaticMarkup(element(source, scope));
 
 describe('react output', () => {
   it('applies class values as clsx does', () => {
@@ -219,5 +221,18 @@ describe('the package', () => {
     for (const entry of ['', '/compiler', '/use', '/vite']) {
       expect(require.resolve(`@braceml/react${entry}`)).toContain('dist');
     }
+  });
+});
+
+describe('the children array', () => {
+  // react-i18next numbers the children of a Trans by position
+  it('has one string for each text, and one value for each expression in it', () => {
+    const children = (source: string) => element(source).props.children;
+    const br = expect.anything();
+    expect(children(`p {\n  'All '\n  br\n  ' and '\n  br\n  ' now'\n}`)).toEqual(['All ', br, ' and ', br, ' now']);
+    expect(children(`p {\n  ' {1} left '\n  br\n}`)).toEqual([' ', 1, ' left ', br]);
+    expect(children(`p {\n  'named'\n  " '"\n  br\n}`)).toEqual(['named', " '", br]);
+    // an entity is read in JSX text only
+    expect(children(`p {\n  br\n  ' &amp; more '\n  br\n}`)).toEqual([br, ' & more ', br]);
   });
 });

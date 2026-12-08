@@ -9,7 +9,7 @@
 if (x) run()`}</code>
   </pre>
   <p>
-    Some{' '}
+    {'Some '}
     <em>markdown</em>
   </p>
 </>

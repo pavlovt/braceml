@@ -173,7 +173,7 @@ describe('sameReactCode', () => {
   it('ignores what renders the same', () => {
     expect(same('x = a && <p/>', 'x = a ? <p></p> : null')).toBe(true);
     expect(same('x = xs.map((x) => <p key={x}/>)', 'x = Array.from(xs ?? [], (x) => <p key={x} />)')).toBe(true);
-    expect(same('x = <p id="a" title={"t"}>{" "}b</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
+    expect(same('x = <p id="a" title={"t"}>{" b"}</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
   });
 
   it('tells the rest apart', () => {
@@ -242,5 +242,28 @@ describe('comments in a tree', () => {
     expect(reasons('<div>{/* eslint-disable-next-line */}<b/></div>')).toEqual(directive);
     expect(reasons('// @ts-expect-error\n    <b/>')).toEqual(directive);
     expect(reasons('// a plain note\n    <b/>')).toEqual([]);
+  });
+});
+
+describe('the children array', () => {
+  it('stays as it was', () => {
+    for (const jsx of [
+      `<p>named{" '"}<b>x</b>'?</p>`,
+      `<p>
+      Click the{' '}
+      <b>here</b>{' '}
+      to go on.
+    </p>`,
+      `<p>Some{' '}
+      {name}</p>`,
+      `<p>All <b>x</b> and <b>y</b> now</p>`,
+      `<p>a{'b'}</p>`,
+    ]) {
+      expect(roundTrip(component(jsx))).toMatchObject({ left: [], same: true });
+    }
+  });
+
+  it('is compared without joining strings', () => {
+    expect(sameReactCode(component(`<p>a{' '}<b /></p>`), component(`<p>a <b /></p>`), 'App.jsx')).toBe(false);
   });
 });

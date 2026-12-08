@@ -463,8 +463,26 @@ export class JsxPrinter {
     return `{${JSON.stringify(value)}}`;
   }
 
-  /** JSX drops whitespace at the ends of a line, so make it explicit */
+  /**
+   * JSX drops whitespace at the ends of a line, so make it explicit. React gets a string with
+   * such whitespace as `{'All '}`, which is one child: `All{' '}` would be two.
+   */
   protected printText(value: string): string {
+    // astro keeps the whitespace, and a line break at an end is not part of a string
+    if (this.joinsLines && !/^\s*\n|\n\s*$/.test(value)) {
+      const parts = splitInterpolation(value);
+      return parts
+        .map((part, i) => {
+          if (part.kind === 'expression') return `{${part.value}}`;
+          const start = i === 0 && /^\s/.test(part.value);
+          const end = i === parts.length - 1 && /\s$/.test(part.value);
+          if (!start && !end) return part.value;
+          if (!/[&<\n]/.test(part.value)) return `{${singleQuote(part.value)}}`;
+          // JSX reads entities and tags in text, not in a string. `{}` is no child, and keeps the spaces next to it
+          return `${start ? '{}' : ''}${part.value}${end ? '{}' : ''}`;
+        })
+        .join('');
+    }
     const [, before, text, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(value)!;
     return `${before ? "{' '}" : ''}${text}${after && text ? "{' '}" : ''}`;
   }

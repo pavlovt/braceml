@@ -1,17 +1,17 @@
 <article className="prose">
   <h1>Title</h1>
   <p>
-    A paragraph with a{' '}
+    {'A paragraph with a '}
     <a href="/docs" title="Docs">link</a>
-    ,{' '}
+    {', '}
     <strong>bold</strong>
-    {' '}and{' '}
+    {' and '}
     <del>old</del>
-    {' '}text, continued on a second line.
+    {' text, continued on a second line.'}
   </p>
   <ul>
     <li>
-      one{' '}
+      {'one '}
       <ol>
         <li>nested</li>
         <li>list</li>
