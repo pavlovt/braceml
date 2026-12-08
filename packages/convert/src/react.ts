@@ -43,9 +43,39 @@ class Unsupported extends Error {
   }
 }
 
-function parseModule(code: string, filename: string): N {
+function parseFile(code: string, filename: string): N {
   const plugins: ('jsx' | 'typescript')[] = /\.tsx$/.test(filename) ? ['jsx', 'typescript'] : ['jsx'];
-  return parseJs(code, { sourceType: 'module', plugins }).program;
+  return parseJs(code, { sourceType: 'module', plugins });
+}
+
+const parseModule = (code: string, filename: string): N => parseFile(code, filename).program;
+
+/** comments that type checkers, linters and formatters read, which they can't in a template */
+const DIRECTIVE = /@ts-(expect-error|ignore)|(eslint|oxlint)-(disable|enable)|(biome|prettier)-ignore/;
+
+/**
+ * Why the comments around a tree keep it as JSX, or null. A comment inside it must be in the
+ * template: BraceML has no place for one between a tag's attributes, among others.
+ */
+function commentProblem(source: string, comments: N[], root: N, template: string): { offset: number; reason: string } | null {
+  const spaces = (text: string) => text.replace(/\s+/g, ' ');
+  const written = spaces(template);
+  for (const comment of comments) {
+    const inside = comment.start >= root.start && comment.end <= root.end;
+    // a directive right before the tree, as in `return (  // @ts-expect-error  <x/>`, is for its first line
+    const before = comment.end <= root.start && /^[\s(]*$/.test(source.slice(comment.end, root.start));
+    if ((inside || before) && DIRECTIVE.test(comment.value)) {
+      return { offset: comment.start, reason: 'A comment such as @ts-expect-error or eslint-disable only works on code' };
+    }
+    if (!inside) continue;
+    const raw = source.slice(comment.start, comment.end);
+    // a `{/* … */}` child is written again with one space inside
+    const rewritten = `/* ${raw.replace(/^\/\*|\*\/$|^\/\//g, '').trim()} */`;
+    if (!written.includes(spaces(raw)) && !written.includes(spaces(rewritten))) {
+      return { offset: comment.start, reason: 'A comment in this tree would be lost' };
+    }
+  }
+  return null;
 }
 
 const isNode = (value: unknown): value is N => typeof value === 'object' && value !== null && typeof (value as N).type === 'string';
@@ -361,7 +391,7 @@ function replacedRange(source: string, node: N): [number, number] {
  */
 export function reactToBraceml(source: string, options: ReactConvertOptions): ReactConversion | null {
   const input = source.replace(/\r\n/g, '\n');
-  const program = parseModule(input, options.filename);
+  const { program, comments } = parseFile(input, options.filename);
   const imports = program.body.filter((n: N) => n.type === 'ImportDeclaration');
   if (imports.some((n: N) => n.source.value === RUNTIME && n.specifiers.some((s: N) => s.imported?.name === 'braceml'))) return null;
   const roots = jsxRoots(program);
@@ -379,6 +409,8 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
       } catch (error) {
         throw new Unsupported((error as Error).message.split('\n')[0].replace(/^.*?\d+:\d+:\s*/, ''), root.start);
       }
+      const problem = commentProblem(input, comments, root, body);
+      if (problem) throw new Unsupported(problem.reason, problem.offset);
       // the template is in a template literal, which needs these escaped
       const escaped = body.replace(/[`\\]|\$\{/g, (m) => `\\${m}`);
       replacements.push({ range: replacedRange(input, root), text: `braceml\`\n${escaped}\n\`` });

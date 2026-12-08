@@ -224,3 +224,23 @@ describe('what the Actual Budget trial found', () => {
     expect(roundTrip(component('<Card title={<span>data</span>} />')).same).toBe(true);
   });
 });
+
+describe('comments in a tree', () => {
+  const reasons = (jsx: string) => roundTrip(component(jsx)).left.map((l) => l.reason);
+
+  it('are kept, or the tree stays JSX rather than lose one', () => {
+    expect(reasons('<button\n      // why a button\n      type="button"\n    />')).toEqual(['A comment in this tree would be lost']);
+    expect(reasons('<div>{on && (\n      // why it shows\n      <b/>\n    )}</div>')).toEqual(['A comment in this tree would be lost']);
+    expect(template('<div>{/* about b */}<b/></div>')).toBe('div {\n  /* about b */\n  b\n}');
+    const kept = roundTrip(component('<b onClick={() => {\n      // why\n      on();\n    }} />'));
+    expect(kept.left).toEqual([]);
+    expect(kept.code).toContain('// why');
+  });
+
+  it('keep the tree as JSX when a tool reads them', () => {
+    const directive = ['A comment such as @ts-expect-error or eslint-disable only works on code'];
+    expect(reasons('<div>{/* eslint-disable-next-line */}<b/></div>')).toEqual(directive);
+    expect(reasons('// @ts-expect-error\n    <b/>')).toEqual(directive);
+    expect(reasons('// a plain note\n    <b/>')).toEqual([]);
+  });
+});

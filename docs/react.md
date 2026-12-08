@@ -191,7 +191,9 @@ npx @braceml/cli migrate src             # convert in place
 In a project that depends on `react`, each JSX tree in a `.jsx` or `.tsx` file becomes a
 `braceml` template: `a && <x/>` and `c ? <a/> : <b/>` become `if`, and a keyed `.map` becomes
 `each`. A file is written only when the templates compile back to equivalent code, so run it on a
-clean working tree and review the diff. Tests and stories (`*.test.*`, `*.spec.*`, `*.stories.*`,
+clean working tree and review the diff. A tree also stays JSX when the template would lose one of its
+comments, such as one between a tag's attributes, or when it has a comment that only works on code,
+such as `@ts-expect-error` or `eslint-disable`. Tests and stories (`*.test.*`, `*.spec.*`, `*.stories.*`,
 `__tests__/`) are not touched.
 
 A tree stays JSX, and is listed with its line, when it holds something a template can't say:

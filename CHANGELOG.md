@@ -29,6 +29,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   Not for `compileHtmlModule` (roadmap 15.3). ([8c077f9])
 - cli, convert: `braceml migrate` converts React projects. Each JSX tree in a `.jsx` or `.tsx` file becomes a
   `braceml` template when it compiles back to equivalent code; others stay JSX and are listed with the reason.
+  A tree whose comments the template would lose, or with a `@ts-expect-error` or `eslint-disable`, stays JSX too.
   `@braceml/convert/react` exports `reactToBraceml` and `sameReactCode` (roadmap 6). ([efe99d6])
 - cli: `braceml check` works in React projects. It runs the project's `tsc` on a copy with the templates compiled
   and reports each error in the template. `--unused` also reports unused names, counting what templates use.
@@ -51,7 +52,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - react, astro: a `class` or `style` written after a spread stays after it, as in svelte and html. It was moved
-  before the spread, so the spread's own `className` or `style` won.
+  before the spread, so the spread's own `className` or `style` won. ([73e2452])
 - react: the Vite plugin keeps `'use client'` and other directives first when a template needs a helper import,
   which used to go above them and turn them off. ([efe99d6])
 - cli: `braceml check` prints `tsc` mistakes that have no file, such as a wrong option, and runs a project with
@@ -621,3 +622,4 @@ The first version. It was not published to npm.
 [6e5809d]: https://github.com/pavlovt/braceml/commit/6e5809d
 [71fa8d0]: https://github.com/pavlovt/braceml/commit/71fa8d0
 [e0f17f2]: https://github.com/pavlovt/braceml/commit/e0f17f2
+[73e2452]: https://github.com/pavlovt/braceml/commit/73e2452
