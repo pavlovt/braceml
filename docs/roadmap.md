@@ -682,9 +682,10 @@ change (spec first), and it changes what existing templates mean when they rely 
 interpolation there, which is unlikely but possible; the svelte target would print the text
 with `{` escaped.
 
-### 15.3 Names that aren't in the data. Waiting
+### 15.3 Names that aren't in the data. Done
 
-Decided with 17: not built until there is a need for it.
+A `strict` option, off unless turned on. It checks names while a page renders, not when a view
+is compiled, so a branch that isn't taken isn't checked. A module from `--module` can't use it.
 
 `p '{missing}'` prints `<p></p>`, so a typo in a name goes unnoticed. Proposal: a `strict`
 option for `compileHtmlFunction` and `createRenderer` that throws on a name that is neither in
@@ -758,7 +759,8 @@ until the files have been used for a while.
 
 A misspelled name inside a template isn't reported. Globals are only known when a page renders,
 and telling which names an expression reads needs a JavaScript parser, which BraceML doesn't
-have. Hover and definition work on the component's tag. 15.3 (a `strict` option) wasn't built.
+have. Hover and definition work on the component's tag. The `strict` option (15.3) reports such a
+name when the page renders.
 
 A composable states what it takes: `fun Card(title: String, subtitle: String = "")`. A
 component file for the html target, such as `views/Card.braceml`, reads whatever attributes

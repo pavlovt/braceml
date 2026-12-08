@@ -38,6 +38,12 @@ export interface RenderOptions extends CompileHtmlOptions {
    * drawn as a box, and `@render` of a snippet that wasn't passed prints nothing.
    */
   preview?: boolean;
+  /**
+   * Throw when the template reads a name that is in neither the data nor the globals, which
+   * otherwise prints nothing. For development. Not for `compileHtmlModule`: the check needs
+   * JavaScript's `with`, which a module can't use.
+   */
+  strict?: boolean;
 }
 
 /**
@@ -58,6 +64,7 @@ function renderSource(source: string, options: RenderOptions): string {
  * names are read from the data. The module needs no BraceML runtime.
  */
 export function compileHtmlModule(source: string, options: RenderOptions = {}): string {
+  if (options.strict) throw new Error("The strict option can't be used for an ES module: use compileHtmlFunction or createRenderer");
   return `${renderSource(source, options)}\n\nexport default render;\n`;
 }
 

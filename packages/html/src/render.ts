@@ -59,6 +59,22 @@ function $$render(v, what) {
   return $$str(v);
 }`;
 
+/**
+ * For the `strict` option: the scope of a `with` around a template's code, so that reading a
+ * name nothing provides throws. JavaScript's own globals and the compiled code's `$$` names
+ * are left to JavaScript.
+ */
+const STRICT_HELPER = `function $$strict(scope, file) {
+  return new Proxy(scope, {
+    has: (t, k) => k in t || !(k in globalThis || k === 'arguments' || String(k).startsWith('$$')),
+    get(t, k) {
+      if (k === Symbol.unscopables) return undefined;
+      if (k in t) return t[k];
+      throw new ReferenceError("'" + String(k) + "' is not in the data or the globals of " + file);
+    },
+  });
+}`;
+
 const RESERVED = new Set(
   ('break case catch class const continue debugger default delete do else enum export extends false finally for ' +
     'function if implements import in instanceof interface let new null package private protected public return ' +
@@ -259,6 +275,7 @@ export interface RenderCompileOptions {
   markdown?: MarkdownConverter;
   resolveComponent?: ComponentResolver;
   preview?: boolean;
+  strict?: boolean;
 }
 
 /** What the template's `@props` declares, or null without one. */
@@ -310,12 +327,17 @@ export function compileRender(ast: Template, options: RenderCompileOptions): str
       unit.components.set(node.name, dep);
     });
   };
-  add({ fn: 'render', ast, source: options.source, filename: options.filename, components: new Map() }, options.filename ?? '\0');
+  // inside a strict template's `with`, only `$$` names are the compiled code's own, so a view
+  // that uses itself can't be called by the name `render` there
+  const root = options.strict ? '$$page' : 'render';
+  add({ fn: root, ast, source: options.source, filename: options.filename, components: new Map() }, options.filename ?? '\0');
 
   const async = units.some((u) => usesAwait(u.ast));
   const functions = units.map((u) =>
     new RenderCompiler({ ...options, source: u.source, filename: u.filename }, async, u.components).compile(u.ast, u.fn),
   );
+  // a `with` is a syntax error in strict mode
+  if (options.strict) return [HELPERS, STRICT_HELPER, ...functions, 'const render = $$page;'].join('\n');
   return ["'use strict';", HELPERS, ...functions].join('\n');
 }
 
@@ -337,19 +359,18 @@ class RenderCompiler {
   compile(ast: Template, fn: string): string {
     this.printNodes(ast.children, 0);
     const { declared, destructure } = this.props(ast);
-    const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !declared.has(n));
+    const body = [destructure, "  let $$out = '';", '  {', ...this.code, '  }', '  return $$out;'];
+    const strict = this.opts.strict;
+    // a strict template reads its names from the `with`; otherwise they are declared first
+    const names = strict ? [] : [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !declared.has(n));
+    const file = JSON.stringify(this.opts.filename ?? 'the template');
     return [
       // globals are a scope behind the data, shared with every component, and JavaScript's
       // globals one behind those; $$ctx.pad is the indentation of the caller of a component
       `${this.async ? 'async ' : ''}function ${fn}($$data, $$globals, $$ctx = { pad: '' }) {`,
       names.length ? '  const $$scope = { ...$$globals, ...$$data };' : '',
       names.length ? `  const ${names.map((n) => `${n} = $$get($$scope, ${JSON.stringify(n)})`).join(', ')};` : '',
-      destructure,
-      "  let $$out = '';",
-      '  {',
-      ...this.code,
-      '  }',
-      '  return $$out;',
+      ...(strict ? [`  with ($$strict({ ...$$globals, ...$$data }, ${file})) {`, ...body, '  }'] : body),
       '}',
     ]
       .filter((line) => line !== '')

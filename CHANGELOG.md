@@ -15,13 +15,17 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- html, express, eleventy: a `strict` option for the server renderer, off by default. Reading a name that is in
+  neither the data nor the globals throws, naming the view or component file, instead of printing nothing.
+  Not for `compileHtmlModule` (roadmap 15.3).
 - cli, convert: `braceml migrate` converts React projects. Each JSX tree in a `.jsx` or `.tsx` file becomes a
   `braceml` template when it compiles back to equivalent code; others stay JSX and are listed with the reason.
-  `@braceml/convert/react` exports `reactToBraceml` and `sameReactCode` (roadmap 6).
+  `@braceml/convert/react` exports `reactToBraceml` and `sameReactCode` (roadmap 6). ([efe99d6])
 - cli: `braceml check` works in React projects. It runs the project's `tsc` on a copy with the templates compiled
   and reports each error in the template. `--unused` also reports unused names, counting what templates use.
+  ([875ad11])
 - cli: `braceml copy-jsx <dir> [-o dir]` copies a folder with its React templates compiled to JSX, for message
-  extractors and other tools that read source files.
+  extractors and other tools that read source files. ([875ad11])
 - markdown: a new package, `@braceml/markdown`. With `markdown: markdown()` (CLI: `--markdown`), a multi-line
   `md'''` or `` md` `` text is full CommonMark with tables and strikethrough, converted when the template is
   compiled. One-line `md` texts stay inline, and `{expr}` stays an expression outside code. ([c489df6])
@@ -37,7 +41,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - react: the Vite plugin keeps `'use client'` and other directives first when a template needs a helper import,
-  which used to go above them and turn them off.
+  which used to go above them and turn them off. ([efe99d6])
 - cli: `braceml check` prints `tsc` mistakes that have no file, such as a wrong option, and runs a project with
   `references` correctly under `tsc`.
 - react: `${…}` in a template is a `BraceMLError`, with its column, like other template errors.
@@ -599,3 +603,5 @@ The first version. It was not published to npm.
 [317188d]: https://github.com/pavlovt/braceml/commit/317188d
 [67ed089]: https://github.com/pavlovt/braceml/commit/67ed089
 [c489df6]: https://github.com/pavlovt/braceml/commit/c489df6
+[875ad11]: https://github.com/pavlovt/braceml/commit/875ad11
+[efe99d6]: https://github.com/pavlovt/braceml/commit/efe99d6

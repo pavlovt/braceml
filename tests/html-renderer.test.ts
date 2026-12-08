@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { compileHtmlFunction, compileHtmlModule } from '@braceml/html';
 import { createRenderer } from '@braceml/html/node';
 
 /** Writes `files` to a new directory and returns its path. */
@@ -84,5 +85,63 @@ describe('createRenderer', () => {
     expect(await render('home')).toBe('<p>one</p>\n');
     write(join(views, 'home.braceml'), `p 'two, longer'`);
     expect(await render('home')).toBe('<p>one</p>\n');
+  });
+});
+
+describe('the strict option', () => {
+  const strict = (files: Record<string, string>) => createRenderer({ views: project(files), strict: true });
+
+  it('throws on a name that is in neither the data nor the globals, naming the file', async () => {
+    const { render } = strict({ 'home.braceml': `p '{usr}'` });
+    await expect(render('home', { user: 'ada' })).rejects.toThrow(/'usr' is not in the data or the globals of .*home\.braceml/);
+    expect(() => compileHtmlFunction(`p '{x}'`, { strict: true })()).toThrow("'x' is not in the data or the globals of the template");
+  });
+
+  it('is off unless turned on', async () => {
+    expect(await createRenderer({ views: project({ 'home.braceml': `p '{usr}'` }) }).render('home')).toBe('<p></p>\n');
+  });
+
+  it('reads the data, the globals, JavaScript globals and the names the template declares', () => {
+    const render = compileHtmlFunction(
+      [
+        '@const count = items.length',
+        'snippet row(label) {',
+        "  li '{label} {Math.max(count, 0)}'",
+        '}',
+        'ul class={{ on: count > 1 }} title={empty} {',
+        '  each items as { name }, i (name) {',
+        '    @render row([name].map((x) => x + i).join(JSON.stringify(site)))',
+        '  }',
+        '}',
+      ].join('\n'),
+      { strict: true },
+    );
+    expect(render({ items: [{ name: 'a' }, { name: 'b' }], empty: undefined }, { site: 'S' })).toBe(
+      '<ul class="on">\n  <li>a0 2</li>\n  <li>b1 2</li>\n</ul>\n',
+    );
+  });
+
+  it('checks components too: each reads only what it is passed, and the globals', async () => {
+    const { render } = strict({
+      'Card.braceml': `@props title, note\np '{title} {note ?? "-"}'\n@render children?.()`,
+      'Loose.braceml': `p '{name}'`,
+      'home.braceml': `Card title="t"`,
+      'other.braceml': `Loose`,
+    });
+    expect(await render('home')).toBe('<p>t -</p>\n');
+    await expect(render('other', { name: 'page only' })).rejects.toThrow(/'name' is not in .*Loose\.braceml/);
+  });
+
+  it('renders async views, and a view that uses itself', async () => {
+    const { render } = strict({
+      'home.braceml': `await load() {\n  p '…'\n} then v {\n  p '{v}'\n}`,
+      'Tree.braceml': `@props node\nli {\n  '{node.name}'\n  each node.children ?? [] as child {\n    Tree node={child}\n  }\n}`,
+    });
+    expect(await render('home', { load: async () => 'done' })).toBe('<p>done</p>\n');
+    expect(await render('Tree', { node: { name: 'a', children: [{ name: 'b' }] } })).toContain('<li>b</li>');
+  });
+
+  it("can't be used for an ES module", () => {
+    expect(() => compileHtmlModule(`p 'x'`, { strict: true })).toThrow("The strict option can't be used for an ES module");
   });
 });

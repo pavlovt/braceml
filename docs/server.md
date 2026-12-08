@@ -167,6 +167,18 @@ p '{formatDate(post.date)} · {post.tags.join(", ")}'
 `null` and `undefined` print nothing. `attr={value}` prints `attr` for `true`, nothing for
 `false`, `null` or `undefined`, and `attr="value"` otherwise.
 
+A name that is in neither the data nor the globals is `undefined`, so a typo prints nothing.
+With `strict: true` it throws instead, naming the view or component file:
+
+```js
+const renderer = createRenderer({ views, strict: process.env.NODE_ENV !== 'production' });
+```
+
+It checks what a page reads while it renders, so a branch that isn't taken isn't checked. `?.`,
+`??` and `typeof` don't make a missing name allowed. For a value that is sometimes left out,
+such as a component's optional attribute or snippet, declare it with `@props`, which reads as
+`undefined` when it isn't passed, or always pass it.
+
 To print trusted HTML, such as Markdown you rendered, use `@html`:
 
 ```svelte braceml
@@ -297,9 +309,10 @@ This suits serverless functions and edge runtimes without a file system.
 | `cache`            | on in production          | Keep compiled views without checking files.   |
 | `indent`           | two spaces                | Indentation of the generated markup.          |
 | `allowUnknownTags` | `false`                   | Accept any lower-case tag name.               |
+| `strict`           | `false`                   | Throw on a name that is in neither the data nor the globals. |
 
-The Eleventy plugin takes `components` (default `_includes`), `globals` and
-`allowUnknownTags`.
+The Eleventy plugin takes `components` (default `_includes`), `globals`, `allowUnknownTags`
+and `strict`.
 
 A view name can contain folders (`render('blog/post')`), but it can't leave the views
 directory: `render('../secret')` is an error.

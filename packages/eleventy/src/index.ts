@@ -9,6 +9,8 @@ export interface BraceMLPluginOptions {
   globals?: Record<string, unknown>;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** throw on a name that is in neither the page's data nor the globals (default false) */
+  strict?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: CompileHtmlOptions['markdown'];
 }
@@ -47,6 +49,7 @@ export default function braceml(eleventyConfig: EleventyConfig, options: BraceML
       const render = compileHtmlFunction(source, {
         filename: inputPath,
         allowUnknownTags: options.allowUnknownTags,
+        strict: options.strict,
         markdown: options.markdown,
         resolveComponent: componentResolver(options.components ?? eleventyConfig.directories.includes),
       });
