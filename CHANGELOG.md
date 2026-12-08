@@ -16,7 +16,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Added
 
 - core: filters. `x -> f` is `f(x)` and `x -> f(a)` is `f(x, a)`, in `{…}` in text and quoted values and in
-  `attr={…}`, in every target. Any function the template can read works as one (comparison C14).
+  `attr={…}`, in every target. Any function the template can read works as one (comparison C14). ([e0f17f2])
 - core, cli: `@preview { … }` keeps sample data in the template: an object or an array of them, over several
   lines. Every target drops it, and `braceml preview` uses it when there is no data file (roadmap 16.3). ([71fa8d0])
 - language-server, tree-sitter, vscode: `@preview` is completed and highlighted. The VS Code extension is 0.2.0.
@@ -50,6 +50,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react, astro: a `class` or `style` written after a spread stays after it, as in svelte and html. It was moved
+  before the spread, so the spread's own `className` or `style` won.
 - react: the Vite plugin keeps `'use client'` and other directives first when a template needs a helper import,
   which used to go above them and turn them off. ([efe99d6])
 - cli: `braceml check` prints `tsc` mistakes that have no file, such as a wrong option, and runs a project with
@@ -618,3 +620,4 @@ The first version. It was not published to npm.
 [8c077f9]: https://github.com/pavlovt/braceml/commit/8c077f9
 [6e5809d]: https://github.com/pavlovt/braceml/commit/6e5809d
 [71fa8d0]: https://github.com/pavlovt/braceml/commit/71fa8d0
+[e0f17f2]: https://github.com/pavlovt/braceml/commit/e0f17f2

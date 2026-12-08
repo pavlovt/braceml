@@ -1,5 +1,5 @@
 <>
-  <span className="a" {...props} title="t"></span>
-  <span className="x b" title="t" {...props}></span>
+  <span {...props} className="a" title="t"></span>
+  <span title="t" {...props} className="x b"></span>
   <span className="c" {...props}></span>
 </>

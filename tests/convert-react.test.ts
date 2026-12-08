@@ -211,3 +211,16 @@ describe('the fixtures as a corpus', () => {
     expect(converted).toBeGreaterThan(20);
   });
 });
+
+describe('what the Actual Budget trial found', () => {
+  it("treats an empty string branch as nothing, as in cond ? <x/> : ''", () => {
+    expect(template("<div>{on ? <b/> : ''}</div>")).toBe('div {\n  if on {\n    b\n  }\n}');
+    expect(template("<div>{on ? '' : <b/>}</div>")).toBe('div {\n  if on {\n  } else {\n    b\n  }\n}');
+  });
+
+  it('says why a tree with a quote in the text of JSX in an attribute stays JSX', () => {
+    const { left } = roundTrip(component("<Card title={<span>Actual's data</span>} />"));
+    expect(left.map((l) => l.reason)).toEqual(["JSX in an attribute has a quote in its text, which BraceML would read as the start of a string"]);
+    expect(roundTrip(component('<Card title={<span>data</span>} />')).same).toBe(true);
+  });
+});

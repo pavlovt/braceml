@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { Await, braceml, cx } from '@braceml/react';
+import { compileAstro } from '../packages/astro/src/index.js';
 import { compileJsx } from '@braceml/react/compiler';
 import { transformBraceML } from '@braceml/react/vite';
 
@@ -192,5 +193,20 @@ describe('backtick text', () => {
   it('is written with an escaped backtick in a tagged template', () => {
     const code = "import { braceml } from '@braceml/react';\nexport const x = braceml`\n  p \\`Don't say \"no\"\\`\n`;\n";
     expect(transformBraceML(code, 'x.jsx')!.code).toContain(`Don't say "no"`);
+  });
+});
+
+describe('class and style next to a spread', () => {
+  const props = { className: 'theirs', style: { color: 'blue' } };
+
+  it('override the spread when written after it, and are overridden when written before it', () => {
+    expect(render(`p {...props} class="mine" style="color: red" 'x'`, { props })).toBe('<p class="mine" style="color:red">x</p>');
+    expect(render(`p.a {...props} class:on={true} style:color="red" 'x'`, { props })).toBe('<p class="a on" style="color:red">x</p>');
+    expect(render(`p {...props} style={mine} 'x'`, { props, mine: { color: 'red' } })).toBe('<p class="theirs" style="color:red">x</p>');
+    expect(render(`p class="mine" style="color: red" {...props} 'x'`, { props })).toBe('<p class="theirs" style="color:blue">x</p>');
+  });
+
+  it('keep their place in the astro target too', () => {
+    expect(compileAstro(`p {...props} style="color: red" class="mine"`)).toContain(`{...props} style={{ color: 'red' }} class="mine"`);
   });
 });

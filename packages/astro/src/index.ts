@@ -226,11 +226,15 @@ class AstroPrinter extends JsxPrinter {
     const parts: string[] = [];
     if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
     const classes = this.printClassList(el);
-    if (classes) parts.push(classes);
+    const classAt = this.afterSpread(el.attributes, 'class');
+    if (classes && !classAt) parts.push(classes);
     const style = this.printStyle(el, el.attributes);
-    if (style) parts.push(style);
+    const styleAt = this.afterSpread(el.attributes, 'style');
+    if (style && !styleAt) parts.push(style);
 
     for (const a of el.attributes) {
+      if (classes && a === classAt) parts.push(classes);
+      if (style && a === styleAt) parts.push(style);
       if (a.kind === 'spread') {
         parts.push(`{...${this.within(a.expression, a)}}`);
         continue;

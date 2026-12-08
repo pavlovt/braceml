@@ -59,6 +59,10 @@ function children(node: N): N[] {
 
 const isJsx = (node: N) => node.type === 'JSXElement' || node.type === 'JSXFragment';
 const hasJsx = (node: N): boolean => isJsx(node) || children(node).some(hasJsx);
+/** BraceML reads an expression as JavaScript, where a quote opens a string */
+const quoteInJsxText = (node: N): boolean => (node.type === 'JSXText' && /['"`]/.test(node.value)) || children(node).some(quoteInJsxText);
+/** a side of a condition that renders nothing */
+const isNothing = (node: N) => node.type === 'NullLiteral' || (node.type === 'StringLiteral' && node.value === '');
 
 /** The text JSX renders for a text between tags: lines are trimmed, and empty ones dropped. */
 export function cookJsxText(raw: string): string {
@@ -195,7 +199,12 @@ class Converter {
       const quote = inner.includes('"') ? "'" : '"';
       return `${name}=${quote}${escapeBackslashes(inner)}${quote}`;
     }
-    if (value.type === 'JSXExpressionContainer') return `${name}={${this.slice(value.expression)}}`;
+    if (value.type === 'JSXExpressionContainer') {
+      if (quoteInJsxText(value.expression)) {
+        this.fail('JSX in an attribute has a quote in its text, which BraceML would read as the start of a string', a);
+      }
+      return `${name}={${this.slice(value.expression)}}`;
+    }
     return this.fail(`The value of '${written}' is not supported`, a);
   }
 
@@ -275,7 +284,7 @@ class Converter {
         if (!body) return null;
         out.push(`${first ? '' : '} else '}if ${this.oneLine(current.test)} {`, ...indent(body));
         const alternate = current.alternate;
-        if (alternate.type === 'NullLiteral') break;
+        if (isNothing(alternate)) break;
         if (alternate.type === 'ConditionalExpression' && hasJsx(alternate) && !hasJsx(alternate.test)) {
           current = alternate;
           continue;
@@ -293,7 +302,7 @@ class Converter {
   /** what one side of a condition renders */
   private branch(e: N): string[] | null {
     if (isJsx(e)) return this.tree(e);
-    if (e.type === 'NullLiteral') return [];
+    if (isNothing(e)) return [];
     if (hasJsx(e)) return this.block(e);
     if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) return [this.textLine([{ text: e.value }])];
     return [this.textLine([{ expression: this.oneLine(e) }])];
@@ -458,7 +467,7 @@ function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: an
 
 /** one side of a condition: a string is text, and a fragment around one node is that node */
 function normalizeBranch(node: N): unknown {
-  if (node.type === 'NullLiteral') return null;
+  if (isNothing(node)) return null;
   if (node.type === 'StringLiteral') return { T: node.value };
   if (!isJsx(node)) return normalize(node);
   const jsx = normalizeJsx(node);

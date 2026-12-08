@@ -655,6 +655,16 @@ export class JsxPrinter {
     return { at, code: `ref={($node) => { ${body.join(' ')} }}` };
   }
 
+  /**
+   * The merged `class` or `style` is printed first, but one written after a spread stays after it,
+   * where it overrides the spread's own, as in Svelte. Returns the attribute it is then printed at.
+   */
+  protected afterSpread(attrs: Attribute[], merged: 'class' | 'style'): Attribute | null {
+    const own = (a: Attribute) => 'name' in a && (a.name === merged || a.name.startsWith(`${merged}:`));
+    const last = [...attrs].reverse().find(own);
+    return last && attrs.slice(0, attrs.indexOf(last)).some((a) => a.kind === 'spread') ? last : null;
+  }
+
   protected printAttributes(el: ElementNode, key: string | null, html: string | null): string {
     const parts: string[] = [];
     const attrs = el.attributes;
@@ -664,11 +674,15 @@ export class JsxPrinter {
     if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
 
     const className = this.printClass(el, attrs);
-    if (className) parts.push(className);
+    const classAt = this.afterSpread(attrs, 'class');
+    if (className && !classAt) parts.push(className);
     const style = this.printStyle(el, attrs);
-    if (style) parts.push(style);
+    const styleAt = this.afterSpread(attrs, 'style');
+    if (style && !styleAt) parts.push(style);
 
     for (const a of attrs) {
+      if (className && a === classAt) parts.push(className);
+      if (style && a === styleAt) parts.push(style);
       if (a.kind === 'spread') {
         parts.push(`{...${this.within(a.expression, a)}}`);
         continue;

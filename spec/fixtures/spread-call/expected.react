@@ -1,4 +1,4 @@
 <form {...createPost}>
   <input {...createPost.fields.title.as('text')} />
-  <input className="wide" {...fields[name]?.as("email", { required: true })} />
+  <input {...fields[name]?.as("email", { required: true })} className="wide" />
 </form>
