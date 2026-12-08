@@ -18,7 +18,9 @@ Installed in a project, the command is `braceml`. `--sort-classes` uses the proj
 `prettier-plugin-tailwindcss` (0.7 or later); give `--tailwind-stylesheet src/app.css` (Tailwind v4) or
 `--tailwind-config` (v3) so your own classes sort too. The Prettier config is not read. `braceml preview` is described in
 [Previews](https://github.com/pavlovt/braceml/blob/main/docs/language.md#previews). `braceml check` uses the project's own checker:
-`svelte-check` in a Svelte project, `vue-tsc` in a Vue project and `@angular/compiler-cli` in an
-Angular one. See Type-checking in the [Svelte](https://github.com/pavlovt/braceml/blob/main/docs/svelte.md#type-checking),
+`svelte-check` in a Svelte project, `vue-tsc` in a Vue project, `tsc` in a React one (where `--unused`
+also reports unused names) and `@angular/compiler-cli` in an Angular one. `braceml copy-jsx` writes compiled copies of
+React templates for tools that read source files, such as message extractors. See Type-checking in the
+[React](https://github.com/pavlovt/braceml/blob/main/docs/react.md#type-checking-and-unused-names), [Svelte](https://github.com/pavlovt/braceml/blob/main/docs/svelte.md#type-checking),
 [Vue](https://github.com/pavlovt/braceml/blob/main/docs/vue.md#type-checking) and
 [Angular](https://github.com/pavlovt/braceml/blob/main/docs/angular.md#type-checking) guides.

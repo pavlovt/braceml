@@ -1,5 +1,5 @@
 import { parse } from '@babel/parser';
-import { joinWithMap } from '@braceml/core';
+import { BraceMLError, joinWithMap } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { compileJsx } from './compiler.js';
@@ -68,8 +68,7 @@ export function transformBraceML(code: string, filename: string, options: BraceM
     const quasi = node.quasi as AstNode & { quasis: (AstNode & { value: { raw: string } })[] };
     if (quasi.quasis.length > 1) {
       const offset = quasi.quasis[0].end;
-      const line = code.slice(0, offset).split('\n').length;
-      throw new Error(`${filename}:${line}: Use {expression} in a BraceML template, not \${expression}`);
+      throw new BraceMLError('Use {expression} in a BraceML template, not ${expression}', code, offset, filename);
     }
 
     const start = quasi.quasis[0].start;

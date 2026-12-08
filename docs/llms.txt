@@ -105,6 +105,10 @@ Needs `braceml()` from `@braceml/react/vite` before `react()` in the Vite config
 `{x}`, never `${x}`. `class` and `onclick` are converted for HTML elements. On a component,
 write `onClick`. `bind:value` is an error: use `value={v} onchange={fn}`.
 
+Type-check with `braceml check` (from `@braceml/cli`): it runs `tsc` on compiled copies and reports errors at
+the template; `--unused` also reports unused names. `tsc` and ESLint alone can't see names used in templates.
+Message extractors can't either: run `braceml copy-jsx src` and extract from `.braceml/extract`.
+
 ## In a .vue file
 
 ```vue

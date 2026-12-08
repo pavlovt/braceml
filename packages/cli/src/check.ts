@@ -1,7 +1,8 @@
 /**
  * `braceml check`: type-checks a project's BraceML templates with the project's own
  * checker. svelte-check and vue-tsc don't run preprocessors, so they run on a copy of
- * the project in which every `<template lang="braceml">` block is compiled. Angular reads
+ * the project in which every `<template lang="braceml">` block is compiled; in a React
+ * project, tsc runs on a copy with every braceml`…` template compiled. Angular reads
  * the `.component.html` files `braceml build` writes, so ngc runs on the project itself.
  * Each diagnostic is reported at the BraceML source.
  */
@@ -15,6 +16,7 @@ import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
 import { compileSvelteFile } from '@braceml/svelte';
+import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
 
 /**
@@ -30,7 +32,9 @@ const SKIP_PATHS = [join('.svelte-kit', 'output')];
 const KIT_TSCONFIG = 'tsconfig.project.json';
 const TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
 
-export type ProjectKind = 'svelte' | 'vue' | 'angular';
+export type ProjectKind = 'svelte' | 'vue' | 'react' | 'angular';
+/** the kinds checked through a compiled copy of the project */
+type MirrorKind = Exclude<ProjectKind, 'angular'>;
 
 export interface CheckOptions {
   watch?: boolean;
@@ -39,6 +43,8 @@ export interface CheckOptions {
   log?: (line: string) => void;
   /** reads `md` texts as full Markdown, as the project's build does */
   markdown?: MarkdownConverter;
+  /** React projects: also report unused names, which the project's own tsc can't judge */
+  unused?: boolean;
 }
 
 interface Mirrored {
@@ -50,10 +56,32 @@ interface Mirrored {
 
 /** the file types each kind compiles, and how */
 type Compile = (source: string, filename: string, markdown?: MarkdownConverter) => { code: string; segments: Segment[][] } | null;
-const COMPILERS: Record<'svelte' | 'vue', { extension: string; compile: Compile }> = {
-  svelte: { extension: '.svelte', compile: (source, filename, markdown) => compileSvelteFile(source, { filename, markdown }) },
-  vue: { extension: '.vue', compile: (source, filename, markdown) => transformVue(source, filename, { markdown }) },
+const COMPILERS: Record<MirrorKind, { files: RegExp; compile: Compile }> = {
+  svelte: { files: /\.svelte$/, compile: (source, filename, markdown) => compileSvelteFile(source, { filename, markdown }) },
+  vue: { files: /\.vue$/, compile: (source, filename, markdown) => transformVue(source, filename, { markdown }) },
+  react: { files: /\.[jt]sx$/, compile: compileReactFile },
 };
+
+/** the name `braceml` is imported under from @braceml/react */
+const TAG_IMPORT = /\bimport\s*\{[^}]*?\bbraceml\b(?:\s+as\s+([\w$]+))?[^}]*\}\s*from\s*['"]@braceml\/react['"]/;
+
+function compileReactFile(source: string, filename: string, markdown?: MarkdownConverter): { code: string; segments: Segment[][] } | null {
+  let compiled: ReturnType<typeof transformBraceML>;
+  try {
+    compiled = transformBraceML(source, filename, { markdown });
+  } catch (err) {
+    // JavaScript that doesn't parse is tsc's to report, in the file as it is
+    if (err instanceof SyntaxError) return null;
+    throw err;
+  }
+  if (!compiled) return null;
+  // the templates are gone, so nothing else uses the tag: without this, noUnusedLocals reports it
+  const tag = TAG_IMPORT.exec(source);
+  const code = tag ? `${compiled.code}\nvoid ${tag[1] ?? 'braceml'};\n` : compiled.code;
+  return { code, segments: compiled.segments };
+}
+
+const TSCONFIG = /(^|[\\/])tsconfig[^\\/]*\.json$/;
 
 function dependencies(dir: string): Record<string, string> | null {
   if (!existsSync(join(dir, 'package.json'))) return null;
@@ -70,10 +98,11 @@ export function projectKind(dir: string): ProjectKind | null {
   // SvelteKit 3 can keep its config in vite.config, so a dependency is enough
   if ('svelte' in deps || '@sveltejs/kit' in deps) return 'svelte';
   if ('vue' in deps) return 'vue';
+  if ('react' in deps) return 'react';
   return null;
 }
 
-/** the nearest directory at or above `from` that is a Svelte, Vue or Angular project */
+/** the nearest directory at or above `from` that is a Svelte, Vue, React or Angular project */
 export function findProjectRoot(from: string): string | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
     if (projectKind(dir)) return dir;
@@ -98,8 +127,9 @@ export class Mirror implements SourceMapper {
 
   constructor(
     readonly root: string,
-    private readonly kind: 'svelte' | 'vue',
+    private readonly kind: MirrorKind,
     private readonly markdown?: MarkdownConverter,
+    private readonly unused = false,
   ) {
     this.dir = join(root, MIRROR);
     mkdirSync(this.dir, { recursive: true });
@@ -150,7 +180,7 @@ export class Mirror implements SourceMapper {
     if (!stat.isFile()) return false;
     // a file copied as is is up to date when its copy has its size and was written after it,
     // which saves reading every asset of the project again
-    if (!rel.endsWith(COMPILERS[this.kind].extension) && rel !== 'tsconfig.json') {
+    if (!COMPILERS[this.kind].files.test(rel) && !TSCONFIG.test(rel)) {
       const copy = statSync(join(this.dir, rel), { throwIfNoEntry: false });
       if (copy?.isFile() && copy.size === stat.size && copy.mtimeMs >= stat.mtimeMs) {
         this.files.set(rel, { source: '', segments: null });
@@ -178,8 +208,13 @@ export class Mirror implements SourceMapper {
     }
     let output: string | Buffer = text;
     let segments: Segment[][] | null = null;
-    const { extension, compile } = COMPILERS[this.kind];
-    const source = rel.endsWith(extension) ? text.toString('utf8') : null;
+    const { files, compile } = COMPILERS[this.kind];
+    const source = files.test(rel) ? text.toString('utf8') : null;
+    if (this.unused && TSCONFIG.test(rel)) {
+      const config = parseJsonc(text.toString('utf8'));
+      config.compilerOptions = { ...config.compilerOptions, noUnusedLocals: true };
+      output = JSON.stringify(config, null, 2) + '\n';
+    }
     // the editor asks again on every hover, mostly about text that was compiled already
     if (source !== null && this.files.get(rel)?.source === source && existsSync(to)) return false;
     this.compileErrors.delete(rel);
@@ -193,8 +228,9 @@ export class Mirror implements SourceMapper {
       } catch (err) {
         if (!(err instanceof BraceMLError)) throw err;
         this.compileErrors.set(rel, err);
-        // check the script without the broken template; blank lines keep the line numbers
-        output = source.replace(TEMPLATE, (block) => block.replace(/[^\n]/g, ''));
+        // check the script without the broken template; blank lines keep the line numbers.
+        // A React template is part of the script, so the whole file goes unchecked
+        output = this.kind === 'react' ? `// @ts-nocheck\n${source}` : source.replace(TEMPLATE, (block) => block.replace(/[^\n]/g, ''));
       }
       this.files.set(rel, { source, segments });
     } else {
@@ -383,14 +419,15 @@ function parseJsonc(text: string): any {
   return JSON.parse(out);
 }
 
-async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): Promise<number> {
-  const args = [bin(mirror.root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript'), '--pretty', 'false'];
+/** runs vue-tsc, or tsc in a React project */
+async function checkTsc(mirror: Mirror, checker: string, report: Report, options: CheckOptions): Promise<number> {
   const tsconfig = existsSync(join(mirror.dir, 'tsconfig.json'))
     ? parseJsonc(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8'))
     : null;
-  // create-vue projects split the config into references and check them with --build
-  if (tsconfig?.references) args.push('--build', '--force');
-  else args.push('--noEmit');
+  // create-vue and create-vite projects split the config into references and check them with
+  // --build, which tsc wants as its first argument
+  const mode = tsconfig?.references ? ['--build', '--force'] : ['--noEmit'];
+  const args = [checker, ...mode, '--pretty', 'false'];
   args.push(...(options.args ?? []));
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
 
@@ -412,6 +449,8 @@ async function checkVue(mirror: Mirror, report: Report, options: CheckOptions): 
       flush();
       if (/Starting (incremental )?compilation/.test(line)) report.start();
       else if (/Found \d+ errors?/.test(line)) report.summary();
+      // a mistake in the setup, with no file to point at
+      else if (/^error TS\d+: /.test(line)) (options.log ?? console.log)(line);
     }
   });
   flush();
@@ -516,16 +555,21 @@ async function checkAngular(templates: AngularTemplates, report: Report, options
 export function check(root: string, options: CheckOptions = {}): Promise<number> {
   const log = options.log ?? ((line: string) => console.log(line));
   const kind = projectKind(root);
-  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue or Angular project.`));
+  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue, React or Angular project.`));
+  if (options.unused && kind !== 'react') return Promise.reject(new Error('--unused is for React projects.'));
   if (kind === 'angular') {
     const templates = new AngularTemplates(root, options.markdown);
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);
-  const mirror = new Mirror(root, kind, options.markdown);
+  const mirror = new Mirror(root, kind, options.markdown, options.unused);
   mirror.sync();
   if (options.watch) mirror.watch();
-  const report = new Report(mirror, kind === 'svelte' ? 'svelte-check' : 'vue-tsc', log);
-  const result = kind === 'svelte' ? checkSvelte(mirror, report, options) : checkVue(mirror, report, options);
+  const tool = kind === 'svelte' ? 'svelte-check' : kind === 'vue' ? 'vue-tsc' : 'tsc';
+  const report = new Report(mirror, tool, log);
+  const result =
+    kind === 'svelte'
+      ? checkSvelte(mirror, report, options)
+      : checkTsc(mirror, kind === 'vue' ? bin(root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript') : bin(root, 'typescript', 'tsc', 'typescript'), report, options);
   return result.then((code) => code || (mirror.compileErrors.size ? 1 : 0));
 }

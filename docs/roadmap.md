@@ -1104,7 +1104,12 @@ private fork. `braceml migrate` reads Svelte only so far. Both apps use Vite, wh
 plugin needs. The versions and file counts are as of December 2026; the counts are `.tsx`
 files without tests and stories.
 
-### 25.1 Before the converter
+### 25.1 Before the converter. Done
+
+`braceml check` works in React projects (`tsc` on compiled copies), `braceml check --unused` reports
+unused names counting what templates use, and `braceml copy-jsx` writes the compiled copies that
+extractors can read. The project's own `tsc` and ESLint still can't see inside a template, so their
+unused-name checks have to be off for those files (react.md). The problems as they were:
 
 Three problems could stop a real project from using BraceML however accurate the conversion is:
 

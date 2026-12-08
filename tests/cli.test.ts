@@ -110,6 +110,48 @@ describe('braceml classes', () => {
   });
 });
 
+describe('braceml copy-jsx', () => {
+  const component = "import { braceml } from '@braceml/react';\nexport const Hi = ({ t }) => braceml`\n  h1 '{t(\"greeting\")}'\n`;\n";
+  function folder(files: Record<string, string>) {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-copy-'));
+    mkdirSync(join(dir, 'src', 'ui'), { recursive: true });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, 'src', name), text);
+    return { src: join(dir, 'src'), out: join(dir, 'out') };
+  }
+
+  it('copies a folder with every template compiled to JSX, and again over its own copy', () => {
+    const { src, out } = folder({ 'ui/Hi.jsx': component, 'keys.js': "export const key = 'x';\n" });
+    const first = run('copy-jsx', src, '-o', out);
+    expect(first.status).toBe(0);
+    expect(first.stdout).toContain('1 template file compiled');
+    expect(readFileSync(join(out, 'ui', 'Hi.jsx'), 'utf8')).toContain('<h1>{t("greeting")}</h1>');
+    expect(readFileSync(join(out, 'keys.js'), 'utf8')).toBe("export const key = 'x';\n");
+    expect(readFileSync(join(src, 'ui', 'Hi.jsx'), 'utf8')).toBe(component);
+    expect(run('copy-jsx', src, '-o', out).status).toBe(0);
+  });
+
+  it('deletes nothing it did not write', () => {
+    const { src, out } = folder({ 'ui/Hi.jsx': component });
+    mkdirSync(out);
+    writeFileSync(join(out, 'mine.txt'), 'keep');
+    const refused = run('copy-jsx', src, '-o', out);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('was not written by braceml copy-jsx');
+    expect(readFileSync(join(out, 'mine.txt'), 'utf8')).toBe('keep');
+    for (const inside of [src, join(src, 'copy'), join(src, '..')]) {
+      expect(run('copy-jsx', src, '-o', inside).status).toBe(1);
+    }
+    expect(readFileSync(join(src, 'ui', 'Hi.jsx'), 'utf8')).toBe(component);
+  });
+
+  it('exits 1 on a template that does not compile', () => {
+    const { src, out } = folder({ 'ui/Hi.jsx': component.replace("h1 '{t(\"greeting\")}'", 'p {oops}') });
+    const { status, stderr } = run('copy-jsx', src, '-o', out);
+    expect(status).toBe(1);
+    expect(stderr).toContain('Hi.jsx:3');
+  });
+});
+
 describe('braceml migrate', () => {
   const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   function project(files: Record<string, string>, commit = true): string {

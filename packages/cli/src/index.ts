@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { existsSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { compileAngular, compileAngularWithMap } from '@braceml/angular';
@@ -13,6 +13,7 @@ import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
 import { compileReact } from '@braceml/react/compiler';
+import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
@@ -23,8 +24,10 @@ import { startPreview } from './preview.js';
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch] [--source-map]
-       braceml check [dir] [--watch]      Type-check a Svelte, Vue or Angular project
-                                          with svelte-check, vue-tsc or ngc
+       braceml check [dir] [--watch]      Type-check a Svelte, Vue, React or Angular
+                                          project with svelte-check, vue-tsc, tsc or ngc
+       braceml copy-jsx <dir> [-o dir]    Copy a folder with its React templates compiled
+                                          to JSX, for tools that read source files
        braceml migrate [dir] [--dry-run]  Convert a Svelte project's templates to BraceML
        braceml classes [dir] [-o file]    List the classes a project's templates use,
                                           for Tailwind's @source
@@ -52,6 +55,10 @@ Check options:
   --watch                            Check again when a file changes
   --threshold <error|warning>        Passed to svelte-check, like --fail-on-warnings
                                      (Svelte projects only)
+  --unused                           React: also report unused names (noUnusedLocals)
+
+Copy-jsx options:
+  -o, --out <dir>                    Default: .braceml/extract
 
 Migrate options:
   --dry-run                          Print the converted files and write nothing
@@ -80,7 +87,7 @@ Convert options:
   --class-attribute                  Keep classes in a class attribute (for Tailwind)
 
 Markdown:
-  --markdown                         With compile, build, check and preview: read md texts
+  --markdown                         With compile, build, check, copy-jsx and preview: read md texts
                                      as full Markdown, with @braceml/markdown installed
 
   -h, --help                         Show this help
@@ -104,6 +111,7 @@ const { values, positionals } = parseArgs({
     css: { type: 'string' },
     port: { type: 'string' },
     threshold: { type: 'string' },
+    unused: { type: 'boolean' },
     'fail-on-warnings': { type: 'boolean' },
     components: { type: 'string', multiple: true },
     'class-attribute': { type: 'boolean' },
@@ -277,6 +285,48 @@ function build(dir: string, markdown?: MarkdownConverter): number {
   return 0;
 }
 
+/** the .gitignore of a copy, which also marks it as ours to replace */
+const COPY_MARK = '# written by braceml copy-jsx';
+
+/** true when `path` is `dir` or under it */
+const within = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+
+/** copies `dir` with every braceml`…` template compiled, for extractors and other source readers */
+function copyJsx(dir: string, markdown?: MarkdownConverter): number {
+  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  const from = resolve(dir);
+  const to = resolve(values.out ?? join('.braceml', 'extract'));
+  if (within(to, from) || within(from, to)) throw new CliError(`The copy can't be inside '${dir}', or around it. Choose another folder with -o.`);
+  const mark = join(to, '.gitignore');
+  // the copy is deleted before it is made again, so it has to be one this command made
+  if (existsSync(to) && readdirSync(to).length && !(existsSync(mark) && readFileSync(mark, 'utf8').startsWith(COPY_MARK))) {
+    throw new CliError(`'${to}' is not empty and was not written by braceml copy-jsx. Choose another folder with -o.`);
+  }
+  rmSync(to, { recursive: true, force: true });
+  cpSync(from, to, { recursive: true, filter: (path) => basename(path) !== 'node_modules' });
+  writeFileSync(mark, `${COPY_MARK}\n*\n`);
+
+  let compiled = 0;
+  let failed = 0;
+  for (const name of readdirSync(to, { recursive: true, encoding: 'utf8' })) {
+    if (!/\.[jt]sx$/.test(name)) continue;
+    try {
+      // errors name the source file, not the copy
+      const result = transformBraceML(read(join(to, name)), join(dir, name), { markdown });
+      if (!result) continue;
+      writeFileSync(join(to, name), result.code);
+      compiled++;
+    } catch (err) {
+      if (!(err instanceof BraceMLError)) throw err;
+      console.error(err.message);
+      failed++;
+    }
+  }
+  console.log(`Copied ${dir} to ${values.out ?? join('.braceml', 'extract')}: ${compiled} template file${compiled === 1 ? '' : 's'} compiled.`);
+  // a partial copy must not reach an extractor, which would drop the messages it can't see
+  return failed ? 1 : 0;
+}
+
 function classes(dir = '.'): number {
   if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
   const file = values.out ?? join(dir, '.braceml', 'classes.txt');
@@ -338,13 +388,13 @@ function agents(file = 'AGENTS.md'): number {
 
 async function checkProject(dir = '.'): Promise<number> {
   const root = findProjectRoot(dir);
-  if (!root) throw new CliError(`No Svelte, Vue or Angular project (svelte.config.js, angular.json, or a package.json that depends on svelte or vue, as next to a SvelteKit 3 vite.config) found in '${dir}' or above it.`);
+  if (!root) throw new CliError(`No Svelte, Vue, React or Angular project (svelte.config.js, angular.json, or a package.json that depends on svelte, vue or react) found in '${dir}' or above it.`);
   const args = [
     ...(values.threshold ? ['--threshold', values.threshold] : []),
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
   ];
   const markdown = await markdownConverter(join(root, 'package.json'));
-  return check(root, { watch: values.watch, args, markdown }).catch((err: Error) => {
+  return check(root, { watch: values.watch, args, markdown, unused: values.unused }).catch((err: Error) => {
     throw new CliError(err.message);
   });
 }
@@ -359,10 +409,11 @@ function main(): number | Promise<number> {
   }
   if (command === 'migrate' && rest.length <= 1) return migrateProject(rest[0]);
   if (command === 'classes' && rest.length <= 1) return classes(rest[0]);
+  if (command === 'copy-jsx' && rest.length === 1) return markdownConverter(join(rest[0], 'package.json')).then((md) => copyJsx(rest[0], md));
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
   if (command === 'build' && rest.length === 1) return markdownConverter(join(rest[0], 'package.json')).then((md) => build(rest[0], md));
   if (command === 'preview' && rest.length === 1) return preview(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'migrate', 'preview'].includes(command)) return markdownConverter(command).then((md) => compile(command, md));
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'copy-jsx', 'migrate', 'preview'].includes(command)) return markdownConverter(command).then((md) => compile(command, md));
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }

@@ -13,12 +13,12 @@ const tsconfig = JSON.stringify({
   include: ['src'],
 });
 
-function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' = 'svelte'): string {
+function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' | 'react' = 'svelte'): string {
   const dir = join(base, name);
   const marker =
     kind === 'svelte'
       ? { 'svelte.config.js': 'export default {};\n' }
-      : { 'package.json': JSON.stringify({ name, private: true, type: 'module', dependencies: { vue: '*' } }) };
+      : { 'package.json': JSON.stringify({ name, private: true, type: 'module', dependencies: { [kind]: '*' } }) };
   const defaults = { ...marker, 'tsconfig.json': tsconfig, '.gitignore': 'build\n' };
   for (const [file, text] of Object.entries({ ...defaults, ...files })) {
     mkdirSync(join(dir, file, '..'), { recursive: true });
@@ -258,4 +258,62 @@ describe('braceml check in an Angular project', () => {
     expect(broken.code).toBe(1);
     expect(broken.output).toMatch(/app\.component\.braceml:1:5\nError: Unclosed '\{' \(braceml\)/);
   }, 60_000);
+});
+
+describe('braceml check in a React project', () => {
+  const config = (extra: object = {}) =>
+    JSON.stringify({
+      compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', noEmit: true, ...extra },
+      include: ['src'],
+    });
+  // the project's own @braceml/react, as far as the types go
+  const runtime = {
+    'node_modules/@braceml/react/package.json': JSON.stringify({ name: '@braceml/react', types: './index.d.ts' }),
+    'node_modules/@braceml/react/index.d.ts': [
+      'export declare function braceml(strings: TemplateStringsArray): any;',
+      'export declare function Await(props: any): any;',
+      'export declare function cx(...values: unknown[]): string;',
+      '',
+    ].join('\n'),
+  };
+  const app = (...body: string[]) =>
+    ["import { braceml } from '@braceml/react';", '', 'export function App({ title }: { title: string }) {', '  return braceml`', ...body, '  `;', '}', ''].join('\n');
+  const react = (name: string, files: Record<string, string>) => project(name, { ...runtime, 'tsconfig.json': config(), ...files }, 'react');
+
+  it('reports type errors at their place in the template', async () => {
+    const { code, output } = await run(react('react-errors', { 'src/App.tsx': app("    h1 '{titel}'") }));
+    expect(code).toBe(1);
+    expect(output).toContain('App.tsx:5:10');
+    expect(output).toContain("Cannot find name 'titel'");
+  });
+
+  it('counts a name used only in a template as used', async () => {
+    const dir = react('react-used', {
+      'tsconfig.json': config({ noUnusedLocals: true }),
+      'src/format.ts': 'export const upper = (value: string) => value.toUpperCase();\n',
+      'src/App.tsx': "import { upper } from './format';\n" + app("    h1 '{upper(title)}'"),
+    });
+    const { code, output } = await run(dir);
+    expect(output).not.toContain('Error');
+    expect(code).toBe(0);
+  });
+
+  it('reports unused names with the unused option, also in referenced configs', async () => {
+    const dir = react('react-unused', {
+      'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }),
+      'tsconfig.app.json': config(),
+      'src/App.tsx': 'const nobody = 1;\n' + app("    h1 '{title}'"),
+    });
+    expect((await run(dir)).code).toBe(0);
+    const lines: string[] = [];
+    expect(await check(dir, { unused: true, log: (line) => lines.push(line) })).toBe(1);
+    expect(lines.join('\n')).toContain("'nobody' is declared but its value is never read");
+  });
+
+  it('reports a template that does not compile', async () => {
+    const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
+    expect(code).toBe(1);
+    expect(output).toContain('App.tsx:5');
+    expect(output).toContain('(braceml)');
+  });
 });

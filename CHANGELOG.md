@@ -15,6 +15,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml check` works in React projects. It runs the project's `tsc` on a copy with the templates compiled
+  and reports each error in the template. `--unused` also reports unused names, counting what templates use.
+- cli: `braceml copy-jsx <dir> [-o dir]` copies a folder with its React templates compiled to JSX, for message
+  extractors and other tools that read source files.
 - markdown: a new package, `@braceml/markdown`. With `markdown: markdown()` (CLI: `--markdown`), a multi-line
   `md'''` or `` md` `` text is full CommonMark with tables and strikethrough, converted when the template is
   compiled. One-line `md` texts stay inline, and `{expr}` stays an expression outside code. ([c489df6])
@@ -29,6 +33,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- cli: `braceml check` prints `tsc` mistakes that have no file, such as a wrong option, and runs a project with
+  `references` correctly under `tsc`.
+- react: `${…}` in a template is a `BraceMLError`, with its column, like other template errors.
 - astro: nothing is added inside `pre` and `textarea`. Indentation and line breaks between the elements there were
   shown on the page, and the spaces of a text next to an element could be lost.
 - react: a multi-line text with entities inside `pre` or `textarea` keeps its line breaks. ([c489df6])

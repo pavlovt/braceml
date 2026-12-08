@@ -168,7 +168,7 @@ BraceML isn't better at everything:
   `p 'Hello <strong>{name}</strong>'`.
 - Template expressions get no completion. `svelte-check` and `vue-tsc` can't read BraceML
   blocks, so templates are type-checked with `braceml check`, which runs the project's own
-  `svelte-check`, `vue-tsc` or `ngc` on compiled templates and maps errors back.
+  `svelte-check`, `vue-tsc`, `tsc` or `ngc` on compiled templates and maps errors back.
 - Tailwind reads only the last class of a selector, so `braceml classes` writes the classes
   your templates use to a file for Tailwind's `@source`.
 
