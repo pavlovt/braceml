@@ -16,16 +16,21 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Added
 
 - tree-sitter: the grammar reads `defer` blocks and `@props`, and `defer` triggers are no longer highlighted as
-  JavaScript. Tests cover both.
+  JavaScript. Tests cover both. ([f339c20])
 
 ### Changed
 
-- zed: the extension uses the grammar that reads `defer` blocks and `@props`.
+- zed: the extension uses the grammar that reads `defer` blocks and `@props`. ([317188d])
 
 ### Fixed
 
 - tree-sitter: a bare attribute before the closing parenthesis of a group, as in `button(disabled)` or
-  `input(type=checkbox checked)`, no longer turns the rest of the file into an error.
+  `input(type=checkbox checked)`, no longer turns the rest of the file into an error. ([67ed089])
+
+### Docs
+
+- `docs/roadmap.md` and `docs/comparison.md` no longer call released features "the next release", the comparison's
+  order list matches its headings, and the playground's README says its `check` script runs `braceml check`.
 
 ## [0.7.0] - 2026-12-05
 
@@ -563,3 +568,6 @@ The first version. It was not published to npm.
 [0f793e8]: https://github.com/pavlovt/braceml/commit/0f793e8
 [d1fe36a]: https://github.com/pavlovt/braceml/commit/d1fe36a
 [861ff83]: https://github.com/pavlovt/braceml/commit/861ff83
+[f339c20]: https://github.com/pavlovt/braceml/commit/f339c20
+[317188d]: https://github.com/pavlovt/braceml/commit/317188d
+[67ed089]: https://github.com/pavlovt/braceml/commit/67ed089

@@ -5,7 +5,7 @@ proposed for each one, what it touches and the order to do them in. They were wr
 Svelte 5.57.3 and `@braceml/core` 0.4 by compiling one BraceML snippet per feature to
 Svelte and then compiling that with `svelte/compiler`. All of them are done.
 
-Sections 5–11 are the next work, for every target: open bugs, migrating existing projects,
+Sections 5–11 came next, for every target: open bugs, migrating existing projects,
 editor support, a review of the other targets, class values that mean the same everywhere,
 and the Prettier plugin. Sections 12–15 are what the review in section 9 found for Vue,
 Angular, React and the server renderer. Sections 16 and 17 take two ideas from Jetpack Compose,
@@ -50,9 +50,9 @@ No work is needed for these:
   braces (`form {...createPost}`, `input {...createPost.fields.title.as('text')}`), and
   `<script module>` / `<style>`, which the preprocessor leaves untouched.
 
-## 1. Attachments and small fixes (next minor release)
+## 1. Attachments and small fixes
 
-### 1.1 `{@attach}` (Svelte 5.29). Done, in the next release
+### 1.1 `{@attach}` (Svelte 5.29). Done
 
 ```braceml
 div {@attach tooltip(text)} 'Hover me'
@@ -74,7 +74,7 @@ component, Svelte passes the attachment on as a prop, and BraceML prints it the 
 
 AST: a new attribute kind `{ kind: 'attach'; expression; loc }` in `ast.ts`.
 
-### 1.2 A bare spread that calls a function. Done, in the next release
+### 1.2 A bare spread that calls a function. Done
 
 `input ...form.fields.title.as('text')` compiles, with no error, to
 `<input {...form.fields.title.as} ('text')>`, which Svelte rejects. SvelteKit's remote form
@@ -84,7 +84,7 @@ Fix: let the bare form continue through balanced `(…)` and `[…]`, so it read
 `a.b(c).d[e]`. Or, if that is too loose, report "wrap the expression in braces:
 `{...a.b('x')}`". Parser only; a fixture covers both targets.
 
-### 1.3 `>` followed by `@render`. Done, in the next release
+### 1.3 `>` followed by `@render`. Done
 
 ```braceml
 header.flex > @render languages()
@@ -94,7 +94,7 @@ header.flex > @render languages()
 element or text after '>'". Allow `@render` (and `@html`) after `>`. Parser only; fmt keeps
 the chain.
 
-### 1.4 A better hint for `{name}` after attributes. Done, in the next release
+### 1.4 A better hint for `{name}` after attributes. Done
 
 `FieldInput {field} value={v}` reports "Text and expressions must be quoted, e.g.
 '{field}'", which is the wrong fix for a Svelte user. When a children block holds only one
@@ -102,7 +102,7 @@ bare lower-case identifier, the hint suggests `field={field}` as well. Errors on
 
 ## 2. `each` and `snippet` headers
 
-### 2.1 Object patterns in `each`. Done, in the next release
+### 2.1 Object patterns in `each`. Done
 
 ```braceml
 each items as { id, name } (id) {
@@ -121,7 +121,7 @@ its matching `}`. The children block is the next `{` after the pattern, index an
 |---|---|---|---|---|---|
 | passes the header through | error (as now) | `.map(({ id, name }) => …)`; needs a test | header slice; test | none | the `each` header rule must not end at the pattern's `{` |
 
-### 2.2 `each` without `as` over an expression in braces (Svelte 5.x). Done, in the next release
+### 2.2 `each` without `as` over an expression in braces (Svelte 5.x). Done
 
 ```braceml
 each { length: 3 }, i {
@@ -136,7 +136,7 @@ each { length: 3 }, i {
 The react target prints `collection.map(…)`, which fails at runtime for `{ length: 3 }`.
 Without `as`, it should print `Array.from(collection, (_, i) => …)`.
 
-### 2.3 Generic snippets. Done, in the next release
+### 2.3 Generic snippets. Done
 
 ```braceml
 snippet row<T>(item: T) {
@@ -148,7 +148,7 @@ Svelte accepts `{#snippet row<T>(item: T)}`. BraceML reports "'snippet' requires
 like name(args)". Accept `<…>` between the name and `(`. The react target prints snippets as
 functions; in a `.tsx` file a generic arrow function needs `<T,>`.
 
-## 3. Attribute shorthand `{name}`. Done, in the next release
+## 3. Attribute shorthand `{name}`. Done
 
 Svelte writes `<img {src}>` for `src={src}`. In BraceML, `img {src}` means "img with a child
 element `src`", and that rule (a `{` not after `=` opens the children) is the core of the
@@ -168,7 +168,7 @@ group rule.
 
 ## 4. Tooling
 
-### 4.1 Type-checking templates. Done, in the next release (`braceml check`)
+### 4.1 Type-checking templates. Done (`braceml check`)
 
 `svelte-check` doesn't run preprocessors, so it reports one parse error per file with a
 `<template lang="braceml">` block, and templates get no type errors (playground bug 4,
@@ -177,7 +177,7 @@ a mirror directory, runs `svelte-check` on the mirror and maps each diagnostic b
 the existing source maps. Every new construct above needs source map coverage for this to
 point at the right place.
 
-### 4.2 Expressions in the language server. Done in VS Code, in the next release
+### 4.2 Expressions in the language server. Done in VS Code
 
 Expressions in templates get no completion or hover. Once 4.1 exists, the language server
 can ask the Svelte language tools about the compiled file and map positions back.
@@ -189,13 +189,13 @@ don't get it. Moving it into the server would mean bundling the Svelte and Vue l
 services into `@braceml/language-server`; that isn't planned until someone needs it outside
 VS Code.
 
-### 4.3 `{@attach}` in the react target. Done, in the next release
+### 4.3 `{@attach}` in the react target. Done
 
 React 19 ref callbacks have the same shape as an attachment (they get the element and may
 return a cleanup), so `div {@attach fn}` could print `ref={fn}`. An element has one ref, so
 several attachments, or an attachment with `bind:this`, would need a merged callback.
 
-### 4.4 Duplicate completion items in forwarded expressions. Done, in the next release
+### 4.4 Duplicate completion items in forwarded expressions. Done
 
 In a `.svelte` file, completion inside an expression listed each item twice (`count`,
 `count`, `caches`, `caches`, …). The forwarded request asks every provider on the compiled
@@ -206,7 +206,7 @@ time, and drops forwarded items with a label it already has. While that request 
 BraceML middleware answers it with an empty list, so it doesn't forward again. The code is
 the same for Vue.
 
-### 4.5 A language name before a text: `html'''`, `js'''`, `md'''`. Done, in the next release
+### 4.5 A language name before a text: `html'''`, `js'''`, `md'''`. Done
 
 Done as proposed, in spec section 3.2, with the fixture `text-language`. Text nodes carry
 `lang`. Besides the attribute case below, `html'x'` without a space used to be an `<html>`
@@ -248,7 +248,7 @@ Highlighting every text as JS without a name isn't planned: prose would be read 
 `it's` opens a JS string to the end of the line, `https://` starts a comment, `/` can start
 a regex, and words such as `if`, `for`, `new` and `this` get keyword colors mid-sentence.
 
-## 5. Silent miscompiles. Done, in the next release
+## 5. Silent miscompiles. Done
 
 These were open in `playground/BUGS.md`. BraceML accepted the template and printed markup the
 target then rejected, with an error at code the user never wrote. Each fix has a fixture:
@@ -276,7 +276,7 @@ smaller change. Skipping the quotes is friendlier, but it changes how existing t
 listed dotted names as supported. Now an upper-case tag followed by `.Upper` is a member
 component (spec 2.1 Selector), and a class on a component can't start upper-case.
 
-## 6. Migrating a project: `braceml migrate`. Svelte is done, in the next release
+## 6. Migrating a project: `braceml migrate`. Svelte is done
 
 `braceml convert page.html` converts one plain HTML file and prints it. Svelte, Vue,
 Angular and JSX syntax in it stays as text, so nobody can move an existing app to BraceML
@@ -326,7 +326,7 @@ Order: Svelte first (one parser, the main target), then Vue and Angular, then Re
 behind subpath exports (`@braceml/convert/svelte`, …) so a plain HTML user doesn't install
 compilers.
 
-## 7. Language server navigation. Done, in the next release
+## 7. Language server navigation. Done
 
 The language server has completion, hover, formatting and diagnostics. Add, in this order:
 
@@ -353,7 +353,7 @@ names. The quick fixes hang off the diagnostics the parser already reports: an u
 element in `{…}` offers to quote it or to make it an attribute, and to use the group
 shorthand; a void element with text offers to move the text onto its own line.
 
-## 8. Other editors. Done, in the next release (GitHub linguist comes later)
+## 8. Other editors. Done (GitHub linguist comes later)
 
 Only VS Code has a grammar. A tree-sitter grammar (`tree-sitter-braceml`) would give
 highlighting and folding in Neovim, Helix and Zed, and the language server already works
@@ -377,7 +377,7 @@ with data. Where the output compiled but might not behave as in Svelte, it was r
 slot, `v-memo`, `<Teleport>`, `<KeepAlive>` and `@empty` already work, and `@defer` and `await`
 in React get their own items below. The other items are new.
 
-## 10. Class values: clsx semantics in every target. Done, in the next release
+## 10. Class values: clsx semantics in every target. Done
 
 Done as proposed, with two findings. The svelte target printed `class="tab {e}"` next to
 selector classes, a string, so objects and arrays didn't apply there either, and Svelte prints
@@ -440,7 +440,7 @@ Risk: React output changes for every element with `class={…}` or `class:`, so 
 fixture with those regenerates. Review that diff; the rendered class strings must not change
 except where the old output was `[object Object]`.
 
-## 11. Prettier plugin: embedded templates and class sorting. Done, in the next release
+## 11. Prettier plugin: embedded templates and class sorting. Done
 
 ### 11.1 Embedded templates
 
@@ -487,7 +487,7 @@ keeps template-literal text and unknown blocks verbatim, so the formatted BraceM
 
 Done as proposed. The sorter is created with `preserveDuplicates`, so sorting only reorders,
 and the formatter ignores a sorter result that has different classes. `braceml fmt
---sort-classes` is in the next release; it takes `--tailwind-stylesheet` and `--tailwind-config`
+--sort-classes` takes `--tailwind-stylesheet` and `--tailwind-config`
 instead of reading the Prettier config.
 
 `prettier-plugin-tailwindcss` sorts classes in HTML, Svelte, Vue, JSX and others, but it
@@ -525,7 +525,7 @@ modifiers on `@click` and `v-model`, dynamic arguments (`:[name]`), `ref`, and t
 components `Teleport`, `KeepAlive`, `Transition`, `TransitionGroup` and `Suspense` with a
 `fallback` snippet, which Vue's compiler resolves as built-ins.
 
-### 12.1 `each … else` over a Map, a Set or an object. Done, in the next release
+### 12.1 `each … else` over a Map, a Set or an object. Done
 
 `each xs as x { } else { }` prints the `else` branch with `v-if="!xs?.length"`. `v-for` also
 loops over iterables, objects and numbers, which have no `length`, so the `else` branch is
@@ -541,7 +541,7 @@ Done as proposed, with a number test added (`each 5 as n`). The test now reads t
 because `xs?.size` didn't type-check with `vue-tsc` on an array; the render test is in
 `packages/vue/test/vue.test.ts` rather than a fixture, since fixtures are only compiled.
 
-### 12.2 Interpolation inside `v-pre`. Done, in the next release
+### 12.2 Interpolation inside `v-pre`. Done
 
 `p v-pre '{{ raw }}'` prints `<p v-pre>{{ { raw } }}</p>`: the text is BraceML text, so
 `{ raw }` is an expression, and Vue then shows the printed `{{ … }}` as it is. Report an
@@ -561,7 +561,7 @@ What works as it is: `else` on `each` becomes `@empty`, an `each` without a key 
 written after a space (`input #box`), `[(ngModel)]`, pipes in text and attributes, `i18n`,
 `[style.width.px]`, animation triggers (`[@fade]`), and `@const` as `@let`.
 
-### 13.1 `@defer`. Done, in the next release
+### 13.1 `@defer`. Done
 
 There is no way to write `@defer` today: an `@` in text is escaped as `&#64;`, and `defer`
 is an unknown element. Proposal: a block that only the angular target prints, with Angular's
@@ -591,7 +591,7 @@ with an element: custom elements need a hyphen and components are upper-case.
 AST: `{ type: 'Defer'; trigger: string | null; children; placeholder; loading; error }`, each
 branch with its own parameters. Spec section in `docs/language.md`, fixture `angular-defer`.
 
-### 13.2 `key`. Done, in the next release
+### 13.2 `key`. Done
 
 `key x { }` is an error. Angular has no `key`, but a one-item `@for` recreates its content when
 the item changes: `@for ($key of [x]; track $key) { … }`. Print that instead of the error, and
@@ -611,7 +611,7 @@ What works as it is: `await` through `Await`, `Suspense` and context providers a
 object, `style:` directives, `for`, `tabindex`, `readonly` and SVG attributes in camelCase,
 `bind:this` as `ref`, `title` and `meta` (which React 19 hoists), and `@debug`.
 
-### 14.1 `each` over a Map or a Set. Done, in the next release
+### 14.1 `each` over a Map or a Set. Done
 
 `each` prints `xs.map(…)`, so a `Set` or a `Map` throws "xs.map is not a function". With an
 `else` branch it's worse: `xs.length > 0` is false for a `Set`, so the items are dropped and
@@ -629,7 +629,7 @@ Done more simply: `each` prints `Array.from(xs, (x) => …)`, which the target a
 for array-likes, and `else` tests `Array.from(xs).length > 0`, so no helper is needed. An array
 literal keeps `.map`. The astro target shares this printer and had the same bug.
 
-### 14.2 `await` with a promise created in the template. The warning is done, in the next release
+### 14.2 `await` with a promise created in the template. The warning is done
 
 It counts the renders of `Await` from outside, five in a row with a new promise, and warns once.
 A promise that rightly changes that often is warned about too. The `use()` form isn't done.
@@ -641,7 +641,7 @@ a row, naming `useMemo`. A `use()`-and-`Suspense` form for frameworks that cache
 (React Server Components, route loaders) can come later as an option; it has the same
 requirement.
 
-### 14.3 `svelte:element`. Done, in the next release
+### 14.3 `svelte:element`. Done
 
 `svelte:element this={tag}` is an error. JSX can render a dynamic tag through a capitalized
 variable, so print `<$Tag …>` with `const $Tag = tag;` in the function the template is already
@@ -661,14 +661,14 @@ attributes, boolean and `null` attributes, spreads, `class` values and directive
 template literals in text. Event handlers, `bind:`, `use:` and `{@attach}` are errors that
 explain why.
 
-### 15.1 `svelte:element`. Done, in the next release
+### 15.1 `svelte:element`. Done
 
 `svelte:element this={tag}` is an error, although the tag is only a string here. Print it
 from the data, as the other targets do. The name is checked at render time against
 `/^[a-z][a-z0-9-]*$/i`, and a void element gets no closing tag. Fixture:
 `html-dynamic-element`, rendered.
 
-### 15.2 `script` and `style` text. Done, in the next release
+### 15.2 `script` and `style` text. Done
 
 `script '''…'''` and `style '''…'''` read `{` as an expression, so `if (a) { run() }` calls
 `run` at render time and `p { color: red }` fails to compile. `docs/server.md` says to link a
@@ -698,7 +698,7 @@ running the app. In BraceML, seeing a component means running the app and naviga
 page that uses it. The html target already renders a template from data
 (`compileHtmlFile`), so a preview needs no new compiler, only a way to run it.
 
-### 16.1 `braceml preview`. Done, in the next release
+### 16.1 `braceml preview`. Done
 
 The server is `packages/cli/src/preview.ts`. The tests are in `tests/preview.test.ts` rather than
 two fixtures, because fixtures hold compiled output and a preview is rendered with data.
@@ -725,7 +725,7 @@ are previewed by name: `braceml preview src/App.vue`.
 Touches: cli, html (the `preview` option). Fixtures: `preview-drops-handlers`,
 `preview-missing-component`, rendered with sample data.
 
-### 16.2 A preview panel in VS Code. Done, in the next release
+### 16.2 A preview panel in VS Code. Done
 
 The panel is `editors/vscode/src/preview.ts`. It was tested with a stand-in for the VS Code API;
 trying it in an Extension Development Host is still to do.
@@ -750,7 +750,7 @@ Every target drops it, and `braceml preview` uses it when there is no data file.
 language change (spec, grammar, fmt, LS), so 16.1 ships with data files only, and this waits
 until the files have been used for a while.
 
-## 17. Declared props. Done, in the next release, without the check of names
+## 17. Declared props. Done, without the check of names
 
 A misspelled name inside a template isn't reported. Globals are only known when a page renders,
 and telling which names an expression reads needs a JavaScript parser, which BraceML doesn't
@@ -818,7 +818,7 @@ already compile in every target, and neither is documented as the answer:
 
 Three ways to do better:
 
-### 18.1 Markdown in `md` text (agreed). Inline is done, in the next release; blocks are not
+### 18.1 Markdown in `md` text (agreed). Inline is done; blocks are not
 
 The `md` prefix (section 3.2) already says that a text is Markdown, but only to editors. It
 would also compile it: inline Markdown becomes element nodes in the parser, so every target
@@ -874,7 +874,7 @@ one rule for every target. The costs: a second syntax inside strings, quotes nes
 quotes, and `#[` taking a meaning in text that was plain characters until now. It reads worse
 than Markdown for the common cases (bold, links, code).
 
-### 18.3 Documenting one-line children. Done, in the next release
+### 18.3 Documenting one-line children. Done
 
 No language change: document `p { 'a ' strong 'b' '.' }` in the cookbook and llms.txt, and
 make the formatter keep a block of only texts and one-line elements on one line, where today it
@@ -888,7 +888,7 @@ form for bold, links and code, and the `md` prefix already exists and is highlig
 handles the rest with syntax that is already there. 18.2 is the most powerful, but a second
 element syntax inside strings is a lot of language for the cases Markdown doesn't cover.
 
-## 19. Selector classes with Tailwind. Done, in the next release
+## 19. Selector classes with Tailwind. Done
 
 `.card.flex.gap-2` is BraceML's shortest form for classes, and the docs tell Tailwind users
 not to use it (cookbook, "Tailwind"), because Tailwind's scanner doesn't read selector classes.
@@ -908,7 +908,7 @@ A class with a dot (`w-1.5`) still needs `class=`, as rule 2.1 says. Touches: cl
 plugins (react, vue, svelte, astro), docs. Tests: a Tailwind 4 build of a fixture that uses only
 selector classes, checked for each class in the CSS.
 
-## 20. Source maps from the CLI. Done, in the next release
+## 20. Source maps from the CLI. Done
 
 `braceml build --source-map`, for the angular target, the only one `build` compiles.
 
@@ -921,7 +921,7 @@ comment to the HTML (Angular would print it). `braceml check` already maps error
 for the Angular dev server and browser tools, and for html-target files served as is. Touches:
 cli, docs. Test: a mapped position in a built file.
 
-## 21. Source maps inside an element. Done, in the next release
+## 21. Source maps inside an element. Done
 
 The shared printer already did this for the svelte, vue and angular targets. What was missing was
 the react and astro printers, which mapped lines only, and the react plugin's columns after an
@@ -934,7 +934,7 @@ source offset of the text it copies, so the start is to hand. `braceml check` er
 printer, the react printer, `sourcemap.ts`. Tests: the mapped column of an attribute
 expression and of an expression in the middle of a text, for each target that returns maps.
 
-## 22. Backtick text (agreed). Done, in the next release
+## 22. Backtick text (agreed). Done
 
 `` `…` `` becomes a third quote form for text, next to `'…'` and `"…"`. It needs no escape for
 either of the other quotes, so `` p `Don't say "no"` `` works as it is, and one backtick
@@ -973,7 +973,7 @@ plugin's embedded templates (a backtick inside `` braceml`…` `` must stay esca
 escaped and language-named backtick text in every target; the `${x}` error; a React component
 whose template has `` \` ``.
 
-## 23. An empty spread `{...}` (bug). Done, in the next release
+## 23. An empty spread `{...}` (bug). Done
 
 A children block whose first line is a bare `...`, as a placeholder in an example, compiles to
 an element with no children and no error:
@@ -1014,7 +1014,7 @@ Today `braceml check` finds a project with no `svelte.config.js` and the generat
 SvelteKit 3 (`check.ts`), but nothing runs against a real SvelteKit 3 project: the only
 example, `examples/sveltekit`, uses Kit 2, vite-plugin-svelte 5 and Vite 6.
 
-### 24.1 A SvelteKit 3 example in CI. Done, in the next release
+### 24.1 A SvelteKit 3 example in CI. Done
 
 The example was written by hand, not with `sv migrate`, which 24.4 still has to try on BraceML
 files. The deliberate type error is in `tests/check-kit3.test.ts`, which adds it to a copy of the
@@ -1028,7 +1028,7 @@ template, checked the same way as in the Kit 2 example.
 
 Done when: both examples build and `braceml check` passes on both in CI.
 
-### 24.2 The config in `vite.config`. Done, in the next release
+### 24.2 The config in `vite.config`. Done
 
 `preprocess` is passed through: the dev server, the build and `svelte-check` all run `braceml()`.
 
@@ -1043,7 +1043,7 @@ troubleshooting note that says "Check `svelte.config.js`"), the JSDoc example in
 `pnpm agents:update`). The error in `packages/cli/src/index.ts` that names only
 `svelte.config.js` mentions `vite.config` too.
 
-### 24.3 `braceml check` on SvelteKit 3. Done, in the next release
+### 24.3 `braceml check` on SvelteKit 3. Done
 
 No fix was needed. `#lib` and `./$types` resolve in the copy. `svelte-check` there still runs
 `braceml()` from the copied `vite.config`, which does nothing to files that are already plain Svelte.
@@ -1058,7 +1058,7 @@ fix:
 - `svelte-check` in the copy doesn't run `braceml()` again from the copied `vite.config`: the
   copy is plain Svelte already.
 
-### 24.4 Upgrading a BraceML project from Kit 2 to Kit 3. Done, in the next release
+### 24.4 Upgrading a BraceML project from Kit 2 to Kit 3. Done
 
 Tried with `sv` 1.7.1: it neither skips nor reads the BraceML files. It stops at the first one and
 leaves the project half upgraded. With the blocks hidden in comments it finishes, and `braceml
@@ -1125,5 +1125,5 @@ whitespace aside.
 15. 20, then 21.
 16. 22, which is small and agreed; it can go into any minor release.
 17. 23 (done).
-18. 24.1–24.3 together, before the next minor release, so it can say it supports SvelteKit 3.
+18. 24.1–24.3 together (done), so that a release could say it supports SvelteKit 3.
     24.4 after them. 24.5 after 6 for Svelte, one app at a time, svelte.dev first.

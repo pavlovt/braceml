@@ -23,8 +23,8 @@ pnpm build
 pnpm --filter braceml-playground dev
 ```
 
-`pnpm --filter braceml-playground check` runs svelte-check, which can't read BraceML
-templates yet (BUGS.md #4).
+`pnpm --filter braceml-playground check` runs `braceml check`, which type-checks the
+BraceML templates with `svelte-check`.
 
 ## Deploy
 

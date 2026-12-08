@@ -7,7 +7,7 @@ page is about the language as a whole, the `html` target, rules borrowed from XM
 framework targets.
 
 Written against `@braceml/core` 0.4, plus the html render functions (C6) and components
-from files (C7) that are in the next release. Statements about BraceML were checked by compiling with
+from files (C7), both released since. Statements about BraceML were checked by compiling with
 the CLI; statements about other languages describe their documented behavior.
 
 - [What BraceML is for](#what-braceml-is-for)
@@ -256,7 +256,7 @@ language server, **grammar** the VS Code grammar, **conv** the HTML converter.
 
 ### Tier 1: small language additions for every target
 
-#### C1. `doctype`. Done, in the next release
+#### C1. `doctype`. Done
 
 ```braceml
 doctype html
@@ -278,7 +278,7 @@ other value is printed as `<!DOCTYPE value>`.
 |---|---|---|---|---|---|---|
 | prints it | error: use `app.html` | error | keeps the line | completion | keyword | reads `<!DOCTYPE>` |
 
-#### C2. Whitespace between text and inline elements (playground bug 3). Done, in the next release
+#### C2. Whitespace between text and inline elements (playground bug 3). Done
 
 ```svelte
 p {
@@ -304,7 +304,7 @@ this way.
 Fixture outputs that mix text and elements change, so `pnpm fixtures:update` and a review
 of each changed file are part of the work.
 
-#### C3. Comment out a node: `/-`. Done, in the next release
+#### C3. Comment out a node: `/-`. Done
 
 ```braceml
 ul {
@@ -328,7 +328,7 @@ line with `//`.
 The formatter needs the node in the AST (as a `comment` with the parsed node) so it can
 format and keep it, while the printers skip it.
 
-#### C4. `switch`. Done, in the next release
+#### C4. `switch`. Done
 
 ```braceml
 switch status {
@@ -349,7 +349,7 @@ The subject is evaluated once per `case` in the Svelte output. That only matters
 expression with side effects, and the spec should say so. A future Angular target prints
 `@switch` directly.
 
-#### C5. Indented multi-line strings. Done, in the next release
+#### C5. Indented multi-line strings. Done
 
 ```braceml
 pre > code '''
@@ -425,7 +425,7 @@ hand-written pages and Vue or Angular templates, but not the jobs Nunjucks, Pug 
 a server rendering a page from data, an email, a static site generator, a sitemap. C6 closes
 most of that gap with render functions; C7 and C8 finish it.
 
-#### C6. Render functions. Done, in the next release
+#### C6. Render functions. Done
 
 Implemented as `compileHtmlFunction` and `compileHtmlModule` in `@braceml/html` and
 `--module` in the CLI; the behavior is specified in `docs/language.md` 5.1. Beyond the plan
@@ -458,7 +458,7 @@ BraceML doesn't try to be Liquid. The docs say so.
 
 The static `compileHtml` stays, and keeps reporting blocks as errors.
 
-#### C7. Components from files, instead of `include` and `extends`. Done, in the next release
+#### C7. Components from files, instead of `include` and `extends`. Done
 
 Implemented as `compileHtmlFile` and `compileHtmlFileModule` in `@braceml/html/node`, a
 `resolveComponent` option for `compileHtmlFunction` and `compileHtmlModule`, and
@@ -497,7 +497,7 @@ that a Nunjucks user looks for `extends` and doesn't find it, so the html guide 
 C6 already calls components passed in the data. What remains is resolving the name to a
 file, compiling it and passing it in.
 
-#### C8. Integrations for servers and static sites. Done, in the next release
+#### C8. Integrations for servers and static sites. Done
 
 `createRenderer` in `@braceml/html/node` (views by name, cached, recompiled when a view or
 one of its components changes outside production), `@braceml/express` (Express and NestJS)
@@ -513,7 +513,7 @@ BraceML doesn't support XML as an output format. It borrows the few XML rules th
 HTML templates safer. See [XML](#xml) below for what was considered and why the rest stays
 out.
 
-#### C9. Unique attributes. Done, in the next release
+#### C9. Unique attributes. Done
 
 Specified in `docs/language.md` 2.2.
 
@@ -547,7 +547,7 @@ known at run time.
 
 The formatter parses too, so it reports the duplicate instead of reformatting the file.
 
-#### C10. Self-closing SVG in the Svelte target. Done, in the next release
+#### C10. Self-closing SVG in the Svelte target. Done
 
 Specified in `docs/language.md` 5.2. Inside `svg`, the Svelte target prints empty elements as `<path d="…" />` instead of
 `<path d="…"></path>`, which is how SVG is written in XML and in Svelte code. Output only;
@@ -564,7 +564,7 @@ Neither target changes the language, so the parser, the formatter and the gramma
 work beyond what is listed. Both targets print HTML-like markup, so they build on
 `printer.ts` like html and svelte, not on the JSX printer.
 
-#### C10a. Groundwork for both targets. Done, in the next release
+#### C10a. Groundwork for both targets. Done
 
 `MarkupDialect` and `MarkupContext` in `printer.ts`, `splitInterpolation` and `splitList` in
 `interpolation.ts`, and the target registry in `tests/targets.ts`. A fixture can skip a
@@ -591,7 +591,7 @@ printed as an attribute on it. The dialect gets a hook for it.
 register a validity check, like the existing Svelte compile check.
 *Done when:* adding a target is one line in each file.
 
-#### C11. Angular target. Done, in the next release
+#### C11. Angular target. Done
 
 Specified in `docs/language.md` 5.4, with `docs/angular.md` and `examples/todo-angular`.
 Additions to the plan below: names inside `svg` are bound as `attr.x`, because SVG
@@ -649,7 +649,7 @@ nothing, because `.braceml` files are already supported.
 *Done when:* all fixtures pass, every `expected.angular` parses, and a sample Angular app
 built with `ng build` renders a list, a form and a component with a projected template.
 
-#### C12. Vue target. Done, in the next release
+#### C12. Vue target. Done
 
 Specified in `docs/language.md` 5.5, with `docs/vue.md` and `examples/todo-vue`.
 Additions to the plan below: a snippet named `children` becomes `#default`, `bind:x` on a
@@ -706,7 +706,7 @@ section in `docs/llms.txt` (then `pnpm agents:update`), `-t vue` in the CLI, and
 *Done when:* all fixtures pass, every `expected.vue` compiles, and a sample Vite + Vue app
 renders the same list, form and slot examples as the Angular sample.
 
-#### C13. Type-checking for the new targets. Done, in the next release
+#### C13. Type-checking for the new targets. Done
 
 `braceml check` works in Vue and Angular projects as it does in Svelte ones (C16):
 
@@ -864,7 +864,7 @@ server shows each one.
 like the Svelte table in `llms.txt`. Documentation only, and it makes C7's choice visible.
 Done: [coming-from.md](coming-from.md).
 
-#### C16. `braceml check` for Svelte. Done, in the next release
+#### C16. `braceml check` for Svelte. Done
 
 `svelte-check` doesn't run preprocessors, so a `.svelte` file with a
 `<template lang="braceml">` block gets one parse error and no template type errors
@@ -1057,19 +1057,15 @@ files is common. Vue is the bigger audience, Angular the smaller amount of work.
 
 ## Order
 
-1. **C1–C5 are done**, in the next release. They are specified in `docs/language.md`.
-2. **C5a Markdown blocks**, now that C5 is in. It adds a package and a dependency, so it
-needs its own approval.
-3. **C7 file components, then C8 integrations.** C6 is done, so the `html` target is a
-runtime template engine; these two make it practical for whole sites.
-4. **C9 unique attributes** and **C10 self-closing SVG** are done, in the next
-release.
-5. **C10a groundwork, C11 Angular and C12 Vue are done**, in the next release. They were
-   built one target at a time. Angular goes
-first because its blocks map one to one, which tests the printer hooks on the easy
-case; Vue then adds the directive-on-element mapping. C13 follows each release.
-6. **C15 Astro is done**, in the next release: islands, the astro target, the integration
-   and the tools.
-7. **Tier 5.** The "Coming from …" page, error recovery, C16 `braceml check` and C13 (the
-   same check for Vue and Angular) are done, in the next release.
-
+1. **C1–C5 are done.** They are specified in `docs/language.md`.
+2. **C5a Markdown blocks** is not done. It adds a package and a dependency, so it needs its
+   own approval.
+3. **C6, C7 and C8 are done:** render functions, file components and the integrations, which
+   make the `html` target practical for whole sites.
+4. **C9 unique attributes** and **C10 self-closing SVG** are done.
+5. **C10a groundwork, C11 Angular and C12 Vue are done.** They were built one target at a
+   time. Angular went first because its blocks map one to one, which tested the printer hooks
+   on the easy case; Vue then added the directive-on-element mapping. C13 followed.
+6. **C15 Astro is done:** islands, the astro target, the integration and the tools.
+7. **Tier 5 is done:** the "Coming from …" page, error recovery, C16 `braceml check` and C13
+   (the same check for Vue and Angular). C14 filters are a proposal, not scheduled.
