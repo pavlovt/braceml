@@ -1,7 +1,7 @@
 import { parse } from '@babel/parser';
 import { joinWithMap } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
-import type { MappedPiece } from '@braceml/core';
+import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { compileJsx } from './compiler.js';
 
 const RUNTIME = '@braceml/react';
@@ -14,6 +14,8 @@ export interface BraceMLPluginOptions {
   classes?: boolean | string;
   indent?: string;
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 interface AstNode {
@@ -85,6 +87,7 @@ export function transformBraceML(code: string, filename: string, options: BraceM
       filename,
       indent: options.indent,
       allowUnknownTags: options.allowUnknownTags,
+      markdown: options.markdown,
       names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX },
       track: true,
     });

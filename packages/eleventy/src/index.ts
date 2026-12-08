@@ -1,5 +1,6 @@
 import { compileHtmlFunction } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
+import type { CompileHtmlOptions } from '@braceml/html';
 
 export interface BraceMLPluginOptions {
   /** directories searched for components, in order; default: Eleventy's includes directory */
@@ -8,6 +9,8 @@ export interface BraceMLPluginOptions {
   globals?: Record<string, unknown>;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: CompileHtmlOptions['markdown'];
 }
 
 /** the part of Eleventy's configuration API the plugin uses */
@@ -44,6 +47,7 @@ export default function braceml(eleventyConfig: EleventyConfig, options: BraceML
       const render = compileHtmlFunction(source, {
         filename: inputPath,
         allowUnknownTags: options.allowUnknownTags,
+        markdown: options.markdown,
         resolveComponent: componentResolver(options.components ?? eleventyConfig.directories.includes),
       });
       return async (data) => render(data, options.globals);

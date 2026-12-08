@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { compileHtml, compileHtmlFunction, compileHtmlModule } from '@braceml/html';
 import { compileHtmlFile, compileHtmlFileModule } from '@braceml/html/node';
 import { hasInterpolation, parse, walk } from '@braceml/core';
+import { fixtureOptions } from './targets.js';
 
 const render = (source: string, data: Record<string, unknown> = {}) => compileHtmlFunction(source)(data);
 
@@ -20,13 +21,14 @@ describe('html render functions', () => {
       const input = readFileSync(join(root, name, 'input.braceml'), 'utf8');
       // components, and `{expr}` in text or attribute values, which compileHtml prints as written
       let skip = false;
-      walk(parse(input), (node) => {
+      const options = fixtureOptions(join(root, name));
+      walk(parse(input, options), (node) => {
         if (node.type === 'Element' && node.component) skip = true;
         if (node.type === 'Text' && hasInterpolation(node.value)) skip = true;
         if (node.type === 'Element' && node.attributes.some((a) => a.kind === 'static' && hasInterpolation(a.value ?? ''))) skip = true;
       });
       if (skip) continue;
-      expect(render(input), name).toBe(readFileSync(expected, 'utf8'));
+      expect(compileHtmlFunction(input, options)({}), name).toBe(readFileSync(expected, 'utf8'));
       checked++;
     }
     expect(checked).toBeGreaterThan(3);

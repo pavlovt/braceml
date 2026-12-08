@@ -1,5 +1,5 @@
 import { parse, printMarkup, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
-import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
+import type { Attribute, ElementNode, MarkupContext, MarkdownConverter, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
 
 export interface CompileVueOptions {
   filename?: string;
@@ -7,11 +7,13 @@ export interface CompileVueOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 /** Compiles BraceML to a Vue 3 template. */
 export function compileVue(source: string, options: CompileVueOptions = {}): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printMarkup(ast, { target: vueDialect(ast), source, filename: options.filename, indent: options.indent });
 }
 

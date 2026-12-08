@@ -174,6 +174,15 @@ export function interpolate(value: string): string {
  */
 export const keepsLineBreaks = (value: string) => value.includes('\n') && !/[<&]/.test(value);
 
+/** multi-line text with entities and no tags, which stays JSX text but must spell its line breaks */
+const spellsLineBreaks = (value: string) => value.includes('\n') && value.includes('&') && !value.includes('<');
+
+/** each line break outside `{…}`, with the spaces around it, as a string expression */
+const spellLineBreaks = (value: string) =>
+  splitInterpolation(value)
+    .map((p) => (p.kind === 'expression' ? `{${p.value}}` : p.value.replace(/\s*\n\s*/g, (space) => `{${JSON.stringify(space.replace(/\r/g, ''))}}`)))
+    .join('');
+
 export const isDeclaration = (node: Node) => node.type === 'Snippet' || (node.type === 'Special' && node.kind === 'const');
 
 /** Splits a style on the `;` that end declarations, not those in `url(…)`, strings or `{…}`. */
@@ -211,6 +220,8 @@ export function printJsx(ast: Template, options: JsxPrinterOptions): JsxOutput {
  * JSX-like, so expressions, blocks and snippets print the same way.
  */
 export class JsxPrinter {
+  /** JSX joins the lines of a text, so line breaks in pre are spelled out; Astro keeps them */
+  protected readonly joinsLines: boolean = true;
   readonly uses = { Fragment: false, Await: false, cx: false };
   /** the target name used in error messages */
   protected readonly target: string = 'react';
@@ -379,6 +390,7 @@ export class JsxPrinter {
       case 'Text':
         if (node.raw) return [pad + this.printRaw(node.value)];
         if (this.inPre && keepsLineBreaks(node.value)) return [`${pad}{${interpolate(this.marked(node.value, node))}}`];
+        if (this.inPre && this.joinsLines && spellsLineBreaks(node.value)) return [pad + spellLineBreaks(this.marked(node.value, node))];
         return [pad + this.printText(this.marked(node.value, node))];
       case 'Comment':
         return [`${pad}{/* ${node.value} */}`];
@@ -712,7 +724,7 @@ export class JsxPrinter {
       if (text.raw) return [`${pad}${open}>${this.printRaw(text.value)}</${el.name}>`];
       const value = this.marked(text.value, text);
       if (preserve && keepsLineBreaks(text.value)) return [`${pad}${open}>{${interpolate(value)}}</${el.name}>`];
-      return [`${pad}${open}>${value}</${el.name}>`];
+      return [`${pad}${open}>${preserve && this.joinsLines && spellsLineBreaks(text.value) ? spellLineBreaks(value) : value}</${el.name}>`];
     }
     return [`${pad}${open}>`, ...lines, `${pad}</${el.name}>`];
   }

@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { parseTemplate } from '@angular/compiler';
 import { transform as astroTransform } from '@astrojs/compiler';
 import { transformSync } from 'esbuild';
+import type { MarkdownConverter } from '../packages/core/src/index.js';
+import { markdown } from '../packages/markdown/src/index.js';
 import { compile as svelteCompile } from 'svelte/compiler';
 import { compileTemplate } from '@vue/compiler-sfc';
 import { compileAngular } from '../packages/angular/src/index.js';
@@ -17,9 +19,14 @@ import { compileSvelte } from '../packages/svelte/src/index.js';
 import { compileVue } from '../packages/vue/src/index.js';
 
 export interface FixtureTarget {
-  compile(source: string, options: { filename: string }): string;
+  compile(source: string, options: { filename: string; markdown?: MarkdownConverter }): string;
   /** throws if an `expected.<target>` file isn't valid for the target's own compiler */
   check?: { description: string; run(output: string, dir: string, name: string): void | Promise<void> };
+}
+
+/** the options a fixture is compiled with; a file named `markdown` turns on @braceml/markdown */
+export function fixtureOptions(dir: string): { filename: string; markdown?: MarkdownConverter } {
+  return { filename: 'input.braceml', markdown: existsSync(join(dir, 'markdown')) ? markdown() : undefined };
 }
 
 export const targets: Record<string, FixtureTarget> = {

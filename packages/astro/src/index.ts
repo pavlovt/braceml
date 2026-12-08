@@ -1,5 +1,5 @@
 import { doctype, extractLineOffsets, parse, splitList, splitSnippetSignature, walk } from '@braceml/core';
-import type { Attribute, ElementNode, LineOffsets, Node, SpecialTag, Template } from '@braceml/core';
+import type { Attribute, ElementNode, LineOffsets, MarkdownConverter, Node, SpecialTag, Template } from '@braceml/core';
 import { interpolate, JsxPrinter, quoteAttr, singleQuote } from '@braceml/react/compiler';
 import type { JsxPrinterOptions } from '@braceml/react/compiler';
 import { braceml as vitePlugin } from './vite.js';
@@ -13,6 +13,8 @@ export interface CompileAstroOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 /**
@@ -39,7 +41,7 @@ export default function braceml(options: BraceMLAstroOptions = {}) {
 
 /** Compiles BraceML to the markup of an `.astro` component, the part after the frontmatter. */
 export function compileAstro(source: string, options: CompileAstroOptions = {}): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printAstro(ast, { source, filename: options.filename, indent: options.indent }).code;
 }
 
@@ -71,6 +73,8 @@ const NAME = 'astro';
  * directives, no keys, and `await` as an async expression, which Astro awaits.
  */
 class AstroPrinter extends JsxPrinter {
+  protected override readonly joinsLines = false;
+
   protected override get propsHint(): string {
     return 'Read them from Astro.props in the frontmatter';
   }

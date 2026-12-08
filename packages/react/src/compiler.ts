@@ -1,4 +1,5 @@
 import { parse } from '@braceml/core';
+import type { MarkdownConverter } from '@braceml/core';
 import { printJsx } from './print.js';
 import type { JsxOutput } from './print.js';
 
@@ -13,6 +14,8 @@ export interface CompileReactOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 /** Compiles BraceML to one JSX expression, and reports the helpers it needs. */
@@ -20,7 +23,7 @@ export function compileJsx(
   source: string,
   options: CompileReactOptions & { names?: { Fragment?: string; Await?: string; cx?: string }; track?: boolean } = {},
 ): JsxOutput {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printJsx(ast, { source, filename: options.filename, indent: options.indent, names: options.names, track: options.track });
 }
 

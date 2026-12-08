@@ -649,6 +649,8 @@ pre > code js`
 - The text starts on the next line. The closing backtick is the first one alone on its line, and
   its indentation is removed from every line.
 - There is no triple-backtick form.
+- In an `md` text a line may start with a code fence or a code span, so only a backtick with nothing
+  after it but a `}` or a comment closes the text.
 - `${x}` is an error that suggests `{x}`: without it, a habit from JavaScript would print a `$`
   and then the value.
 - A language name works before it (3.2): ``js`…` ``, ``md`…` ``, ``html`…` ``. It works wherever a
@@ -711,16 +713,58 @@ p md'Signed in as **{user.name}**. [Your profile](/u/{user.id})'
   a code span the braces are literal: `` md'Write `{x}`' `` prints `{x}` (as `&#123;x&#125;`),
   and `<` and `&` are escaped there.
 - It works in every quote form, including `md'''` and ``md` ``. Blocks (headings, lists,
-  paragraphs) and reference links are not read: a text that needs them is an `@html` of
-  rendered Markdown.
+  paragraphs) and reference links are not read: those need `@braceml/markdown` (3.4).
 - A class or an event handler on an inline element is out of scope. Style the output from its
   parent, for example with Tailwind's `prose`, or write the children on one line (section 3).
 - The formatter and the editors keep the text as written.
 
+#### 3.4 Full Markdown with `@braceml/markdown`
+
+The `@braceml/markdown` package reads `md` texts with [markdown-it](https://github.com/markdown-it/markdown-it):
+all of CommonMark, with tables and `~~del~~`. Pass its converter as the `markdown` option of a
+compiler, a preprocessor or a Vite plugin, or run the CLI with `--markdown`:
+
+```js
+import { braceml } from '@braceml/svelte';
+import { markdown } from '@braceml/markdown';
+
+export default { preprocess: [braceml({ markdown: markdown() })] };
+```
+
+````braceml
+article.prose md'''
+  # Hello {user.name}
+
+  Read the [guide](/docs) before you **start**.
+
+  ```js
+  const x = { a: 1 };
+  ```
+  '''
+````
+
+The Markdown is converted when the template is compiled, so the output is ordinary markup and no
+Markdown code runs later.
+
+- A multi-line text (`md'''`, `md"""` or ``md` `` at the end of a line) becomes blocks. A text on one
+  line becomes inline elements, with no paragraph around it. The indentation of the closing
+  delimiter is removed first, so Markdown's own indentation counts from there.
+- `{expr}` is an expression, also in a link URL and a table cell. It must close on the line it
+  starts on. In code spans and code blocks the braces are literal.
+- Raw HTML passes through. Components can't be used inside the Markdown: end the text, write the
+  component, and start another text.
+- `markdown()` takes markdown-it's options (`html` is on by default) and `setup(md)` for plugins:
+  `markdown({ linkify: true, setup: (md) => md.use(footnote) })`.
+- Without the option, `md` texts are inline Markdown only (3.3), so a text with blocks prints its
+  `#` and `-` as they are.
+- It converts the text only. Markdown that arrives as data, such as content from a database, is
+  rendered by your own code and printed with `@html`.
+
 Whitespace inside `pre` and `textarea` is content, so the html and svelte targets print
 their whole subtree on one line, adding no whitespace. The react target prints
 multi-line text inside them as a string, because JSX would drop the line breaks. Text that
-contains entities or tags stays JSX text.
+contains entities stays JSX text, with each line break written as a string; text with tags
+stays JSX text as it is.
 
 ### 4. Control flow
 

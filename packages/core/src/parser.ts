@@ -35,7 +35,15 @@ export interface ParseOptions {
    * and goes on at the next line, so an editor can report every error in the file
    */
   errors?: BraceMLError[];
+  /**
+   * converts the Markdown in an `md` text to nodes, in place of the built-in inline parser:
+   * `@braceml/markdown` supplies one. `block` is true for a multi-line text (`md'''` or a
+   * backtick at the end of the line), which may hold headings, lists and other blocks.
+   */
+  markdown?: MarkdownConverter;
 }
+
+export type MarkdownConverter = (text: TextNode, block: boolean) => Node[];
 
 const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'defer']);
 const DEFER_BRANCHES = ['placeholder', 'loading', 'error'] as const;
@@ -54,6 +62,7 @@ export function parse(source: string, options: ParseOptions = {}): Template {
     options.allowUnknownTags ?? false,
     options.keepComments ?? false,
     options.errors,
+    options.markdown,
   ).parseTemplate();
 }
 
@@ -66,6 +75,7 @@ class Parser {
     private readonly allowUnknownTags = false,
     private readonly keepComments = false,
     private readonly errors?: BraceMLError[],
+    private readonly markdown?: MarkdownConverter,
   ) {}
 
   // ---------------------------------------------------------------- helpers
@@ -492,9 +502,20 @@ class Parser {
     return /^(?:html|js|md)['"`]/.test(this.src.slice(this.pos, this.pos + 5));
   }
 
-  /** An `md` text becomes the nodes of its inline Markdown. Tools that print the source again keep the text as written. */
+  /**
+   * An `md` text becomes the nodes of its Markdown: through the `markdown` option if there is one,
+   * else inline Markdown only. Tools that print the source again keep the text as written.
+   */
   private expand(node: Node): Node[] {
-    return node.type === 'Text' && node.lang === 'md' && !node.raw && !this.keepComments ? markdownInline(node) : [node];
+    if (node.type !== 'Text' || node.lang !== 'md' || node.raw || this.keepComments) return [node];
+    if (!this.markdown) return markdownInline(node);
+    const block = /^md(?:'''|"""|`)[ \t]*\r?\n/.test(this.src.slice(node.loc.start, node.loc.end));
+    try {
+      return this.markdown(node, block);
+    } catch (e) {
+      if (e instanceof BraceMLError) throw e;
+      this.error(`Markdown: ${e instanceof Error ? e.message : String(e)}`, node.loc.start);
+    }
   }
 
   private parseText(): TextNode {
@@ -641,10 +662,14 @@ class Parser {
   private parseBacktickBlock(start: number): TextNode {
     this.pos++;
     const bodyStart = this.pos;
+    // in Markdown a line can start with a code fence or a code span, so the closing backtick
+    // of an `md` text has nothing after it but a `}` or a comment
+    const md = this.src.startsWith('md`', start);
+    const closes = (i: number) => !md || /^[ \t]*(?:\r?\n|\}|\/[/*-]|$)/.test(this.src.slice(i + 1));
     let end = -1;
     for (let i = bodyStart; i < this.src.length; i++) {
       if (this.src[i] === '\\') i++;
-      else if (this.src[i] === '`' && /^[ \t]*$/.test(this.src.slice(this.src.lastIndexOf('\n', i - 1) + 1, i))) {
+      else if (this.src[i] === '`' && /^[ \t]*$/.test(this.src.slice(this.src.lastIndexOf('\n', i - 1) + 1, i)) && closes(i)) {
         end = i;
         break;
       }

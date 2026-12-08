@@ -1,5 +1,5 @@
 import { joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
-import type { Attribute, ElementNode, MarkupContext, MarkupDialect, Template } from '@braceml/core';
+import type { Attribute, ElementNode, MarkupContext, MarkdownConverter, MarkupDialect, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
   filename?: string;
@@ -7,11 +7,13 @@ export interface CompileAngularOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 /** Compiles BraceML to an Angular 17+ template (`@let` needs Angular 18.1). */
 export function compileAngular(source: string, options: CompileAngularOptions = {}): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printMarkup(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
 }
 
@@ -20,7 +22,7 @@ export function compileAngular(source: string, options: CompileAngularOptions = 
  * back to the BraceML source, with `originalOffset` from `@braceml/core`.
  */
 export function compileAngularWithMap(source: string, options: CompileAngularOptions = {}) {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   const printed = printMarkupTracked(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
   return joinWithMap(source, [printed], options.filename);
 }

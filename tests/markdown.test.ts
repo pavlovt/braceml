@@ -1,0 +1,67 @@
+import { transformSync } from 'esbuild';
+import { createElement, Fragment } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { parse } from '../packages/core/src/index.js';
+import type { ElementNode, TextNode } from '../packages/core/src/index.js';
+import { compileHtml } from '../packages/html/src/index.js';
+import { markdown } from '../packages/markdown/src/index.js';
+import { compileJsx } from '../packages/react/src/compiler.js';
+import type { CompileReactOptions } from '../packages/react/src/compiler.js';
+
+const options = { markdown: markdown() };
+
+/** what React renders for a template, with `scope` as its variables */
+function render(source: string, scope: Record<string, unknown> = {}, opts: CompileReactOptions = {}): string {
+  const jsx = compileJsx(source, opts).code;
+  const { code } = transformSync(`const output = (${jsx});`, { loader: 'jsx', jsxFactory: 'createElement', jsxFragment: 'Fragment' });
+  const fn = new Function('createElement', 'Fragment', ...Object.keys(scope), `${code}\nreturn output;`);
+  return renderToStaticMarkup(fn(createElement, Fragment, ...Object.values(scope)));
+}
+
+describe('line breaks in pre in the react target', () => {
+  it('keeps them in a text with entities', () => {
+    expect(render("pre '''\n  a &lt; b\n    c {n}\n  '''", { n: 1 })).toBe('<pre>a &lt; b\n  c 1</pre>');
+  });
+});
+
+describe('@braceml/markdown', () => {
+  it('renders a code block with its lines and braces in React', () => {
+    const source = "div md'''\n  ```\n  if (a < b) {\n    go();\n  }\n  ```\n  '''";
+    expect(render(source, {}, options)).toBe('<div><pre><code>if (a &lt; b) {\n  go();\n}\n</code></pre></div>');
+  });
+
+  it('keeps expressions in React, also in a link', () => {
+    const source = "div md'''\n  # Hi {name}\n\n  [me](/u/{id})\n  '''";
+    expect(render(source, { name: 'Ann', id: 7 }, options)).toBe('<div><h1>Hi Ann</h1><p><a href="/u/7">me</a></p></div>');
+  });
+
+  it('makes blocks only from a multi-line text', () => {
+    expect(compileHtml("div md'- a'", options)).toBe('<div>- a</div>\n');
+    expect(compileHtml("div md'''- a'''", options)).toBe('<div>- a</div>\n');
+    expect(compileHtml('div md"""\n  - a\n  """', options)).toContain('<li>a</li>');
+    expect(compileHtml('div md`\n  - a\n  `', options)).toContain('<li>a</li>');
+  });
+
+  it('keeps the built-in inline parser without the option', () => {
+    expect(compileHtml("div md'''\n  # **a**\n  '''")).toBe('<div># <strong>a</strong></div>\n');
+  });
+
+  it('takes markdown-it settings and plugins', () => {
+    const typographer = markdown({ typographer: true, setup: (md) => md.disable('emphasis') });
+    expect(compileHtml("p md'*a* (c)'", { markdown: typographer })).toBe('<p>*a* ©</p>\n');
+  });
+
+  it('reports an error of the converter at the text', () => {
+    const failing = () => {
+      throw new Error('boom');
+    };
+    expect(() => compileHtml("div {\n  p md'x'\n}", { markdown: failing })).toThrow('Markdown: boom');
+  });
+
+  it('closes a backtick text only at a backtick with nothing after it', () => {
+    const [div] = parse('div md`\n  `a` b\n  ```\n  c\n  ```\n  `\n', { markdown: (t) => [t] }).children as ElementNode[];
+    expect((div.children![0] as TextNode).value).toBe('`a` b\n```\nc\n```');
+    expect(compileHtml('div {\n  md`\n    x\n    ` }')).toBe('<div>x</div>\n');
+  });
+});

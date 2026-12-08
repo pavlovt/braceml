@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
-import type { Segment } from '@braceml/core';
+import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
 import { compileSvelteFile } from '@braceml/svelte';
 import { transformVue } from '@braceml/vue/vite';
@@ -37,6 +37,8 @@ export interface CheckOptions {
   /** extra arguments passed to the checker, such as svelte-check's --threshold error */
   args?: string[];
   log?: (line: string) => void;
+  /** reads `md` texts as full Markdown, as the project's build does */
+  markdown?: MarkdownConverter;
 }
 
 interface Mirrored {
@@ -47,10 +49,10 @@ interface Mirrored {
 }
 
 /** the file types each kind compiles, and how */
-type Compile = (source: string, filename: string) => { code: string; segments: Segment[][] } | null;
+type Compile = (source: string, filename: string, markdown?: MarkdownConverter) => { code: string; segments: Segment[][] } | null;
 const COMPILERS: Record<'svelte' | 'vue', { extension: string; compile: Compile }> = {
-  svelte: { extension: '.svelte', compile: (source, filename) => compileSvelteFile(source, { filename }) },
-  vue: { extension: '.vue', compile: (source, filename) => transformVue(source, filename) },
+  svelte: { extension: '.svelte', compile: (source, filename, markdown) => compileSvelteFile(source, { filename, markdown }) },
+  vue: { extension: '.vue', compile: (source, filename, markdown) => transformVue(source, filename, { markdown }) },
 };
 
 function dependencies(dir: string): Record<string, string> | null {
@@ -97,6 +99,7 @@ export class Mirror implements SourceMapper {
   constructor(
     readonly root: string,
     private readonly kind: 'svelte' | 'vue',
+    private readonly markdown?: MarkdownConverter,
   ) {
     this.dir = join(root, MIRROR);
     mkdirSync(this.dir, { recursive: true });
@@ -182,7 +185,7 @@ export class Mirror implements SourceMapper {
     this.compileErrors.delete(rel);
     if (source !== null) {
       try {
-        const compiled = compile(source, from);
+        const compiled = compile(source, from, this.markdown);
         if (compiled) {
           output = compiled.code;
           segments = compiled.segments;
@@ -422,7 +425,10 @@ class AngularTemplates implements SourceMapper {
   readonly compileErrors = new Map<string, BraceMLError>();
   private readonly maps = new Map<string, { braceml: string; source: string; segments: Segment[][] }>();
 
-  constructor(readonly root: string) {}
+  constructor(
+    readonly root: string,
+    private readonly markdown?: MarkdownConverter,
+  ) {}
 
   /** writes x.component.html next to each x.component.braceml, as `braceml build` does */
   build(): void {
@@ -437,7 +443,7 @@ class AngularTemplates implements SourceMapper {
           const braceml = relative(this.root, path);
           const source = readFileSync(path, 'utf8');
           try {
-            const { code, segments } = compileAngularWithMap(source, { filename: path });
+            const { code, segments } = compileAngularWithMap(source, { filename: path, markdown: this.markdown });
             const html = path.replace(/\.braceml$/, '.html');
             if (!existsSync(html) || readFileSync(html, 'utf8') !== code) writeFileSync(html, code);
             this.maps.set(relative(this.root, html), { braceml, source, segments });
@@ -512,11 +518,11 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   const kind = projectKind(root);
   if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue or Angular project.`));
   if (kind === 'angular') {
-    const templates = new AngularTemplates(root);
+    const templates = new AngularTemplates(root, options.markdown);
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);
-  const mirror = new Mirror(root, kind);
+  const mirror = new Mirror(root, kind, options.markdown);
   mirror.sync();
   if (options.watch) mirror.watch();
   const report = new Report(mirror, kind === 'svelte' ? 'svelte-check' : 'vue-tsc', log);

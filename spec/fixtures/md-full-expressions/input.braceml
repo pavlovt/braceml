@@ -1,0 +1,10 @@
+section md`
+  ## Hello {user.name}
+
+  [Your profile](/u/{user.id} "About {user.name}") has {count > 1 ? 'many' : 'one'} | **{count}** posts.
+
+  | {user.name} | {a || b} |
+  |---|---|
+  | {count} | x |
+
+  `

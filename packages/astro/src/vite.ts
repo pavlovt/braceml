@@ -1,6 +1,6 @@
 import { joinWithMap, parse } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
-import type { MappedPiece } from '@braceml/core';
+import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { printAstro } from './index.js';
 
 export interface BraceMLAstroOptions {
@@ -10,6 +10,8 @@ export interface BraceMLAstroOptions {
   lang?: string;
   indent?: string;
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 function escapeRegExp(s: string): string {
@@ -31,7 +33,7 @@ export function transformAstro(code: string, filename: string, options: BraceMLA
     const innerStart = match.index + match[0].indexOf('>') + 1;
     // keep offsets, and so line numbers in error messages, pointing at the .astro file
     const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
-    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
+    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printAstro(ast, { source: padded, filename, indent: options.indent, track: true });
     pieces.push({ start: last, end: match.index }, { code: markup.trimEnd(), offsets, segments });
     last = match.index + match[0].length;

@@ -1,6 +1,6 @@
 import { joinWithMap, parse, printMarkupTracked } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
-import type { MappedPiece } from '@braceml/core';
+import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { vueDialect } from './index.js';
 
 export interface BraceMLPluginOptions {
@@ -10,6 +10,8 @@ export interface BraceMLPluginOptions {
   lang?: string;
   indent?: string;
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 function escapeRegExp(s: string): string {
@@ -32,7 +34,7 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
     const innerStart = match.index + match[0].indexOf('>') + 1;
     // keep offsets, and so line numbers in error messages, pointing at the .vue file
     const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[3];
-    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
+    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printMarkupTracked(ast, {
       target: vueDialect(ast),
       source: padded,

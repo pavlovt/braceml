@@ -1,5 +1,5 @@
 import { BraceMLError, doctype, mixedContent, parse, parseProps, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
-import type { Props, TextNode, Attribute, ElementNode, Node, Template } from '@braceml/core';
+import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
  * Compiles a template to the source of a JavaScript function, `render(data)`,
@@ -256,6 +256,7 @@ export interface RenderCompileOptions {
   filename?: string;
   indent?: string;
   allowUnknownTags?: boolean;
+  markdown?: MarkdownConverter;
   resolveComponent?: ComponentResolver;
   preview?: boolean;
 }
@@ -300,7 +301,7 @@ export function compileRender(ast: Template, options: RenderCompileOptions): str
       let dep = compiled.get(depKey);
       if (!dep) {
         const fn = `$$c${units.length}_${node.name.replace(/[^\w$]/g, '_')}`;
-        const depAst = parse(found.source, { filename: found.filename, allowUnknownTags: options.allowUnknownTags });
+        const depAst = parse(found.source, { filename: found.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
         dep = { fn, ast: depAst, source: found.source, filename: found.filename, components: new Map() };
         // registered before its own components are added, so a component can use itself
         unit.components.set(node.name, dep);

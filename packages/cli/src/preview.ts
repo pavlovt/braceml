@@ -8,6 +8,7 @@ import type { ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { dirname, join, parse as parsePath, resolve } from 'node:path';
 import { fileKind, findTemplates } from '@braceml/core';
+import type { MarkdownConverter } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
 
@@ -22,6 +23,8 @@ export interface PreviewOptions {
   css?: string;
   /** default: any free port */
   port?: number;
+  /** reads `md` texts as full Markdown */
+  markdown?: MarkdownConverter;
   /** an editor's unsaved text for a path, or undefined to read the file; call `refresh` after a change */
   read?: (path: string) => string | undefined;
 }
@@ -89,6 +92,7 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
       compileHtmlFunction(text.slice(0, region.start).replace(/[^\n]/g, ' ') + region.source, {
         filename: file,
         preview: true,
+        markdown: options.markdown,
         resolveComponent(name) {
           const found = search(name, file);
           if (!found?.filename) return found;

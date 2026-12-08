@@ -25,6 +25,9 @@
       "@braceml/convert": [
         "./packages/convert/src/index.ts"
       ],
+      "@braceml/markdown": [
+        "./packages/markdown/src/index.ts"
+      ],
       "@braceml/prettier-plugin": [
         "./packages/prettier-plugin/src/index.ts"
       ],

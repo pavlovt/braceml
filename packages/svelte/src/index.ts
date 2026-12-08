@@ -1,5 +1,5 @@
 import { joinWithMap, parse, printMarkup, printMarkupTracked } from '@braceml/core';
-import type { MappedPiece, Segment, SourceMap } from '@braceml/core';
+import type { MappedPiece, MarkdownConverter, Segment, SourceMap } from '@braceml/core';
 
 export interface CompileSvelteOptions {
   filename?: string;
@@ -7,11 +7,13 @@ export interface CompileSvelteOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 /** Compiles BraceML template source to Svelte 5 markup. */
 export function compileSvelte(source: string, options: CompileSvelteOptions = {}): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printMarkup(ast, { target: 'svelte', source, filename: options.filename, indent: options.indent });
 }
 
@@ -20,6 +22,8 @@ export interface BraceMLPreprocessorOptions {
   lang?: string;
   indent?: string;
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 interface MarkupInput {
@@ -73,7 +77,7 @@ export function compileSvelteFile(
     const innerStart = match.index + match[0].indexOf('>') + 1;
     // keep offsets, and so line numbers in error messages, pointing at the .svelte file
     const padded = content.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
-    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags });
+    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code, offsets, segments } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
     // the first line starts at column 0, so trimming only the end keeps the columns of the segments
     pieces.push({ start: last, end: match.index }, { code: code.trimEnd(), offsets, segments });

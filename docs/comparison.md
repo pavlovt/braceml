@@ -370,7 +370,11 @@ the closing `'''` from every line, and the newline after the opening quotes. Ins
 |---|---|---|---|---|---|---|
 | prints the dedented text | same | template literal (keeps newlines) | can re-indent | none | string scope | uses it for `pre` |
 
-#### C5a. Markdown blocks
+#### C5a. Markdown blocks. Done
+
+Shipped without the `markdown` keyword proposed here: the `markdown` option and the
+`@braceml/markdown` package read `md` texts instead, so `md'''` and `` md` `` are the block forms
+(language.md 3.4). The proposal as it was:
 
 ```braceml
 article.prose > markdown '''

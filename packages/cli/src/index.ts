@@ -7,6 +7,7 @@ import { parseArgs } from 'node:util';
 import { compileAngular, compileAngularWithMap } from '@braceml/angular';
 import { compileAstro } from '@braceml/astro';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
+import type { MarkdownConverter } from '@braceml/core';
 import { collectClasses, writeClasses } from '@braceml/core/node';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
@@ -78,6 +79,10 @@ Convert options:
   -o, --out <file>                   Write to a file instead of stdout
   --class-attribute                  Keep classes in a class attribute (for Tailwind)
 
+Markdown:
+  --markdown                         With compile, build, check and preview: read md texts
+                                     as full Markdown, with @braceml/markdown installed
+
   -h, --help                         Show this help
   -v, --version                      Show the version
 `;
@@ -94,6 +99,7 @@ const { values, positionals } = parseArgs({
     module: { type: 'boolean' },
     watch: { type: 'boolean' },
     'source-map': { type: 'boolean' },
+    markdown: { type: 'boolean' },
     data: { type: 'string' },
     css: { type: 'string' },
     port: { type: 'string' },
@@ -156,6 +162,24 @@ async function classSorter(file: string): Promise<SortClasses> {
   return (lists) => sorter.sortClassAttributes(lists);
 }
 
+/** `markdown()` of the `@braceml/markdown` that the project of `from` has, for --markdown */
+async function markdownConverter(from: string): Promise<MarkdownConverter | undefined> {
+  if (!values.markdown) return undefined;
+  let specifier = '@braceml/markdown';
+  try {
+    specifier = pathToFileURL(createRequire(resolve(from)).resolve(specifier)).href;
+  } catch {
+    // not in the project: the one installed next to this CLI, if there is one
+  }
+  try {
+    const { markdown } = await import(specifier);
+    return markdown();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') throw err;
+    throw new CliError('--markdown needs @braceml/markdown: npm install -D @braceml/markdown');
+  }
+}
+
 async function formatFiles(files: string[]): Promise<number> {
   let unformatted = 0;
   for (const file of files) {
@@ -179,7 +203,7 @@ async function formatFiles(files: string[]): Promise<number> {
   return unformatted ? 1 : 0;
 }
 
-function compile(file: string): number {
+function compile(file: string, markdown?: MarkdownConverter): number {
   const compilers = { html: compileHtml, svelte: compileSvelte, react: compileReact, angular: compileAngular, vue: compileVue, astro: compileAstro } as const;
   const target = values.target as keyof typeof compilers;
   if (!(target in compilers)) {
@@ -196,10 +220,10 @@ function compile(file: string): number {
       return 1;
     }
     const resolveComponent = values.components ? componentResolver(values.components) : undefined;
-    output(compileHtmlModule(read(file), { filename: file, resolveComponent }));
+    output(compileHtmlModule(read(file), { filename: file, resolveComponent, markdown }));
     return 0;
   }
-  output(compilers[target](read(file), { filename: file }));
+  output(compilers[target](read(file), { filename: file, markdown }));
   return 0;
 }
 
@@ -215,17 +239,17 @@ function componentTemplates(dir: string): string[] {
 }
 
 /** compiles one template next to itself; returns false and prints the error if it fails */
-function buildFile(file: string): boolean {
+function buildFile(file: string, markdown?: MarkdownConverter): boolean {
   const out = file.replace(/\.braceml$/, '.html');
   try {
     const source = readFileSync(file, 'utf8');
     if (values['source-map']) {
-      const { code, map } = compileAngularWithMap(source, { filename: file });
+      const { code, map } = compileAngularWithMap(source, { filename: file, markdown });
       writeFileSync(out, code);
       // the names are relative to the map, which sits next to both files
       writeFileSync(`${out}.map`, JSON.stringify({ ...map, file: basename(out), sources: [basename(file)] }));
     } else {
-      writeFileSync(out, compileAngular(source, { filename: file }));
+      writeFileSync(out, compileAngular(source, { filename: file, markdown }));
     }
     console.log(`Wrote ${out}`);
     return true;
@@ -236,19 +260,19 @@ function buildFile(file: string): boolean {
   }
 }
 
-function build(dir: string): number {
+function build(dir: string, markdown?: MarkdownConverter): number {
   if (values.target !== 'angular') {
     console.error('braceml build works only with -t angular.');
     return 1;
   }
   if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
-  const failed = componentTemplates(dir).filter((file) => !buildFile(file)).length;
+  const failed = componentTemplates(dir).filter((file) => !buildFile(file, markdown)).length;
   if (!values.watch) return failed ? 1 : 0;
 
   console.log(`Watching ${dir} for changes to .component.braceml files`);
   watch(dir, { recursive: true }, (_event, name) => {
     const file = name && join(dir, name.toString());
-    if (file && COMPONENT_TEMPLATE.test(file) && existsSync(file) && !/(^|[\\/])node_modules[\\/]/.test(file)) buildFile(file);
+    if (file && COMPONENT_TEMPLATE.test(file) && existsSync(file) && !/(^|[\\/])node_modules[\\/]/.test(file)) buildFile(file, markdown);
   });
   return 0;
 }
@@ -293,10 +317,11 @@ async function migrateProject(dir = '.'): Promise<number> {
 }
 
 async function preview(file: string): Promise<number> {
+  const markdown = await markdownConverter(file);
   if (!existsSync(file)) throw new CliError(`Can't read '${file}': file not found.`);
   const port = values.port === undefined ? undefined : Number(values.port);
   if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536)) throw new CliError(`'${values.port}' is not a port number.`);
-  const { url } = await startPreview({ file, data: values.data, css: values.css, components: values.components, port }).catch((err: Error) => {
+  const { url } = await startPreview({ file, data: values.data, css: values.css, components: values.components, port, markdown }).catch((err: Error) => {
     throw new CliError(err.message);
   });
   console.log(`Previewing ${file} at ${url} (Ctrl+C to stop)`);
@@ -311,14 +336,15 @@ function agents(file = 'AGENTS.md'): number {
   return 0;
 }
 
-function checkProject(dir = '.'): Promise<number> {
+async function checkProject(dir = '.'): Promise<number> {
   const root = findProjectRoot(dir);
   if (!root) throw new CliError(`No Svelte, Vue or Angular project (svelte.config.js, angular.json, or a package.json that depends on svelte or vue, as next to a SvelteKit 3 vite.config) found in '${dir}' or above it.`);
   const args = [
     ...(values.threshold ? ['--threshold', values.threshold] : []),
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
   ];
-  return check(root, { watch: values.watch, args }).catch((err: Error) => {
+  const markdown = await markdownConverter(join(root, 'package.json'));
+  return check(root, { watch: values.watch, args, markdown }).catch((err: Error) => {
     throw new CliError(err.message);
   });
 }
@@ -334,9 +360,9 @@ function main(): number | Promise<number> {
   if (command === 'migrate' && rest.length <= 1) return migrateProject(rest[0]);
   if (command === 'classes' && rest.length <= 1) return classes(rest[0]);
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
-  if (command === 'build' && rest.length === 1) return build(rest[0]);
+  if (command === 'build' && rest.length === 1) return markdownConverter(join(rest[0], 'package.json')).then((md) => build(rest[0], md));
   if (command === 'preview' && rest.length === 1) return preview(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'migrate', 'preview'].includes(command)) return compile(command);
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'migrate', 'preview'].includes(command)) return markdownConverter(command).then((md) => compile(command, md));
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }

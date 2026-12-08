@@ -1,0 +1,12 @@
+<div>
+  <p>
+    <code>&#123;x&#125;</code>
+    {' '}starts this line.
+  </p>
+  <pre>
+    <code className="language-js">const x = &#123; a: 1 &#125;;{"\n"}if (x) &#123;{"\n  "}log(`&lt;b&gt;$&#123;x.a&#125;&lt;/b&gt; @me`);{"\n"}&#125;{"\n"}</code>
+  </pre>
+  <pre>
+    <code>indented &#123;code&#125;{"\n"}</code>
+  </pre>
+</div>

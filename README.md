@@ -210,6 +210,7 @@ roughly what Sass is to SCSS.
 | [`@braceml/react`](packages/react) | React templates, compiled to JSX by a Vite plugin |
 | [`@braceml/cli`](packages/cli) | Command-line compiler, formatter and converter |
 | [`@braceml/convert`](packages/convert) | Convert HTML to BraceML |
+| [`@braceml/markdown`](packages/markdown) | Full Markdown in `md` texts, compiled with markdown-it |
 | [`@braceml/prettier-plugin`](packages/prettier-plugin) | Format BraceML with Prettier, in `.braceml` files and in templates in other files, with Tailwind class sorting |
 | [`@braceml/language-server`](packages/language-server) | Diagnostics, completion and hover for any LSP editor |
 | [VS Code extension](editors/vscode) | Highlighting, snippets and the language server |

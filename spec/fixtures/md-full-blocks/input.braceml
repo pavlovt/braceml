@@ -1,0 +1,23 @@
+article.prose md'''
+  # Title
+
+  A paragraph with a [link](/docs "Docs"), **bold** and ~~old~~ text,
+  continued on a second line.
+
+  - one
+    1. nested
+    2. list
+  - two
+
+  > A quote.
+
+  | Name | Count |
+  |:-----|------:|
+  | a \| b | 2 |
+
+  ![logo](/logo.png)
+
+  ---
+
+  <details open><summary>More</summary>Raw HTML</details>
+  '''

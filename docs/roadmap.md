@@ -860,6 +860,9 @@ Touches: parser (a TextNode with `lang: 'md'` becomes nodes), docs, llms.txt. **
 text as written. **LS** and **grammar** already highlight it as Markdown. Fixtures:
 `md-inline`, `md-inline-expressions`, `md-code-span-braces`, `md-escapes`, then `md-blocks`.
 
+Blocks are done another way: not in core's parser, but by `@braceml/markdown`, which reads
+multi-line `md` texts with markdown-it (see comparison.md, C5a). Fixtures: `md-full-*`.
+
 ### 18.2 Inline elements: `#[…]`, as in Pug
 
 Any BraceML element inside a text, with its full head:

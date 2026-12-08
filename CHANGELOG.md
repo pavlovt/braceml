@@ -9,12 +9,17 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md),
 [language-server](packages/language-server/CHANGELOG.md), [angular](packages/angular/CHANGELOG.md),
 [astro](packages/astro/CHANGELOG.md), [vue](packages/vue/CHANGELOG.md), [express](packages/express/CHANGELOG.md) and
-[eleventy](packages/eleventy/CHANGELOG.md).
+[eleventy](packages/eleventy/CHANGELOG.md). `@braceml/markdown` gets its own with its first release.
 
 ## Unreleased
 
 ### Added
 
+- markdown: a new package, `@braceml/markdown`. With `markdown: markdown()` (CLI: `--markdown`), a multi-line
+  `md'''` or `` md` `` text is full CommonMark with tables and strikethrough, converted when the template is
+  compiled. One-line `md` texts stay inline, and `{expr}` stays an expression outside code.
+- core, html, svelte, react, vue, angular, astro, eleventy, express, cli: the `markdown` option, which the
+  compilers, preprocessors and Vite plugins pass to the parser.
 - tree-sitter: the grammar reads `defer` blocks and `@props`, and `defer` triggers are no longer highlighted as
   JavaScript. Tests cover both. ([f339c20])
 
@@ -24,6 +29,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: a multi-line text with entities inside `pre` or `textarea` keeps its line breaks.
+- core: in a multi-line `` md` `` text, a line that starts with a code fence or a code span no longer ends the text.
 - tree-sitter: a bare attribute before the closing parenthesis of a group, as in `button(disabled)` or
   `input(type=checkbox checked)`, no longer turns the rest of the file into an error. ([67ed089])
 

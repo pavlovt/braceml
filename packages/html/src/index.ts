@@ -1,4 +1,5 @@
 import { parse, printMarkup } from '@braceml/core';
+import type { MarkdownConverter } from '@braceml/core';
 import { compileRender } from './render.js';
 import type { ComponentResolver } from './render.js';
 
@@ -10,6 +11,8 @@ export interface CompileHtmlOptions {
   indent?: string;
   /** accept any lower-case tag name (default false) */
   allowUnknownTags?: boolean;
+  /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
+  markdown?: MarkdownConverter;
 }
 
 /**
@@ -18,7 +21,7 @@ export interface CompileHtmlOptions {
  * blocks and `{expression}` values are errors in this target.
  */
 export function compileHtml(source: string, options: CompileHtmlOptions = {}): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printMarkup(ast, { target: 'html', source, filename: options.filename, indent: options.indent });
 }
 
@@ -45,7 +48,7 @@ export interface RenderOptions extends CompileHtmlOptions {
 export type RenderFunction = (data?: Record<string, unknown>, globals?: Record<string, unknown>) => string | Promise<string>;
 
 function renderSource(source: string, options: RenderOptions): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags });
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return compileRender(ast, { ...options, source });
 }
 

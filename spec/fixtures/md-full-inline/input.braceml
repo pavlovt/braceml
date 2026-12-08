@@ -1,0 +1,5 @@
+div {
+  p md'Press **Save**, then _wait_: `a < b` and <kbd>Esc</kbd> &amp; more.'
+  p md'# not a heading'
+  p md`A ~~gone~~ [word](/w?a=1&b=2)`
+}
