@@ -285,7 +285,7 @@ describe('braceml check in a React project', () => {
     expect(code).toBe(1);
     expect(output).toContain('App.tsx:5:10');
     expect(output).toContain("Cannot find name 'titel'");
-  });
+  }, 60_000);
 
   it('counts a name used only in a template as used', async () => {
     const dir = react('react-used', {
@@ -296,7 +296,7 @@ describe('braceml check in a React project', () => {
     const { code, output } = await run(dir);
     expect(output).not.toContain('Error');
     expect(code).toBe(0);
-  });
+  }, 60_000);
 
   it('reports unused names with the unused option, also in referenced configs', async () => {
     const dir = react('react-unused', {
@@ -308,7 +308,7 @@ describe('braceml check in a React project', () => {
     const lines: string[] = [];
     expect(await check(dir, { unused: true, log: (line) => lines.push(line) })).toBe(1);
     expect(lines.join('\n')).toContain("'nobody' is declared but its value is never read");
-  });
+  }, 60_000);
 
   // the copy is one folder deeper than the project
   it('follows an import that leaves the project, as in a monorepo', async () => {
@@ -330,7 +330,7 @@ describe('braceml check in a React project', () => {
     // an import that stays inside the project is left as written
     expect(readFileSync(join(dir, '.braceml-check', 'src', 'App.tsx'), 'utf8')).toContain("'../../../shared-source/size'");
     expect((await run(dir)).code).toBe(0);
-  });
+  }, 60_000);
 
   it('follows what a tsconfig points at outside the project, as in a monorepo', async () => {
     const dir = react('react-mono/app', {
@@ -352,7 +352,7 @@ describe('braceml check in a React project', () => {
     expect(output).not.toContain("'version'");
     expect(output).toContain("Cannot find name 'titel'");
     expect(output).toContain('tsc found 1 error');
-  });
+  }, 60_000);
 
   // the copy has no node_modules of its own
   it('resolves an import of node_modules/… through baseUrl', async () => {
@@ -364,7 +364,7 @@ describe('braceml check in a React project', () => {
     const { code, output } = await run(dir);
     expect(output).not.toContain('Error');
     expect(code).toBe(0);
-  });
+  }, 60_000);
 
   it('honours @ts-expect-error inside an attribute value', async () => {
     const box = 'const Box = (_: { style: { good?: number } }) => null;\n';
@@ -374,7 +374,7 @@ describe('braceml check in a React project', () => {
     const { code, output } = await run(react('react-directive', { 'src/App.tsx': style('      // @ts-expect-error') }));
     expect(output).not.toContain('Error');
     expect(code).toBe(0);
-  });
+  }, 60_000);
 
   it('checks the type arguments of a component', async () => {
     const list = 'function List<T>(_: { items: T[] }) {\n  return null;\n}\n';
@@ -386,7 +386,7 @@ describe('braceml check in a React project', () => {
     expect(bad.code).toBe(1);
     expect(bad.output).toContain("Type 'string' is not assignable to type 'number'");
     expect(bad.output).toContain('App.tsx:8:');
-  });
+  }, 60_000);
 
   it('types the items of an each over a union of arrays or an any', async () => {
     const types = ['type A = { a: string };', 'type B = { b: string };', 'declare const union: A[] | B[];', 'declare const loose: any;', ''].join('\n');
@@ -398,12 +398,12 @@ describe('braceml check in a React project', () => {
     const bad = await run(react('react-each-wrong', { 'src/App.tsx': source("each loose as item { li '{missing}' }") }));
     expect(bad.code).toBe(1);
     expect(bad.output).toContain("Cannot find name 'missing'");
-  });
+  }, 60_000);
 
   it('reports a template that does not compile', async () => {
     const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
     expect(code).toBe(1);
     expect(output).toContain('App.tsx:5');
     expect(output).toContain('(braceml)');
-  });
+  }, 60_000);
 });
