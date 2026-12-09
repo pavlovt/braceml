@@ -310,6 +310,29 @@ describe('braceml check in a React project', () => {
     expect(lines.join('\n')).toContain("'nobody' is declared but its value is never read");
   });
 
+  // the copy is one folder deeper than the project
+  it('follows what a tsconfig points at outside the project, as in a monorepo', async () => {
+    const dir = react('react-mono/app', {
+      'tsconfig.json': JSON.stringify({ extends: '../tsconfig.base.json', include: ['src', '../env.d.ts'], references: [{ path: '../lib' }] }),
+      'src/App.tsx': app("    h1 '{titel}{version}'"),
+    });
+    const outside = {
+      'tsconfig.base.json': config(),
+      'env.d.ts': 'declare const version: string;\n',
+      'lib/tsconfig.json': JSON.stringify({ compilerOptions: { composite: true, outDir: 'build' }, include: ['index.ts'] }),
+      'lib/index.ts': 'export const one = 1;\n',
+    };
+    for (const [file, text] of Object.entries(outside)) {
+      mkdirSync(join(dir, '..', file, '..'), { recursive: true });
+      writeFileSync(join(dir, '..', file), text);
+    }
+    const { output } = await run(dir);
+    expect(output).not.toContain('TS5083');
+    expect(output).not.toContain("'version'");
+    expect(output).toContain("Cannot find name 'titel'");
+    expect(output).toContain('tsc found 1 error');
+  });
+
   it('reports a template that does not compile', async () => {
     const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
     expect(code).toBe(1);

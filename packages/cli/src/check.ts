@@ -210,11 +210,7 @@ export class Mirror implements SourceMapper {
     let segments: Segment[][] | null = null;
     const { files, compile } = COMPILERS[this.kind];
     const source = files.test(rel) ? text.toString('utf8') : null;
-    if (this.unused && TSCONFIG.test(rel)) {
-      const config = parseJsonc(text.toString('utf8'));
-      config.compilerOptions = { ...config.compilerOptions, noUnusedLocals: true };
-      output = JSON.stringify(config, null, 2) + '\n';
-    }
+    if (TSCONFIG.test(rel)) output = copiedTsconfig(text, this.root, dirname(from), this.unused);
     // the editor asks again on every hover, mostly about text that was compiled already
     if (source !== null && this.files.get(rel)?.source === source && existsSync(to)) return false;
     this.compileErrors.delete(rel);
@@ -417,6 +413,41 @@ function parseJsonc(text: string): any {
     }
   }
   return JSON.parse(out);
+}
+
+/**
+ * A tsconfig as the copy needs it. The copy is one folder deeper than the project, so a relative
+ * path that leaves the project, as in a monorepo, takes one more `../`.
+ */
+function copiedTsconfig(text: Buffer, root: string, folder: string, unused: boolean): string | Buffer {
+  let config: any;
+  try {
+    config = parseJsonc(text.toString('utf8'));
+  } catch {
+    return text; // tsc says what is wrong with it
+  }
+  let changed = unused;
+  const repoint = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(repoint);
+    // a package name, as `extends` may have, is not a path
+    if (typeof value !== 'string' || !/^\.\.?(\/|$)/.test(value)) return value;
+    if (!relative(root, resolve(folder, value)).startsWith('..')) return value;
+    changed = true;
+    return `../${value}`;
+  };
+  const options = config.compilerOptions ?? {};
+  const fields: [any, string[]][] = [
+    [config, ['extends', 'include', 'exclude', 'files']],
+    [options, ['baseUrl', 'typeRoots', 'rootDirs']],
+    ...(config.references ?? []).map((reference: object): [object, string[]] => [reference, ['path']]),
+    // without a baseUrl, `paths` are relative to the tsconfig
+    ...(options.baseUrl === undefined ? [[options.paths, Object.keys(options.paths ?? {})] as [any, string[]]] : []),
+  ];
+  for (const [object, keys] of fields) {
+    for (const key of keys) if (object?.[key] !== undefined) object[key] = repoint(object[key]);
+  }
+  if (unused) config.compilerOptions = { ...options, noUnusedLocals: true };
+  return changed ? JSON.stringify(config, null, 2) + '\n' : text;
 }
 
 /** runs vue-tsc, or tsc in a React project */

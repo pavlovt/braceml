@@ -51,6 +51,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- cli: `braceml check` works in a package of a monorepo. A `tsconfig.json` that extends or references something
+  outside the package pointed at the wrong folder in the copy that is checked.
+- convert: `braceml migrate` leaves a tree with a tag that has type arguments, `<List<T>>`, as JSX. It dropped
+  them.
 - react: a text with a space at an end is one child of its element, `{'All '}`, and no longer two, `All{' '}`.
   A component that reads its children by position, such as react-i18next's `Trans`, saw different numbers.
 - convert: `braceml migrate` keeps the children of a React element as they were. It joined neighbouring strings,

@@ -185,6 +185,7 @@ class Converter {
   }
 
   private element(node: N, name: string, attributes: N[]): string[] {
+    if (typeArguments(node.openingElement)) this.fail('A tag with type arguments, as in <List<T>>, is not supported', node);
     if (name.includes('.') && !name.split('.').every((part) => /^[A-Z]/.test(part))) {
       this.fail(`BraceML reads '${name}' as a tag with a class. Give the component an upper-case name`, node);
     }
@@ -474,6 +475,11 @@ function normalizeAttributes(attributes: N[]): unknown[] {
   return out;
 }
 
+/** the `<T>` of `<List<T>>`, which Babel versions name differently */
+function typeArguments(opening: N): N {
+  return opening?.typeArguments ?? opening?.typeParameters;
+}
+
 /** JSX children as React gets them, one for each string, with fragments that have no key left out */
 function normalizeChildren(nodes: N[]): unknown[] {
   const out: unknown[] = [];
@@ -501,6 +507,7 @@ function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: an
   return {
     J: FRAGMENTS.has(name) ? '' : name,
     attributes: opening ? normalizeAttributes(opening.attributes) : [],
+    ...(typeArguments(opening) && { types: normalize(typeArguments(opening)) }),
     children: normalizeChildren(node.children),
   };
 }

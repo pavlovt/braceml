@@ -267,3 +267,16 @@ describe('the children array', () => {
     expect(sameReactCode(component(`<p>a{' '}<b /></p>`), component(`<p>a <b /></p>`), 'App.jsx')).toBe(false);
   });
 });
+
+describe('a tag with type arguments', () => {
+  it('keeps the tree as JSX, which BraceML has no place for', () => {
+    const { left, same } = roundTrip(component(`<div><List<string> items={items} /></div>`), 'App.tsx');
+    expect(left.map((l) => l.reason)).toEqual(['A tag with type arguments, as in <List<T>>, is not supported']);
+    expect(same).toBe(true);
+  });
+
+  it('is told apart from one without', () => {
+    expect(sameReactCode('x = <List<string> a="1" />', 'x = <List a="1" />', 'a.tsx')).toBe(false);
+  });
+});
+
