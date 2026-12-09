@@ -274,6 +274,17 @@ describe('the Jest transform', () => {
   });
 });
 
+describe('a branch that is one expression', () => {
+  // Radix's asChild clones its only child: a fragment around the element would be cloned instead
+  it('is that value, and not a fragment around it', () => {
+    const child = createElement('b');
+    const source = "if on {\n  '{child}'\n} else {\n  p 'other'\n}";
+    expect(element(source, { on: true, child })).toBe(child);
+    expect(element(source, { on: false, child }).type).toBe('p');
+    expect(element("if on {\n  ' {child} '\n}", { on: true, child }).type).toBe(Fragment);
+  });
+});
+
 describe('the children array', () => {
   // react-i18next numbers the children of a Trans by position
   it('has one string for each text, and one value for each expression in it', () => {

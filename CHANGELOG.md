@@ -70,6 +70,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: a branch of `if` that is only `'{x}'` compiles to `x`, not to a fragment around it. A component that
+  reads its child, such as Radix's `asChild`, got the fragment, and `braceml migrate` of `a ?? <b />` had made it so.
 - core: the formatter indents a template that follows another on its line, as in `a ? braceml`…` : braceml`…``.
 - tree-sitter: a multi-line backtick text ends where the parser ends it, at a backtick alone on its line. A code
   fence or a code span inside one broke the highlighting.

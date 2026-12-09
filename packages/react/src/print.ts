@@ -528,10 +528,22 @@ export class JsxPrinter {
         out.push(`${pad}) : (`);
         hasElse = true;
       }
-      out.push(...this.printValue(b.children, depth + 1));
+      out.push(...this.printBranch(b.children, depth + 1));
     });
     out.push(`${pad}${hasElse ? ')' : ') : null'}${close}`);
     return out;
+  }
+
+  /**
+   * What one branch of a condition renders. A branch that is only `'{x}'` is `x` itself and not a fragment
+   * around it, which a component that reads its child, such as Radix's `asChild`, would see instead of `x`.
+   */
+  private printBranch(nodes: Node[], depth: number): string[] {
+    const [only] = nodes;
+    if (nodes.length === 1 && only.type === 'Text' && !only.raw && !this.inPre && /^\{[^{}]*\}$/.test(only.value)) {
+      return [`${this.pad(depth)}${interpolate(this.marked(only.value, only))}`];
+    }
+    return this.printValue(nodes, depth);
   }
 
   protected printEach(node: Extract<Node, { type: 'Each' }>, depth: number, open: string, close: string): string[] {
