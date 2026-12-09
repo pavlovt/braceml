@@ -54,6 +54,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- convert: `braceml migrate` writes a template literal in an attribute as a quoted value, `href="/users/{id}"`,
+  removes an import of `Fragment` that nothing reads any more, and says what keeps each expression as JSX.
 - zed: the extension uses the grammar that reads `@preview`, and is 0.2.0.
 - zed: the extension uses the grammar that reads `defer` blocks and `@props`. ([317188d])
 

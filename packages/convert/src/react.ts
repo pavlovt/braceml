@@ -292,7 +292,7 @@ class Converter {
     const returned = !fn.async && !fn.returnType && !fn.typeParameters ? this.returned(fn) : null;
     const value = returned?.value;
     const lines = !value ? null : isJsx(value) ? this.tree(value) : value.type === 'NullLiteral' ? [] : this.block(value);
-    if (!lines) this.fail("JSX inside '{…}' that BraceML can't express", fn);
+    if (!lines) this.fail('A render prop stays JSX when it has statements other than const, or returns no JSX or condition', fn);
     const params = fn.params.map((param: N) => this.oneLine(param)).join(', ');
     return [`snippet children(${params}) {`, ...indent([...returned!.consts, ...lines]), '}'];
   }
@@ -321,9 +321,25 @@ class Converter {
       if (quoteInJsxText(value.expression)) {
         this.fail('JSX in an attribute has a quote in its text, which BraceML would read as the start of a string', a);
       }
-      return `${name}={${this.slice(value.expression)}}`;
+      // a quoted `style` would become an object
+      const quoted = name === 'style' ? null : this.quotedValue(value.expression);
+      return quoted ? `${name}=${quoted}` : `${name}={${this.slice(value.expression)}}`;
     }
     return this.fail(`The value of '${written}' is not supported`, a);
+  }
+
+  /** `` `a ${b} c` `` as the quoted value `"a {b} c"`, which needs no escapes, or null */
+  private quotedValue(e: N): string | null {
+    if (e.type !== 'TemplateLiteral' || this.comments.some((c) => c.start >= e.start && c.end <= e.end)) return null;
+    const texts: string[] = e.quasis.map((quasi: N) => quasi.value.raw);
+    const values: string[] = e.expressions.map((x: N) => this.slice(x));
+    const quote = texts.some((text) => text.includes('"')) ? "'" : '"';
+    // with no text, the value would be the expression itself and not a string
+    if (!texts.some(Boolean) || values.length === 0) return null;
+    // `$` before an expression would be printed back as `\$`
+    const plain = (text: string, i: number) => !/[\\`{}\n]/.test(text) && !text.includes(quote) && !(i < values.length && text.endsWith('$'));
+    if (!texts.every(plain) || values.some((value) => /[\\`{}\n]/.test(value))) return null;
+    return `${quote}${texts.map((text, i) => (i < values.length ? `${text}{${values[i]}}` : text)).join('')}${quote}`;
   }
 
   /**
@@ -393,7 +409,7 @@ class Converter {
       if (text.includes('*/')) this.fail('This comment is not supported', container);
       return [`/* ${text} */`];
     }
-    return this.block(e) ?? this.fail("JSX inside '{…}' that BraceML can't express", container);
+    return this.block(e) ?? this.fail(whyJsx(e), container);
   }
 
   /** `&&`, `? :` and `.map` over JSX as blocks, or null for anything else */
@@ -485,6 +501,23 @@ class Converter {
   }
 }
 
+/** why `block` has nothing for an expression that holds JSX */
+function whyJsx(e: N): string {
+  // a condition is held up by one of its sides
+  if (e.type === 'LogicalExpression' || e.type === 'ConditionalExpression') {
+    const side = [e.right, e.consequent, e.alternate].find((s) => s && !isJsx(s) && hasJsx(s));
+    if (side) return whyJsx(side);
+  }
+  if (e.type === 'ArrowFunctionExpression' || e.type === 'FunctionExpression') {
+    return 'A function as a child stays JSX unless it is an arrow function and the only child of a component';
+  }
+  if (e.type === 'CallExpression' || e.type === 'OptionalCallExpression') {
+    if (e.callee.property?.name === 'map') return 'A .map whose callback has statements other than const, or returns a condition, stays JSX';
+    if (e.arguments.some(hasJsx)) return 'A call with JSX in its arguments, such as renderCollection(…), stays JSX';
+  }
+  return "JSX inside '{…}' in a form the converter doesn't convert";
+}
+
 const isBlank = (node: N) => node.type === 'JSXText' && !cookJsxText(node.value);
 
 /** the only child of a component when it is a function that renders JSX: a render prop */
@@ -508,6 +541,26 @@ function replacedRange(source: string, node: N): [number, number] {
   if (open === undefined || source.slice(open + 1, node.start).trim()) return [node.start, node.end];
   const close = /^\s*\)/.exec(source.slice(node.end));
   return close ? [open, node.end + close[0].length] : [node.start, node.end];
+}
+
+/** `Fragment` in `import { Fragment } from 'react'` */
+const isFragmentImport = (declaration: N, s: N) =>
+  declaration.source.value === 'react' && s.type === 'ImportSpecifier' && s.imported.name === 'Fragment' && s.local.name === 'Fragment';
+
+/** takes `Fragment` out of the import from react once nothing else names it */
+function dropFragmentImport(code: string, filename: string): string {
+  const node = parseFile(code, filename).program.body.find(
+    (n: N) => n.type === 'ImportDeclaration' && n.specifiers.some((s: N) => isFragmentImport(n, s)),
+  );
+  // a `.Fragment` is a member of something else; the word anywhere else keeps the import
+  if (!node || /(?<![.\w$])Fragment(?![\w$])/.test(code.slice(0, node.start) + code.slice(node.end))) return code;
+  const others = node.specifiers.filter((s: N) => !isFragmentImport(node, s));
+  if (others.length === 0) return code.slice(0, node.start) + code.slice(node.end).replace(/^\n/, '');
+  const declaration = code.slice(node.start, node.end);
+  const without = others.some((s: N) => s.type === 'ImportSpecifier')
+    ? declaration.replace(/\bFragment\b\s*,\s*|,\s*\bFragment\b/, '')
+    : declaration.replace(/\s*,\s*\{[^}]*\}/, '');
+  return code.slice(0, node.start) + without + code.slice(node.end);
 }
 
 /**
@@ -555,7 +608,7 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   const after = (imports.at(-1) ?? program.directives.at(-1))?.end ?? 0;
   const line = `import { braceml } from '${RUNTIME}';`;
   code = after ? `${code.slice(0, after)}\n${line}${code.slice(after)}` : `${line}\n${code}`;
-  code = formatTemplates(code, 'jsx', { indent: options.indent });
+  code = dropFragmentImport(formatTemplates(code, 'jsx', { indent: options.indent }), options.filename);
   result.code = source.includes('\r\n') ? code.replace(/\n/g, '\r\n') : code;
   return result;
 }
@@ -706,14 +759,25 @@ function mapCall(node: N): [N, N] | null {
   return null;
 }
 
+/** whether the normalized code reads the name `Fragment`; a `<Fragment>` tag is no longer one */
+function readsFragment(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const node = value as N;
+  return (node.type === 'Identifier' && node.name === 'Fragment') || Object.values(node).some(readsFragment);
+}
+
 function normalizeModule(code: string, filename: string): unknown {
   const program = parseModule(code, filename);
+  const fragment = readsFragment(normalize(program.body.filter((node: N) => node.type !== 'ImportDeclaration')));
   // the tag and the helpers a compiled template imports
   program.body = program.body.filter((node: N) => {
     if (node.type === 'EmptyStatement') return false;
     if (node.type !== 'ImportDeclaration' || !node.specifiers.length) return true;
     node.specifiers = node.specifiers.filter(
-      (s: N) => !s.local.name.startsWith('__BraceML_') && !(node.source.value === RUNTIME && s.imported?.name === 'braceml'),
+      (s: N) =>
+        !s.local.name.startsWith('__BraceML_') &&
+        !(node.source.value === RUNTIME && s.imported?.name === 'braceml') &&
+        !(!fragment && isFragmentImport(node, s)),
     );
     return node.specifiers.length > 0;
   });
@@ -723,8 +787,8 @@ function normalizeModule(code: string, filename: string): unknown {
 /**
  * True when two modules differ only in ways that render the same: layout and quotes, the order of
  * attributes, `&&` against `? : null`, `??` and `||` against a condition over the same name, `.map`
- * against `Array.from`, fragments without a key, a
- * `children` attribute against the child itself, and `=> { return x }` against `=> x`.
+ * against `Array.from`, fragments without a key, an
+ * import of `Fragment` that nothing reads, a `children` attribute against the child itself, and `=> { return x }` against `=> x`.
  */
 export function sameReactCode(a: string, b: string, filename: string): boolean {
   return JSON.stringify(normalizeModule(a, filename)) === JSON.stringify(normalizeModule(b, filename));

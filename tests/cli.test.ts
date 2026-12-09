@@ -225,7 +225,7 @@ describe('braceml migrate in a React project', () => {
     expect(stderr).toBe('');
     expect(status).toBe(0);
     expect(stdout).toContain('Converted 1 file.');
-    expect(stdout).toContain('src/App.tsx:4: JSX inside');
+    expect(stdout).toContain('src/App.tsx:4: A .map whose callback');
     expect(stdout).toContain('1 `&&` condition became `if`');
     expect(stdout).toContain("import { braceml } from '@braceml/react/vite'");
     expect(stdout).toContain('braceml check --unused');

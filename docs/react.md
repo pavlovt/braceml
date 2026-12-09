@@ -201,6 +201,9 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 | `const` lines before the `return` of a `.map` or a render prop | `@const` |
 | a function as the only child of a component (a render prop) | `snippet children(…)` |
 | comments between attributes or above a branch | `//` lines |
+| ``href={`/users/${id}`}`` | `href="/users/{id}"`, unless the string needs escapes |
+
+An import of `Fragment` that nothing reads any more is removed.
 
 A tree stays JSX, and is listed with its line, when it holds something the converter doesn't write:
 another expression that contains JSX (a call with JSX in its arguments, a callback with `if` or `let`),

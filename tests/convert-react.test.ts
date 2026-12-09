@@ -113,10 +113,64 @@ describe('reactToBraceml', () => {
     expect(converted).toBe(1);
     expect(same).toBe(true);
     expect(left.map((l) => source.slice(0, l.offset).split('\n').length)).toEqual([1, 3, 4]);
-    expect(left[0].reason).toContain('JSX inside');
+    expect(left[0].reason).toContain('A .map whose callback');
     expect(left[1].reason).toContain('key');
     expect(left[2].reason).toContain('motion.div');
     expect(code).toContain('<motion.div />');
+  });
+
+  it('says what keeps an expression as JSX', () => {
+    const why = (jsx: string) => roundTrip(component(jsx)).left[0]?.reason;
+    expect(why('<ul>{(x) => <li />}</ul>')).toContain('A function as a child');
+    expect(why('<ul>{render(items, (x) => <li />)}</ul>')).toContain('A call with JSX in its arguments');
+    expect(why('<ul>{on && items.map((x) => (x ? <li key={x} /> : null))}</ul>')).toContain('A .map whose callback');
+    expect(why('<ul>{[<li key="a" />]}</ul>')).toContain('in a form');
+    expect(why('<Box>{(x) => { let y = x; return <li>{y}</li>; }}</Box>')).toContain('A render prop');
+  });
+
+  it('writes a template literal as a quoted value where it compiles back to the same one', () => {
+    expect(template('<a href={`/users/${name}/edit`}>x</a>')).toBe('a href="/users/{name}/edit" \'x\'');
+    expect(template('<a title={`${count} of "${name}"`}>x</a>')).toBe('a title=\'{count} of "{name}"\' \'x\'');
+    expect(template("<b className={`btn ${on ? 'on' : ''}`} />")).toBe('b className="btn {on ? \'on\' : \'\'}"');
+    expect(template('<b title={`${count === "a" ? 1 : 2} left`} />')).toBe('b title="{count === "a" ? 1 : 2} left"');
+    expect(template('<b title={`$ ${count}`} />')).toBe('b title="$ {count}"');
+    // each of these would be another string, or another thing than a string
+    for (const value of [
+      '`${name}`',
+      '`$${count}`',
+      '`a\\n${count}`',
+      '`{${count}}`',
+      '`a\n${count}`',
+      '`it\'s "${count}"`',
+      '`a ${items.map((x) => `${x}`)}`',
+      '`a ${name.split("\\n")}`',
+      '`a ${/* why */ name}`',
+    ]) {
+      const { left, same, code } = roundTrip(component(`<b title={${value}} />`));
+      expect({ value, left, same }).toEqual({ value, left: [], same: true });
+      expect(code).toContain('title={');
+    }
+    expect(roundTrip(component('<b style={`color: ${name}`} />')).code).toContain('style={');
+  });
+
+  it('drops the Fragment import that nothing reads any more', () => {
+    const list = '<dl>{items.map((x) => <Fragment key={x}><dt>{x}</dt><dd>{x}</dd></Fragment>)}</dl>';
+    const migrated = (imports: string, jsx = list) => roundTrip(`${imports}\n${component(jsx)}`);
+    for (const [before, after] of [
+      ["import { Fragment } from 'react';", ''],
+      ["import { Fragment, useState } from 'react';", "import { useState } from 'react';"],
+      ["import { useState, Fragment } from 'react';", "import { useState } from 'react';"],
+      ["import React, { Fragment } from 'react';", "import React from 'react';"],
+    ]) {
+      const { left, same, code } = migrated(before);
+      expect({ left, same }).toEqual({ left: [], same: true });
+      expect(code).not.toContain('Fragment');
+      expect(code).toContain(after);
+    }
+    const used = migrated("import { Fragment } from 'react';", '<Box as={Fragment}><Fragment><b /></Fragment></Box>');
+    expect({ left: used.left, same: used.same }).toEqual({ left: [], same: true });
+    expect(used.code).toContain("import { Fragment } from 'react';");
+    expect(sameReactCode("import { Fragment } from 'react';\nuse(Fragment);\n", 'use(Fragment);\n', 'a.jsx')).toBe(false);
   });
 
   it('returns null for a file with no JSX, or one that is BraceML already', () => {
