@@ -67,6 +67,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- tree-sitter: a multi-line backtick text ends where the parser ends it, at a backtick alone on its line. A code
+  fence or a code span inside one broke the highlighting.
 - cli: `braceml check` follows a relative import that leaves the project, as in a monorepo. It reported that the
   module could not be found.
 - all packages: every entry loads with `require`, as `@braceml/react` already did. A Vite or Jest config that

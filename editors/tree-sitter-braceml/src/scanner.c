@@ -9,10 +9,15 @@
 //   switch_keyword  `switch` that opens a block: `switch x {` is one, `switch {` and `switch(` are SVG's element
 //   spread_expr  what follows a bare `...` in an element head: `...a.b('x')`, up to a blank at the top level
 //   preview_value  the object or array after `@preview`, to the bracket that closes it
+//   block_start, block_content, block_end   a multi-line backtick text, opened by a backtick that ends its
+//                line and closed by one with nothing before it on its line; md_* are those of an `md` text
 //
 // The header rules mirror readHeader() in packages/core/src/parser.ts.
 
-enum TokenType { HEAD_END, HEADER, EACH_HEADER, LINE_EXPR, SWITCH_KEYWORD, SPREAD_EXPR, PREVIEW_VALUE };
+enum TokenType {
+  HEAD_END, HEADER, EACH_HEADER, LINE_EXPR, SWITCH_KEYWORD, SPREAD_EXPR, PREVIEW_VALUE,
+  BLOCK_START, BLOCK_CONTENT, BLOCK_END, MD_BLOCK_START, MD_BLOCK_CONTENT, MD_BLOCK_END,
+};
 
 void *tree_sitter_braceml_external_scanner_create(void) { return NULL; }
 void tree_sitter_braceml_external_scanner_destroy(void *payload) { (void)payload; }
@@ -259,8 +264,81 @@ static bool scan_spread(TSLexer *l) {
   return true;
 }
 
+// An optional language name and a backtick with nothing after it on its line, as opensBlock() in the parser.
+static bool scan_block_start(TSLexer *l) {
+  char name[5] = {0};
+  int length = 0;
+  while (length < 4 && l->lookahead >= 'a' && l->lookahead <= 'z') {
+    name[length++] = (char)l->lookahead;
+    next(l);
+  }
+  bool md = length == 2 && name[0] == 'm' && name[1] == 'd';
+  bool js = length == 2 && name[0] == 'j' && name[1] == 's';
+  bool html = length == 4 && name[0] == 'h' && name[1] == 't' && name[2] == 'm' && name[3] == 'l';
+  if (length && !md && !js && !html) return false;
+  if (l->lookahead != '`') return false;
+  next(l);
+  l->mark_end(l);
+  while (l->lookahead == ' ' || l->lookahead == '\t' || l->lookahead == '\r') next(l);
+  if (l->lookahead != '\n') return false;
+  l->result_symbol = md ? MD_BLOCK_START : BLOCK_START;
+  return true;
+}
+
+// Whether the backtick just read, first on its line, closes the text. In Markdown a line can start with a
+// code fence or a code span, so there only a blank, a `}` or a comment may follow it.
+static bool closes_block(TSLexer *l, bool md) {
+  if (!md) return true;
+  while (l->lookahead == ' ' || l->lookahead == '\t' || l->lookahead == '\r') next(l);
+  if (l->eof(l) || l->lookahead == '\n' || l->lookahead == '}') return true;
+  if (l->lookahead != '/') return false;
+  next(l);
+  return l->lookahead == '/' || l->lookahead == '*' || l->lookahead == '-';
+}
+
+// The text up to a `{`, an escape or the closing line; or that line itself, to its backtick.
+static bool scan_block(TSLexer *l, bool md) {
+  bool any = false;
+  while (!l->eof(l) && l->lookahead != '{' && l->lookahead != '\\') {
+    if (l->lookahead != '\n' && l->lookahead != '\r') {
+      next(l);
+      l->mark_end(l);
+      any = true;
+      continue;
+    }
+    // the mark stays before this line break until the next line turns out not to be the closing one
+    while (is_space(l->lookahead)) next(l);
+    if (l->lookahead == '`') {
+      next(l);
+      if (!any) l->mark_end(l);
+      if (closes_block(l, md)) {
+        l->result_symbol = any ? (md ? MD_BLOCK_CONTENT : BLOCK_CONTENT) : (md ? MD_BLOCK_END : BLOCK_END);
+        return true;
+      }
+    }
+    l->mark_end(l);
+    any = true;
+  }
+  if (!any) return false;
+  l->result_symbol = md ? MD_BLOCK_CONTENT : BLOCK_CONTENT;
+  return true;
+}
+
 bool tree_sitter_braceml_external_scanner_scan(void *payload, TSLexer *lexer, const bool *valid_symbols) {
   (void)payload;
+  // all symbols are valid while tree-sitter recovers from an error; the block ones are left out then
+  bool recovering = valid_symbols[HEADER] && valid_symbols[BLOCK_CONTENT];
+  if (!recovering && valid_symbols[BLOCK_CONTENT]) return scan_block(lexer, false);
+  if (!recovering && valid_symbols[MD_BLOCK_CONTENT]) return scan_block(lexer, true);
+  if (!recovering && valid_symbols[BLOCK_START]) {
+    // a line break ends a head first
+    while (lexer->lookahead == ' ' || lexer->lookahead == '\t' || lexer->lookahead == '\r' ||
+           (lexer->lookahead == '\n' && !valid_symbols[HEAD_END])) {
+      lexer->advance(lexer, true);
+    }
+    int32_t c = lexer->lookahead;
+    if (c == '`' || c == 'h' || c == 'j' || c == 'm') return scan_block_start(lexer);
+  }
   if (valid_symbols[SPREAD_EXPR] && scan_spread(lexer)) return true;
   if (valid_symbols[SWITCH_KEYWORD] && scan_switch(lexer)) return true;
   if (valid_symbols[EACH_HEADER]) return scan_header(lexer, true, EACH_HEADER);

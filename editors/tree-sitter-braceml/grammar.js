@@ -20,10 +20,22 @@ function quoted($, open, close, content) {
   );
 }
 
+/** a multi-line backtick text, whose end the scanner finds: other backticks are part of it */
+function block($, start, content, end) {
+  return seq(
+    alias(start, $.string_start),
+    repeat(choice(alias(content, $.string_content), $.escape, $.interpolation)),
+    alias(end, $.string_end),
+  );
+}
+
 module.exports = grammar({
   name: 'braceml',
 
-  externals: ($) => [$._head_end, $.header, $.each_header, $.line_expr, $.switch_keyword, $.spread_expr, $.preview_value],
+  externals: ($) => [
+    $._head_end, $.header, $.each_header, $.line_expr, $.switch_keyword, $.spread_expr, $.preview_value,
+    $._block_start, $._block_content, $._block_end, $._md_block_start, $._md_block_content, $._md_block_end,
+  ],
 
   extras: ($) => [/\s/, $.comment],
 
@@ -132,6 +144,8 @@ module.exports = grammar({
         quoted($, new RegExp(LANG.replace('(', '(?:') + "'"), "'", /[^'\\{]+/),
         quoted($, new RegExp(LANG.replace('(', '(?:') + '"'), '"', /[^"\\{]+/),
         quoted($, new RegExp(LANG.replace('(', '(?:') + '`'), '`', /[^`\\{]+/),
+        block($, $._block_start, $._block_content, $._block_end),
+        block($, $._md_block_start, $._md_block_content, $._md_block_end),
       ),
 
     escape: (_) => token.immediate(/\\[\s\S]/),
