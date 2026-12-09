@@ -51,6 +51,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `braceml migrate` converts a `.map` over a list written with `as` or `satisfies`. The template did
+  not compile, so the whole file stayed JSX.
 - cli: `braceml check` resolves a path into `node_modules` written against `baseUrl` or in `paths`. Such imports
   failed in the copy that is checked. ([441b7f9])
 - convert: `braceml migrate` also leaves a tree as JSX when a `@ts-expect-error` is above its line, as in

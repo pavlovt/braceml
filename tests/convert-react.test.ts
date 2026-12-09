@@ -93,6 +93,14 @@ describe('reactToBraceml', () => {
     expect(same).toBe(true);
   });
 
+  // `each items as string[] as x` would read the first `as` as the one of each
+  it('puts parentheses around a list with its own `as`', () => {
+    for (const list of ['(items as string[])', '(items satisfies string[])']) {
+      const source = `export const A = ({ items }) => <ul>{${list}.map((x) => <li key={x}>{x}</li>)}</ul>;\n`;
+      expect(roundTrip(source, 'a.tsx')).toMatchObject({ converted: 1, left: [], same: true });
+    }
+  });
+
   it('leaves the JSX it cannot express, with its place and the reason', () => {
     const source = [
       'export const A = ({ xs }) => <ul>{xs.map((x) => { const y = x * 2; return <li key={x}>{y}</li>; })}</ul>;',

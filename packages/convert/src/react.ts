@@ -380,7 +380,9 @@ class Converter {
     // a key after a spread would override it, which the printed order would change
     if (opening.attributes.slice(0, opening.attributes.indexOf(key)).some((a: N) => a.type === 'JSXSpreadAttribute')) return null;
 
-    let head = `each ${this.oneLine(callee.object)} as ${this.oneLine(item)}`;
+    const list = this.oneLine(callee.object);
+    // `each` ends the list at its own ` as `
+    let head = `each ${/\s(as|satisfies)\s/.test(list) ? `(${list})` : list} as ${this.oneLine(item)}`;
     if (index) head += `, ${this.oneLine(index)}`;
     head += ` (${this.oneLine(key.value.expression)})`;
     const inner = fragment ? this.siblings(body.children) : this.element(body, name, rest);
