@@ -54,6 +54,15 @@ const parseModule = (code: string, filename: string): N => parseFile(code, filen
 const DIRECTIVE = /@ts-(expect-error|ignore)|(eslint|oxlint)-(disable|enable)|(biome|prettier)-ignore/;
 
 /**
+ * Whether a directive followed by this text is for the tree: the tree starts on the next line of
+ * code, as in `return <x/>`, or only parentheses are between, as in `return (` before it.
+ */
+function isAbove(between: string): boolean {
+  const code = between.replace(/\/\/.*|\/\*[\s\S]*?\*\//g, '');
+  return !code.trimStart().includes('\n') || /^[\s(]*$/.test(code);
+}
+
+/**
  * Why the comments around a tree keep it as JSX, or null. A comment inside it must be in the
  * template: BraceML has no place for one between a tag's attributes, among others.
  */
@@ -62,8 +71,7 @@ function commentProblem(source: string, comments: N[], root: N, template: string
   const written = spaces(template);
   for (const comment of comments) {
     const inside = comment.start >= root.start && comment.end <= root.end;
-    // a directive right before the tree, as in `return (  // @ts-expect-error  <x/>`, is for its first line
-    const before = comment.end <= root.start && /^[\s(]*$/.test(source.slice(comment.end, root.start));
+    const before = comment.end <= root.start && isAbove(source.slice(comment.end, root.start));
     if ((inside || before) && DIRECTIVE.test(comment.value)) {
       return { offset: comment.start, reason: 'A comment such as @ts-expect-error or eslint-disable only works on code' };
     }

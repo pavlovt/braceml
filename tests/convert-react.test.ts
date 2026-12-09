@@ -280,3 +280,18 @@ describe('a tag with type arguments', () => {
   });
 });
 
+describe('a directive above the line of a tree', () => {
+  const left = (body: string) =>
+    roundTrip(`export default function App({ on }) {\n${body}\n}\n`, 'App.tsx').left.map((l) => l.reason);
+  const reason = 'A comment such as @ts-expect-error or eslint-disable only works on code';
+
+  it('keeps it as JSX', () => {
+    expect(left('  // @ts-expect-error - migration\n  return <p />;')).toEqual([reason]);
+    expect(left('  // @ts-ignore\n  // and why\n\n  const a = on ? 1 : <p />;\n  return a;')).toEqual([reason]);
+  });
+
+  it('says nothing about the lines after it', () => {
+    expect(left('  // @ts-expect-error\n  const a = on.missing;\n  return <p />;')).toEqual([]);
+  });
+});
+

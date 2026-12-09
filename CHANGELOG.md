@@ -51,6 +51,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `braceml migrate` also leaves a tree as JSX when a `@ts-expect-error` is above its line, as in
+  `return <x />`. The directive no longer applied once the tree was a template.
 - cli: `braceml check` works in a package of a monorepo. A `tsconfig.json` that extends or references something
   outside the package pointed at the wrong folder in the copy that is checked.
 - convert: `braceml migrate` leaves a tree with a tag that has type arguments, `<List<T>>`, as JSX. It dropped
