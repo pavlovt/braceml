@@ -17,7 +17,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - convert: `braceml migrate` converts a tree with an `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore`
   comment. A linter or a formatter doesn't read a template. The comment stays as a `//` line where the template has
-  a place for it, and is dropped where it has none. In Actual Budget, 53 more trees became templates.
+  a place for it, and is dropped where it has none. In Actual Budget, 53 more trees became templates. ([2ebb350])
 - convert, cli: `braceml migrate` converts the JSX inside a tree that stays JSX, where JavaScript expects an
   expression, such as the `return` of a callback with `if`, or an argument. In Actual Budget and Saleor
   Dashboard, about 700 more pieces became templates, and the JSX left fell by half. ([e72e28c])
@@ -695,3 +695,4 @@ The first version. It was not published to npm.
 [170d364]: https://github.com/pavlovt/braceml/commit/170d364
 [bd7249b]: https://github.com/pavlovt/braceml/commit/bd7249b
 [c6402b3]: https://github.com/pavlovt/braceml/commit/c6402b3
+[2ebb350]: https://github.com/pavlovt/braceml/commit/2ebb350
