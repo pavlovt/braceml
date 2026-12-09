@@ -43,6 +43,10 @@
       "types": "./dist/compiler.d.ts",
       "default": "./dist/compiler.js"
     },
+    "./jest": {
+      "types": "./dist/jest.d.ts",
+      "default": "./dist/jest.js"
+    },
     "./use": {
       "types": "./dist/use.d.ts",
       "default": "./dist/use.js"

@@ -70,6 +70,9 @@
       "@braceml/react/compiler": [
         "./packages/react/src/compiler.ts"
       ],
+      "@braceml/react/jest": [
+        "./packages/react/src/jest.ts"
+      ],
       "@braceml/react/use": [
         "./packages/react/src/use.ts"
       ],

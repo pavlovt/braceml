@@ -228,6 +228,27 @@ Then do the setup the command prints. Read [Type-checking and unused
 names](#type-checking-and-unused-names) and, if the app is translated, [Translated
 messages](#translated-messages) first.
 
+## Tests with Jest
+
+Vitest uses your Vite config, so the plugin above is all it needs. For Jest, `@braceml/react/jest`
+compiles the templates and hands the code to the transformer you already use:
+
+```js
+// jest.config.js
+module.exports = {
+  transform: {
+    '^.+\\.[jt]sx?$': ['@braceml/react/jest', { transformer: '@swc/jest' }],
+  },
+  // the BraceML packages are ES modules, which Jest only reads once they are transformed
+  transformIgnorePatterns: ['/node_modules/(?!.*@braceml)'],
+};
+```
+
+`transformer` is the name of your own, such as `babel-jest` or `ts-jest`, and `transformerOptions`
+holds its options. The transform also takes `suspense`, `allowUnknownTags` and `indent`, as the Vite
+plugin does, but not `markdown`. In stack traces and coverage reports, the lines of a file with
+templates are those of the compiled code.
+
 ## Compiling without the plugin
 
 The CLI prints the JSX for a template, which is useful for moving code out of BraceML. The
@@ -255,6 +276,9 @@ npx braceml check --watch
 
 It needs `typescript` and a `tsconfig.json`. The copy is in `.braceml-check/`, which ignores
 itself in git.
+
+For `tsc`, `` braceml`…` `` has the type of a JSX element, so it goes where JSX does. A template that
+starts with `if` or `each` can render `null`, which only `braceml check` sees.
 
 So let `braceml check --unused` judge unused names, and turn the other checks off for the files
 with templates: set `noUnusedLocals` to `false` in your tsconfig, and in ESLint:

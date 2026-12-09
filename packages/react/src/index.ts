@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 
 /**
  * Marks a BraceML template in a .jsx or .tsx file. The Vite plugin from
@@ -9,7 +9,8 @@ import type { ReactNode } from 'react';
  * return braceml`p 'Hello {name}'`;
  * ```
  */
-export function braceml(_strings: TemplateStringsArray, ..._values: never[]): ReactNode {
+// the type of a JSX expression, so a template goes wherever JSX does
+export function braceml(_strings: TemplateStringsArray, ..._values: never[]): ReactElement<any, any> {
   throw new Error("BraceML template wasn't compiled. Add braceml() from '@braceml/react/vite' to your Vite config.");
 }
 

@@ -15,6 +15,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- react: `@braceml/react/jest`, a Jest transform that compiles the templates and hands the code to the
+  project's own transformer, such as `@swc/jest`.
 - core, react: type arguments on a component, `List<User> items={users}`, for `.tsx` files. The other targets
   report an error. The formatter, both editor grammars and `braceml migrate` take them.
 - convert: `braceml migrate` converts trees with `@ts-expect-error` or `@ts-ignore` inside an attribute value or a
@@ -56,6 +58,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- react: `` braceml`…` `` is typed as a JSX element rather than `ReactNode`, so `tsc` accepts a template where
+  an element is asked for.
 - convert: `braceml migrate` writes a template literal in an attribute as a quoted value, `href="/users/{id}"`,
   removes an import of `Fragment` that nothing reads any more, and says what keeps each expression as JSX.
 - zed: the extension uses the grammar that reads `@preview`, and is 0.2.0.
@@ -63,6 +67,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- all packages: every entry loads with `require`, as `@braceml/react` already did. A Vite or Jest config that
+  is not an ES module could not load them.
 - core, prettier-plugin: the formatter leaves each `//` comment of a `tag(` … `)` group where it was. It moved
   them all to the top of the group.
 - convert: `braceml migrate` converts a `.map` over a list written with `as` or `satisfies`. The template did

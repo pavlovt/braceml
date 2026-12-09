@@ -1,12 +1,20 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createElement, Fragment } from 'react';
+import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { Await, braceml, cx } from '@braceml/react';
 import { compileAstro } from '../packages/astro/src/index.js';
 import { compileJsx } from '@braceml/react/compiler';
+import { createTransformer } from '../packages/react/src/jest.js';
 import { transformBraceML } from '@braceml/react/vite';
+
+// checked by `pnpm typecheck`: a template has the type of JSX, which props and return types ask for
+export const typed = (): ReactElement => braceml`p 'x'`;
 
 /** Compiles a template and evaluates it with `scope` as its variables. */
 function element(source: string, scope: Record<string, unknown> = {}): any {
@@ -214,13 +222,55 @@ describe('class and style next to a spread', () => {
   });
 });
 
-describe('the package', () => {
-  // Vite loads the config of a package without "type": "module" with require
-  it('has every entry resolvable by require', () => {
-    const require = createRequire(new URL('../packages/react/package.json', import.meta.url));
-    for (const entry of ['', '/compiler', '/use', '/vite']) {
-      expect(require.resolve(`@braceml/react${entry}`)).toContain('dist');
+describe('the packages', () => {
+  // Vite loads the config of a package without "type": "module" with require, as other tools do
+  const names = ['angular', 'astro', 'convert', 'core', 'eleventy', 'express', 'html', 'language-server', 'markdown', 'prettier-plugin', 'react', 'svelte', 'vue'];
+  it.each(names)('%s has every entry resolvable by require', (name) => {
+    const require = createRequire(new URL(`../packages/${name}/package.json`, import.meta.url));
+    const { exports } = require('./package.json') as { exports: Record<string, unknown> };
+    for (const entry of Object.keys(exports)) {
+      expect(require.resolve(`@braceml/${name}${entry.slice(1)}`)).toContain('dist');
     }
+  });
+});
+
+describe('the Jest transform', () => {
+  /** a project whose own transformer, `fake`, says what it was given */
+  function project(): string {
+    const root = mkdtempSync(join(tmpdir(), 'braceml-jest-'));
+    const fake = join(root, 'node_modules', 'fake');
+    mkdirSync(fake, { recursive: true });
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(
+      join(fake, 'index.js'),
+      `exports.createTransformer = (config) => ({
+        process: (source, filename, options) => ({ code: source, config, seen: options.transformerConfig }),
+        getCacheKey: () => 'same',
+      });`,
+    );
+    return root;
+  }
+  const source = "import { braceml } from '@braceml/react';\nexport const A = ({ name }) => braceml`p 'Hi {name}'`;\n";
+
+  it('compiles the templates and hands the code to the transformer of the project', () => {
+    const root = project();
+    const options = { config: { rootDir: root }, configString: '{}' };
+    const transformer = createTransformer({ transformer: 'fake', transformerOptions: { a: 1 } });
+    const out = transformer.process(source, join(root, 'a.jsx'), options) as { code: string; config: unknown; seen: unknown };
+    expect(out.code).toContain('<p>Hi {name}</p>');
+    expect(out.config).toEqual({ a: 1 });
+    expect(out.seen).toEqual({ a: 1 });
+    // other files go through as they are
+    expect(transformer.process('const a = 1;', join(root, 'a.ts'), options)).toMatchObject({ code: 'const a = 1;' });
+    // the key follows the compiled code, which a new version of BraceML may change
+    const key = transformer.getCacheKey(source, join(root, 'a.jsx'), options);
+    expect(transformer.getCacheKey(source, join(root, 'a.jsx'), options)).toBe(key);
+    expect(transformer.getCacheKey(source.replace('Hi', 'Yo'), join(root, 'a.jsx'), options)).not.toBe(key);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('asks for the transformer to hand the code to', () => {
+    expect(() => createTransformer()).toThrow('["@braceml/react/jest", { "transformer": "@swc/jest" }]');
   });
 });
 
