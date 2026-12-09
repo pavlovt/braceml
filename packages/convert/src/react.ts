@@ -211,11 +211,36 @@ class Converter {
     const grouped = parts.some((p) => p.includes('\n'));
     const head = grouped ? [`${name}(`, ...indent(parts), ')'] : [[name, ...parts].join(' ')];
 
-    const body = this.siblings(node.children);
+    const fn = component ? renderProp(node) : null;
+    const body = fn ? this.snippetChildren(fn) : this.siblings(node.children);
     const last = head.length - 1;
     if (body.length === 0) return head;
     if (body.length === 1 && /^['"]/.test(body[0])) return [...head.slice(0, last), `${head[last]} ${body[0]}`];
     return [...head.slice(0, last), `${head[last]} {`, ...indent(body), '}'];
+  }
+
+  /** what an arrow function returns, with its `const` lines as `@const`, or null for other statements */
+  private returned(fn: N): { consts: string[]; value: N } | null {
+    if (fn.body.type !== 'BlockStatement') return { consts: [], value: fn.body };
+    const last = fn.body.body.at(-1);
+    if (fn.body.directives.length || last?.type !== 'ReturnStatement' || !last.argument) return null;
+    const consts: string[] = [];
+    for (const statement of fn.body.body.slice(0, -1)) {
+      if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const' || statement.declare || hasJsx(statement)) return null;
+      const { declarations } = statement;
+      consts.push(`@const ${this.oneLine({ start: declarations[0].start, end: declarations.at(-1).end })}`);
+    }
+    return { consts, value: last.argument };
+  }
+
+  /** a render prop as `snippet children(…)`, which compiles to the same function */
+  private snippetChildren(fn: N): string[] {
+    const returned = !fn.async && !fn.returnType && !fn.typeParameters ? this.returned(fn) : null;
+    const value = returned?.value;
+    const lines = !value ? null : isJsx(value) ? this.tree(value) : value.type === 'NullLiteral' ? [] : this.block(value);
+    if (!lines) this.fail("JSX inside '{…}' that BraceML can't express", fn);
+    const params = fn.params.map((param: N) => this.oneLine(param)).join(', ');
+    return [`snippet children(${params}) {`, ...indent([...returned!.consts, ...lines]), '}'];
   }
 
   private attribute(a: N, component: boolean, afterSpread: boolean): string {
@@ -364,11 +389,13 @@ class Converter {
     if (callee.computed || callee.property.name !== 'map' || call.arguments.length !== 1 || hasJsx(callee.object)) return null;
     const fn = call.arguments[0];
     if (fn.type !== 'ArrowFunctionExpression' || fn.async || fn.params.length < 1 || fn.params.length > 2) return null;
-    if (fn.returnType || fn.typeParameters || !isJsx(fn.body)) return null;
+    if (fn.returnType || fn.typeParameters) return null;
     const [item, index] = fn.params;
     if (index && index.type !== 'Identifier') return null;
+    const returned = this.returned(fn);
+    if (!returned || !isJsx(returned.value)) return null;
 
-    const body = fn.body;
+    const body = returned.value;
     const opening = body.openingElement;
     const key = opening?.attributes.find((a: N) => a.type === 'JSXAttribute' && a.name.name === 'key');
     if (key?.value?.type !== 'JSXExpressionContainer') this.fail('A list item needs a key={…} to become each', body);
@@ -386,8 +413,18 @@ class Converter {
     if (index) head += `, ${this.oneLine(index)}`;
     head += ` (${this.oneLine(key.value.expression)})`;
     const inner = fragment ? this.siblings(body.children) : this.element(body, name, rest);
-    return [`${head} {`, ...indent(inner), '}'];
+    return [`${head} {`, ...indent([...returned.consts, ...inner]), '}'];
   }
+}
+
+const isBlank = (node: N) => node.type === 'JSXText' && !cookJsxText(node.value);
+
+/** the only child of a component when it is a function that renders JSX: a render prop */
+function renderProp(node: N): N | null {
+  const [only, more] = node.children.filter((c: N) => !isBlank(c));
+  if (more || only?.expression?.type !== 'ArrowFunctionExpression' || !hasJsx(only.expression)) return null;
+  // a `children` attribute as well would be two of the same
+  return node.openingElement.attributes.some((a: N) => a.name?.name === 'children') ? null : only.expression;
 }
 
 /** the outermost JSX of a module */
@@ -514,11 +551,19 @@ function normalizeChildren(nodes: N[]): unknown[] {
 function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: any[] } {
   const opening = node.openingElement;
   const name = opening ? jsxName(opening.name) : '';
+  let attributes: N[] = opening?.attributes ?? [];
+  let kids: N[] = node.children;
+  // `<X>{f}</X>` is `<X children={f} />` when no spread after it could replace it
+  const last = attributes.at(-1);
+  if (last?.name?.name === 'children' && last.value?.type === 'JSXExpressionContainer' && kids.every(isBlank)) {
+    attributes = attributes.slice(0, -1);
+    kids = [last.value];
+  }
   return {
     J: FRAGMENTS.has(name) ? '' : name,
-    attributes: opening ? normalizeAttributes(opening.attributes) : [],
+    attributes: normalizeAttributes(attributes),
     ...(typeArguments(opening) && { types: normalize(typeArguments(opening)) }),
-    children: normalizeChildren(node.children),
+    children: normalizeChildren(kids),
   };
 }
 
@@ -545,6 +590,11 @@ function normalize(value: N): unknown {
   }
   if (value.type === 'ConditionalExpression' && hasJsx(value)) {
     return { If: normalize(value.test), then: normalizeBranch(value.consequent), else: normalizeBranch(value.alternate) };
+  }
+  // `=> { return x; }` is `=> x`
+  const body = value.type === 'ArrowFunctionExpression' && value.body.type === 'BlockStatement' ? value.body : null;
+  if (body && !body.directives.length && body.body.length === 1 && body.body[0].type === 'ReturnStatement' && body.body[0].argument) {
+    return normalize({ ...value, body: body.body[0].argument });
   }
   const map = mapCall(value);
   if (map) return { Map: normalize(map[0]), fn: normalize(map[1]) };
@@ -583,7 +633,8 @@ function normalizeModule(code: string, filename: string): unknown {
 
 /**
  * True when two modules differ only in ways that render the same: layout and quotes, the order of
- * attributes, `&&` against `? : null`, `.map` against `Array.from`, and fragments without a key.
+ * attributes, `&&` against `? : null`, `.map` against `Array.from`, fragments without a key, a
+ * `children` attribute against the child itself, and `=> { return x }` against `=> x`.
  */
 export function sameReactCode(a: string, b: string, filename: string): boolean {
   return JSON.stringify(normalizeModule(a, filename)) === JSON.stringify(normalizeModule(b, filename));

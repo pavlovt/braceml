@@ -15,6 +15,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert: `braceml migrate` converts more JSX: a render prop becomes `snippet children(…)`, and a `.map`
+  callback with `const` lines before `return` becomes `each` with `@const`.
 - core: filters. `x -> f` is `f(x)` and `x -> f(a)` is `f(x, a)`, in `{…}` in text and quoted values and in
   `attr={…}`, in every target. Any function the template can read works as one (comparison C14). ([e0f17f2])
 - core, cli: `@preview { … }` keeps sample data in the template: an object or an array of them, over several

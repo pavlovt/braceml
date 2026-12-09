@@ -215,7 +215,7 @@ describe('braceml migrate in a React project', () => {
     'export function App({ items, count }) {',
     '  return <ul className="list">{count && <li>{count}</li>}</ul>;',
     '}',
-    'export const Loop = ({ items }) => <ul>{items.map((x) => { return <li key={x}>{x}</li>; })}</ul>;',
+    'export const Loop = ({ items }) => <ul>{items.map((x) => { if (!x) return null; return <li key={x}>{x}</li>; })}</ul>;',
     '',
   ].join('\n');
 

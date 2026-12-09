@@ -103,7 +103,7 @@ describe('reactToBraceml', () => {
 
   it('leaves the JSX it cannot express, with its place and the reason', () => {
     const source = [
-      'export const A = ({ xs }) => <ul>{xs.map((x) => { const y = x * 2; return <li key={x}>{y}</li>; })}</ul>;',
+      'export const A = ({ xs }) => <ul>{xs.map((x) => { if (!x) return null; return <li key={x}>{x}</li>; })}</ul>;',
       'export const B = () => <p>fine</p>;',
       'export const C = ({ xs }) => <ul>{xs.map((x) => <li>{x}</li>)}</ul>;',
       'export const D = () => <motion.div />;',
@@ -173,6 +173,81 @@ describe('the migrated component renders what the original did', () => {
     const props = { title: 'Team', users: [{ id: 'a', name: 'Ann', admin: true, tags: [] }, { id: 'b', name: 'Bo', tags: ['x', 'y'] }] };
     expect(renderToStaticMarkup(React.createElement(load(back), props))).toBe(renderToStaticMarkup(React.createElement(load(source), props)));
   });
+
+  it('with render props and const lines', () => {
+    const source = [
+      'const Menu = ({ children, open }) => <nav>{children({ close: open ? "shut" : "open" })}</nav>;',
+      'export default function App({ items }) {',
+      '  return (',
+      '    <Menu open>',
+      '      {({ close }) => {',
+      '        const label = close.toUpperCase();',
+      '        return (',
+      '          <ul title={label}>',
+      '            {items.map((item) => {',
+      '              const { id, name } = item;',
+      '              const upper = name.toUpperCase();',
+      '              return <li key={id}>{upper}</li>;',
+      '            })}',
+      '          </ul>',
+      '        );',
+      '      }}',
+      '    </Menu>',
+      '  );',
+      '}',
+      '',
+    ].join('\n');
+    const { code, back, same, left } = roundTrip(source);
+    expect(left).toEqual([]);
+    expect(code).toContain('snippet children({ close }) {');
+    expect(code).toContain('@const upper = name.toUpperCase()');
+    expect(same).toBe(true);
+    const props = { items: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }] };
+    expect(renderToStaticMarkup(React.createElement(load(back), props))).toBe(renderToStaticMarkup(React.createElement(load(source), props)));
+  });
+});
+
+describe('render props and const lines', () => {
+  const stays = (jsx: string) => {
+    const { left, same } = roundTrip(component(jsx));
+    expect(same).toBe(true);
+    expect(left.map((l) => l.reason)).toHaveLength(1);
+  };
+
+  it('writes the only child of a component that is a function as snippet children', () => {
+    expect(template('<Popover>{({ close }) => <button onClick={close}>x</button>}</Popover>')).toBe(
+      "Popover {\n  snippet children({ close }) {\n    button onclick={close} 'x'\n  }\n}",
+    );
+    template('<List>{(item, i) => <b key={i}>{item}</b>}</List>');
+    template('<Toggle id="a" {...props}>{() => null}</Toggle>');
+    template('<Show>{() => on && <b/>}</Show>');
+    template('<Show>{(x) => { return x ? <b/> : "none"; }}</Show>');
+    const typed = roundTrip(component('<A>{({ n }: Props) => { const m: number = n; return <b>{m}</b>; }}</A>'), 'App.tsx');
+    expect(typed).toMatchObject({ left: [], same: true });
+  });
+
+  it('writes const lines before return as @const', () => {
+    const code = template('<ul>{items.map((x) => { const a = x.a, id = x.id; return <li key={id}>{a}</li>; })}</ul>');
+    expect(code).toContain('@const a = x.a, id = x.id');
+    expect(code).toContain('each items as x (id)');
+  });
+
+  it('stays JSX for what BraceML can not write', () => {
+    stays('<A>{(x) => <b/>} and more</A>');
+    stays('<div>{(x) => <b/>}</div>');
+    stays('<A>{function (x) { return <b/>; }}</A>');
+    stays('<A>{async (x) => <b/>}</A>');
+    stays('<A>{(x) => { let y = x; return <b>{y}</b>; }}</A>');
+    stays('<A>{(x) => { if (x) return null; return <b/>; }}</A>');
+    stays('<A>{(x) => { const y = <i/>; return <b>{y}</b>; }}</A>');
+    stays('<A children={other}>{(x) => <b/>}</A>');
+    stays('<ul>{items.map((x) => { let y = x; return <li key={y} />; })}</ul>');
+  });
+
+  it('does not convert a function that returns no JSX', () => {
+    // a plain expression child, which was converted before too
+    expect(template('<A>{(x) => x.name}</A>')).toBe("A '{(x) => x.name}'");
+  });
 });
 
 describe('sameReactCode', () => {
@@ -182,6 +257,8 @@ describe('sameReactCode', () => {
     expect(same('x = a && <p/>', 'x = a ? <p></p> : null')).toBe(true);
     expect(same('x = xs.map((x) => <p key={x}/>)', 'x = Array.from(xs ?? [], (x) => <p key={x} />)')).toBe(true);
     expect(same('x = <p id="a" title={"t"}>{" b"}</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
+    expect(same('x = <A a="1">{f}</A>', 'x = <A a="1" children={f} />')).toBe(true);
+    expect(same('x = (y) => { return <p/> }', 'x = (y) => <p/>')).toBe(true);
   });
 
   it('tells the rest apart', () => {
@@ -191,6 +268,9 @@ describe('sameReactCode', () => {
     expect(same('x = <p> a</p>', 'x = <p>a</p>')).toBe(false);
     expect(same('x = <p {...y} id="a"/>', 'x = <p id="a" {...y}/>')).toBe(false);
     expect(same('x = a || <p/>', 'x = a ? <p/> : null')).toBe(false);
+    // a spread after `children` may replace it
+    expect(same('x = <A {...y}>{f}</A>', 'x = <A children={f} {...y} />')).toBe(false);
+    expect(same('x = (y) => { const z = y; return <p/> }', 'x = (y) => <p/>')).toBe(false);
   });
 });
 
