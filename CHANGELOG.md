@@ -17,19 +17,19 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - convert, cli: `braceml migrate` converts the JSX inside a tree that stays JSX, where JavaScript expects an
   expression, such as the `return` of a callback with `if`, or an argument. In Actual Budget and Saleor
-  Dashboard, about 700 more pieces became templates, and the JSX left fell by half.
+  Dashboard, about 700 more pieces became templates, and the JSX left fell by half. ([e72e28c])
 - react: `@braceml/react/jest`, a Jest transform that compiles the templates and hands the code to the
-  project's own transformer, such as `@swc/jest`.
+  project's own transformer, such as `@swc/jest`. ([faaba9f])
 - core, react: type arguments on a component, `List<User> items={users}`, for `.tsx` files. The other targets
-  report an error. The formatter, both editor grammars and `braceml migrate` take them.
+  report an error. The formatter, both editor grammars and `braceml migrate` take them. ([b15e633])
 - convert: `braceml migrate` converts trees with `@ts-expect-error` or `@ts-ignore` inside an attribute value or a
-  spread. Only `braceml check` reads the directive there: `tsc` alone doesn't look inside a template.
+  spread. Only `braceml check` reads the directive there: `tsc` alone doesn't look inside a template. ([d0525b5])
 - convert: `braceml migrate` keeps comments between attributes, and above a branch of a condition, as `//`
-  lines. Their trees stayed JSX.
+  lines. Their trees stayed JSX. ([031341a])
 - convert: `braceml migrate` converts `a ?? <x />` and `a || <x />`, where `a` is a name, to `if`, and
-  `Array.from(items, …)` to `each`.
+  `Array.from(items, …)` to `each`. ([ad27803])
 - convert: `braceml migrate` converts more JSX: a render prop becomes `snippet children(…)`, and a `.map`
-  callback with `const` lines before `return` becomes `each` with `@const`.
+  callback with `const` lines before `return` becomes `each` with `@const`. ([ec7e144])
 - core: filters. `x -> f` is `f(x)` and `x -> f(a)` is `f(x, a)`, in `{…}` in text and quoted values and in
   `attr={…}`, in every target. Any function the template can read works as one (comparison C14). ([e0f17f2])
 - core, cli: `@preview { … }` keeps sample data in the template: an object or an array of them, over several
@@ -62,27 +62,27 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Changed
 
 - react: `` braceml`…` `` is typed as a JSX element rather than `ReactNode`, so `tsc` accepts a template where
-  an element is asked for.
+  an element is asked for. ([faaba9f])
 - convert: `braceml migrate` writes a template literal in an attribute as a quoted value, `href="/users/{id}"`,
-  removes an import of `Fragment` that nothing reads any more, and says what keeps each expression as JSX.
+  removes an import of `Fragment` that nothing reads any more, and says what keeps each expression as JSX. ([e34fbba])
 - zed: the extension uses the grammar that reads `@preview`, and is 0.2.0.
 - zed: the extension uses the grammar that reads `defer` blocks and `@props`. ([317188d])
 
 ### Fixed
 
 - react: a branch of `if` that is only `'{x}'` compiles to `x`, not to a fragment around it. A component that
-  reads its child, such as Radix's `asChild`, got the fragment, and `braceml migrate` of `a ?? <b />` had made it so.
-- core: the formatter indents a template that follows another on its line, as in `a ? braceml`…` : braceml`…``.
+  reads its child, such as Radix's `asChild`, got the fragment, and `braceml migrate` of `a ?? <b />` had made it so. ([a74dbe7])
+- core: the formatter indents a template that follows another on its line, as in `a ? braceml`…` : braceml`…``. ([e72e28c])
 - tree-sitter: a multi-line backtick text ends where the parser ends it, at a backtick alone on its line. A code
-  fence or a code span inside one broke the highlighting.
+  fence or a code span inside one broke the highlighting. ([1b1107b])
 - cli: `braceml check` follows a relative import that leaves the project, as in a monorepo. It reported that the
-  module could not be found.
+  module could not be found. ([6a02962])
 - all packages: every entry loads with `require`, as `@braceml/react` already did. A Vite or Jest config that
-  is not an ES module could not load them.
+  is not an ES module could not load them. ([faaba9f])
 - core, prettier-plugin: the formatter leaves each `//` comment of a `tag(` … `)` group where it was. It moved
-  them all to the top of the group.
+  them all to the top of the group. ([170d364])
 - convert: `braceml migrate` converts a `.map` over a list written with `as` or `satisfies`. The template did
-  not compile, so the whole file stayed JSX.
+  not compile, so the whole file stayed JSX. ([bd7249b])
 - cli: `braceml check` resolves a path into `node_modules` written against `baseUrl` or in `paths`. Such imports
   failed in the copy that is checked. ([441b7f9])
 - convert: `braceml migrate` also leaves a tree as JSX when a `@ts-expect-error` is above its line, as in
@@ -674,3 +674,16 @@ The first version. It was not published to npm.
 [7e6130a]: https://github.com/pavlovt/braceml/commit/7e6130a
 [50583d9]: https://github.com/pavlovt/braceml/commit/50583d9
 [d2df508]: https://github.com/pavlovt/braceml/commit/d2df508
+[e72e28c]: https://github.com/pavlovt/braceml/commit/e72e28c
+[faaba9f]: https://github.com/pavlovt/braceml/commit/faaba9f
+[b15e633]: https://github.com/pavlovt/braceml/commit/b15e633
+[d0525b5]: https://github.com/pavlovt/braceml/commit/d0525b5
+[031341a]: https://github.com/pavlovt/braceml/commit/031341a
+[ad27803]: https://github.com/pavlovt/braceml/commit/ad27803
+[ec7e144]: https://github.com/pavlovt/braceml/commit/ec7e144
+[e34fbba]: https://github.com/pavlovt/braceml/commit/e34fbba
+[a74dbe7]: https://github.com/pavlovt/braceml/commit/a74dbe7
+[1b1107b]: https://github.com/pavlovt/braceml/commit/1b1107b
+[6a02962]: https://github.com/pavlovt/braceml/commit/6a02962
+[170d364]: https://github.com/pavlovt/braceml/commit/170d364
+[bd7249b]: https://github.com/pavlovt/braceml/commit/bd7249b

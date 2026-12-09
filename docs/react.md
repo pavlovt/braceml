@@ -248,6 +248,9 @@ module.exports = {
 };
 ```
 
+Jest 28 and later find `@braceml/react/jest` by its name. Jest 27 and earlier don't read `exports`, so
+write the path, `<rootDir>/node_modules/@braceml/react/dist/jest.js`.
+
 `transformer` is the name of your own, such as `babel-jest` or `ts-jest`, and `transformerOptions`
 holds its options. The transform also takes `suspense`, `allowUnknownTags` and `indent`, as the Vite
 plugin does, but not `markdown`. In stack traces and coverage reports, the lines of a file with
