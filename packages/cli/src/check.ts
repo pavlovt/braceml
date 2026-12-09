@@ -83,6 +83,20 @@ function compileReactFile(source: string, filename: string, markdown?: MarkdownC
 
 const TSCONFIG = /(^|[\\/])tsconfig[^\\/]*\.json$/;
 
+const SOURCE = /\.([cm]?[jt]sx?|svelte|vue)$/;
+/** a relative module in `from '…'`, `import('…')`, `require('…')` or `/// <reference path="…" />` */
+const SPECIFIER = /((?:\bfrom|\bimport|\brequire)\s*\(?\s*|<reference\s+path=)(['"])(\.\.?\/[^'"\n]*)\2/g;
+
+/**
+ * The copy is one folder deeper than the project, so an import that leaves the project, as in a
+ * monorepo, takes one more `../`.
+ */
+function repointImports(code: string, root: string, folder: string): string {
+  return code.replace(SPECIFIER, (all, before: string, quote: string, path: string) =>
+    relative(root, resolve(folder, path)).startsWith('..') ? `${before}${quote}../${path}${quote}` : all,
+  );
+}
+
 function dependencies(dir: string): Record<string, string> | null {
   if (!existsSync(join(dir, 'package.json'))) return null;
   const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
@@ -231,6 +245,11 @@ export class Mirror implements SourceMapper {
       this.files.set(rel, { source, segments });
     } else {
       this.files.set(rel, { source: '', segments: null });
+    }
+    if (SOURCE.test(rel)) {
+      const code = output.toString();
+      const repointed = repointImports(code, this.root, dirname(from));
+      if (repointed !== code) output = repointed;
     }
     if (existsSync(to) && readFileSync(to).equals(Buffer.from(output))) return false;
     mkdirSync(dirname(to), { recursive: true });

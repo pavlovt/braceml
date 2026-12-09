@@ -311,6 +311,27 @@ describe('braceml check in a React project', () => {
   });
 
   // the copy is one folder deeper than the project
+  it('follows an import that leaves the project, as in a monorepo', async () => {
+    mkdirSync(join(base, 'shared-source'), { recursive: true });
+    writeFileSync(join(base, 'shared-source', 'size.ts'), 'export const size = 1;\n');
+    const dir = react('react-outside', {
+      'src/App.tsx': ["import { size } from '../../shared-source/size';", app("    h1 '{title} {size}'")].join('\n'),
+      // a file that is copied as it is, with the other ways to name a module
+      'src/other.ts': [
+        "export * from '../../shared-source/size';",
+        "export const later = () => import('../../shared-source/size');",
+        "export type Size = typeof import('../../shared-source/size').size;",
+        '',
+      ].join('\n'),
+    });
+    const first = await run(dir);
+    expect(first.output).not.toContain('Error');
+    expect(first.code).toBe(0);
+    // an import that stays inside the project is left as written
+    expect(readFileSync(join(dir, '.braceml-check', 'src', 'App.tsx'), 'utf8')).toContain("'../../../shared-source/size'");
+    expect((await run(dir)).code).toBe(0);
+  });
+
   it('follows what a tsconfig points at outside the project, as in a monorepo', async () => {
     const dir = react('react-mono/app', {
       'tsconfig.json': JSON.stringify({ extends: '../tsconfig.base.json', include: ['src', '../env.d.ts'], references: [{ path: '../lib' }] }),

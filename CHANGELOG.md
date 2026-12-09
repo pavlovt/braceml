@@ -67,6 +67,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- cli: `braceml check` follows a relative import that leaves the project, as in a monorepo. It reported that the
+  module could not be found.
 - all packages: every entry loads with `require`, as `@braceml/react` already did. A Vite or Jest config that
   is not an ES module could not load them.
 - core, prettier-plugin: the formatter leaves each `//` comment of a `tag(` … `)` group where it was. It moved
