@@ -64,6 +64,21 @@ describe('format', () => {
     expect(output).toContain("} else {\n  // note\n  p 'x'");
   });
 
+  it('keeps each comment of a group where it was', () => {
+    const source = [
+      'input(',
+      '  // what it takes',
+      '  type=text',
+      '  // why this name',
+      '  name=a // and this',
+      '  value={v}',
+      '  // nothing more',
+      ')',
+      '',
+    ].join('\n');
+    expect(format(source)).toBe(source);
+  });
+
   it('moves long heads to a group and collapses nothing', () => {
     const long = `input ${Array.from({ length: 12 }, (_, i) => `data-attribute-${i}=value`).join(' ')}`;
     expect(format(long).split('\n')[0]).toBe('input(');

@@ -256,6 +256,25 @@ class Formatter {
     return line.length <= this.width ? line : null;
   }
 
+  /** the lines of `tag(` … `)`, with each `//` comment where it was */
+  private groupLines(el: ElementNode, attributes: string[]): string[] {
+    const lines: string[] = [];
+    let found = 0;
+    for (let i = 0; i <= attributes.length; i++) {
+      const from = i ? el.attributes[i - 1].loc.end : el.syntax!.selectorEnd;
+      const between = /^(?:[\s(]|\/\/.*)*/.exec(this.src.slice(from))![0];
+      for (const comment of between.matchAll(/\/\/.*/g)) {
+        // one written after an attribute stays on its line
+        if (i && !between.slice(0, comment.index).includes('\n')) lines[lines.length - 1] += ` ${comment[0].trimEnd()}`;
+        else lines.push(comment[0].trimEnd());
+        found++;
+      }
+      if (i < attributes.length) lines.push(attributes[i]);
+    }
+    // if one is somewhere else, they all go first, so that none is lost
+    return found === el.syntax!.groupComments.length ? lines : [...el.syntax!.groupComments, ...attributes];
+  }
+
   private printElement(el: ElementNode, depth: number): string[] {
     const pad = this.pad(depth);
     const syntax = el.syntax!;
@@ -283,7 +302,7 @@ class Formatter {
     const tooWide = attributes.length > 1 && pad.length + firstLine.length > this.width;
     if (attributes.length && (syntax.multilineGroup || syntax.groupComments.length || tooWide)) {
       const inner = this.pad(depth + 1);
-      const group = [...syntax.groupComments, ...attributes].map((line) => inner + line);
+      const group = this.groupLines(el, attributes).map((line) => inner + line);
       return [`${pad}${selector}(`, ...group, `${pad})${suffix}`, ...after];
     }
     // the `{src}` shorthand is only read inside a group

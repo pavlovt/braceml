@@ -55,6 +55,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, prettier-plugin: the formatter leaves each `//` comment of a `tag(` … `)` group where it was. It moved
+  them all to the top of the group.
 - convert: `braceml migrate` converts a `.map` over a list written with `as` or `satisfies`. The template did
   not compile, so the whole file stayed JSX.
 - cli: `braceml check` resolves a path into `node_modules` written against `baseUrl` or in `paths`. Such imports
