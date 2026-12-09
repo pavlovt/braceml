@@ -1104,7 +1104,8 @@ whitespace aside.
 Two large React apps to build and test the React part of section 6 on, each migrated in a
 private fork. Both apps use Vite, which the React
 plugin needs. The versions and file counts are as of December 2026; the counts are `.tsx`
-files without tests and stories. The converter is built; the trials (25.2, 25.3) are not done.
+files without tests and stories. The converter is built and both apps were tried (25.4); two things
+they need are not in BraceML yet.
 
 ### 25.1 Before the converter. Done
 
@@ -1152,6 +1153,48 @@ not match on Windows, so take new ones before migrating.
 
 Done when, per app: the type check, the tests and the build pass as before, and the extracted
 messages are the same.
+
+### 25.4 Results (December 2026)
+
+Tried on local clones, not forks: Actual v26.12.0 and Saleor Dashboard 3.23.47, on Windows with Node 24.
+
+| | Actual Budget | Saleor Dashboard |
+|---|---|---|
+| JSX trees converted | 1520 of 1840 (83%): 98% in `component-library`, 78% in `desktop-client` | 2607 of 2903 (90%) |
+| Type check | passes (see below) | passes (see below) |
+| Tests, as before | 861 and 1875 (1 skipped) | 7204 (8 skipped), 47 snapshots |
+| Build | passes | passes |
+| Extracted messages | the same 3079, from `braceml copy-jsx` | the same 5112, from `braceml copy-jsx` |
+| Screenshots | Playwright suite: 206 passed, 12 skipped, no differences | not done: its end-to-end tests need a Saleor server |
+| `braceml check --unused` | 8 errors: 5 there before, 3 `Fragment` imports left unused | 7 errors: 2 there before, 5 `Fragment` imports left unused |
+
+Both meet "done when" only with two changes made in the clones:
+
+- **The type of the `braceml` tag.** It returns `ReactNode`, which a place that wants an element
+  rejects: 43 type errors in Actual and 129 in Saleor. With `ReactElement<any, any>`, the type of a JSX
+  expression, there are none. The type has not been changed.
+- **Jest.** BraceML has no Jest transform. Saleor's tests ran with one of 10 lines in the clone, which
+  compiles the templates and hands the code to `@swc/jest`.
+
+Fixed along the way, each with a test: `class` and `style` after a spread; a branch that is `''`; JSX with
+a quote in an attribute; lost comments and `@ts-expect-error`; type arguments on a tag; a text that became
+two React children, which renumbered the messages of react-i18next's `Trans`; `require` of
+`@braceml/react`; and `braceml check` in a monorepo and with `node_modules` paths.
+
+Why the 616 other trees stayed JSX:
+
+| reason | trees |
+|---|---|
+| A function as a child (render prop) | 237 |
+| A comment that the template would lose | 74 |
+| `.map` whose callback has statements before `return` (71 of them only `const`) | 92 |
+| `@ts-expect-error`, `eslint-disable` and the like | 58 |
+| A helper called with a function, such as `renderCollection(…)` | 31 |
+| Type arguments on a tag, `<List<T>>` | 29 |
+| Other: `??` or `\|\|` with JSX, other calls and `.map` forms, tags such as `animated.div`, a quote in JSX in an attribute, and more | 95 |
+
+A render prop is `snippet children(…)` in BraceML and the `const` lines are `@const`, so the first and
+third rows need work on the converter only.
 
 ## Not planned
 

@@ -52,19 +52,19 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - cli: `braceml check` resolves a path into `node_modules` written against `baseUrl` or in `paths`. Such imports
-  failed in the copy that is checked.
+  failed in the copy that is checked. ([441b7f9])
 - convert: `braceml migrate` also leaves a tree as JSX when a `@ts-expect-error` is above its line, as in
-  `return <x />`. The directive no longer applied once the tree was a template.
+  `return <x />`. The directive no longer applied once the tree was a template. ([1d63fb9])
 - cli: `braceml check` works in a package of a monorepo. A `tsconfig.json` that extends or references something
-  outside the package pointed at the wrong folder in the copy that is checked.
+  outside the package pointed at the wrong folder in the copy that is checked. ([7e6130a])
 - convert: `braceml migrate` leaves a tree with a tag that has type arguments, `<List<T>>`, as JSX. It dropped
-  them.
+  them. ([7e6130a])
 - react: a text with a space at an end is one child of its element, `{'All '}`, and no longer two, `All{' '}`.
-  A component that reads its children by position, such as react-i18next's `Trans`, saw different numbers.
+  A component that reads its children by position, such as react-i18next's `Trans`, saw different numbers. ([50583d9])
 - convert: `braceml migrate` keeps the children of a React element as they were. It joined neighbouring strings,
-  which renumbered the tags inside translated messages.
+  which renumbered the tags inside translated messages. ([50583d9])
 - react: the package resolves with `require` too. Vite failed to load the config of a package without
-  `"type": "module"` that imports `@braceml/react/vite`.
+  `"type": "module"` that imports `@braceml/react/vite`. ([d2df508])
 - react, astro: a `class` or `style` written after a spread stays after it, as in svelte and html. It was moved
   before the spread, so the spread's own `className` or `style` won. ([73e2452])
 - react: the Vite plugin keeps `'use client'` and other directives first when a template needs a helper import,
@@ -637,3 +637,8 @@ The first version. It was not published to npm.
 [71fa8d0]: https://github.com/pavlovt/braceml/commit/71fa8d0
 [e0f17f2]: https://github.com/pavlovt/braceml/commit/e0f17f2
 [73e2452]: https://github.com/pavlovt/braceml/commit/73e2452
+[441b7f9]: https://github.com/pavlovt/braceml/commit/441b7f9
+[1d63fb9]: https://github.com/pavlovt/braceml/commit/1d63fb9
+[7e6130a]: https://github.com/pavlovt/braceml/commit/7e6130a
+[50583d9]: https://github.com/pavlovt/braceml/commit/50583d9
+[d2df508]: https://github.com/pavlovt/braceml/commit/d2df508
