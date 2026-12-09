@@ -52,8 +52,15 @@ function parseFile(code: string, filename: string): N {
 
 const parseModule = (code: string, filename: string): N => parseFile(code, filename).program;
 
-/** comments that type checkers, linters and formatters read, which they can't in a template */
-const DIRECTIVE = /@ts-(expect-error|ignore)|(eslint|oxlint)-(disable|enable)|(biome|prettier)-ignore/;
+/** comments that the type checker reads, which it can't in a template */
+const DIRECTIVE = /@ts-(expect-error|ignore)/;
+
+/**
+ * comments that linters and formatters read. They don't read a template either, and don't need to:
+ * what they would report is not in their sight. The comment stays where the template has a place for
+ * it, and is dropped where it has none.
+ */
+const LINT_DIRECTIVE = /(eslint|oxlint)-(disable|enable)|(biome|prettier)-ignore/;
 
 /** the type checker's own, which `braceml check` reads in a value that is copied as written */
 const TYPE_DIRECTIVE = /^\s*\*?\s*@ts-(expect-error|ignore)/;
@@ -92,13 +99,13 @@ function commentProblem(source: string, comments: N[], root: N, template: string
     const before = comment.end <= root.start && isAbove(source.slice(comment.end, root.start));
     const kept = TYPE_DIRECTIVE.test(comment.value) && copied.some((v) => comment.start >= v.start && comment.end <= v.end);
     if ((inside || before) && DIRECTIVE.test(comment.value) && !kept) {
-      return { offset: comment.start, reason: 'A comment such as @ts-expect-error or eslint-disable only works on code' };
+      return { offset: comment.start, reason: 'A @ts-expect-error or @ts-ignore comment only works on code' };
     }
     if (!inside) continue;
     const raw = source.slice(comment.start, comment.end);
     // a `{/* … */}` child is written again with one space inside
     const rewritten = `/* ${raw.replace(/^\/\*|\*\/$|^\/\//g, '').trim()} */`;
-    if (!found(raw) && !found(rewritten) && !commentLines(comment).every(found)) {
+    if (!found(raw) && !found(rewritten) && !commentLines(comment).every(found) && !LINT_DIRECTIVE.test(comment.value)) {
       return { offset: comment.start, reason: 'A comment in this tree would be lost' };
     }
   }
@@ -769,8 +776,10 @@ const orEmpty = (node: N) => node.type === 'LogicalExpression' && node.operator 
 
 /** the list of `[...(xs ?? [])]`, `xs ?? []` or `xs`, which each loops over the same way */
 function listOf(node: N): N {
-  const spread = node.type === 'ArrayExpression' && node.elements.length === 1 && node.elements[0]?.type === 'SpreadElement' ? node.elements[0].argument : node;
-  return orEmpty(spread) ? spread.left : spread;
+  let list = node.type === 'ArrayExpression' && node.elements.length === 1 && node.elements[0]?.type === 'SpreadElement' ? node.elements[0].argument : node;
+  // `(xs ?? []).map(…)` is `each xs ?? []`, which compiles to `[...((xs ?? []) ?? [])]`
+  while (orEmpty(list)) list = list.left;
+  return list;
 }
 
 /** `xs.map(f)`, `[...(xs ?? [])].map(f)` or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */

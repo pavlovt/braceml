@@ -341,6 +341,8 @@ describe('sameReactCode', () => {
   it('ignores what renders the same', () => {
     expect(same('x = a && <p/>', 'x = a ? <p></p> : null')).toBe(true);
     expect(same('x = xs.map((x) => <p key={x}/>)', 'x = Array.from(xs ?? [], (x) => <p key={x} />)')).toBe(true);
+    expect(same('x = xs.map((x) => <p key={x}/>)', 'x = [...(xs ?? [])].map((x) => <p key={x} />)')).toBe(true);
+    expect(same('x = (xs ?? []).map((x) => <p key={x}/>)', 'x = [...((xs ?? []) ?? [])].map((x) => <p key={x} />)')).toBe(true);
     expect(same('x = <p id="a" title={"t"}>{" b"}</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
     expect(same('x = <A a="1">{f}</A>', 'x = <A a="1" children={f} />')).toBe(true);
     expect(same('x = (y) => { return <p/> }', 'x = (y) => <p/>')).toBe(true);
@@ -442,15 +444,28 @@ describe('comments in a tree', () => {
       expect(same).toBe(true);
       expect(code).toMatch(/\/\/ @ts-(expect-error|ignore)\n +bad: 1,/);
     }
-    const directive = ['A comment such as @ts-expect-error or eslint-disable only works on code'];
+    const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
     expect(reasons('<b\n      // @ts-expect-error\n      bad={1}\n    />')).toEqual(directive);
-    expect(reasons('<b style={{\n      // eslint-disable-next-line\n      bad: 1,\n    }} />')).toEqual(directive);
     expect(reasons('<ul>{items.map((x) => <li key={/* @ts-ignore */ x} />)}</ul>')).toEqual(directive);
   });
 
-  it('keep the tree as JSX when a tool reads them', () => {
-    const directive = ['A comment such as @ts-expect-error or eslint-disable only works on code'];
-    expect(reasons('<div>{/* eslint-disable-next-line */}<b/></div>')).toEqual(directive);
+  // the project's linter doesn't read a template, so there is nothing for the comment to do
+  it('convert a tree with a lint comment', () => {
+    for (const jsx of [
+      '<div>{/* eslint-disable-next-line */}<b/></div>',
+      '<b style={{\n      // eslint-disable-next-line\n      bad: 1,\n    }} />',
+      '<input\n      // oxlint-disable-next-line jsx-a11y/no-autofocus\n      autoFocus\n    />',
+      '<ul>{items.map((x) => (\n      // oxlint-disable-next-line react/no-array-index-key\n      <li key={x}>{x}</li>\n    ))}</ul>',
+    ]) {
+      const { left, same } = roundTrip(component(jsx));
+      expect(left, jsx).toEqual([]);
+      expect(same, jsx).toBe(true);
+    }
+    expect(reasons('// oxlint-disable-next-line\n    <b/>')).toEqual([]);
+  });
+
+  it('keep the tree as JSX when the type checker reads them', () => {
+    const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
     expect(reasons('// @ts-expect-error\n    <b/>')).toEqual(directive);
     expect(reasons('// a plain note\n    <b/>')).toEqual([]);
   });
@@ -530,7 +545,7 @@ describe('a tag with type arguments', () => {
 describe('a directive above the line of a tree', () => {
   const left = (body: string) =>
     roundTrip(`export default function App({ on }) {\n${body}\n}\n`, 'App.tsx').left.map((l) => l.reason);
-  const reason = 'A comment such as @ts-expect-error or eslint-disable only works on code';
+  const reason = 'A @ts-expect-error or @ts-ignore comment only works on code';
 
   it('keeps it as JSX', () => {
     expect(left('  // @ts-expect-error - migration\n  return <p />;')).toEqual([reason]);

@@ -214,8 +214,12 @@ styles, `{items.map((x) => { …; return braceml`…`; })}`. A child of an eleme
 A tree stays JSX, and is listed with its line, when it holds something the converter doesn't write:
 another expression that contains JSX (a call with JSX in its arguments, a callback with `if` or `let`),
 a list item without a `key`, text inside `<script>` or `<style>`, a lower-case member such as
-`<motion.div>`, a comment with no place in a template, or a comment that only works on code, such as
-`eslint-disable` or `@ts-expect-error`.
+`<motion.div>`, a comment with no place in a template, or a `@ts-expect-error` or `@ts-ignore` comment, which only
+works on code.
+
+An `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore` comment doesn't keep a tree as JSX. The linter and
+the formatter don't read a template, so they have nothing to report there. The comment stays in the
+template, as a `//` line, where there is a place for it, and is dropped where there is none.
 
 `@ts-expect-error` and `@ts-ignore` inside an attribute value or a spread don't keep a tree as JSX: the
 value is copied as written, comment and all. `braceml check` reads them there; `tsc` alone doesn't look

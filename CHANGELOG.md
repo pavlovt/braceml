@@ -15,6 +15,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert: `braceml migrate` converts a tree with an `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore`
+  comment. A linter or a formatter doesn't read a template. The comment stays as a `//` line where the template has
+  a place for it, and is dropped where it has none. In Actual Budget, 53 more trees became templates.
 - convert, cli: `braceml migrate` converts the JSX inside a tree that stays JSX, where JavaScript expects an
   expression, such as the `return` of a callback with `if`, or an argument. In Actual Budget and Saleor
   Dashboard, about 700 more pieces became templates, and the JSX left fell by half. ([e72e28c])
@@ -44,7 +47,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   Not for `compileHtmlModule` (roadmap 15.3). ([8c077f9])
 - cli, convert: `braceml migrate` converts React projects. Each JSX tree in a `.jsx` or `.tsx` file becomes a
   `braceml` template when it compiles back to equivalent code; others stay JSX and are listed with the reason.
-  A tree whose comments the template would lose, or with a `@ts-expect-error` or `eslint-disable`, stays JSX too.
+  A tree whose comments the template would lose, or with a `@ts-expect-error`, stays JSX too.
   `@braceml/convert/react` exports `reactToBraceml` and `sameReactCode` (roadmap 6). ([efe99d6])
 - cli: `braceml check` works in React projects. It runs the project's `tsc` on a copy with the templates compiled
   and reports each error in the template. `--unused` also reports unused names, counting what templates use.
@@ -64,7 +67,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - react, convert: `each` compiles to `[...(xs ?? [])].map(…)`, not `Array.from(xs ?? [], …)`, so TypeScript types the
   items of a union of arrays or an `any` and `braceml check` has no `unknown` to report. It still loops over every
   iterable. An array-like that isn't iterable is written `each { length: n }`. `braceml migrate` reads the new
-  form as `.map`.
+  form as `.map`. ([c6402b3])
 - react: `` braceml`…` `` is typed as a JSX element rather than `ReactNode`, so `tsc` accepts a template where
   an element is asked for. ([faaba9f])
 - convert: `braceml migrate` writes a template literal in an attribute as a quoted value, `href="/users/{id}"`,
@@ -691,3 +694,4 @@ The first version. It was not published to npm.
 [6a02962]: https://github.com/pavlovt/braceml/commit/6a02962
 [170d364]: https://github.com/pavlovt/braceml/commit/170d364
 [bd7249b]: https://github.com/pavlovt/braceml/commit/bd7249b
+[c6402b3]: https://github.com/pavlovt/braceml/commit/c6402b3
