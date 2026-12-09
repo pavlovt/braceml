@@ -53,6 +53,9 @@ const parseModule = (code: string, filename: string): N => parseFile(code, filen
 /** comments that type checkers, linters and formatters read, which they can't in a template */
 const DIRECTIVE = /@ts-(expect-error|ignore)|(eslint|oxlint)-(disable|enable)|(biome|prettier)-ignore/;
 
+/** the type checker's own, which `braceml check` reads in a value that is copied as written */
+const TYPE_DIRECTIVE = /^\s*\*?\s*@ts-(expect-error|ignore)/;
+
 /**
  * Whether a directive followed by this text is for the tree: the tree starts on the next line of
  * code, as in `return <x/>`, or only parentheses are between, as in `return (` before it.
@@ -81,10 +84,12 @@ function commentProblem(source: string, comments: N[], root: N, template: string
     if (at !== -1) written = written.slice(0, at) + written.slice(at + spaces(text).length);
     return at !== -1;
   };
+  const copied = copiedValues(root);
   for (const comment of comments) {
     const inside = comment.start >= root.start && comment.end <= root.end;
     const before = comment.end <= root.start && isAbove(source.slice(comment.end, root.start));
-    if ((inside || before) && DIRECTIVE.test(comment.value)) {
+    const kept = TYPE_DIRECTIVE.test(comment.value) && copied.some((v) => comment.start >= v.start && comment.end <= v.end);
+    if ((inside || before) && DIRECTIVE.test(comment.value) && !kept) {
       return { offset: comment.start, reason: 'A comment such as @ts-expect-error or eslint-disable only works on code' };
     }
     if (!inside) continue;
@@ -118,6 +123,16 @@ const isNothing = (node: N) => node.type === 'NullLiteral' || (node.type === 'St
 const isName = (node: N): boolean =>
   node.type === 'Identifier' ||
   ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') && !node.computed && isName(node.object));
+
+/** the attribute values and spreads of a tree, which keep their lines and comments in a template */
+function copiedValues(node: N): N[] {
+  const own =
+    node.type === 'JSXSpreadAttribute' ? [node.argument]
+    : // a key moves to the head of `each`, on one line
+      node.type === 'JSXAttribute' && node.name.name !== 'key' && node.value?.type === 'JSXExpressionContainer' ? [node.value.expression]
+    : [];
+  return [...own, ...children(node).flatMap(copiedValues)];
+}
 
 /** The text JSX renders for a text between tags: lines are trimmed, and empty ones dropped. */
 export function cookJsxText(raw: string): string {

@@ -206,7 +206,11 @@ A tree stays JSX, and is listed with its line, when it holds something the conve
 another expression that contains JSX (a call with JSX in its arguments, a callback with `if` or `let`),
 a list item without a `key`, text inside `<script>` or `<style>`, a lower-case member such as
 `<motion.div>`, a comment with no place in a template, or a comment that only works on code, such as
-`@ts-expect-error` or `eslint-disable`.
+`eslint-disable` or `@ts-expect-error`.
+
+`@ts-expect-error` and `@ts-ignore` inside an attribute value or a spread don't keep a tree as JSX: the
+value is copied as written, comment and all. `braceml check` reads them there; `tsc` alone doesn't look
+inside a template.
 
 Check these in the diff:
 

@@ -377,6 +377,23 @@ describe('comments in a tree', () => {
     expect(either).toBe('div {\n  if on {\n    // yes\n    b\n  } else {\n    // no\n    i\n  }\n}');
   });
 
+  // `braceml check` reads it there: the value is copied as written
+  it('keep @ts-expect-error inside an attribute value', () => {
+    for (const jsx of [
+      '<b style={{\n      // @ts-expect-error\n      bad: 1,\n    }} />',
+      '<b {...{\n      // @ts-ignore\n      bad: 1,\n    }} />',
+    ]) {
+      const { left, same, code } = roundTrip(component(jsx));
+      expect(left).toEqual([]);
+      expect(same).toBe(true);
+      expect(code).toMatch(/\/\/ @ts-(expect-error|ignore)\n +bad: 1,/);
+    }
+    const directive = ['A comment such as @ts-expect-error or eslint-disable only works on code'];
+    expect(reasons('<b\n      // @ts-expect-error\n      bad={1}\n    />')).toEqual(directive);
+    expect(reasons('<b style={{\n      // eslint-disable-next-line\n      bad: 1,\n    }} />')).toEqual(directive);
+    expect(reasons('<ul>{items.map((x) => <li key={/* @ts-ignore */ x} />)}</ul>')).toEqual(directive);
+  });
+
   it('keep the tree as JSX when a tool reads them', () => {
     const directive = ['A comment such as @ts-expect-error or eslint-disable only works on code'];
     expect(reasons('<div>{/* eslint-disable-next-line */}<b/></div>')).toEqual(directive);

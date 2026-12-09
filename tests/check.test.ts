@@ -345,6 +345,16 @@ describe('braceml check in a React project', () => {
     expect(code).toBe(0);
   });
 
+  it('honours @ts-expect-error inside an attribute value', async () => {
+    const box = 'const Box = (_: { style: { good?: number } }) => null;\n';
+    const style = (...above: string[]) => box + app('    Box style={{', ...above, '      bad: 1,', '    }}');
+    const without = await run(react('react-directive-off', { 'src/App.tsx': style() }));
+    expect(without.output).toContain("'bad' does not exist");
+    const { code, output } = await run(react('react-directive', { 'src/App.tsx': style('      // @ts-expect-error') }));
+    expect(output).not.toContain('Error');
+    expect(code).toBe(0);
+  });
+
   it('reports a template that does not compile', async () => {
     const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
     expect(code).toBe(1);

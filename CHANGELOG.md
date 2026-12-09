@@ -15,6 +15,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert: `braceml migrate` converts trees with `@ts-expect-error` or `@ts-ignore` inside an attribute value or a
+  spread. Only `braceml check` reads the directive there: `tsc` alone doesn't look inside a template.
 - convert: `braceml migrate` keeps comments between attributes, and above a branch of a condition, as `//`
   lines. Their trees stayed JSX.
 - convert: `braceml migrate` converts `a ?? <x />` and `a || <x />`, where `a` is a name, to `if`, and
