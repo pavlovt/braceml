@@ -62,13 +62,25 @@ function isAbove(between: string): boolean {
   return !code.trimStart().includes('\n') || /^[\s(]*$/.test(code);
 }
 
+/** a comment as `//` lines, one for each line that has text */
+function commentLines(comment: N): string[] {
+  const lines: string[] = comment.type === 'CommentLine' ? [comment.value] : comment.value.split('\n').map((l: string) => l.replace(/^\s*\*/, ''));
+  return lines.map((line) => line.trim()).filter(Boolean).map((line) => `// ${line}`);
+}
+
 /**
  * Why the comments around a tree keep it as JSX, or null. A comment inside it must be in the
- * template: BraceML has no place for one between a tag's attributes, among others.
+ * template, each in a place of its own.
  */
 function commentProblem(source: string, comments: N[], root: N, template: string): { offset: number; reason: string } | null {
   const spaces = (text: string) => text.replace(/\s+/g, ' ');
-  const written = spaces(template);
+  let written = spaces(template);
+  /** takes the text out of the template, so that two comments alike need two copies */
+  const found = (text: string) => {
+    const at = written.indexOf(spaces(text));
+    if (at !== -1) written = written.slice(0, at) + written.slice(at + spaces(text).length);
+    return at !== -1;
+  };
   for (const comment of comments) {
     const inside = comment.start >= root.start && comment.end <= root.end;
     const before = comment.end <= root.start && isAbove(source.slice(comment.end, root.start));
@@ -79,7 +91,7 @@ function commentProblem(source: string, comments: N[], root: N, template: string
     const raw = source.slice(comment.start, comment.end);
     // a `{/* … */}` child is written again with one space inside
     const rewritten = `/* ${raw.replace(/^\/\*|\*\/$|^\/\//g, '').trim()} */`;
-    if (!written.includes(spaces(raw)) && !written.includes(spaces(rewritten))) {
+    if (!found(raw) && !found(rewritten) && !commentLines(comment).every(found)) {
       return { offset: comment.start, reason: 'A comment in this tree would be lost' };
     }
   }
@@ -139,7 +151,15 @@ type Part = { text: string } | { expression: string };
 class Converter {
   ands = 0;
 
-  constructor(private readonly src: string) {}
+  constructor(
+    private readonly src: string,
+    private readonly comments: N[],
+  ) {}
+
+  /** the comments between two places of the source, as `//` lines */
+  private between(from: number, to: number): string[] {
+    return this.comments.filter((c) => c.start >= from && c.end <= to).flatMap(commentLines);
+  }
 
   private fail(message: string, node: N): never {
     throw new Unsupported(message, node.start);
@@ -213,8 +233,22 @@ class Converter {
       }
       return this.attribute(a, component, spread);
     });
-    const grouped = parts.some((p) => p.includes('\n'));
-    const head = grouped ? [`${name}(`, ...indent(parts), ')'] : [[name, ...parts].join(' ')];
+    // a comment between the attributes goes before the one that follows it, in `tag(` … `)`
+    const opening = node.openingElement;
+    const loose = this.comments.filter(
+      (c) => c.start >= opening.start && c.end <= opening.end && !opening.attributes.some((a: N) => c.start >= a.start && c.end <= a.end),
+    );
+    const lines: string[] = [];
+    let next = 0;
+    for (const [i, part] of parts.entries()) {
+      for (; next < loose.length && loose[next].start < attributes[i].start; next++) lines.push(...commentLines(loose[next]));
+      lines.push(part);
+    }
+    lines.push(...loose.slice(next).flatMap(commentLines));
+    // with no attribute there is no group to hold them
+    const commented = parts.length > 0 && lines.length > parts.length;
+    const grouped = commented || parts.some((p) => p.includes('\n'));
+    const head = grouped ? [`${name}(`, ...indent(commented ? lines : parts), ')'] : [[name, ...parts].join(' ')];
 
     const fn = component ? renderProp(node) : null;
     const body = fn ? this.snippetChildren(fn) : this.siblings(node.children);
@@ -353,7 +387,7 @@ class Converter {
       const body = this.branch(e.right);
       if (!body) return null;
       this.ands++;
-      return [`if ${this.oneLine(e.left)} {`, ...indent(body), '}'];
+      return [`if ${this.oneLine(e.left)} {`, ...indent([...this.between(e.left.end, e.right.start), ...body]), '}'];
     }
     if (e.type === 'ConditionalExpression' && !hasJsx(e.test)) {
       const out: string[] = [];
@@ -361,16 +395,18 @@ class Converter {
       for (let first = true; ; first = false) {
         const body = this.branch(current.consequent);
         if (!body) return null;
-        out.push(`${first ? '' : '} else '}if ${this.oneLine(current.test)} {`, ...indent(body));
+        const above = this.between(current.test.end, current.consequent.start);
+        out.push(`${first ? '' : '} else '}if ${this.oneLine(current.test)} {`, ...indent([...above, ...body]));
         const alternate = current.alternate;
         if (isNothing(alternate)) break;
+        // a comment before a nested `? :` has no place, and keeps the tree as JSX
         if (alternate.type === 'ConditionalExpression' && hasJsx(alternate) && !hasJsx(alternate.test)) {
           current = alternate;
           continue;
         }
         const otherwise = this.branch(alternate);
         if (!otherwise) return null;
-        out.push('} else {', ...indent(otherwise));
+        out.push('} else {', ...indent([...this.between(current.consequent.end, alternate.start), ...otherwise]));
         break;
       }
       return [...out, '}'];
@@ -475,7 +511,7 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   const result: ReactConversion = { code: input, converted: 0, ands: 0, left: [] };
   const replacements: { range: [number, number]; text: string }[] = [];
   for (const root of roots) {
-    const converter = new Converter(input);
+    const converter = new Converter(input, comments);
     try {
       const body = converter.tree(root).join('\n');
       if (!body.trim()) throw new Unsupported('An empty fragment has nothing to write', root.start);

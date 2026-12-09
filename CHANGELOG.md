@@ -15,6 +15,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert: `braceml migrate` keeps comments between attributes, and above a branch of a condition, as `//`
+  lines. Their trees stayed JSX.
 - convert: `braceml migrate` converts `a ?? <x />` and `a || <x />`, where `a` is a name, to `if`, and
   `Array.from(items, …)` to `each`.
 - convert: `braceml migrate` converts more JSX: a render prop becomes `snippet children(…)`, and a `.map`

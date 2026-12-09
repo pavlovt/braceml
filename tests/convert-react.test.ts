@@ -353,12 +353,28 @@ describe('comments in a tree', () => {
   const reasons = (jsx: string) => roundTrip(component(jsx)).left.map((l) => l.reason);
 
   it('are kept, or the tree stays JSX rather than lose one', () => {
-    expect(reasons('<button\n      // why a button\n      type="button"\n    />')).toEqual(['A comment in this tree would be lost']);
-    expect(reasons('<div>{on && (\n      // why it shows\n      <b/>\n    )}</div>')).toEqual(['A comment in this tree would be lost']);
+    const lost = ['A comment in this tree would be lost'];
+    expect(reasons('<div\n      // no attribute to be next to\n    />')).toEqual(lost);
+    expect(reasons('<ul>{items.map((x) => (\n      // above the item\n      <li key={x} />\n    ))}</ul>')).toEqual(lost);
+    // one of two alike would be missed by looking for its text
+    expect(reasons('<ul>{on && (\n      // same\n      <b/>\n    )}{items.map((x) => (\n      // same\n      <li key={x} />\n    ))}</ul>')).toEqual(lost);
     expect(template('<div>{/* about b */}<b/></div>')).toBe('div {\n  /* about b */\n  b\n}');
     const kept = roundTrip(component('<b onClick={() => {\n      // why\n      on();\n    }} />'));
     expect(kept.left).toEqual([]);
     expect(kept.code).toContain('// why');
+  });
+
+  it('are written as // lines between attributes', () => {
+    const jsx = '<button\n      // why a button\n      type="button"\n      /* and\n       * this */\n      id="a" // the id\n      // last\n    />';
+    expect(template(jsx)).toBe('button(\n  // why a button\n  type="button"\n  // and\n  // this\n  id="a"\n  // the id\n  // last\n)');
+    const keyed = template('<ul>{items.map((x) => <li\n      // stable\n      key={x}\n      id={x}\n    />)}</ul>');
+    expect(keyed).toContain('// stable');
+  });
+
+  it('are written as // lines before a branch', () => {
+    expect(template('<div>{on && (\n      // why it shows\n      <b/>\n    )}</div>')).toBe('div {\n  if on {\n    // why it shows\n    b\n  }\n}');
+    const either = template('<div>{on ? (\n      // yes\n      <b/>\n    ) : (\n      // no\n      <i/>\n    )}</div>');
+    expect(either).toBe('div {\n  if on {\n    // yes\n    b\n  } else {\n    // no\n    i\n  }\n}');
   });
 
   it('keep the tree as JSX when a tool reads them', () => {
