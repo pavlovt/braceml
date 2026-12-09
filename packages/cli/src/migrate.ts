@@ -16,6 +16,8 @@ export interface MigrateResult {
   /** files left as they were, and why */
   left: { file: string; reason: string }[];
   skipped: number;
+  /** React: how many pieces of JSX inside trees that stay JSX became templates */
+  parts: number;
   /** React: how many `a && <x/>` became `if`, which no longer renders a falsy number */
   ands: number;
 }
@@ -59,7 +61,7 @@ export async function migrate(dir: string, options: MigrateOptions = {}): Promis
     throw new Error('The working tree has uncommitted changes. Commit or stash them first, so the migration is one change to review, or use --dry-run.');
   }
 
-  const result: MigrateResult = { converted: [], left: [], skipped: 0, ands: 0 };
+  const result: MigrateResult = { converted: [], left: [], skipped: 0, parts: 0, ands: 0 };
   const convert = kind === 'svelte' ? await svelteConverter(result) : await reactConverter(result);
   for (const file of sourceFiles(dir, SOURCES[kind])) {
     const name = relative(root, file).replace(/\\/g, '/');
@@ -121,7 +123,7 @@ async function reactConverter(result: MigrateResult): Promise<Convert> {
       // offsets are in the file as read with \n line ends
       const text = source.replace(/\r\n/g, '\n');
       const left = output.left.map(({ offset, reason }) => ({ file: `${name}:${lineOf(text, offset)}`, reason }));
-      if (!output.converted) {
+      if (!output.converted && !output.parts) {
         result.left.push(...left);
         return null;
       }
@@ -132,6 +134,7 @@ async function reactConverter(result: MigrateResult): Promise<Convert> {
       }
       result.left.push(...left);
       result.ands += output.ands;
+      result.parts += output.parts;
       return output.code;
     } catch (error) {
       result.left.push({ file: name, reason: (error as Error).message.split('\n')[0] });

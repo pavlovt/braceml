@@ -12,6 +12,8 @@ export interface ReactConversion {
   code: string;
   /** how many JSX trees were converted */
   converted: number;
+  /** how many pieces were converted inside trees that stay JSX */
+  parts: number;
   /** how many `a && <x/>` became `if`, which no longer renders a falsy number such as 0 */
   ands: number;
   /** the trees left as JSX, and why */
@@ -538,6 +540,16 @@ function jsxRoots(node: N, out: N[] = []): N[] {
   return out;
 }
 
+/** the outermost JSX inside a tree that is where JavaScript expects an expression, so a template can be */
+function innerRoots(node: N, out: N[] = []): N[] {
+  const inJsx = isJsx(node) || node.type === 'JSXAttribute';
+  for (const child of children(node)) {
+    if (isJsx(child) && !inJsx) out.push(child);
+    else innerRoots(child, out);
+  }
+  return out;
+}
+
 /** the range a tree is replaced in: with its parentheses, when only space is between them */
 function replacedRange(source: string, node: N): [number, number] {
   const open = node.extra?.parenStart;
@@ -579,9 +591,11 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   const roots = jsxRoots(program);
   if (roots.length === 0) return null;
 
-  const result: ReactConversion = { code: input, converted: 0, ands: 0, left: [] };
+  const result: ReactConversion = { code: input, converted: 0, parts: 0, ands: 0, left: [] };
   const replacements: { range: [number, number]; text: string }[] = [];
-  for (const root of roots) {
+  // a tree that stays JSX is looked into for pieces that need not
+  const queue = roots.map((root) => ({ root, part: false }));
+  for (const { root, part } of queue) {
     const converter = new Converter(input, comments);
     try {
       const body = converter.tree(root).join('\n');
@@ -596,17 +610,21 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
       // the template is in a template literal, which needs these escaped
       const escaped = body.replace(/[`\\]|\$\{/g, (m) => `\\${m}`);
       replacements.push({ range: replacedRange(input, root), text: `braceml\`\n${escaped}\n\`` });
-      result.converted++;
+      if (part) result.parts++;
+      else result.converted++;
       result.ands += converter.ands;
     } catch (error) {
       if (!(error instanceof Unsupported)) throw error;
-      result.left.push({ offset: error.offset, reason: error.message });
+      // the tree is listed once, not each piece of it that stays as well
+      if (!part) result.left.push({ offset: error.offset, reason: error.message });
+      queue.push(...innerRoots(root).map((inner) => ({ root: inner, part: true })));
     }
   }
-  if (result.converted === 0) return result;
+  if (replacements.length === 0) return result;
 
   let code = input;
-  for (const { range, text } of replacements.reverse()) code = code.slice(0, range[0]) + text + code.slice(range[1]);
+  // from the end, so the places before stay where they are
+  for (const { range, text } of replacements.sort((a, b) => b.range[0] - a.range[0])) code = code.slice(0, range[0]) + text + code.slice(range[1]);
   // after the imports, or after directives such as 'use client'
   const after = (imports.at(-1) ?? program.directives.at(-1))?.end ?? 0;
   const line = `import { braceml } from '${RUNTIME}';`;

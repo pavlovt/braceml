@@ -205,6 +205,10 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 
 An import of `Fragment` that nothing reads any more is removed.
 
+When a tree stays JSX, the JSX in it where JavaScript expects an expression is converted on its own:
+a callback's `return`, an argument, a branch of `a ? b : c`, an attribute's value. Such a file has both
+styles, `{items.map((x) => { …; return braceml`…`; })}`. A child of an element can't be one, and stays.
+
 A tree stays JSX, and is listed with its line, when it holds something the converter doesn't write:
 another expression that contains JSX (a call with JSX in its arguments, a callback with `if` or `let`),
 a list item without a `key`, text inside `<script>` or `<style>`, a lower-case member such as

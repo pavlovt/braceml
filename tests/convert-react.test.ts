@@ -479,6 +479,35 @@ describe('the children array', () => {
   });
 });
 
+describe('the JSX inside a tree that stays', () => {
+  it('is converted where an expression is expected, and the tree is listed', () => {
+    const jsx = '<ul>{items.map((x) => { if (!x) return null; return <li key={x}><b>{x}</b></li>; })}<motion.div><p>a</p></motion.div></ul>';
+    const { left, parts, converted, same, code } = roundTrip(component(jsx), 'App.tsx');
+    expect(same).toBe(true);
+    expect(converted).toBe(0);
+    expect(left).toHaveLength(1);
+    // the `<li>` is in a callback; the `<p>` is a child of the element, which no template can be
+    expect(parts).toBe(1);
+    expect(code).toContain('li key={x} {');
+    expect(code).toContain('<motion.div>');
+    expect(code).toContain('<p>a</p>');
+  });
+
+  it('is converted in a condition, an argument and an attribute, each as one template', () => {
+    const jsx = '<motion.div icon={on ? <i /> : <b />} render={show(<u>x</u>)} />';
+    const { parts, same } = roundTrip(component(jsx), 'App.tsx');
+    expect(same).toBe(true);
+    expect(parts).toBe(3);
+  });
+
+  it('keeps a comment next to the piece where it was', () => {
+    const { parts, same, code } = roundTrip(component('<motion.div a={f(\n      // why\n      <b />\n    )} />'), 'App.tsx');
+    expect(same).toBe(true);
+    expect(parts).toBe(1);
+    expect(code).toContain('// why');
+  });
+});
+
 describe('a tag with type arguments', () => {
   it('is converted with them after the name', () => {
     const jsx = `<div><List<string> items={items} /><Table.Root<Array<{\n      id: number;\n    }>>><b /></Table.Root></div>`;

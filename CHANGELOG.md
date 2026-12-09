@@ -15,6 +15,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert, cli: `braceml migrate` converts the JSX inside a tree that stays JSX, where JavaScript expects an
+  expression, such as the `return` of a callback with `if`, or an argument. In Actual Budget and Saleor
+  Dashboard, about 700 more pieces became templates, and the JSX left fell by half.
 - react: `@braceml/react/jest`, a Jest transform that compiles the templates and hands the code to the
   project's own transformer, such as `@swc/jest`.
 - core, react: type arguments on a component, `List<User> items={users}`, for `.tsx` files. The other targets
@@ -67,6 +70,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: the formatter indents a template that follows another on its line, as in `a ? braceml`…` : braceml`…``.
 - tree-sitter: a multi-line backtick text ends where the parser ends it, at a backtick alone on its line. A code
   fence or a code span inside one broke the highlighting.
 - cli: `braceml check` follows a relative import that leaves the project, as in a monorepo. It reported that the

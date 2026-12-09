@@ -177,6 +177,13 @@ describe('formatTemplates', () => {
     expect(formatTemplates(file, 'astro')).toBe(`---\nconst  a = 1\n---\n<template lang="braceml">\n  p 'x'\n</template>\n`);
   });
 
+  it('indents a second template on a line as the first, which is on the same line', () => {
+    const file = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return on ? braceml`', "p 'a'", '` : braceml`', "p 'b'", '`;', '}', ''].join('\n');
+    const expected = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return on ? braceml`', "    p 'a'", '  ` : braceml`', "    p 'b'", '  `;', '}', ''].join('\n');
+    expect(formatTemplates(file, 'jsx')).toBe(expected);
+    expect(formatTemplates(expected, 'jsx')).toBe(expected);
+  });
+
   it('formats tagged templates in a JSX file', () => {
     const file = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return braceml`', "  p 'x'", '  `;', '}', ''].join('\n');
     const expected = [`import { braceml } from '@braceml/react';`, 'function A() {', '  return braceml`', "    p 'x'", '  `;', '}', ''].join('\n');

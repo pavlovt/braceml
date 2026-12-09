@@ -354,6 +354,9 @@ async function migrateProject(dir = '.'): Promise<number> {
   const verb = values['dry-run'] ? 'Would convert' : 'Converted';
   console.log(`${verb} ${result.converted.length} file${result.converted.length === 1 ? '' : 's'}.`);
   if (result.skipped) console.log(`${result.skipped} had no markup, or were BraceML already.`);
+  if (result.parts) {
+    console.log(`${result.parts} piece${result.parts === 1 ? '' : 's'} of JSX inside trees that stay JSX became templates.`);
+  }
   if (result.ands) {
     console.log(`${result.ands} \`&&\` condition${result.ands === 1 ? '' : 's'} became \`if\`, which no longer renders a falsy number such as 0.`);
   }

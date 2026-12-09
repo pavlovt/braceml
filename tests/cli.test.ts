@@ -233,7 +233,11 @@ describe('braceml migrate in a React project', () => {
     const code = readFileSync(join(dir, 'src', 'App.tsx'), 'utf8');
     expect(code).toContain("import { braceml } from '@braceml/react';");
     expect(code).toContain('ul class="list" {');
-    expect(code).toContain('<li key={x}>{x}</li>');
+    // the callback with an `if` stays JSX, and the `<li>` in it is a template
+    expect(code).toContain('items.map((x) => {');
+    expect(code).not.toContain('<li key={x}>');
+    expect(code).toContain('li key={x}');
+    expect(stdout).toContain('1 piece of JSX inside trees that stay JSX became templates.');
     expect(readFileSync(join(dir, 'src', 'App.test.tsx'), 'utf8')).toBe('export const t = <p>x</p>;\n');
   });
 

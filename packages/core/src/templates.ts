@@ -64,8 +64,9 @@ export function formatTemplates(text: string, kind: FileKind, options: FormatOpt
   let last = 0;
   for (const { start, end, source } of findTemplates(input, kind)) {
     if (!source.trim()) continue;
-    const lineStart = input.lastIndexOf('\n', start - 1) + 1;
-    const outer = /^[ \t]*/.exec(input.slice(lineStart))![0];
+    // the line as it is written out, where an earlier template on it has been indented already
+    const before = output + input.slice(last, start);
+    const outer = /^[ \t]*/.exec(before.slice(before.lastIndexOf('\n') + 1))![0];
     const unit = options.indent ?? '  ';
     // padding keeps error positions pointing at the file
     const padded = input.slice(0, start).replace(/[^\n]/g, ' ') + source;
