@@ -102,6 +102,11 @@ const quoteInJsxText = (node: N): boolean => (node.type === 'JSXText' && /['"`]/
 /** a side of a condition that renders nothing */
 const isNothing = (node: N) => node.type === 'NullLiteral' || (node.type === 'StringLiteral' && node.value === '');
 
+/** a name or `a.b?.c`, which reads the same twice */
+const isName = (node: N): boolean =>
+  node.type === 'Identifier' ||
+  ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') && !node.computed && isName(node.object));
+
 /** The text JSX renders for a text between tags: lines are trimmed, and empty ones dropped. */
 export function cookJsxText(raw: string): string {
   const lines = raw.split(/\r\n|\n|\r/);
@@ -370,6 +375,14 @@ class Converter {
       }
       return [...out, '}'];
     }
+    // `a ?? <x/>` renders `a` or the fallback, so `a` is written twice
+    if (e.type === 'LogicalExpression' && (e.operator === '??' || e.operator === '||') && isName(e.left) && hasJsx(e.right)) {
+      const fallback = this.branch(e.right);
+      if (!fallback) return null;
+      const name = this.oneLine(e.left);
+      const shown = indent([this.textLine([{ expression: name }])]);
+      return [`if ${name}${e.operator === '??' ? ' != null' : ''} {`, ...shown, '} else {', ...indent(fallback), '}'];
+    }
     return this.each(e);
   }
 
@@ -386,8 +399,12 @@ class Converter {
     const call = e.type === 'CallExpression' || e.type === 'OptionalCallExpression' ? e : null;
     const callee = call?.callee;
     if (!callee || (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression')) return null;
-    if (callee.computed || callee.property.name !== 'map' || call.arguments.length !== 1 || hasJsx(callee.object)) return null;
-    const fn = call.arguments[0];
+    const from = callee.object.name === 'Array' && callee.property.name === 'from' && call.arguments.length === 2;
+    if (callee.computed || (!from && (callee.property.name !== 'map' || call.arguments.length !== 1))) return null;
+    let [collection, fn] = from ? call.arguments : [callee.object, call.arguments[0]];
+    // `each` reads nothing as an empty list by itself
+    if (from && orEmpty(collection)) collection = collection.left;
+    if (hasJsx(collection) || collection.type === 'SpreadElement') return null;
     if (fn.type !== 'ArrowFunctionExpression' || fn.async || fn.params.length < 1 || fn.params.length > 2) return null;
     if (fn.returnType || fn.typeParameters) return null;
     const [item, index] = fn.params;
@@ -407,7 +424,7 @@ class Converter {
     // a key after a spread would override it, which the printed order would change
     if (opening.attributes.slice(0, opening.attributes.indexOf(key)).some((a: N) => a.type === 'JSXSpreadAttribute')) return null;
 
-    const list = this.oneLine(callee.object);
+    const list = this.oneLine(collection);
     // `each` ends the list at its own ` as `
     let head = `each ${/\s(as|satisfies)\s/.test(list) ? `(${list})` : list} as ${this.oneLine(item)}`;
     if (index) head += `, ${this.oneLine(index)}`;
@@ -580,10 +597,29 @@ function normalizeBranch(node: N): unknown {
   return only.E !== undefined ? only.E : only;
 }
 
+/**
+ * `a ?? <x/>` and `a != null ? a : <x/>`, or `a || <x/>` and `a ? a : <x/>`, where `a` is a name:
+ * the form of both, or null.
+ */
+function fallback(node: N): unknown {
+  if (node.type === 'LogicalExpression' && (node.operator === '??' || node.operator === '||')) {
+    if (!isName(node.left) || !hasJsx(node.right)) return null;
+    return { Or: node.operator, value: normalize(node.left), else: normalizeBranch(node.right) };
+  }
+  if (node.type !== 'ConditionalExpression' || !hasJsx(node.alternate)) return null;
+  const { test } = node;
+  const nullish = test.type === 'BinaryExpression' && test.operator === '!=' && test.right.type === 'NullLiteral';
+  const name = nullish ? test.left : test;
+  if (!isName(name) || JSON.stringify(normalizeBranch(node.consequent)) !== JSON.stringify(normalize(name))) return null;
+  return { Or: nullish ? '??' : '||', value: normalize(name), else: normalizeBranch(node.alternate) };
+}
+
 function normalize(value: N): unknown {
   if (Array.isArray(value)) return value.map(normalize);
   if (value === null || typeof value !== 'object') return value;
   if (isJsx(value)) return normalizeBranch(value);
+  const or = fallback(value);
+  if (or) return or;
   // `a && <x/>` and `a ? <x/> : null` are the same condition
   if (value.type === 'LogicalExpression' && value.operator === '&&' && hasJsx(value.right)) {
     return { If: normalize(value.left), then: normalizeBranch(value.right), else: null };
@@ -603,6 +639,9 @@ function normalize(value: N): unknown {
   return out;
 }
 
+/** `xs ?? []` */
+const orEmpty = (node: N) => node.type === 'LogicalExpression' && node.operator === '??' && node.right.type === 'ArrayExpression' && !node.right.elements.length;
+
 /** `xs.map(f)`, or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */
 function mapCall(node: N): [N, N] | null {
   if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return null;
@@ -610,8 +649,7 @@ function mapCall(node: N): [N, N] | null {
   if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return null;
   const [first, second] = node.arguments;
   if (callee.object.name === 'Array' && callee.property.name === 'from' && second && hasJsx(second)) {
-    const empty = first.type === 'LogicalExpression' && first.operator === '??' && first.right.type === 'ArrayExpression' && !first.right.elements.length;
-    return [empty ? first.left : first, second];
+    return [orEmpty(first) ? first.left : first, second];
   }
   if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) return [callee.object, first];
   return null;
@@ -633,7 +671,8 @@ function normalizeModule(code: string, filename: string): unknown {
 
 /**
  * True when two modules differ only in ways that render the same: layout and quotes, the order of
- * attributes, `&&` against `? : null`, `.map` against `Array.from`, fragments without a key, a
+ * attributes, `&&` against `? : null`, `??` and `||` against a condition over the same name, `.map`
+ * against `Array.from`, fragments without a key, a
  * `children` attribute against the child itself, and `=> { return x }` against `=> x`.
  */
 export function sameReactCode(a: string, b: string, filename: string): boolean {

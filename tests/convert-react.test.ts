@@ -174,6 +174,17 @@ describe('the migrated component renders what the original did', () => {
     expect(renderToStaticMarkup(React.createElement(load(back), props))).toBe(renderToStaticMarkup(React.createElement(load(source), props)));
   });
 
+  it('with fallbacks, whatever the value', () => {
+    const source = 'export default ({ a }) => <p>{a ?? <b>none</b>}|{a || <i>empty</i>}|{Array.from({ length: 2 }, (_, i) => <s key={i}>{i}</s>)}</p>;\n';
+    const { back, same, left } = roundTrip(source);
+    expect(left).toEqual([]);
+    expect(same).toBe(true);
+    for (const a of [null, undefined, 0, '', false, 'text', 7]) {
+      const props: object = { a };
+      expect(renderToStaticMarkup(React.createElement(load(back), props))).toBe(renderToStaticMarkup(React.createElement(load(source), props)));
+    }
+  });
+
   it('with render props and const lines', () => {
     const source = [
       'const Menu = ({ children, open }) => <nav>{children({ close: open ? "shut" : "open" })}</nav>;',
@@ -250,6 +261,26 @@ describe('render props and const lines', () => {
   });
 });
 
+describe('fallbacks and Array.from', () => {
+  it('writes ?? and || with JSX as an if over a name', () => {
+    expect(template('<p>{name ?? <b/>}</p>')).toBe("p {\n  if name != null {\n    '{name}'\n  } else {\n    b\n  }\n}");
+    expect(template('<p>{props.a?.b || <b/>}</p>')).toContain('if props.a?.b {');
+  });
+
+  it('stays JSX when reading the value twice could differ', () => {
+    for (const jsx of ['<p>{get() ?? <b/>}</p>', '<p>{items[count++] || <b/>}</p>', '<p>{(on ? a : b) ?? <b/>}</p>']) {
+      const { left, same } = roundTrip(component(jsx));
+      expect(left).toHaveLength(1);
+      expect(same).toBe(true);
+    }
+  });
+
+  it('writes Array.from as each', () => {
+    expect(template('<ul>{Array.from({ length: 3 }, (_, i) => <li key={i} />)}</ul>')).toContain('each { length: 3 } as _, i (i)');
+    expect(template('<ul>{Array.from(items, (x) => <li key={x}>{x}</li>)}</ul>')).toContain('each items as x (x)');
+  });
+});
+
 describe('sameReactCode', () => {
   const same = (a: string, b: string) => sameReactCode(a, b, 'a.jsx');
 
@@ -259,6 +290,8 @@ describe('sameReactCode', () => {
     expect(same('x = <p id="a" title={"t"}>{" b"}</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
     expect(same('x = <A a="1">{f}</A>', 'x = <A a="1" children={f} />')).toBe(true);
     expect(same('x = (y) => { return <p/> }', 'x = (y) => <p/>')).toBe(true);
+    expect(same('x = a.b ?? <p/>', 'x = a.b != null ? <>{a.b}</> : <p/>')).toBe(true);
+    expect(same('x = a || <p/>', 'x = a ? <>{a}</> : <p/>')).toBe(true);
   });
 
   it('tells the rest apart', () => {
@@ -268,6 +301,9 @@ describe('sameReactCode', () => {
     expect(same('x = <p> a</p>', 'x = <p>a</p>')).toBe(false);
     expect(same('x = <p {...y} id="a"/>', 'x = <p id="a" {...y}/>')).toBe(false);
     expect(same('x = a || <p/>', 'x = a ? <p/> : null')).toBe(false);
+    expect(same('x = a ?? <p/>', 'x = a ? <>{a}</> : <p/>')).toBe(false);
+    expect(same('x = a ?? <p/>', 'x = a != null ? <>{b}</> : <p/>')).toBe(false);
+    expect(same('x = f() ?? <p/>', 'x = f() != null ? <>{f()}</> : <p/>')).toBe(false);
     // a spread after `children` may replace it
     expect(same('x = <A {...y}>{f}</A>', 'x = <A children={f} {...y} />')).toBe(false);
     expect(same('x = (y) => { const z = y; return <p/> }', 'x = (y) => <p/>')).toBe(false);

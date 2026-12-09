@@ -15,6 +15,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert: `braceml migrate` converts `a ?? <x />` and `a || <x />`, where `a` is a name, to `if`, and
+  `Array.from(items, …)` to `each`.
 - convert: `braceml migrate` converts more JSX: a render prop becomes `snippet children(…)`, and a `.map`
   callback with `const` lines before `return` becomes `each` with `@const`.
 - core: filters. `x -> f` is `f(x)` and `x -> f(a)` is `f(x, a)`, in `{…}` in text and quoted values and in
