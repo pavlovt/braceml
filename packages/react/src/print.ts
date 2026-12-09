@@ -758,7 +758,8 @@ export class JsxPrinter {
       children = [];
     }
 
-    const open = `<${el.name}${this.printAttributes(el, key, html)}`;
+    const types = el.typeArguments ? this.within(el.typeArguments, el) : '';
+    const open = `<${el.name}${types}${this.printAttributes(el, key, html)}`;
     const props = snippets.flatMap((s) => {
       const [name, params, generics] = this.markedSnippet(s);
       return this.printArrow(`${name}={${generics}`, params, s.children, depth + 1, '}');

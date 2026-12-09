@@ -1,0 +1,7 @@
+List<User> items={users}
+Select<'a' | 'b'>.wide value={value}
+Table.Root<Row<{ id: number }>>(
+  rows={rows}
+) {
+  Cell<(row: Row) => string> render={name}
+}

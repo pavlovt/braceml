@@ -1,6 +1,7 @@
 (comment) @comment
 
 (tag_name) @tag
+(type_arguments) @type
 (class_name) @attribute
 (id_name) @constant
 

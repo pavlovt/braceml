@@ -73,12 +73,17 @@ module.exports = grammar({
 
     selector: ($) =>
       choice(
-        seq($.tag_name, repeat(choice($._class_imm, $._id_imm))),
+        seq($.tag_name, optional($.type_arguments), repeat(choice($._class_imm, $._id_imm))),
         seq(choice($.class_name, $.id_name), repeat(choice($._class_imm, $._id_imm))),
       ),
 
     // `Tabs.Root` is a member component; a lower-case name after a dot is a class
     tag_name: (_) => token(/[A-Za-z][\w:$-]*(\.[A-Z][\w$-]*)*/),
+    // a component's `<T>`; the `>` of a function type closes nothing
+    type_arguments: ($) => seq(token.immediate('<'), repeat($._type_part), '>'),
+    _type_part: ($) => choice($._type_nested, $.js_string, $.js_template, token(prec(-1, /([^<>='"`\/]|=>|=)+/)), $._js_slash),
+    _type_nested: ($) => seq('<', repeat($._type_part), '>'),
+
     class_name: (_) => token(seq('.', /[A-Za-z_][\w-]*/)),
     id_name: (_) => token(seq('#', /[A-Za-z_][\w-]*/)),
     _class_imm: ($) => alias(token.immediate(prec(1, seq('.', /[A-Za-z_][\w-]*/))), $.class_name),

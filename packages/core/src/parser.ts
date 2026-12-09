@@ -239,6 +239,40 @@ class Parser {
     this.error(`Unclosed '${this.src[open]}' in expression`, open);
   }
 
+  /** cursor on the `<` after a component name: reads to the matching `>`, and returns both with it */
+  private readTypeArguments(): string {
+    const start = this.pos;
+    let depth = 0;
+    let i = start;
+    while (i < this.src.length) {
+      const c = this.src[i];
+      if (c === '"' || c === "'" || c === '`') {
+        i = this.skipJsString(i);
+        continue;
+      }
+      if (c === '/') {
+        const after = this.skipJsComment(i);
+        if (after !== i) {
+          i = after;
+          continue;
+        }
+      }
+      // the `>` of a function type closes nothing
+      if (c === '=' && this.src[i + 1] === '>') {
+        i += 2;
+        continue;
+      }
+      if (c === '<') depth++;
+      else if (c === '>' && --depth === 0) {
+        this.pos = i + 1;
+        if (!this.src.slice(start + 1, i).trim()) this.error('Empty type arguments', start);
+        return this.src.slice(start, this.pos);
+      }
+      i++;
+    }
+    this.error("Unclosed '<' in type arguments", start);
+  }
+
   /** cursor on `{`: reads a balanced JS expression and returns its inner text */
   private readBracedExpression(): string {
     const start = this.pos;
@@ -1011,10 +1045,17 @@ class Parser {
         );
       }
     }
+    const component = /^[A-Z]/.test(name);
+    let typeArguments: string | undefined;
+    if (this.peek() === '<') {
+      if (!component) this.error('Only a component takes type arguments, as in List<T>');
+      typeArguments = this.readTypeArguments();
+    }
     const el: ElementNode = {
       type: 'Element',
       name,
-      component: /^[A-Z]/.test(name),
+      component,
+      ...(typeArguments && { typeArguments }),
       id: null,
       classes: [],
       attributes: [],

@@ -339,6 +339,17 @@
         }
       ]
     },
+    "type-arguments": {
+      "begin": "<",
+      "end": ">",
+      "name": "meta.type.arguments.braceml",
+      "patterns": [
+        { "include": "#type-arguments" },
+        { "match": "=>", "name": "storage.type.function.arrow.braceml" },
+        { "match": "'[^']*'|\"[^\"]*\"", "name": "string.quoted.braceml" },
+        { "match": "[A-Za-z_$][\\w$]*", "name": "entity.name.type.braceml" }
+      ]
+    },
     "tag": {
       "patterns": [
         {
@@ -352,6 +363,20 @@
               "name": "keyword.control.flow.braceml"
             }
           }
+        },
+        {
+          "begin": "(?:^|(?<=[{}>]))\\s*\\b([A-Z][\\w]*(?:\\.[A-Z][\\w]*)*)(?=<)",
+          "beginCaptures": {
+            "1": {
+              "name": "support.class.component.braceml"
+            }
+          },
+          "end": "(?<=>)[ \\t]*",
+          "patterns": [
+            {
+              "include": "#type-arguments"
+            }
+          ]
         },
         {
           "match": "(?:^|(?<=[{}>]))\\s*\\b([A-Z][\\w]*(?:\\.[A-Z][\\w]*)*)",

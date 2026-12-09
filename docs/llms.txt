@@ -14,6 +14,7 @@
 2. The tag defaults to `div`: `.row { }` is `<div class="row">`.
 3. A tag starting with an upper-case letter is a component: `Card title="x"`.
    `Tabs.Root` is a member component; a class on a component can't start upper-case.
+   In react `.tsx` only, type arguments go right after the name: `List<User> items={users}`.
 4. TEXT IS ALWAYS QUOTED. Expressions in text go inside the quotes:
    `p 'Hello {name}'`. Writing `p {name}` is WRONG. Quotes inside `{…}` don't end the
    text: `p '{ok ? 'yes' : 'no'}'`. For multi-line text, use `'''` with

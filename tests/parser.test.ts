@@ -45,6 +45,17 @@ describe('errors', () => {
     expect(() => parse("each {\n  p 'x'\n}")).toThrow("'each' requires an expression");
   });
 
+  it('reads type arguments after a component name', () => {
+    const element = (source: string) => parse(source).children[0] as { typeArguments?: string; classes: string[]; id: string | null };
+    expect(element("List<User> items={users}").typeArguments).toBe('<User>');
+    expect(element('Tabs.Root<Map<string, () => void>>#a.b')).toMatchObject({ typeArguments: '<Map<string, () => void>>', id: 'a', classes: ['b'] });
+    expect(element("Select<'>' | '<'>").typeArguments).toBe("<'>' | '<'>");
+    expect(element('ul > List<{\n  id: number;\n}>')).toBeTruthy();
+    expect(() => parse('List<User items={users}')).toThrow("Unclosed '<' in type arguments");
+    expect(() => parse('List<> items={users}')).toThrow('Empty type arguments');
+    expect(() => parse('div<User>')).toThrow('Only a component takes type arguments');
+  });
+
   it('accepts generic snippets', () => {
     expect((parse("snippet row<T extends Item>(item: T) {\n}").children[0] as any).signature).toBe('row<T extends Item>(item: T)');
     expect(splitSnippetSignature('row<T, U>(a: T, b: U)')).toEqual({ name: 'row', generics: 'T, U', params: 'a: T, b: U' });

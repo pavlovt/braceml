@@ -5,7 +5,7 @@ export { parse, splitEachHeader, splitSnippetSignature } from './parser.js';
 export type { MarkdownConverter, ParseOptions } from './parser.js';
 export { format } from './format.js';
 export type { FormatOptions } from './format.js';
-export { doctype, escapeAttr, markCopy, mixedContent, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, VOID_ELEMENTS } from './printer.js';
+export { doctype, escapeAttr, markCopy, mixedContent, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS } from './printer.js';
 export type { BlockNode, MarkupContext, MarkupDialect, MarkupPrinterOptions } from './printer.js';
 export { hasInterpolation, splitInterpolation, splitList } from './interpolation.js';
 export type { InterpolationPart } from './interpolation.js';

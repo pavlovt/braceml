@@ -199,6 +199,16 @@ describe('TextMate grammar', () => {
     expect(scopeOf('p')).toBe('entity.name.tag.braceml');
   });
 
+  it('highlights the type arguments of a component', async () => {
+    const tokens = await tokenize(["List<Row<string>, () => void> items={rows} {", "  p 'a'"]);
+    expect(tokens).toContainEqual(['List', 'support.class.component.braceml']);
+    expect(tokens).toContainEqual(['Row', 'entity.name.type.braceml']);
+    expect(tokens).toContainEqual(['=>', 'storage.type.function.arrow.braceml']);
+    // what follows is an attribute, not a tag
+    expect(tokens.find(([text]) => text === 'items')![1]).not.toBe('entity.name.tag.braceml');
+    expect(tokens).toContainEqual(['p', 'entity.name.tag.braceml']);
+  });
+
   it('highlights the main constructs', async () => {
     const tokens = await tokenize([
       'form.login#main onsubmit={save} {',

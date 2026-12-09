@@ -618,6 +618,10 @@
         {
           "type": "tag_name",
           "named": true
+        },
+        {
+          "type": "type_arguments",
+          "named": true
         }
       ]
     }
@@ -794,6 +798,25 @@
     }
   },
   {
+    "type": "type_arguments",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "js_string",
+          "named": true
+        },
+        {
+          "type": "js_template",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "(",
     "named": false
   },
@@ -811,6 +834,10 @@
   },
   {
     "type": "/-",
+    "named": false
+  },
+  {
+    "type": "<",
     "named": false
   },
   {

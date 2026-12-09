@@ -218,7 +218,7 @@ class Formatter {
   /** `.p-4#main.flex` → `.flex#main.p-4`: the classes are sorted and the id stays where it is */
   private sortSelector(el: ElementNode, selector: string): string {
     if (!this.sortClasses || el.classes.length < 2) return selector;
-    const tag = selector.startsWith(el.name) ? el.name : '';
+    const tag = selector.startsWith(el.name) ? el.name + (el.typeArguments ?? '') : '';
     const parts = selector.slice(tag.length).split(/(?=[.#])/);
     const sorted = this.sort([el.classes.join(' ')])[0].split(' ');
     let next = 0;

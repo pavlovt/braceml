@@ -355,6 +355,18 @@ describe('braceml check in a React project', () => {
     expect(code).toBe(0);
   });
 
+  it('checks the type arguments of a component', async () => {
+    const list = 'function List<T>(_: { items: T[] }) {\n  return null;\n}\n';
+    const source = (type: string) => list + app(`    List<${type}> items={[title]}`);
+    const good = await run(react('react-types', { 'src/App.tsx': source('string') }));
+    expect(good.output).not.toContain('Error');
+    expect(good.code).toBe(0);
+    const bad = await run(react('react-types-wrong', { 'src/App.tsx': source('number') }));
+    expect(bad.code).toBe(1);
+    expect(bad.output).toContain("Type 'string' is not assignable to type 'number'");
+    expect(bad.output).toContain('App.tsx:8:');
+  });
+
   it('reports a template that does not compile', async () => {
     const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
     expect(code).toBe(1);

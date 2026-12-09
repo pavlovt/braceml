@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, mixedContent, parse, parseProps, switchToIf, VOID_ELEMENTS, walk } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, parse, parseProps, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -487,6 +487,8 @@ class RenderCompiler {
       case 'Doctype':
         return this.line([...pad, { lit: doctype(node.value) }]);
       case 'Element':
+        // a preview draws the template of any target
+        if (node.typeArguments && !this.opts.preview) this.fail(TYPE_ARGUMENTS_ERROR, node.loc.start);
         return node.component ? this.printComponent(node, depth) : this.printElement(node, depth);
       case 'Special':
         switch (node.kind) {

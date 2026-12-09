@@ -31,6 +31,8 @@ export interface ElementNode {
   name: string;
   /** true when the tag name starts with an upper-case letter */
   component: boolean;
+  /** a component's TypeScript type arguments as written, with the `<` and `>`; react only */
+  typeArguments?: string;
   id: string | null;
   classes: string[];
   attributes: Attribute[];

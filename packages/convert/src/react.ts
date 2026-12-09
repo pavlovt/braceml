@@ -233,13 +233,16 @@ class Converter {
   }
 
   private element(node: N, name: string, attributes: N[]): string[] {
-    if (typeArguments(node.openingElement)) this.fail('A tag with type arguments, as in <List<T>>, is not supported', node);
+    const types = typeArguments(node.openingElement);
     if (name.includes('.') && !name.split('.').every((part) => /^[A-Z]/.test(part))) {
       this.fail(`BraceML reads '${name}' as a tag with a class. Give the component an upper-case name`, node);
     }
     // BraceML takes their text as written, which JSX can't say without a string expression
     if ((name === 'script' || name === 'style') && node.children.length) this.fail(`The text of <${name}> is not converted`, node);
     const component = /^[A-Z]/.test(name);
+    if (types && !component) this.fail(`BraceML takes type arguments on a component, not on <${name}>`, node);
+    // `<T>` goes with the name
+    const written = types ? name + this.oneLine(types) : name;
     let spread = false;
     const parts = attributes.map((a) => {
       if (a.type === 'JSXSpreadAttribute') {
@@ -263,7 +266,7 @@ class Converter {
     // with no attribute there is no group to hold them
     const commented = parts.length > 0 && lines.length > parts.length;
     const grouped = commented || parts.some((p) => p.includes('\n'));
-    const head = grouped ? [`${name}(`, ...indent(commented ? lines : parts), ')'] : [[name, ...parts].join(' ')];
+    const head = grouped ? [`${written}(`, ...indent(commented ? lines : parts), ')'] : [[written, ...parts].join(' ')];
 
     const fn = component ? renderProp(node) : null;
     const body = fn ? this.snippetChildren(fn) : this.siblings(node.children);

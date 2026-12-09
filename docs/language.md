@@ -471,6 +471,10 @@ that starts with an upper-case letter must go in a `class` attribute. The svelte
 vue targets print member components as written, and html render functions call
 `Tabs.Root` from the data. Angular uses selectors, so it reports them as for any component.
 
+A component can take TypeScript type arguments, written right after its name, with no space, and
+before any `#`, `.` or `(`: `List<User> items={users}`, `Table.Root<Row<{ id: number }>>.wide`.
+Only the react target takes them, in a `.tsx` file; the others report an error.
+
 #### 2.2 Attributes
 
 Attributes follow the selector and are separated by whitespace.
@@ -1161,6 +1165,7 @@ This target produces a JSX expression.
   and array-likes such as `{ length: 3 }`, as in Svelte. An array literal becomes `.map()`.
   An `each` without a key is keyed by position.
 - A generic snippet becomes `const row = <T,>(item: T) => …`, which needs a `.tsx` file.
+- Type arguments on a component are printed as written: `List<User>` is `<List<User>>`.
 - `key` becomes a keyed `Fragment`. `await` becomes the `Await` component from
   `@braceml/react`.
 - `snippet` and `@const` become `const` declarations in the enclosing function. A snippet

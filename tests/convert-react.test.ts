@@ -480,10 +480,17 @@ describe('the children array', () => {
 });
 
 describe('a tag with type arguments', () => {
-  it('keeps the tree as JSX, which BraceML has no place for', () => {
-    const { left, same } = roundTrip(component(`<div><List<string> items={items} /></div>`), 'App.tsx');
-    expect(left.map((l) => l.reason)).toEqual(['A tag with type arguments, as in <List<T>>, is not supported']);
-    expect(same).toBe(true);
+  it('is converted with them after the name', () => {
+    const jsx = `<div><List<string> items={items} /><Table.Root<Array<{\n      id: number;\n    }>>><b /></Table.Root></div>`;
+    const { left, same, code } = roundTrip(component(jsx), 'App.tsx');
+    expect({ left, same }).toEqual({ left: [], same: true });
+    expect(code).toContain('List<string> items={items}');
+    expect(code).toContain('Table.Root<Array<{ id: number; }>> {');
+  });
+
+  it('keeps the tree as JSX on a tag that is not a component', () => {
+    const { left } = roundTrip(component(`<div><list<string> /></div>`), 'App.tsx');
+    expect(left.map((l) => l.reason)).toEqual(['BraceML takes type arguments on a component, not on <list>']);
   });
 
   it('is told apart from one without', () => {

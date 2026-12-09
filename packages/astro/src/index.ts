@@ -1,4 +1,4 @@
-import { doctype, extractLineOffsets, parse, splitList, splitSnippetSignature, walk } from '@braceml/core';
+import { doctype, extractLineOffsets, parse, splitList, splitSnippetSignature, TYPE_ARGUMENTS_ERROR, walk } from '@braceml/core';
 import type { Attribute, ElementNode, LineOffsets, MarkdownConverter, Node, SpecialTag, Template } from '@braceml/core';
 import { interpolate, JsxPrinter, quoteAttr, singleQuote } from '@braceml/react/compiler';
 import type { JsxPrinterOptions } from '@braceml/react/compiler';
@@ -182,6 +182,7 @@ class AstroPrinter extends JsxPrinter {
   }
 
   protected override printElement(el: ElementNode, depth: number, key: string | null = null): string[] {
+    if (el.typeArguments) this.fail(TYPE_ARGUMENTS_ERROR, el.loc.start);
     if (el.name === 'svelte:element') return this.printDynamic(el, depth);
     if (!el.component) return super.printElement(el, depth, key);
     // snippets passed to a component become slots, `children` the default one. A snippet with

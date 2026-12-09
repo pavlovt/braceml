@@ -32,6 +32,13 @@ describe('format', () => {
     );
   });
 
+  it('keeps type arguments, also when it sorts the classes of the selector', () => {
+    const source = 'Tabs.Root<Row<string>>.b.a#id items={x}\n';
+    expect(format(source)).toBe(source);
+    const sortClasses = (lists: string[]) => lists.map((list) => list.split(' ').sort().join(' '));
+    expect(format(source, { sortClasses })).toBe('Tabs.Root<Row<string>>.a.b#id items={x}\n');
+  });
+
   it('keeps the {name} shorthand in a group', () => {
     expect(format('img(  {src}   alt=x )')).toBe('img({src} alt=x)\n');
     expect(format('video(\n{poster}\n  controls\n)')).toBe('video(\n  {poster}\n  controls\n)\n');

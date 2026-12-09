@@ -172,6 +172,7 @@ class MarkupPrinter implements MarkupContext {
   }
 
   private printElementIn(el: ElementNode, depth: number, svg: boolean, extra: string[]): string[] {
+    if (el.typeArguments) this.fail(TYPE_ARGUMENTS_ERROR, el.loc.start);
     const pad = this.pad(depth);
     const name = this.dialect.elementName ? this.dialect.elementName(el, this) : el.name;
     let children = el.children ?? [];
@@ -209,6 +210,9 @@ class MarkupPrinter implements MarkupContext {
     return [`${pad}${open}>`, ...this.printNodes(children, depth + 1), `${pad}</${name}>`];
   }
 }
+
+/** what every target but react says about `List<T>` */
+export const TYPE_ARGUMENTS_ERROR = 'Type arguments on a tag, such as <T>, are only for the react target';
 
 /** The html and svelte dialects: Svelte syntax, which the html target rejects. */
 function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
