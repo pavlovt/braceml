@@ -767,16 +767,22 @@ function normalize(value: N): unknown {
 /** `xs ?? []` */
 const orEmpty = (node: N) => node.type === 'LogicalExpression' && node.operator === '??' && node.right.type === 'ArrayExpression' && !node.right.elements.length;
 
-/** `xs.map(f)`, or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */
+/** the list of `[...(xs ?? [])]`, `xs ?? []` or `xs`, which each loops over the same way */
+function listOf(node: N): N {
+  const spread = node.type === 'ArrayExpression' && node.elements.length === 1 && node.elements[0]?.type === 'SpreadElement' ? node.elements[0].argument : node;
+  return orEmpty(spread) ? spread.left : spread;
+}
+
+/** `xs.map(f)`, `[...(xs ?? [])].map(f)` or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */
 function mapCall(node: N): [N, N] | null {
   if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return null;
   const callee = node.callee;
   if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return null;
   const [first, second] = node.arguments;
   if (callee.object.name === 'Array' && callee.property.name === 'from' && second && hasJsx(second)) {
-    return [orEmpty(first) ? first.left : first, second];
+    return [listOf(first), second];
   }
-  if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) return [callee.object, first];
+  if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) return [listOf(callee.object), first];
   return null;
 }
 

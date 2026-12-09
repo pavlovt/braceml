@@ -3,7 +3,7 @@
     <$Tag className="card">Title</$Tag>
   ))(tag)}
   <ul>
-    {Array.from(items ?? [], (item) => (
+    {[...(items ?? [])].map((item) => (
       <li key={item.id}>
         {(($Tag) => (
           <$Tag {...item.props}>

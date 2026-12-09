@@ -1161,8 +1161,9 @@ This target produces a JSX expression.
 - `{@attach fn}` becomes `ref={fn}`. Several attachments, or attachments with `bind:this`,
   become one ref callback that runs each and cleans each up.
 - `if` and `switch` become conditional expressions and `each` becomes
-  `Array.from(collection, …)`, so it loops over arrays, iterables such as a `Map` or a `Set`,
-  and array-likes such as `{ length: 3 }`, as in Svelte. An array literal becomes `.map()`.
+  `[...(collection ?? [])].map(…)`, so it loops over arrays and iterables such as a `Map` or a `Set`,
+  and TypeScript types the items of a union of arrays. An array literal becomes `.map()` and an
+  array-like object, `{ length: 3 }`, `Array.from(…)`. Astro prints `Array.from(collection, …)`.
   An `each` without a key is keyed by position.
 - A generic snippet becomes `const row = <T,>(item: T) => …`, which needs a `.tsx` file.
 - Type arguments on a component are printed as written: `List<User>` is `<List<User>>`.

@@ -9,7 +9,7 @@ import { Await } from '@braceml/react';
   return (
     <div className="list">
       <h2>Rows: {total}</h2>
-      {Array.from(rows ?? [], (item, $index) => (
+      {[...(rows ?? [])].map((item, $index) => (
         <Fragment key={$index}>
           {row(item)}
         </Fragment>
@@ -21,8 +21,8 @@ import { Await } from '@braceml/react';
         </Fragment>
       )) : (
         <p>Empty</p>
-      ))(Array.from(rows ?? []))}
-      {Array.from((rows.filter(Boolean)) ?? [], ([id, name]) => {
+      ))([...(rows ?? [])])}
+      {[...((rows.filter(Boolean)) ?? [])].map(([id, name]) => {
         const label = name.trim();
         return (
           <li key={id}>{label}</li>

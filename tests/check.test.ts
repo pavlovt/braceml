@@ -388,6 +388,18 @@ describe('braceml check in a React project', () => {
     expect(bad.output).toContain('App.tsx:8:');
   });
 
+  it('types the items of an each over a union of arrays or an any', async () => {
+    const types = ['type A = { a: string };', 'type B = { b: string };', 'declare const union: A[] | B[];', 'declare const loose: any;', ''].join('\n');
+    const source = (...blocks: string[]) => types + app('    ul {', ...blocks.map((block) => `      ${block}`), '    }');
+    const good = await run(react('react-each', { 'src/App.tsx': source("each union as item { li 'x' }", "each loose as item { li '{item.name}' }") }));
+    expect(good.output).not.toContain('Error');
+    expect(good.code).toBe(0);
+    // the items are still checked
+    const bad = await run(react('react-each-wrong', { 'src/App.tsx': source("each loose as item { li '{missing}' }") }));
+    expect(bad.code).toBe(1);
+    expect(bad.output).toContain("Cannot find name 'missing'");
+  });
+
   it('reports a template that does not compile', async () => {
     const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
     expect(code).toBe(1);

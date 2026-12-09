@@ -556,18 +556,22 @@ export class JsxPrinter {
     const index = node.index !== null ? copy(node.index) : this.keyed && node.key === null ? '$index' : null;
     const params = [pattern, index].filter(Boolean).join(', ');
     const key = this.keyed ? (node.key !== null ? copy(node.key) : index!) : null;
-    // Svelte also loops over iterables, such as a Map or a Set, and array-likes such as
-    // `{ length: 3 }`, which have no .map, and null, which is empty; an array literal is the one
-    // case that surely has it
+    // Svelte also loops over iterables, such as a Map or a Set, and null, which is empty; an array
+    // literal is the one case that surely has .map. An object literal, such as `{ length: 3 }`, is an
+    // array-like, which only Array.from reads, and is never null
     const literal = node.collection.startsWith('[');
-    // an object literal, such as `{ length: 3 }`, is never null
-    const items = node.collection.startsWith('{') ? source : `${collection} ?? []`;
+    const arrayLike = node.collection.startsWith('{');
+    // React: [...(x ?? [])] reads every iterable and lets TypeScript type the items of a union of arrays
+    // or an any, which Array.from(x, fn) can't; Astro keeps Array.from
+    const spread = this.target === 'react';
+    const items = arrayLike ? source : `${collection} ?? []`;
+    const array = literal ? collection : arrayLike || !spread ? null : `[...(${items})]`;
     if (!node.fallback) {
-      const map = literal ? `${collection}.map(` : `Array.from(${items}, `;
+      const map = array ? `${array}.map(` : `Array.from(${items}, `;
       return this.printArrow(`${open}${map}`, params, node.children, depth, `)${close}`, key);
     }
     // the collection is read once, since it may be an iterator or a call
-    const list = literal ? collection : `Array.from(${items})`;
+    const list = array ?? `Array.from(${items})`;
     return [
       ...this.printArrow(`${open}(($list) => $list.length > 0 ? $list.map(`, params, node.children, depth, ') : (', key),
       ...this.printValue(node.fallback, depth + 1),

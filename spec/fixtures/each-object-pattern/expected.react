@@ -1,10 +1,10 @@
 <ul>
-  {Array.from(items ?? [], ({ id, name }) => (
+  {[...(items ?? [])].map(({ id, name }) => (
     <li key={id}>{name}</li>
   ))}
   {(($list) => $list.length > 0 ? $list.map(({ id, tags: [first] }, i) => (
     <li key={i}>{i}: {first}</li>
   )) : (
     <li>None</li>
-  ))(Array.from(items ?? []))}
+  ))([...(items ?? [])])}
 </ul>

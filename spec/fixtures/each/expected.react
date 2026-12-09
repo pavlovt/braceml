@@ -5,5 +5,5 @@ import { cx } from '@braceml/react';
     <li key={user.id} className={cx(user.selected && 'active')}>{i + 1}. {user.name}</li>
   )) : (
     <li>Empty</li>
-  ))(Array.from(users ?? []))}
+  ))([...(users ?? [])])}
 </ul>

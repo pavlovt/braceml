@@ -10,7 +10,7 @@
               <li key={item.id}>{i}: {item.name}</li>
             )) : (
               <li>None</li>
-            ))(Array.from(items ?? []))}
+            ))([...(items ?? [])])}
           </ul>
         </>
       );
@@ -25,7 +25,7 @@
   ) : (
     <p>List</p>
   )}
-  {Array.from(tags ?? [], (tag, $index) => (
+  {[...(tags ?? [])].map((tag, $index) => (
     <span key={$index}>{tag}</span>
   ))}
   <div className="content" dangerouslySetInnerHTML={{ __html: body }} />

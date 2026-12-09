@@ -56,6 +56,16 @@ describe('react output', () => {
     expect(render(`div {\n  each none as x {\n    p '{x}'\n  } else {\n    p 'none'\n  }\n}`, scope)).toBe('<div><p>none</p></div>');
   });
 
+  it('spreads the collection, so that TypeScript types the items of a union or an any', () => {
+    const code = (source: string, options = {}) => compileJsx(source, options).code;
+    expect(code('each xs as x (x) { p x }')).toContain('[...(xs ?? [])].map((x) =>');
+    expect(code('each a ? b : c as x { p x }')).toContain('[...((a ? b : c) ?? [])].map(');
+    expect(code('each [1, 2] as x { p x }')).toContain('([1, 2]).map(');
+    expect(code('each { length: 3 } as _, i { p i }')).toContain('Array.from({ length: 3 }, (_, i) =>');
+    expect(code("each xs as x { p x } else { p 'none' }")).toContain('[...(xs ?? [])]');
+    expect(compileAstro('ul { each xs as x { li x } }')).toContain('Array.from(xs ?? [], ');
+  });
+
   it('reads the collection of an each block once, and treats null as empty', () => {
     const list = `ul {\n  each xs as x {\n    li '{x}'\n  } else {\n    li 'none'\n  }\n}`;
     expect(render(list, { xs: (function* () { yield 'a'; yield 'b'; })() })).toBe('<ul><li>a</li><li>b</li></ul>');
@@ -148,7 +158,7 @@ describe('vite plugin', () => {
       `\`;`,
     ].join('\n');
     const out = transformBraceML(code, file)!.code;
-    expect(out).toContain('Array.from(xs ?? [], (x) =>');
+    expect(out).toContain('[...(xs ?? [])].map((x) =>');
     expect(out).toContain('<p>`done`</p>');
     expect(out).toContain('// braceml`not me`');
     expect(out).toContain(`import { Fragment as __BraceML_Fragment } from 'react';`);

@@ -61,6 +61,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- react, convert: `each` compiles to `[...(xs ?? [])].map(…)`, not `Array.from(xs ?? [], …)`, so TypeScript types the
+  items of a union of arrays or an `any` and `braceml check` has no `unknown` to report. It still loops over every
+  iterable. An array-like that isn't iterable is written `each { length: n }`. `braceml migrate` reads the new
+  form as `.map`.
 - react: `` braceml`…` `` is typed as a JSX element rather than `ReactNode`, so `tsc` accepts a template where
   an element is asked for. ([faaba9f])
 - convert: `braceml migrate` writes a template literal in an attribute as a quoted value, `href="/users/{id}"`,
