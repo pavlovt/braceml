@@ -210,7 +210,7 @@ export class Mirror implements SourceMapper {
     let segments: Segment[][] | null = null;
     const { files, compile } = COMPILERS[this.kind];
     const source = files.test(rel) ? text.toString('utf8') : null;
-    if (TSCONFIG.test(rel)) output = copiedTsconfig(text, this.root, dirname(from), this.unused);
+    if (TSCONFIG.test(rel)) output = copiedTsconfig(text, this.root, dirname(from), dirname(to), this.unused);
     // the editor asks again on every hover, mostly about text that was compiled already
     if (source !== null && this.files.get(rel)?.source === source && existsSync(to)) return false;
     this.compileErrors.delete(rel);
@@ -417,9 +417,10 @@ function parseJsonc(text: string): any {
 
 /**
  * A tsconfig as the copy needs it. The copy is one folder deeper than the project, so a relative
- * path that leaves the project, as in a monorepo, takes one more `../`.
+ * path that leaves the project, as in a monorepo, takes one more `../`. The copy has no
+ * node_modules, so a path into it, through `baseUrl` or `paths`, goes to the project's.
  */
-function copiedTsconfig(text: Buffer, root: string, folder: string, unused: boolean): string | Buffer {
+function copiedTsconfig(text: Buffer, root: string, folder: string, copy: string, unused: boolean): string | Buffer {
   let config: any;
   try {
     config = parseJsonc(text.toString('utf8'));
@@ -436,6 +437,20 @@ function copiedTsconfig(text: Buffer, root: string, folder: string, unused: bool
     return `../${value}`;
   };
   const options = config.compilerOptions ?? {};
+  const base: string = options.baseUrl ?? '.';
+  const modules = join(folder, base, 'node_modules');
+  if (!relative(root, modules).startsWith('..') && existsSync(modules)) {
+    const to = relative(join(copy, base), modules).split(sep).join('/');
+    for (const [key, targets] of Object.entries<string[]>(options.paths ?? {})) {
+      options.paths[key] = targets.map((target) => target.replace(/^(\.\/)?node_modules\//, `${to}/`));
+      changed ||= targets.some((target, i) => target !== options.paths[key][i]);
+    }
+    // a config that inherits `paths` is left alone: setting them here would replace those
+    if (options.baseUrl !== undefined && (options.paths || !config.extends)) {
+      options.paths = { 'node_modules/*': [`${to}/*`], ...options.paths };
+      changed = true;
+    }
+  }
   const fields: [any, string[]][] = [
     [config, ['extends', 'include', 'exclude', 'files']],
     [options, ['baseUrl', 'typeRoots', 'rootDirs']],

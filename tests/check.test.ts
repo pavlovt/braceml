@@ -333,6 +333,18 @@ describe('braceml check in a React project', () => {
     expect(output).toContain('tsc found 1 error');
   });
 
+  // the copy has no node_modules of its own
+  it('resolves an import of node_modules/… through baseUrl', async () => {
+    const dir = react('react-baseurl', {
+      'tsconfig.json': config({ baseUrl: '.' }),
+      'node_modules/dep/index.d.ts': 'export declare const one: string;\n',
+      'src/App.tsx': "import { one } from 'node_modules/dep';\n" + app("    h1 '{one}{title}'"),
+    });
+    const { code, output } = await run(dir);
+    expect(output).not.toContain('Error');
+    expect(code).toBe(0);
+  });
+
   it('reports a template that does not compile', async () => {
     const { code, output } = await run(react('react-broken', { 'src/App.tsx': app('    h1 {oops}') }));
     expect(code).toBe(1);
