@@ -24,12 +24,16 @@
 
 	const trim = (path: string) => path.replace(/\/$/, '');
 	let current = $derived(trim(deLocalizeHref(page.url.pathname)));
+	// a page can describe itself with `description` in its load data
+	let description = $derived((page.data as { description?: string }).description ?? m.site_description());
+	let canonical = $derived(`https://pavlovt.github.io${page.url.pathname}`);
 </script>
 
 <template lang="braceml">
 	svelte:head {
 		link rel=icon href={favicon}
-		meta name=description content={m.site_description()}
+		meta name=description content={description}
+		link rel=canonical href={canonical}
 	}
 
 	ModeWatcher

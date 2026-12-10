@@ -128,6 +128,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   lists what has to be solved first.
 - react: `docs/react.md` warns that message extractors miss the messages in templates and that `i18next-cli` can
   then delete translations, and gives a script that compiles the templates first.
+- playground: the site has a `sitemap.xml`, a canonical link on each page and its own description for the language guide, so search engines index it. The packages' `homepage` is the site.
 
 ## [0.7.0] - 2026-12-05
 
