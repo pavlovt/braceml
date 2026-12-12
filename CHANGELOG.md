@@ -15,6 +15,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert, cli: `braceml migrate` converts Vue projects, with `@braceml/convert/vue` (`vueToBraceml` and
+  `sameVueMarkup`; `vue` is an optional peer dependency). A `.vue` file is written only when the BraceML compiles
+  back to the same template.
+
 - convert: `braceml migrate` converts a tree with an `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore`
   comment. A linter or a formatter doesn't read a template. The comment stays as a `//` line where the template has
   a place for it, and is dropped where it has none. In Actual Budget, 53 more trees became templates. ([2ebb350])

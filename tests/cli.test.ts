@@ -199,6 +199,29 @@ describe('braceml migrate', () => {
   });
 });
 
+describe('braceml migrate in a Vue project', () => {
+  it('converts .vue files, lists one it cannot convert, and prints the setup', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-migrate-'));
+    writeFileSync(join(dir, 'package.json'), '{ "dependencies": { "vue": "^3.5" } }\n');
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'Good.vue'), '<script setup>\nconst name = "x";\n</script>\n\n<template>\n  <p v-if="name" class="a">Hello {{ name }}</p>\n</template>\n');
+    writeFileSync(join(dir, 'src', 'Pre.vue'), '<template>\n  <pre>\n  keeps\n</pre>\n</template>\n');
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    spawnSync('git', ['add', '-A'], { cwd: dir });
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init'], { cwd: dir });
+    const { status, stdout, stderr } = run('migrate', dir);
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    expect(stdout).toContain('Converted 1 file.');
+    expect(stdout).toContain('Pre.vue:2: Text inside <pre>');
+    expect(stdout).toContain("import { braceml } from '@braceml/vue/vite'");
+    const code = readFileSync(join(dir, 'src', 'Good.vue'), 'utf8');
+    expect(code).toContain('<template lang="braceml">');
+    expect(code).toContain("if name {");
+    expect(readFileSync(join(dir, 'src', 'Pre.vue'), 'utf8')).toContain('<template>\n  <pre>');
+  });
+});
+
 describe('braceml migrate in a React project', () => {
   const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   function project(files: Record<string, string>, dependencies = '"react": "^19"'): string {

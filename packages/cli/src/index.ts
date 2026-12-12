@@ -28,7 +28,7 @@ const HELP = `Usage: braceml <file.braceml> [options]
                                           project with svelte-check, vue-tsc, tsc or ngc
        braceml copy-jsx <dir> [-o dir]    Copy a folder with its React templates compiled
                                           to JSX, for tools that read source files
-       braceml migrate [dir] [--dry-run]  Convert a Svelte or React project to BraceML
+       braceml migrate [dir] [--dry-run]  Convert a Svelte, Vue or React project to BraceML
        braceml classes [dir] [-o file]    List the classes a project's templates use,
                                           for Tailwind's @source
        braceml preview <file> [options]   Show a template with sample data in a browser

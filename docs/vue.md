@@ -474,6 +474,12 @@ vue-tsc found 1 error and 0 warnings in 1 file
 
 In `package.json`, replace the usual `type-check` script with `"check": "braceml check"`.
 
+## Migrating an existing project
+
+`npx braceml migrate src` converts every `.vue` file under `src` and prints what to add to
+`vite.config`. A file is written only when the BraceML compiles back to the same template; the
+others are listed with the reason. See the [language guide](language.md#migrating-a-vue-project).
+
 ## Limitations
 
 - Vite only. There is no webpack or Vue CLI integration yet.

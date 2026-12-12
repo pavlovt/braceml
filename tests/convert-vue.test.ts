@@ -1,0 +1,132 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { sameVueMarkup, UnsupportedError, vueToBraceml } from '@braceml/convert/vue';
+import { transformVue } from '@braceml/vue/vite';
+
+const template = (markup: string, script = '') => `${script}<template>\n${markup}\n</template>\n`;
+
+/** converts, compiles back and compares, as `braceml migrate` does */
+function roundTrip(source: string): { braceml: string; same: boolean } {
+  const braceml = vueToBraceml(source)!;
+  const back = transformVue(braceml, 'x.vue')!.code;
+  return { braceml, same: sameVueMarkup(source, back) };
+}
+
+describe('vueToBraceml', () => {
+  it('converts elements, attributes, text and expressions, and keeps script and style', () => {
+    const source = [
+      '<script setup>',
+      'let name = "x";',
+      '</script>',
+      '',
+      '<template>',
+      '  <div class="card" :class="{ big }" :id="id" @click="go" v-model="name" v-bind="rest" v-show="ok" disabled>',
+      '    Hello {{ name }}! <b>bold</b> and <a href="/x">link</a>.',
+      '    <input type="text" />',
+      '    <p>Text</p>',
+      '  </div>',
+      '</template>',
+      '',
+      '<style>',
+      'p { color: red }',
+      '</style>',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(same).toBe(true);
+    expect(braceml.startsWith('<script setup>\nlet name = "x";\n</script>\n\n<template lang="braceml">\n')).toBe(true);
+    expect(braceml).toContain('onclick={go}');
+    expect(braceml).toContain('bind:value={name}');
+    expect(braceml).toContain('v-show="ok"');
+    expect(braceml).toContain("p 'Text'");
+    expect(braceml.endsWith('</template>\n\n<style>\np { color: red }\n</style>\n')).toBe(true);
+  });
+
+  it('converts v-if chains, v-for and template wrappers', () => {
+    const source = template(
+      [
+        '<p v-if="a">y</p>',
+        '<p v-else-if="b">z</p>',
+        '<template v-else><i>w</i><b>x</b></template>',
+        '<ul>',
+        '  <li v-for="(item, i) in items" :key="item.id">{{ i }}: {{ item }}</li>',
+        '  <template v-for="[id, label] in rows" :key="id"><dt>{{ id }}</dt><dd>{{ label }}</dd></template>',
+        '</ul>',
+        '<!-- note -->',
+      ].join('\n'),
+    );
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('each items as item, i (item.id)');
+    expect(same).toBe(true);
+  });
+
+  it('converts slots to snippets and @render', () => {
+    const source = template(
+      [
+        '<DataTable :rows="rows">',
+        '  <template #header><th>Name</th></template>',
+        '  <template #row="{ item, index }"><td>{{ index }}: {{ item.name }}</td></template>',
+        '  <template #default><p>Default</p></template>',
+        '</DataTable>',
+        '<footer><slot /><slot name="actions" v-bind="{ item, index }" /></footer>',
+      ].join('\n'),
+    );
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('snippet row(item, index)');
+    expect(braceml).toContain('@render actions(item, index)');
+    expect(same).toBe(true);
+  });
+
+  it('keeps text with quotes and backslashes', () => {
+    expect(roundTrip(template(`<p>It's "quoted" \\ and {{ 'a\\'b' }}</p>`)).same).toBe(true);
+  });
+
+  it('returns null without a template or when the file is already BraceML', () => {
+    expect(vueToBraceml('<script setup>let a = 1</script>\n')).toBeNull();
+    expect(vueToBraceml(`<template lang="braceml">\n  p 'x'\n</template>\n`)).toBeNull();
+    expect(vueToBraceml('<template lang="pug">\np x\n</template>\n')).toBeNull();
+  });
+
+  it('reports what it does not convert', () => {
+    expect(() => vueToBraceml(template('<pre>\n  keeps\n</pre>'))).toThrow('whitespace');
+    expect(() => vueToBraceml(template('<component :is="tag" />'))).toThrow(UnsupportedError);
+    expect(() => vueToBraceml(template('<p v-if="a" v-for="x in xs">x</p>'))).toThrow("'v-for' together with 'v-if'");
+    expect(() => vueToBraceml(template('<p v-else>x</p>'))).toThrow('must follow');
+    expect(() => vueToBraceml(template('<p>a { b</p>'))).toThrow('brace');
+    expect(() => vueToBraceml(template('<Card><template #x="props">a</template></Card>'))).toThrow('slot props');
+  });
+
+  it('is told apart by sameVueMarkup when the template differs', () => {
+    expect(sameVueMarkup(template('<p>a</p>'), template('<p>a</p>\n'))).toBe(true);
+    expect(sameVueMarkup(template('<p>a  b</p>'), template('<p>a b</p>'))).toBe(true);
+    expect(sameVueMarkup(template('<p>a</p>'), template('<p>b</p>'))).toBe(false);
+    expect(sameVueMarkup(template('<p class="a">x</p>'), template('<p class="b">x</p>'))).toBe(false);
+    expect(sameVueMarkup(template('<p v-if="a">x</p>'), template('<p v-if="b">x</p>'))).toBe(false);
+  });
+});
+
+describe('the fixtures as a corpus', () => {
+  it('converts each expected.vue, and what converts compiles back to the same template', () => {
+    const root = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+    const failures: string[] = [];
+    let converted = 0;
+    for (const name of readdirSync(root)) {
+      const file = join(root, name, 'expected.vue');
+      if (!existsSync(file) || existsSync(join(root, name, 'vue.no-compile'))) continue;
+      const source = template(readFileSync(file, 'utf8').trimEnd());
+      try {
+        const out = vueToBraceml(source);
+        if (out === null) continue;
+        converted++;
+        const back = transformVue(out, 'x.vue')!.code;
+        if (!sameVueMarkup(source, back)) failures.push(`${name}: differs`);
+      } catch (error) {
+        if (!(error instanceof UnsupportedError)) failures.push(`${name}: ${(error as Error).message.split('\n')[0]}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(converted).toBeGreaterThan(20);
+  });
+});

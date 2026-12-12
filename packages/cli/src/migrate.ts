@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelteFile } from '@braceml/svelte';
+import { transformVue } from '@braceml/vue/vite';
 import { findProjectRoot, projectKind } from './check.js';
 
 export interface MigrateOptions {
@@ -23,7 +24,7 @@ export interface MigrateResult {
 }
 
 /** tests and stories keep their JSX: their runners may not run the Vite plugin */
-const SOURCES = { svelte: /\.svelte$/, react: /(?<!\.(test|spec|stories))\.[jt]sx$/ };
+const SOURCES = { svelte: /\.svelte$/, vue: /\.vue$/, react: /(?<!\.(test|spec|stories))\.[jt]sx$/ };
 
 /** The files `braceml migrate` reads: absolute paths, sorted. */
 function sourceFiles(dir: string, files: RegExp): string[] {
@@ -47,22 +48,22 @@ function dirtyTree(root: string): boolean | null {
 }
 
 /**
- * Converts the Svelte or React templates under `dir` to BraceML, in place. A file is written only
+ * Converts the Svelte, Vue or React templates under `dir` to BraceML, in place. A file is written only
  * when the BraceML compiles back to the code it came from; any other file is left alone and listed.
  */
 export async function migrate(dir: string, options: MigrateOptions = {}): Promise<MigrateResult> {
   const log = options.log ?? (() => {});
   const root = findProjectRoot(dir);
   const kind = root && projectKind(root);
-  if (!root || (kind !== 'svelte' && kind !== 'react')) {
-    throw new Error(`No Svelte project (svelte.config.js, or a package.json that depends on svelte) or React project (a package.json that depends on react) found in '${dir}' or above it.`);
+  if (!root || (kind !== 'svelte' && kind !== 'vue' && kind !== 'react')) {
+    throw new Error(`No Svelte project (svelte.config.js, or a package.json that depends on svelte), Vue project (a package.json that depends on vue) or React project (a package.json that depends on react) found in '${dir}' or above it.`);
   }
   if (!options.dryRun && dirtyTree(root)) {
     throw new Error('The working tree has uncommitted changes. Commit or stash them first, so the migration is one change to review, or use --dry-run.');
   }
 
   const result: MigrateResult = { converted: [], left: [], skipped: 0, parts: 0, ands: 0 };
-  const convert = kind === 'svelte' ? await svelteConverter(result) : await reactConverter(result);
+  const convert = kind === 'svelte' ? await svelteConverter(result) : kind === 'vue' ? await vueConverter(result) : await reactConverter(result);
   for (const file of sourceFiles(dir, SOURCES[kind])) {
     const name = relative(root, file).replace(/\\/g, '/');
     const output = convert(readFileSync(file, 'utf8'), file, name);
@@ -102,6 +103,32 @@ async function svelteConverter(result: MigrateResult): Promise<Convert> {
           ? 'Text sits right against an element with no space, and BraceML would put a space there'
           : 'The BraceML does not compile back to the same markup',
       });
+    } catch (error) {
+      const message = (error as Error).message.split('\n')[0];
+      const at = error instanceof convert.UnsupportedError ? `:${lineOf(source, error.offset)}` : '';
+      result.left.push({ file: `${name}${at}`, reason: message });
+    }
+    return null;
+  };
+}
+
+async function vueConverter(result: MigrateResult): Promise<Convert> {
+  let convert: typeof import('@braceml/convert/vue');
+  try {
+    convert = await import('@braceml/convert/vue');
+  } catch {
+    throw new Error("braceml migrate needs 'vue' to be installed next to @braceml/cli, as it is in a Vue project.");
+  }
+  return (source, file, name) => {
+    try {
+      const output = convert.vueToBraceml(source);
+      if (output === null) {
+        result.skipped++;
+        return null;
+      }
+      const back = transformVue(output, file)?.code;
+      if (back !== undefined && convert.sameVueMarkup(source, back)) return output;
+      result.left.push({ file: name, reason: 'The BraceML does not compile back to the same template' });
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
       const at = error instanceof convert.UnsupportedError ? `:${lineOf(source, error.offset)}` : '';
@@ -155,6 +182,15 @@ export function setupSteps(root: string): string[] {
       `In ${config}: import { braceml } from '@braceml/react/vite' and add braceml() to plugins, before react()`,
       'npx braceml check --unused   (type-checks templates; turn off noUnusedLocals and no-unused-vars for them)',
       ...(translated ? ['Before extracting messages: npx braceml copy-jsx src, and extract from .braceml/extract. Extractors miss messages in templates and may delete translations'] : []),
+      'npx braceml agents   (so AI tools know the syntax)',
+    ];
+  }
+  if (projectKind(root) === 'vue') {
+    const config = find('vite.config.js', 'vite.config.mjs', 'vite.config.ts') ?? 'vite.config';
+    return [
+      'npm install -D @braceml/vue @braceml/cli',
+      `In ${config}: import { braceml } from '@braceml/vue/vite' and add braceml() to plugins, before vue()`,
+      'npx braceml check   (type-checks templates with vue-tsc)',
       'npx braceml agents   (so AI tools know the syntax)',
     ];
   }

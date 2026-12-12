@@ -319,8 +319,8 @@ The converter uses selectors, chains and short bodies where it can. Text mixed w
 tags stays one string, which keeps its spacing. Add `--class-attribute` for Tailwind.
 
 It reads plain HTML. Svelte or JSX syntax in the input stays as text, and an element that
-BraceML doesn't know needs the `allowUnknownTags` option to compile. To convert a Svelte
-project, use `braceml migrate`.
+BraceML doesn't know needs the `allowUnknownTags` option to compile. To convert a Svelte,
+Vue or React project, use `braceml migrate`.
 
 ### Migrating a Svelte project
 
@@ -342,7 +342,22 @@ It doesn't edit your configuration. When it has converted files it prints what t
 `braceml agents`.
 
 Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, a `<script>` between
-the markup, `each` without `as`, and Vue, Angular and React projects.
+the markup and `each` without `as`.
+
+### Migrating a Vue project
+
+`braceml migrate` also converts the `<template>` of every `.vue` file, in the same way, with
+Vue's own compiler (`vue/compiler-sfc`) to read it. `v-if`, `v-else-if` and `v-else` become `if`
+blocks and `v-for` becomes `each`, with its `:key` as the key. `<template #row="{ item }">` in a
+component becomes `snippet row(item)` and `<slot name="row" v-bind="{ item }" />` becomes
+`@render row(item)`. `@click="go"` becomes `onclick={go}`, `v-model="x"` becomes
+`bind:value={x}`, and other attributes (`v-show`, `@click.once`, `v-model:title`, `#slot`) stay as
+Vue writes them. It prints that you need `@braceml/vue/vite` in `vite.config`, before `vue()`.
+
+A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, `<component :is>`, a
+`v-for` on the same element as `v-if`, a slot with props that aren't `{ a, b }`, a literal `{` or `}`
+in text, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). A Vue `each … else` isn't
+produced, because the Vue target prints a long `v-if` for it.
 
 ### Previews
 

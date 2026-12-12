@@ -1,0 +1,374 @@
+import { formatTemplates } from '@braceml/core';
+import { parse } from 'vue/compiler-sfc';
+import { quoteText, UnsupportedError } from './shared.js';
+
+export { UnsupportedError };
+
+export interface VueConvertOptions {
+  indent?: string;
+  printWidth?: number;
+}
+
+type N = any;
+
+// node types and element kinds of @vue/compiler-core
+const ELEMENT = 1;
+const TEXT = 2;
+const COMMENT = 3;
+const INTERPOLATION = 5;
+const ATTRIBUTE = 6;
+const DIRECTIVE = 7;
+const COMPONENT = 1;
+const SLOT = 2;
+const TEMPLATE = 3;
+
+const MAX_ONE_LINE = 80;
+const PRESERVE = new Set(['pre', 'textarea']);
+const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
+
+/**
+ * Converts the `<template>` of a .vue file to a `<template lang="braceml">` block and leaves the
+ * `<script>` and `<style>` blocks as they are. Returns null when the file has no template or is
+ * already BraceML, and throws `UnsupportedError` for what it can't convert. The caller should
+ * compile the result back and compare it with `sameVueMarkup`.
+ */
+export function vueToBraceml(source: string, options: VueConvertOptions = {}): string | null {
+  if (/<template\b[^>]*\blang=["']braceml["']/.test(source)) return null;
+  const { descriptor } = parse(source);
+  const template = descriptor.template;
+  if (!template || template.lang || template.src || !template.ast) return null;
+  const nodes: N[] = template.ast.children;
+  if (nodes.length === 0) return null;
+
+  const lines = new Converter().nodes(nodes, true, true);
+  const start = template.loc.start.offset;
+  const end = template.loc.end.offset;
+  const body = lines.map((l) => (l ? `  ${l}` : l)).join('\n');
+  const file = `${source.slice(0, start - 1)} lang="braceml">\n${body}\n${source.slice(end)}`;
+  return formatTemplates(file, 'vue', { indent: options.indent, printWidth: options.printWidth });
+}
+
+const dir = (el: N, name: string): N | undefined => el.props.find((p: N) => p.type === DIRECTIVE && p.name === name);
+const isTemplate = (el: N) => el.type === ELEMENT && el.tagType === TEMPLATE;
+const isBlank = (n: N) => n.type === TEXT && !n.content.trim();
+
+class Converter {
+  /** the lines of elements that have no body, which a text on the same line would become the body of */
+  private readonly bodyless = new WeakSet<string[]>();
+
+  private fail(message: string, node: N): never {
+    throw new UnsupportedError(message, node.loc.start.offset);
+  }
+
+  /** an expression for a special tag or an attribute: one line, as BraceML needs */
+  private oneLine(expression: string, node: N): string {
+    if (!/[\r\n]/.test(expression)) return expression.trim();
+    if (/['"`]|\/\//.test(expression)) this.fail('An expression over several lines with a string or a comment is not supported', node);
+    return expression.replace(/\s+/g, ' ').trim();
+  }
+
+  nodes(list: N[], atStart: boolean, atEnd: boolean, preserve = false, inComponent = false): string[] {
+    return this.groups(list, atStart, atEnd, preserve, inComponent).flat();
+  }
+
+  /** The lines for each node in a list of siblings. `atStart` and `atEnd` say that the list begins or ends its parent. */
+  private groups(list: N[], atStart: boolean, atEnd: boolean, preserve: boolean, inComponent: boolean): string[][] {
+    const out: string[][] = [];
+    let run: { raw: string; parts: string[] } | null = null;
+    const flush = (end: boolean): void => {
+      if (!run) return;
+      const text = this.textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
+      if (text) out.push([text]);
+      run = null;
+    };
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i];
+      if (node.type === TEXT || node.type === INTERPOLATION) {
+        run ??= { raw: '', parts: [] };
+        if (node.type === TEXT) {
+          const raw = node.loc.source;
+          if (preserve && node.content.trim()) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', node);
+          if (/[{}]/.test(raw)) this.fail('A brace in text is not supported: BraceML reads it as an expression', node);
+          run.raw += node.content;
+          run.parts.push(raw.replace(/\\/g, '\\\\'));
+        } else {
+          run.raw += '{}';
+          run.parts.push(`{${this.oneLine(node.content.loc.source, node).replace(/\\/g, '\\\\')}}`);
+        }
+        continue;
+      }
+      flush(false);
+      if (node.type === ELEMENT && dir(node, 'if')) {
+        // the v-if, the v-else-if and the v-else that follow it
+        const branches = [node];
+        let end = i;
+        for (let k = i + 1; k < list.length; k++) {
+          if (isBlank(list[k])) continue;
+          const next = list[k];
+          if (next.type !== ELEMENT || !(dir(next, 'else-if') || dir(next, 'else'))) break;
+          branches.push(next);
+          end = k;
+          if (dir(next, 'else')) break;
+        }
+        i = end;
+        out.push(this.ifChain(branches));
+        continue;
+      }
+      out.push(this.node(node, inComponent));
+    }
+    flush(true);
+    return out;
+  }
+
+  /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
+  private textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string): string {
+    if (!raw.trim() && !raw.includes('{')) return /\n/.test(raw) || atStart || atEnd ? '' : quoteText(' ');
+    let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
+    if (atStart) body = body.trimStart();
+    if (atEnd) body = body.trimEnd();
+    return body ? quoteText(body) : '';
+  }
+
+  private node(node: N, inComponent: boolean): string[] {
+    if (node.type === COMMENT) {
+      if (node.content.includes('*/')) this.fail("A comment that contains '*/' is not supported", node);
+      return [`/*${node.content}*/`];
+    }
+    if (node.type !== ELEMENT) return this.fail('This node is not supported', node);
+    if (dir(node, 'else-if') || dir(node, 'else')) this.fail("'v-else' and 'v-else-if' must follow an element with 'v-if'", node);
+    const each = dir(node, 'for');
+    if (each) return this.eachBlock(node, each);
+    if (node.tagType === SLOT) return this.slotOutlet(node);
+    if (isTemplate(node)) {
+      const slot = dir(node, 'slot');
+      if (slot && inComponent) return this.snippet(node, slot);
+    }
+    return this.element(node, new Set());
+  }
+
+  private ifChain(branches: N[]): string[] {
+    const out: string[] = [];
+    branches.forEach((el, i) => {
+      if (dir(el, 'for')) this.fail("'v-for' together with 'v-if' on one element is not supported", el);
+      const d = dir(el, i === 0 ? 'if' : dir(el, 'else-if') ? 'else-if' : 'else');
+      const test = d.exp ? this.oneLine(d.exp.content, el) : '';
+      if (i === 0) out.push(`if ${test} {`);
+      else out.push(d.name === 'else' ? '} else {' : `} else if ${test} {`);
+      out.push(...this.branchBody(el, new Set([d])).map((l) => (l ? `  ${l}` : l)));
+    });
+    out.push('}');
+    return out;
+  }
+
+  /** the content of a `<template v-if>`, or the element that carries the directive */
+  private branchBody(el: N, skip: Set<N>): string[] {
+    if (!isTemplate(el)) return this.element(el, skip);
+    if (el.props.some((p: N) => !skip.has(p))) this.fail('A <template> with a directive and other attributes is not supported', el);
+    return this.nodes(el.children, true, true);
+  }
+
+  private eachBlock(el: N, d: N): string[] {
+    if (dir(el, 'if')) this.fail("'v-for' together with 'v-if' on one element is not supported", el);
+    const parsed = d.forParseResult;
+    if (!parsed?.value) this.fail('This v-for is not supported', el);
+    if (parsed.index) this.fail("A third alias in 'v-for' is not supported", el);
+    const skip = new Set<N>([d]);
+    const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key' && p.arg.isStatic && !p.modifiers.length);
+    if (key) skip.add(key);
+    let head = `each ${this.oneLine(parsed.source.content, el)} as ${this.oneLine(parsed.value.content, el)}`;
+    if (parsed.key) head += `, ${this.oneLine(parsed.key.content, el)}`;
+    if (key) head += ` (${this.oneLine(key.exp.content, el)})`;
+    return [`${head} {`, ...this.branchBody(el, skip).map((l) => (l ? `  ${l}` : l)), '}'];
+  }
+
+  /** `<template #row="{ item, index }">` in a component */
+  private snippet(el: N, slot: N): string[] {
+    if (el.props.length > 1) this.fail('A slot template with other attributes is not supported', el);
+    if (slot.arg && !slot.arg.isStatic) this.fail('A dynamic slot name is not supported', el);
+    const name = slot.arg ? (slot.arg.content === 'default' ? 'children' : slot.arg.content) : 'children';
+    if (!IDENTIFIER.test(name)) this.fail(`The slot name '${name}' can't be a snippet name`, el);
+    let params = '';
+    if (slot.exp) {
+      const match = /^\{\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*\}$/.exec(slot.exp.content.trim());
+      if (!match) this.fail('Only slot props of the form { a, b } are supported', el);
+      params = match[1].replace(/\s*,\s*/g, ', ');
+    }
+    return [`snippet ${name}(${params}) {`, ...this.nodes(el.children, true, true).map((l) => (l ? `  ${l}` : l)), '}'];
+  }
+
+  /** `<slot />` and `<slot name="x" v-bind="{ a, b }" />` */
+  private slotOutlet(el: N): string[] {
+    if (el.children.length) this.fail('A <slot> with fallback content is not supported', el);
+    let name = 'children';
+    let args = '';
+    for (const p of el.props) {
+      if (p.type === ATTRIBUTE && p.name === 'name' && p.value) name = p.value.content;
+      else if (p.type === DIRECTIVE && p.name === 'bind' && !p.arg && p.exp && /^\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*\}$/.test(p.exp.content.trim())) {
+        args = p.exp.content.trim().slice(1, -1).trim().replace(/\s*,\s*/g, ', ');
+      } else this.fail('This <slot> is not supported', el);
+    }
+    if (!IDENTIFIER.test(name)) this.fail(`The slot name '${name}' can't be a snippet name`, el);
+    return [`@render ${name}(${args})`];
+  }
+
+  private attribute(p: N, el: N): string {
+    if (p.type === ATTRIBUTE) return p.loc.source;
+    if (p.name === 'bind' && p.exp && !p.modifiers.length) {
+      if (!p.arg) return `{...${this.oneLine(p.exp.content, el)}}`;
+      if (p.arg.isStatic && /^[A-Za-z][\w-]*$/.test(p.arg.content)) return `${p.arg.content}={${this.oneLine(p.exp.content, el)}}`;
+    }
+    if (p.name === 'on' && p.exp && p.arg?.isStatic && !p.modifiers.length && /^[A-Za-z]+$/.test(p.arg.content)) {
+      return `on${p.arg.content}={${this.oneLine(p.exp.content, el)}}`;
+    }
+    if (p.name === 'model' && p.exp && !p.arg && !p.modifiers.length) return `bind:value={${this.oneLine(p.exp.content, el)}}`;
+    // Vue's own syntax passes through
+    return p.loc.source;
+  }
+
+  private element(el: N, skip: Set<N>): string[] {
+    if (el.tag === 'component') this.fail("'<component :is>' is not supported; use svelte:element this={…}", el);
+    if (el.tagType === TEMPLATE && !skip.size) this.fail('A <template> with no directive is not supported', el);
+    const props: N[] = el.props.filter((p: N) => !skip.has(p));
+    if (props.some((p) => p.type === DIRECTIVE && p.name === 'pre')) this.fail("'v-pre' is not supported", el);
+
+    // `class="a"` next to `:class="b"` is `.a class={b}`
+    let selector = '';
+    const staticClass = props.find((p) => p.type === ATTRIBUTE && p.name === 'class');
+    const boundClass = props.find((p) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'class' && p.arg.isStatic && !p.modifiers.length);
+    let rest = props;
+    if (staticClass && boundClass) {
+      const tokens = (staticClass.value?.content ?? '').split(/\s+/).filter(Boolean);
+      if (!tokens.length || !tokens.every((t: string) => /^[A-Za-z_-][\w-]*$/.test(t))) this.fail("A 'class' with a ':class' that has characters a selector can't hold is not supported", el);
+      selector = tokens.map((t: string) => `.${t}`).join('');
+      rest = props.filter((p) => p !== staticClass);
+    }
+    const attributes = rest.map((p) => this.attribute(p, el));
+    const seen = new Set<string>();
+    for (const a of attributes) {
+      const attributeName = /^[^=\s]*/.exec(a)![0];
+      if (seen.has(attributeName) && !attributeName.startsWith('{')) this.fail(`'${attributeName}' appears twice, which BraceML doesn't allow`, el);
+      seen.add(attributeName);
+    }
+    const name = el.tag + selector;
+
+    const grouped = attributes.some((a) => a.includes('\n'));
+    const head = grouped ? [`${name}(`, ...attributes.map((a) => `  ${a}`), ')'] : [[name, ...attributes].join(' ')];
+    const children: N[] = el.children;
+    const groups = this.groups(children, true, true, PRESERVE.has(el.tag), el.tagType === COMPONENT);
+    const lines = groups.flat();
+    const last = head.length - 1;
+    if (lines.length === 0) {
+      this.bodyless.add(head);
+      return head;
+    }
+
+    // one text: `p 'Hello'`
+    if (lines.length === 1 && /^['"`]/.test(lines[0])) return [...head.slice(0, last), `${head[last]} ${lines[0]}`];
+    // text next to elements stays on one line when it is short
+    const mixed = children.some((n) => n.type === TEXT || n.type === INTERPOLATION);
+    const oneLine = `${head[last]} { ${lines.join(' ')} }`;
+    if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && i < groups.length - 1)) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
+    return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
+  }
+}
+
+/** The templates of two .vue files with positions, quote styles and layout whitespace left out. */
+export function sameVueMarkup(a: string, b: string): boolean {
+  return JSON.stringify(normalizeVueMarkup(a)) === JSON.stringify(normalizeVueMarkup(b));
+}
+
+export function normalizeVueMarkup(source: string): unknown {
+  const template = parse(source).descriptor.template;
+  return fragment(template?.ast?.children ?? []);
+}
+
+const space = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+function prop(p: N): unknown {
+  if (p.type === ATTRIBUTE) return { attr: p.name, value: p.value?.content ?? '' };
+  const parsed = p.forParseResult;
+  return {
+    dir: p.name,
+    arg: p.arg ? { content: p.arg.content, isStatic: p.arg.isStatic } : null,
+    // a v-for is compared by its parts: the target writes parentheses the source may not have
+    exp: p.exp && !parsed ? space(p.exp.content) : null,
+    modifiers: p.modifiers.map((m: N) => m.content ?? m),
+    each: parsed ? [parsed.source, parsed.value, parsed.key, parsed.index].map((x: N) => (x ? space(x.content) : null)) : null,
+  };
+}
+
+/** attributes are compared in order of name, between spreads; the target prints `class` before `id` */
+function sortedProps(props: N[]): unknown[] {
+  const out: unknown[] = [];
+  let run: { sort: string; value: unknown }[] = [];
+  const flush = () => {
+    run.sort((x, y) => x.sort.localeCompare(y.sort));
+    out.push(...run.map((r) => r.value));
+    run = [];
+  };
+  for (const p of props) {
+    if (p.type === DIRECTIVE && p.name === 'bind' && !p.arg) {
+      flush();
+      out.push(prop(p));
+    } else {
+      const value = prop(p);
+      run.push({ sort: JSON.stringify(value), value });
+    }
+  }
+  flush();
+  return out;
+}
+
+function normalizeElement(el: N): unknown {
+  const conditional = ['if', 'else-if', 'else'].map((n) => dir(el, n)).find(Boolean);
+  const each = dir(el, 'for');
+  const rest = (skip: N[]) => el.props.filter((p: N) => !skip.includes(p));
+
+  // `<template v-if>` is its content, and any other element with the directive is that element without it
+  const wrap = (kind: string, d: N, inner: (skip: N[]) => unknown[]) => ({ [kind]: prop(d), body: inner([d]) });
+  const withoutDirectives = (skip: N[]): unknown[] =>
+    isTemplate(el) && el.props.every((p: N) => skip.includes(p)) ? fragment(el.children) : [normalizeElement({ ...el, props: rest(skip) })];
+
+  if (conditional) {
+    if (each) return wrap('if', conditional, (skip) => [normalizeElementWith(el, skip, each)]);
+    return wrap('if', conditional, withoutDirectives);
+  }
+  if (each) return normalizeElementWith(el, [], each);
+  if (el.tagType === SLOT) return { slot: sortedProps(el.props), children: fragment(el.children) };
+  return { tag: el.tag, props: sortedProps(el.props), children: fragment(el.children) };
+}
+
+/** an element with `v-for`, and its `:key` as part of the loop */
+function normalizeElementWith(el: N, skip: N[], each: N): unknown {
+  const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key');
+  const drop = [...skip, each, ...(key ? [key] : [])];
+  const body =
+    isTemplate(el) && el.props.every((p: N) => drop.includes(p))
+      ? fragment(el.children)
+      : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) })];
+  return { for: prop(each), key: key?.exp ? space(key.exp.content) : null, body };
+}
+
+/** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
+function fragment(nodes: N[]): unknown[] {
+  const out: N[] = [];
+  for (const n of nodes) {
+    if (n.type === TEXT || n.type === INTERPOLATION) {
+      const part = n.type === TEXT ? { text: n.content.replace(/\s+/g, ' ') } : { text: `{{${space(n.content.content)}}}` };
+      const previous = out[out.length - 1];
+      if (previous?.text !== undefined && previous.trimmable) previous.text += part.text;
+      else out.push({ ...part, trimmable: true });
+      continue;
+    }
+    if (n.type === COMMENT) out.push({ comment: space(n.content) });
+    else if (n.type === ELEMENT) out.push(normalizeElement(n));
+  }
+  const edge = (i: number, trim: 'trimStart' | 'trimEnd') => {
+    if (out[i]?.trimmable) out[i].text = out[i].text[trim]();
+  };
+  edge(0, 'trimStart');
+  edge(out.length - 1, 'trimEnd');
+  return out
+    .filter((n) => !(n.trimmable && !n.text.trim()))
+    .map((n) => (n.trimmable ? { text: n.text } : n));
+}

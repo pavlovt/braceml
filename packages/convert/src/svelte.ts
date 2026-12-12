@@ -1,16 +1,8 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
+import { quoteText, UnsupportedError } from './shared.js';
 
-/** A Svelte construct that has no BraceML form, or that this converter doesn't read yet. */
-export class UnsupportedError extends Error {
-  constructor(
-    message: string,
-    readonly offset: number,
-  ) {
-    super(message);
-    this.name = 'UnsupportedError';
-  }
-}
+export { UnsupportedError };
 
 export interface SvelteConvertOptions {
   indent?: string;
@@ -304,12 +296,6 @@ class Converter {
     if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && i < groups.length - 1)) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
     return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
   }
-}
-
-function quoteText(body: string): string {
-  if (!body.includes("'")) return `'${body}'`;
-  if (!body.includes('"')) return `"${body}"`;
-  return `'${body.replace(/'/g, "\\'")}'`;
 }
 
 /** The markup of two .svelte files with positions, quote styles and layout whitespace left out. */

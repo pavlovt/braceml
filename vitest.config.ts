@@ -9,6 +9,7 @@ export default defineConfig({
       '@braceml/core/node': fileURLToPath(new URL('./packages/core/src/node.ts', import.meta.url)),
       '@braceml/core': pkg('core'),
       '@braceml/convert/svelte': fileURLToPath(new URL('./packages/convert/src/svelte.ts', import.meta.url)),
+      '@braceml/convert/vue': fileURLToPath(new URL('./packages/convert/src/vue.ts', import.meta.url)),
       '@braceml/convert/react': fileURLToPath(new URL('./packages/convert/src/react.ts', import.meta.url)),
       '@braceml/convert': pkg('convert'),
       '@braceml/markdown': pkg('markdown'),
