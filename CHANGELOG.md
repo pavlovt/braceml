@@ -17,10 +17,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - convert, cli: `braceml migrate` converts Angular projects, with `@braceml/convert/angular` (`angularToBraceml`
   and `sameAngularMarkup`; `@angular/compiler` is an optional peer dependency). Each `x.component.html` becomes an
-  `x.component.braceml` next to it, when the BraceML compiles back to the same template.
+  `x.component.braceml` next to it, when the BraceML compiles back to the same template. ([fa73121])
 - convert, cli: `braceml migrate` converts Vue projects, with `@braceml/convert/vue` (`vueToBraceml` and
   `sameVueMarkup`; `vue` is an optional peer dependency). A `.vue` file is written only when the BraceML compiles
-  back to the same template.
+  back to the same template. ([f15875b])
 
 - convert: `braceml migrate` converts a tree with an `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore`
   comment. A linter or a formatter doesn't read a template. The comment stays as a `//` line where the template has
@@ -704,3 +704,5 @@ The first version. It was not published to npm.
 [bd7249b]: https://github.com/pavlovt/braceml/commit/bd7249b
 [c6402b3]: https://github.com/pavlovt/braceml/commit/c6402b3
 [2ebb350]: https://github.com/pavlovt/braceml/commit/2ebb350
+[f15875b]: https://github.com/pavlovt/braceml/commit/f15875b
+[fa73121]: https://github.com/pavlovt/braceml/commit/fa73121

@@ -277,7 +277,7 @@ smaller change. Skipping the quotes is friendlier, but it changes how existing t
 listed dotted names as supported. Now an upper-case tag followed by `.Upper` is a member
 component (spec 2.1 Selector), and a class on a component can't start upper-case.
 
-## 6. Migrating a project: `braceml migrate`. Svelte and React are done
+## 6. Migrating a project: `braceml migrate`. Done
 
 `braceml convert page.html` converts one plain HTML file and prints it. Svelte, Vue,
 Angular and JSX syntax in it stays as text, so nobody can move an existing app to BraceML
@@ -323,7 +323,14 @@ become `if`, `xs.map((x) => <li key={x.id}/>)` becomes `each xs as x (x.id)`, an
 else (a `.map` with a block body, JSX stored in variables) keeps that subtree as JSX.
 
 In React, a tree that holds something else stays JSX as a whole, because a template can't hold
-JSX as a child. Vue and Angular are not converted yet.
+JSX as a child.
+
+Vue and Angular are done too, in `@braceml/convert/vue` and `@braceml/convert/angular`, with the same
+round trip. Vue reads `.vue` templates with `vue/compiler-sfc`. A Vue `each … else` is not produced, since the
+Vue target prints a long `v-if` for it, so the round trip would reject it. Angular writes
+`x.component.braceml` next to `x.component.html` and leaves the `.html` for `braceml build` to rewrite; only
+`*.component.html` is read, as `build` only compiles `*.component.braceml`. Neither has been tried on a real
+app yet; the corpus of fixtures is the test.
 
 Order: Svelte first (one parser, the main target), then Vue and Angular, then React.
 `htmlToBraceml` stays the html path; the framework converters go in `@braceml/convert`
@@ -1083,6 +1090,9 @@ the trial migrations in 24.5 show that it is needed.
 
 ### 24.5 Trial migrations
 
+Not done: each app takes hours of building and diffing, and every bug it finds is a fix of its own, so
+they are best done one at a time. Immich's end-to-end tests also need a Docker stack.
+
 Three open-source SvelteKit apps, migrated to BraceML in a private fork to find bugs. Every bug
 found becomes a fixture in `spec/fixtures/`. Each one is migrated on SvelteKit 2, then upgraded
 to SvelteKit 3, the order real users will follow. This needs section 6 for Svelte first:
@@ -1104,8 +1114,8 @@ whitespace aside.
 Two large React apps to build and test the React part of section 6 on, each migrated in a
 private fork. Both apps use Vite, which the React
 plugin needs. The versions and file counts are as of December 2026; the counts are `.tsx`
-files without tests and stories. The converter is built and both apps were tried (25.4); two things
-they need are not in BraceML yet.
+files without tests and stories. The converter is built and both apps were tried (25.4); what they
+needed is in 25.1 and the fixes of 25.4.
 
 ### 25.1 Before the converter. Done
 
