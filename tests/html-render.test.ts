@@ -111,6 +111,11 @@ describe('html render functions', () => {
     );
   });
 
+  it('reads the types in a snippet signature, as a .svelte or .tsx component has them', () => {
+    const source = `snippet cell(text: string | undefined) {\n  td '{text}'\n}\nsnippet pair<T>({ a, b }: { a: T; b?: number }, n?: number = 2, ...rest: T[]) {\n  td '{a}{b}{n}'\n}\ntable > tr {\n  @render cell('x')\n  @render pair({ a: 1, b: 2 })\n}`;
+    expect(render(source, {})).toBe('<table>\n  <tr>\n    <td>x</td>\n    <td>122</td>\n  </tr>\n</table>\n');
+  });
+
   it('adds no whitespace inside pre', () => {
     expect(render("div > pre > code '''\n  a {x}\n    b\n  '''", { x: '<' })).toBe(
       '<div>\n  <pre><code>a &lt;\n  b</code></pre>\n</div>\n',

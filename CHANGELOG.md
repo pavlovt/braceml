@@ -84,6 +84,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html, cli: `braceml preview` of a .svelte, .vue or .tsx component whose snippets have types, such as
+  `snippet cell(text: string | undefined)`, showed "Invalid JavaScript". The html target now reads the types in
+  a snippet's parameters and generics and leaves them out. A preview that fails because the template reads props it
+  has no sample for now says to add `@preview` or a `.preview.json` file.
 - react: a branch of `if` that is only `'{x}'` compiles to `x`, not to a fragment around it. A component that
   reads its child, such as Radix's `asChild`, got the fragment, and `braceml migrate` of `a ?? <b />` had made it so. ([a74dbe7])
 - core: the formatter indents a template that follows another on its line, as in `a ? braceml`…` : braceml`…``. ([e72e28c])

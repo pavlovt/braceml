@@ -100,6 +100,14 @@ describe('braceml preview', () => {
     expect(await page()).toMatch(/A\.braceml: @preview: nope is not defined/);
   });
 
+  it('says to add sample data when the template reads props the preview does not have', async () => {
+    const dir = project({ 'A.braceml': "if !rows.length {\n  p 'none'\n}\n" });
+    preview = await startPreview({ file: join(dir, 'A.braceml') });
+    expect(await page()).toMatch(/Cannot read properties of undefined[\s\S]*@preview \{ items: \[\] \}[\s\S]*A\.preview\.json/);
+    writeFileSync(join(dir, 'A.preview.json'), JSON.stringify({ rows: [] }));
+    await until('<p>none</p>');
+  });
+
   it('shows an error in the page and recovers', async () => {
     const dir = project({ 'A.braceml': 'div {\n' });
     preview = await startPreview({ file: join(dir, 'A.braceml') });

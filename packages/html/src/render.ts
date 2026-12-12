@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, mixedContent, parse, parseProps, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, parse, parseProps, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -582,8 +582,9 @@ class RenderCompiler {
         this.expr(node.expression, node.loc.start);
         return this.block('{', () => this.printNodes(node.children, depth));
       case 'Snippet':
-        this.check(`function ${node.signature} {}`, node.loc.start, `'snippet ${node.signature}'`);
-        return this.block(`${this.async ? 'async ' : ''}function ${node.signature} {`, () => {
+        const signature = jsSignature(node.signature);
+        this.check(`function ${signature} {}`, node.loc.start, `'snippet ${node.signature}'`);
+        return this.block(`${this.async ? 'async ' : ''}function ${signature} {`, () => {
           this.emit("let $$out = '';");
           this.printNodes(node.children, 0);
           this.emit('return $$out;');
@@ -780,7 +781,7 @@ class RenderCompiler {
       if ('name' in a && !a.name.includes(':') && !(this.opts.preview && previewAttribute(a) === null)) check(a.name, a.loc.start);
     }
     for (const child of el.children ?? []) {
-      if (child.type === 'Snippet') check(child.signature.slice(0, child.signature.indexOf('(')).trim(), child.loc.start);
+      if (child.type === 'Snippet') check(splitSnippetSignature(child.signature).name, child.loc.start);
     }
   }
 
@@ -819,7 +820,7 @@ class RenderCompiler {
 
     this.block('{', () => {
       for (const s of snippets) this.printNode(s, 0);
-      const names = snippets.map((s) => (s.type === 'Snippet' ? s.signature.slice(0, s.signature.indexOf('(')).trim() : ''));
+      const names = snippets.map((s) => (s.type === 'Snippet' ? splitSnippetSignature(s.signature).name : ''));
       this.emit(`const ${propsName} = { ${[...props, ...names].join(', ')} };`);
       if (body.length) {
         this.block(`${propsName}.children = ${this.async ? 'async ' : ''}() => {`, () => {
@@ -834,4 +835,34 @@ class RenderCompiler {
       this.renderAt(depth, `$$render(${call}, ${name})`);
     });
   }
+}
+
+/**
+ * A snippet signature as JavaScript: `row<T>(item: T, i?: number = 0)` is `row(item, i = 0)`. The
+ * markup of a .svelte, .vue or .tsx component is previewed with the html target, and its snippets
+ * may carry types.
+ */
+function jsSignature(signature: string): string {
+  const { name, params } = splitSnippetSignature(signature);
+  return `${name}(${splitList(params).map(withoutType).join(', ')})`;
+}
+
+/** `{ a, b }: Props` is `{ a, b }`, `x?: number = 1` is `x = 1` */
+function withoutType(param: string): string {
+  let depth = 0;
+  let colon = -1;
+  let equals = -1;
+  for (let i = 0; i < param.length; i++) {
+    const c = param[i];
+    if (c === '"' || c === "'" || c === '`') {
+      for (i++; i < param.length && param[i] !== c; i += param[i] === '\\' ? 2 : 1);
+    } else if ('([{<'.includes(c) && !(c === '<' && colon === -1)) depth++;
+    else if (')]}>'.includes(c) && !(c === '>' && param[i - 1] === '=') && depth > 0) depth--;
+    else if (depth === 0 && c === ':' && colon === -1) colon = i;
+    else if (depth === 0 && c === '=' && param[i + 1] !== '>' && param[i + 1] !== '=' && colon !== -1 && equals === -1) equals = i;
+    else if (depth === 0 && c === '=' && colon === -1 && equals === -1 && param[i + 1] !== '>') break;
+  }
+  if (colon === -1) return param;
+  const pattern = param.slice(0, colon).trim().replace(/\?$/, '');
+  return equals === -1 ? pattern : `${pattern} ${param.slice(equals).trim()}`;
 }

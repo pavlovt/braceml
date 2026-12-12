@@ -84,6 +84,7 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
 
   let body: string;
   let style = '';
+  let hasData = false;
   try {
     if (css) style = `<style>\n${read(css)}\n</style>\n`;
     const kind = fileKind(file);
@@ -95,6 +96,7 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
     // without a data file, each template renders its own `@preview` entries
     let data: unknown;
     if (options.data || existsSync(dataFile) || options.read?.(dataFile) !== undefined) {
+      hasData = true;
       try {
         data = JSON.parse(read(dataFile));
       } catch (err) {
@@ -128,12 +130,17 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
     } else {
       for (const { render, preview } of templates) {
         const own = samples(preview, file);
+        hasData ||= own.length > 0;
         for (const entry of own.length ? own : [{}]) rendered.push(await render(entry));
       }
     }
     body = rendered.join('<hr>\n');
   } catch (err) {
-    body = `<pre style="white-space: pre-wrap; color: #b00020">${escapeHtml((err as Error).message)}</pre>\n`;
+    // a template that reads its props fails when the preview has none to give it
+    const hint = err instanceof TypeError && !hasData
+      ? `\n\nThe template reads data the preview doesn't have. Give it sample props: add a line such as @preview { items: [] } to the template, or a ${parsePath(file).name}.preview.json next to it.`
+      : '';
+    body = `<pre style="white-space: pre-wrap; color: #b00020">${escapeHtml((err as Error).message + hint)}</pre>\n`;
   }
 
   // a template that is a whole page keeps its own <head>
