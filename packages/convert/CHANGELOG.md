@@ -1,5 +1,42 @@
 # @braceml/convert
 
+## 0.8.0
+
+### Minor Changes
+
+- fa73121: `braceml migrate` converts Angular projects, with `@braceml/convert/angular`.
+- e72e28c: `braceml migrate` converts the JSX inside a tree that stays JSX, and the formatter indents a second template on a line.
+- f15875b: `braceml migrate` converts Vue projects, with `@braceml/convert/vue`.
+- efe99d6: `braceml migrate` converts React projects, with `@braceml/convert/react`. The React Vite plugin now keeps
+  directives such as `'use client'` first.
+
+### Patch Changes
+
+- c6402b3: `each` compiles to `[...(xs ?? [])].map(…)` in React, not `Array.from(xs ?? [], …)`. It still loops over every iterable, and TypeScript types the items of a union of arrays or an `any`, so `braceml check` no longer reports `unknown` for them. An array-like that isn't iterable has to be written `each { length: n }` or `each Array.from(x)`. `braceml migrate` reads the new form as the `.map` it came from.
+- 7e6130a: `braceml migrate` leaves a tree with type arguments on a tag, `<List<T>>`, as JSX instead of dropping them.
+- 031341a: `braceml migrate` keeps comments between attributes and above a branch as `//` lines.
+- d0525b5: `braceml migrate` converts trees with `@ts-expect-error` or `@ts-ignore` inside an attribute value or a spread.
+- ad27803: `braceml migrate` converts `??` and `||` with JSX after a name, and `Array.from` over JSX.
+- 2ebb350: `braceml migrate` converts a tree with an `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore` comment. A linter or a formatter doesn't read a template. The comment stays as a `//` line where the template has a place for it, and is dropped where it has none. `@ts-expect-error` and `@ts-ignore` keep a tree as JSX as before, since they change the type check.
+- ec7e144: `braceml migrate` converts render props, as `snippet children`, and `.map` callbacks with `const` lines.
+- e34fbba: `braceml migrate` writes template literals in attributes as quoted values, removes an unused `Fragment` import and
+  says what keeps each expression as JSX.
+- bd7249b: `braceml migrate` converts a `.map` over a list written with `as` or `satisfies`.
+- 50583d9: Each text is one child of its element, so react-i18next's `Trans` numbers the children as written. `braceml
+migrate` keeps the children of an element as they were.
+- faaba9f: Every entry loads with `require`.
+- b15e633: Type arguments on a component, `List<User> items={users}`, for the react target in `.tsx` files. `braceml migrate`
+  writes them for `<List<User>>`.
+- Updated dependencies [e0f17f2]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [e72e28c]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [faaba9f]
+- Updated dependencies [b15e633]
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

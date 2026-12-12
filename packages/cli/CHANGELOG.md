@@ -1,5 +1,69 @@
 # @braceml/cli
 
+## 0.8.0
+
+### Minor Changes
+
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- fa73121: `braceml migrate` converts Angular projects, with `@braceml/convert/angular`.
+- e72e28c: `braceml migrate` converts the JSX inside a tree that stays JSX, and the formatter indents a second template on a line.
+- f15875b: `braceml migrate` converts Vue projects, with `@braceml/convert/vue`.
+- 71fa8d0: `@preview { … }`: sample data in a template, which `braceml preview` renders when there is no data file.
+- 43fa2ab: `braceml preview` makes up sample data for the names a template reads that no data gives, from what the template does with them, and `--write-data` writes it to `Name.preview.json` to edit. Names still missing are placeholders that behave like data.
+- 875ad11: `braceml check` works in React projects, with `--unused` for unused names, and `braceml copy-jsx` writes compiled
+  copies of a folder for tools that can't read templates, such as message extractors.
+- efe99d6: `braceml migrate` converts React projects, with `@braceml/convert/react`. The React Vite plugin now keeps
+  directives such as `'use client'` first.
+
+### Patch Changes
+
+- 441b7f9: `braceml check` resolves a path into `node_modules` written against `baseUrl` or in `paths`.
+- 6a02962: `braceml check` follows a relative import that leaves the project.
+- 7e6130a: `braceml check` works in a package of a monorepo, whose `tsconfig.json` points outside the package.
+- 494ce08: `braceml preview` reads the types in a snippet's parameters, and says to add sample data when a template reads props the preview doesn't have.
+- Updated dependencies [01f5ce1]
+- Updated dependencies [c6402b3]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [7e6130a]
+- Updated dependencies [fa73121]
+- Updated dependencies [031341a]
+- Updated dependencies [d0525b5]
+- Updated dependencies [ad27803]
+- Updated dependencies [2ebb350]
+- Updated dependencies [e72e28c]
+- Updated dependencies [ec7e144]
+- Updated dependencies [e34fbba]
+- Updated dependencies [bd7249b]
+- Updated dependencies [f15875b]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [43fa2ab]
+- Updated dependencies [494ce08]
+- Updated dependencies [a74dbe7]
+- Updated dependencies [875ad11]
+- Updated dependencies [50583d9]
+- Updated dependencies [faaba9f]
+- Updated dependencies [efe99d6]
+- Updated dependencies [d2df508]
+- Updated dependencies [6e5809d]
+- Updated dependencies [faaba9f]
+- Updated dependencies [73e2452]
+- Updated dependencies [8c077f9]
+- Updated dependencies [b15e633]
+  - @braceml/astro@0.8.0
+  - @braceml/react@0.8.0
+  - @braceml/convert@0.8.0
+  - @braceml/core@0.8.0
+  - @braceml/html@0.8.0
+  - @braceml/svelte@0.8.0
+  - @braceml/vue@0.8.0
+  - @braceml/angular@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

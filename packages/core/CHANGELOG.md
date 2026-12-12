@@ -1,5 +1,25 @@
 # @braceml/core
 
+## 0.8.0
+
+### Minor Changes
+
+- e0f17f2: Filters: `x -> f` in a template is the call `f(x)`, and `x -> f(a)` is `f(x, a)`.
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- 71fa8d0: `@preview { … }`: sample data in a template, which `braceml preview` renders when there is no data file.
+- b15e633: Type arguments on a component, `List<User> items={users}`, for the react target in `.tsx` files. `braceml migrate`
+  writes them for `<List<User>>`.
+
+### Patch Changes
+
+- 170d364: The formatter leaves each `//` comment of a `tag(` … `)` group where it was.
+- a931da5: The packages' homepage is the BraceML site, `https://pavlovt.github.io/braceml/`.
+- e72e28c: `braceml migrate` converts the JSX inside a tree that stays JSX, and the formatter indents a second template on a line.
+- faaba9f: Every entry loads with `require`.
+
 ## 0.7.0
 
 ### Minor Changes
