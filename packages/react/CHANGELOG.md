@@ -1,5 +1,42 @@
 # @braceml/react
 
+## 0.8.0
+
+### Minor Changes
+
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- faaba9f: `@braceml/react/jest` compiles templates for Jest. `` braceml`…` `` is typed as a JSX element.
+- 6e5809d: A `suspense` option: `await` compiles to React 19's `<Suspense>` and `use()`, with `@braceml/react/use`.
+- b15e633: Type arguments on a component, `List<User> items={users}`, for the react target in `.tsx` files. `braceml migrate`
+  writes them for `<List<User>>`.
+
+### Patch Changes
+
+- 01f5ce1: astro: nothing is added inside `pre` and `textarea`, so code blocks no longer show extra indentation and line breaks.
+- c6402b3: `each` compiles to `[...(xs ?? [])].map(…)` in React, not `Array.from(xs ?? [], …)`. It still loops over every iterable, and TypeScript types the items of a union of arrays or an `any`, so `braceml check` no longer reports `unknown` for them. An array-like that isn't iterable has to be written `each { length: n }` or `each Array.from(x)`. `braceml migrate` reads the new form as the `.map` it came from.
+- a74dbe7: A branch of `if` that is only `'{x}'` compiles to `x`, not to a fragment around it.
+- 875ad11: `braceml check` works in React projects, with `--unused` for unused names, and `braceml copy-jsx` writes compiled
+  copies of a folder for tools that can't read templates, such as message extractors.
+- 50583d9: Each text is one child of its element, so react-i18next's `Trans` numbers the children as written. `braceml
+migrate` keeps the children of an element as they were.
+- efe99d6: `braceml migrate` converts React projects, with `@braceml/convert/react`. The React Vite plugin now keeps
+  directives such as `'use client'` first.
+- d2df508: The package resolves with `require` too, which Vite uses for the config of a package without
+  `"type": "module"`.
+- 73e2452: A `class` or `style` written after a spread stays after it, so it overrides the spread's own.
+- Updated dependencies [e0f17f2]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [e72e28c]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [faaba9f]
+- Updated dependencies [b15e633]
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

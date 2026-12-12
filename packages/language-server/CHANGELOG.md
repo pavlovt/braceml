@@ -1,5 +1,37 @@
 # @braceml/language-server
 
+## 0.8.0
+
+### Minor Changes
+
+- 71fa8d0: `@preview { … }`: sample data in a template, which `braceml preview` renders when there is no data file.
+
+### Patch Changes
+
+- faaba9f: Every entry loads with `require`.
+- Updated dependencies [01f5ce1]
+- Updated dependencies [c6402b3]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [e72e28c]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [a74dbe7]
+- Updated dependencies [875ad11]
+- Updated dependencies [50583d9]
+- Updated dependencies [faaba9f]
+- Updated dependencies [efe99d6]
+- Updated dependencies [d2df508]
+- Updated dependencies [6e5809d]
+- Updated dependencies [faaba9f]
+- Updated dependencies [73e2452]
+- Updated dependencies [b15e633]
+  - @braceml/astro@0.8.0
+  - @braceml/react@0.8.0
+  - @braceml/core@0.8.0
+  - @braceml/vue@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

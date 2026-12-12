@@ -1,5 +1,21 @@
 # @braceml/prettier-plugin
 
+## 0.8.0
+
+### Patch Changes
+
+- 170d364: The formatter leaves each `//` comment of a `tag(` … `)` group where it was.
+- faaba9f: Every entry loads with `require`.
+- Updated dependencies [e0f17f2]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [e72e28c]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [faaba9f]
+- Updated dependencies [b15e633]
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

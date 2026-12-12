@@ -1,5 +1,40 @@
 # @braceml/astro
 
+## 0.8.0
+
+### Minor Changes
+
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+
+### Patch Changes
+
+- 01f5ce1: astro: nothing is added inside `pre` and `textarea`, so code blocks no longer show extra indentation and line breaks.
+- faaba9f: Every entry loads with `require`.
+- 73e2452: A `class` or `style` written after a spread stays after it, so it overrides the spread's own.
+- Updated dependencies [01f5ce1]
+- Updated dependencies [c6402b3]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [e72e28c]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [a74dbe7]
+- Updated dependencies [875ad11]
+- Updated dependencies [50583d9]
+- Updated dependencies [faaba9f]
+- Updated dependencies [efe99d6]
+- Updated dependencies [d2df508]
+- Updated dependencies [6e5809d]
+- Updated dependencies [faaba9f]
+- Updated dependencies [73e2452]
+- Updated dependencies [b15e633]
+  - @braceml/react@0.8.0
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
