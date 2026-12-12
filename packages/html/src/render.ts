@@ -10,6 +10,8 @@ import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, 
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (code: string) => unknown;
 
+const GET_HELPER = 'function $$get(scope, name) { return name in scope ? scope[name] : $$g[name]; }';
+
 /** Inlined into every compiled template, so the output needs no runtime. */
 const HELPERS = `const $$escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 function $$str(v) { return v == null ? '' : String(v); }
@@ -29,7 +31,7 @@ function $$style(parts) {
   return parts.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v]) => (k === null ? v : k + ': ' + v)).join('; ');
 }
 const $$g = globalThis;
-function $$get(scope, name) { return name in scope ? scope[name] : $$g[name]; }
+${GET_HELPER}
 function $$attrs(list) {
   // [name, printed] or [props]; a later attribute replaces an earlier one, as in Svelte
   const out = new Map();
@@ -296,6 +298,37 @@ interface Unit {
 }
 
 /**
+ * For a preview: a name the data and the globals don't have is a placeholder that looks like data
+ * when it is used as any: it prints its own name, has three items, and gives placeholders for
+ * what is read from it, so a template without sample data still shows its page.
+ */
+const PLACEHOLDER_HELPER = `const $$arrayMethods = new Set(['map', 'filter', 'find', 'findIndex', 'some', 'every', 'forEach', 'reduce', 'flatMap', 'join', 'sort', 'slice', 'includes', 'indexOf', 'concat', 'at', 'entries', 'keys', 'values']);
+const $$stringMethods = new Set(['toLowerCase', 'toUpperCase', 'trim', 'startsWith', 'endsWith', 'split', 'replace', 'replaceAll', 'padStart', 'padEnd', 'charAt', 'localeCompare', 'normalize']);
+function $$ph(label, depth = 0) {
+  // nested sample data stops after three levels: a template that uses itself would not end
+  const items = () => (depth < 3 ? [1, 2, 3].map((n) => $$ph(label + ' ' + n, depth + 1)) : []);
+  return new Proxy(() => {}, {
+    get(_, key) {
+      if (key === '$$ph') return true;
+      if (key === Symbol.toPrimitive) return (hint) => (hint === 'number' ? 3 : label);
+      if (key === Symbol.iterator) return () => items()[Symbol.iterator]();
+      if (typeof key === 'symbol' || key === 'then' || key === 'toJSON' || key === 'constructor') return undefined;
+      if (key === 'toString' || key === 'valueOf') return () => label;
+      if (key === 'length') return items().length;
+      if (key === 'toFixed' || key === 'toLocaleString') return (...a) => Number(3)[key](...a);
+      if ($$arrayMethods.has(key)) return (...a) => items()[key](...a);
+      if ($$stringMethods.has(key)) return (...a) => label[key](...a);
+      if (/^\\d+$/.test(key)) return $$ph(label + ' ' + (Number(key) + 1), depth + 1);
+      return $$ph(label + '.' + key, depth + 1);
+    },
+    apply: () => $$ph(label + '()', depth + 1),
+    has: () => true,
+    ownKeys: () => [],
+  });
+}
+function $$get(scope, name) { return name in scope ? scope[name] : name in $$g ? $$g[name] : $$ph(name); }`;
+
+/**
  * Returns `function render($$data) { … }` plus the helpers it uses, as JavaScript source.
  * Components found by `resolveComponent` are compiled into the same source as functions of
  * their own. If any of these templates uses `await`, all of them are async.
@@ -337,8 +370,9 @@ export function compileRender(ast: Template, options: RenderCompileOptions): str
     new RenderCompiler({ ...options, source: u.source, filename: u.filename }, async, u.components).compile(u.ast, u.fn),
   );
   // a `with` is a syntax error in strict mode
-  if (options.strict) return [HELPERS, STRICT_HELPER, ...functions, 'const render = $$page;'].join('\n');
-  return ["'use strict';", HELPERS, ...functions].join('\n');
+  const helpers = options.preview ? HELPERS.replace(GET_HELPER, () => PLACEHOLDER_HELPER) : HELPERS;
+  if (options.strict) return [helpers, STRICT_HELPER, ...functions, 'const render = $$page;'].join('\n');
+  return ["'use strict';", helpers, ...functions].join('\n');
 }
 
 class RenderCompiler {
@@ -504,7 +538,7 @@ class RenderCompiler {
             const render = () => this.renderAt(depth, `$$render(${value}, ${JSON.stringify(node.expression)})`);
             const callee = /^\s*([\p{ID_Start}_$][\p{ID_Continue}$]*)\s*(\?\.)?\s*\(/u.exec(node.expression);
             // a preview has no caller to pass the snippets in
-            if (this.opts.preview && callee) return this.block(`if (typeof ${callee[1]} === 'function') {`, render);
+            if (this.opts.preview && callee) return this.block(`if (typeof ${callee[1]} === 'function' && !${callee[1]}.$$ph) {`, render);
             return render();
           }
           case 'html':

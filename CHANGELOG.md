@@ -15,6 +15,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli, html, vscode: `braceml preview` makes up sample data for the names a template reads that no data gives.
+  It reads the template (each loops, property chains, comparisons, attributes, methods and the constants of the
+  script) and gives each name a value that looks real, such as a list of three people for `each users as user`.
+  Names still missing print as placeholders that behave like data (three items, any property), so a page with no
+  data at all shows. A note in the page lists what was made up. `braceml preview X --write-data` and
+  **BraceML: Edit Preview Data** write it to `X.preview.json` to edit; what the file or `@preview` gives is kept.
 - convert, cli: `braceml migrate` converts Angular projects, with `@braceml/convert/angular` (`angularToBraceml`
   and `sameAngularMarkup`; `@angular/compiler` is an optional peer dependency). Each `x.component.html` becomes an
   `x.component.braceml` next to it, when the BraceML compiles back to the same template. ([fa73121])

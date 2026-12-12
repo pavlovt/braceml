@@ -17,7 +17,11 @@ process.on('message', async (message: { type: string; file?: string; unsaved?: R
   if (message.unsaved) unsaved = index(message.unsaved);
   if (message.type === 'start') {
     try {
-      preview = await startPreview({ file: message.file!, read: (path) => unsaved.get(key(path)) });
+      preview = await startPreview({
+        file: message.file!,
+        read: (path) => unsaved.get(key(path)),
+        editHint: 'run "BraceML: Edit Preview Data" from the Command Palette.',
+      });
       reply({ type: 'ready', url: preview.url });
     } catch (err) {
       reply({ type: 'error', message: (err as Error).message });

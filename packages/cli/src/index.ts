@@ -20,6 +20,7 @@ import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
 import { migrate, setupSteps } from './migrate.js';
 import { startPreview } from './preview.js';
+import { writePreviewData } from './preview-data.js';
 
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
@@ -69,7 +70,10 @@ Classes options:
 
 Preview options:
   --data <file.json>                 An object of props, or an array of them; default:
-                                     Name.preview.json next to the file, or its @preview
+                                     Name.preview.json next to the file, or its @preview;
+                                     names it doesn't give get made-up values
+  --write-data                       Write the made-up values to Name.preview.json to edit
+                                     them (not over a file that is there)
   --components <dir>                 Where Name.braceml is looked up; default: next
                                      to the file (repeat for several)
   --css <file>                       A stylesheet to include, such as Tailwind's output
@@ -108,6 +112,7 @@ const { values, positionals } = parseArgs({
     'source-map': { type: 'boolean' },
     markdown: { type: 'boolean' },
     data: { type: 'string' },
+    'write-data': { type: 'boolean' },
     css: { type: 'string' },
     port: { type: 'string' },
     threshold: { type: 'string' },
@@ -377,6 +382,10 @@ async function preview(file: string): Promise<number> {
   if (!existsSync(file)) throw new CliError(`Can't read '${file}': file not found.`);
   const port = values.port === undefined ? undefined : Number(values.port);
   if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536)) throw new CliError(`'${values.port}' is not a port number.`);
+  if (values['write-data']) {
+    const { path, created } = writePreviewData(file, readFileSync(file, 'utf8'), markdown);
+    console.log(created ? `Wrote sample data to ${path}. Edit it and the page reloads.` : `${path} is there already: left as it is.`);
+  }
   const { url } = await startPreview({ file, data: values.data, css: values.css, components: values.components, port, markdown }).catch((err: Error) => {
     throw new CliError(err.message);
   });

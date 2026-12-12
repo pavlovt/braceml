@@ -391,12 +391,21 @@ are the data. `Name.braceml` is looked up next to the file, or in each `--compon
 directory. `--css` puts a stylesheet in the page; with Tailwind, run its own `--watch` build and
 name the output. `--port` fixes the port.
 
+What the data lacks is made up. The preview reads the template for the names it uses, and gives each a value that
+looks real: `each users as user` with `user.name` and `user.email` gets three users with names and addresses,
+`if status === 'open'` gets `'open'`, `disabled={busy}` gets a boolean, `{ count }` a number, and a name the
+template calls, such as `format(x)`, a function that returns its first text or number. A `const NAME = 'text'` or
+`$state(0)` in the script of a component file gives its value. A note at the corner of the page lists the made-up
+names; a click hides it. A name the preview still has no value for, such as one read through a computed key, is a
+placeholder that prints its own name, has three items and gives placeholders for what is read from it. To edit the
+values, `braceml preview X --write-data` writes them to `X.preview.json`, and in VS Code **BraceML: Edit Preview
+Data** does and opens it. Whatever the data file or `@preview` gives is shown as it is; only the other names are made up.
+
 A preview shows markup, not behavior. Event handlers, `bind:`, `use:`, `{@attach}`, transitions
 and animations are left out; `bind:value` and `bind:checked` print the value from the data; an
 upper-case tag with no `.braceml` file is drawn as a dashed box with its name and children; and
-`@render` of a snippet nobody passed prints nothing. Names that aren't in the data print as
-nothing, while reading a property of one, such as `user.name` without a `user`, is an error that
-the page shows. The template's JavaScript runs on your machine, so preview only code you trust.
+`@render` of a snippet nobody passed prints nothing. A template can still fail on a value the made-up
+data doesn't fit, such as a method it calls on a number; the page shows the error. The template's JavaScript runs on your machine, so preview only code you trust.
 
 In VS Code, **BraceML: Open Preview** shows the same page beside the editor and renders unsaved text.
 From code, `compileHtmlFunction(source, { preview: true })` renders the same way.
@@ -1020,6 +1029,7 @@ p '{price} €'
   of times. The preview renders the template once for each object.
 - Every target drops it: nothing of it is in the output. It is not type-checked.
 - A data file wins: with `--data`, or a `Name.preview.json` next to the file, `@preview` is not read.
+  Names that neither gives are made up, as [Previews](#previews) describes.
 - Like the template's other JavaScript, it runs on your machine when you preview.
 
 ### 5. Targets

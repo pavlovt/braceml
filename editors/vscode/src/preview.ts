@@ -8,6 +8,7 @@ import { ViewColumn, commands, env, Uri, window, workspace } from 'vscode';
 import type { Disposable, TextDocument, WebviewPanel } from 'vscode';
 import { basename } from 'node:path';
 import { fileKind } from '@braceml/core';
+import { writePreviewData } from '../../../packages/cli/src/preview-data.js';
 import { join } from 'node:path';
 import { launchPreview } from './preview-host.js';
 import type { HostedPreview } from './preview-host.js';
@@ -77,10 +78,28 @@ async function open(uri: Uri | undefined): Promise<void> {
   }
 }
 
+/** "BraceML: Edit Preview Data": the sample data made up for the file, written to `Name.preview.json` and opened */
+async function editData(uri: Uri | undefined): Promise<void> {
+  const target = uri ?? window.activeTextEditor?.document.uri;
+  if (!target || target.scheme !== 'file' || !fileKind(target.fsPath)) {
+    void window.showInformationMessage('BraceML: open a saved .braceml, .svelte, .vue, .astro, .jsx or .tsx file to edit its preview data.');
+    return;
+  }
+  try {
+    const document = workspace.textDocuments.find((d) => d.uri.fsPath === target.fsPath) ?? (await workspace.openTextDocument(target));
+    const { path, created } = writePreviewData(target.fsPath, document.getText());
+    await window.showTextDocument(await workspace.openTextDocument(Uri.file(path)), { viewColumn: ViewColumn.Beside });
+    if (created) void window.showInformationMessage(`BraceML: wrote ${basename(path)}. Edit it and the preview follows.`);
+  } catch (err) {
+    void window.showErrorMessage(`BraceML: can't write the preview data. ${(err as Error).message}`);
+  }
+}
+
 export function registerPreview(path: string): Disposable[] {
   extensionPath = path;
   return [
     commands.registerCommand('braceml.openPreview', open),
+    commands.registerCommand('braceml.editPreviewData', editData),
     workspace.onDidChangeTextDocument(({ document }) => changed(document)),
     // closed without saving: back to the file on disk
     workspace.onDidCloseTextDocument(changed),

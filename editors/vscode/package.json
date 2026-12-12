@@ -140,12 +140,21 @@
         "title": "Open Preview",
         "category": "BraceML",
         "icon": "$(open-preview)"
+      },
+      {
+        "command": "braceml.editPreviewData",
+        "title": "Edit Preview Data",
+        "category": "BraceML"
       }
     ],
     "menus": {
       "commandPalette": [
         {
           "command": "braceml.openPreview",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(braceml|svelte|vue|astro|jsx|tsx)$/"
+        },
+        {
+          "command": "braceml.editPreviewData",
           "when": "resourceScheme == file && resourceExtname =~ /^\\.(braceml|svelte|vue|astro|jsx|tsx)$/"
         }
       ],

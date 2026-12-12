@@ -22,6 +22,10 @@ target, as [`braceml preview`](https://github.com/pavlovt/braceml/blob/main/docs
 does: the data comes from `Name.preview.json` next to the file, components from its directory, and
 unsaved changes to any of them show. Run it again on another file to switch.
 
+Names the data doesn't give are made up from what the template does with them, and a note in the page lists
+them. **BraceML: Edit Preview Data** writes them to `Name.preview.json` and opens it beside the editor: what you
+change there shows in the preview as you type.
+
 A preview shows markup, not behavior: the script of a Svelte, Vue or React component doesn't run. The
 JavaScript in the template's expressions does, on your machine, so preview only code you trust.
 

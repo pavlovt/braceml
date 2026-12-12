@@ -101,11 +101,15 @@ describe('braceml preview', () => {
   });
 
   it('says to add sample data when the template reads props the preview does not have', async () => {
-    const dir = project({ 'A.braceml': "if !rows.length {\n  p 'none'\n}\n" });
+    // the made-up data can't help a template that fails on a value no name gives
+    const dir = project({ 'A.braceml': "p '{Math.max().a.b}'\n" });
     preview = await startPreview({ file: join(dir, 'A.braceml') });
     expect(await page()).toMatch(/Cannot read properties of undefined[\s\S]*@preview \{ items: \[\] \}[\s\S]*A\.preview\.json/);
-    writeFileSync(join(dir, 'A.preview.json'), JSON.stringify({ rows: [] }));
-    await until('<p>none</p>');
+    // with a data file there is nothing to suggest
+    writeFileSync(join(dir, 'A.preview.json'), '{}');
+    for (let i = 0; i < 50 && (await page()).includes('@preview {'); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(await page()).toContain('Cannot read properties of undefined');
+    expect(await page()).not.toContain('@preview {');
   });
 
   it('shows an error in the page and recovers', async () => {
@@ -125,10 +129,10 @@ describe('braceml preview', () => {
 
     await preview.close();
     preview = await startPreview({ file, read: (path) => (path === file ? unsaved : undefined) });
-    expect(await page()).toContain('<p>from vue </p>');
+    expect(await page()).toContain('<p>from vue Sample n</p>');
     unsaved = readFileSync(file, 'utf8').replace('from vue', 'typed');
     preview.refresh();
-    expect(await page()).toContain('<p>typed </p>');
+    expect(await page()).toContain('<p>typed Sample n</p>');
   });
 
   it('answers only requests addressed to this machine', async () => {

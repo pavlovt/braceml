@@ -11,6 +11,7 @@ import { fileKind, findTemplates, parse } from '@braceml/core';
 import type { MarkdownConverter } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
+import { inferFilePreviewData, previewDataFile } from './preview-data.js';
 
 export interface PreviewOptions {
   /** a .braceml file, or a .svelte, .vue, .astro, .jsx or .tsx file with templates */
@@ -28,6 +29,11 @@ export interface PreviewOptions {
   port?: number;
   /** reads `md` texts as full Markdown */
   markdown?: MarkdownConverter;
+  /**
+   * What the note about made-up sample data says to do to edit it, after "To edit it,"; default: the
+   * command that writes it to a file
+   */
+  editHint?: string;
   /** an editor's unsaved text for a path, or undefined to read the file; call `refresh` after a change */
   read?: (path: string) => string | undefined;
 }
@@ -68,10 +74,20 @@ function samples(blocks: string[], file: string): Record<string, unknown>[] {
   });
 }
 
+/** what a function the template calls returns when the preview has no real one: its first text or number */
+const stub = (...args: unknown[]) => args.find((a) => typeof a === 'string' || typeof a === 'number') ?? '';
+
+/** a note in a corner of the page, which a click removes */
+function banner(names: string[], editHint: string): string {
+  const shown = names.length > 6 ? `${names.slice(0, 6).join(', ')} and ${names.length - 6} more` : names.join(', ');
+  const style = 'position:fixed;right:8px;bottom:8px;max-width:340px;padding:6px 10px;font:12px/1.4 system-ui,sans-serif;background:#fffbe6;color:#5c4a00;border:1px solid #e6d98a;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.2);z-index:2147483647;cursor:pointer';
+  return `<div style="${style}" title="Click to hide" onclick="this.remove()">Sample data was made up for: ${escapeHtml(shown)}. To edit it, ${escapeHtml(editHint)}</div>\n`;
+}
+
 /** the page for the current files, and the files it was built from */
 async function build(options: PreviewOptions): Promise<{ html: string; files: string[] }> {
   const file = resolve(options.file);
-  const sibling = join(dirname(file), `${parsePath(file).name}.preview.json`);
+  const sibling = previewDataFile(file);
   const dataFile = options.data ? resolve(options.data) : sibling;
   const css = options.css ? resolve(options.css) : null;
   const files = [file, dataFile, ...(css ? [css] : [])];
@@ -85,6 +101,8 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
   let body: string;
   let style = '';
   let hasData = false;
+  // the names a template reads that no sample data gave
+  const generated = new Set<string>();
   try {
     if (css) style = `<style>\n${read(css)}\n</style>\n`;
     const kind = fileKind(file);
@@ -103,6 +121,19 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
         throw new Error(err instanceof SyntaxError ? `${dataFile}: ${err.message}` : (err as Error).message);
       }
     }
+
+    // what the template reads and the entry lacks is made up, as real-looking values
+    const inferred = inferFilePreviewData(file, text, options.markdown);
+    const complete = (entry: Record<string, unknown>): Record<string, unknown> => {
+      const out = { ...entry };
+      for (const [name, value] of Object.entries(inferred.data)) {
+        if (name in out) continue;
+        out[name] = value;
+        generated.add(name);
+      }
+      for (const name of inferred.functions) if (!(name in out)) out[name] = stub;
+      return out;
+    };
 
     const search = componentResolver(options.components?.length ? options.components : dirname(file));
     const templates = regions.map((region) => {
@@ -125,16 +156,17 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
     const rendered: string[] = [];
     if (data !== undefined) {
       for (const entry of [data].flat() as Record<string, unknown>[]) {
-        for (const { render } of templates) rendered.push(await render(entry));
+        for (const { render } of templates) rendered.push(await render(complete(entry)));
       }
     } else {
       for (const { render, preview } of templates) {
         const own = samples(preview, file);
         hasData ||= own.length > 0;
-        for (const entry of own.length ? own : [{}]) rendered.push(await render(entry));
+        for (const entry of own.length ? own : [{}]) rendered.push(await render(complete(entry)));
       }
     }
     body = rendered.join('<hr>\n');
+    if (generated.size) body += banner([...generated], options.editHint ?? `run: braceml preview ${options.file} --write-data`);
   } catch (err) {
     // a template that reads its props fails when the preview has none to give it
     const hint = err instanceof TypeError && !hasData

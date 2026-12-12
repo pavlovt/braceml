@@ -40,7 +40,8 @@
 8. Special tags: `@render name(x)`, `@html raw`, `@const y = x * 2`, `@debug x`.
    Each one runs to the end of the line. `doctype html` prints `<!DOCTYPE html>` (html
    target only). `@preview { title: 'Laptop' }` (an object or array, over lines while a bracket
-   is open, top level only) is sample data for `braceml preview`; no target prints it.
+   is open, top level only) is sample data for `braceml preview`; no target prints it. Without any,
+   `braceml preview` makes up values for the names a template reads.
 9. Comments: `// dropped`, `/* kept as <!-- --> */`, and `/-` before a node drops that
    whole node.
 10. Svelte directives pass through: `bind:value={v}`, `class:on={b}`, `use:act`,
