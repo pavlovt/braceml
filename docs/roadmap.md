@@ -185,7 +185,7 @@ can ask the Svelte language tools about the compiled file and map positions back
 
 Done in the VS Code extension rather than the server: in `.svelte` and `.vue` files it
 compiles the editor's text into the `braceml check` copy, asks the Svelte or Vue extension
-about the same place and maps the answer back (`braceml.forwardExpressions`). Other editors
+about the same place and maps the answer back (`braceml.forwardExpressions`, off by default since other extensions index the copy too). Other editors
 don't get it. Moving it into the server would mean bundling the Svelte and Vue language
 services into `@braceml/language-server`; that isn't planned until someone needs it outside
 VS Code.

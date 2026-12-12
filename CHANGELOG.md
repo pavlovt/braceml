@@ -71,6 +71,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- vscode: the preview runs in a child process with a memory limit, and is stopped, with the reason shown in the
+  panel, when a render takes more than 10 seconds or the process runs out of memory. A template's JavaScript,
+  including `@preview` data typed in the editor, no longer runs in VS Code's extension host, where an endless loop
+  would freeze it.
+- vscode: `braceml.forwardExpressions` is off by default. It writes a copy of the project to `.braceml-check/`,
+  which the Svelte language server, TypeScript, Tailwind IntelliSense and test extensions then index as well, which
+  slowed a large monorepo down. Turn it on for completion and hover inside expressions.
 - react, convert: `each` compiles to `[...(xs ?? [])].map(…)`, not `Array.from(xs ?? [], …)`, so TypeScript types the
   items of a union of arrays or an `any` and `braceml check` has no `unknown` to report. It still loops over every
   iterable. An array-like that isn't iterable is written `each { length: n }`. `braceml migrate` reads the new

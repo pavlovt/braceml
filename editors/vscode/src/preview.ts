@@ -8,15 +8,18 @@ import { ViewColumn, commands, env, Uri, window, workspace } from 'vscode';
 import type { Disposable, TextDocument, WebviewPanel } from 'vscode';
 import { basename } from 'node:path';
 import { fileKind } from '@braceml/core';
-import { startPreview } from '../../../packages/cli/src/preview.js';
-import type { Preview } from '../../../packages/cli/src/preview.js';
-import { panelHtml, unsavedText } from './panel.js';
+import { join } from 'node:path';
+import { launchPreview } from './preview-host.js';
+import type { HostedPreview } from './preview-host.js';
+import { panelHtml, stoppedHtml, unsavedTexts } from './panel.js';
 
 /** how long typing must stop before the page is rendered again, in milliseconds */
 const DELAY = 200;
 
 let panel: WebviewPanel | undefined;
-let server: Preview | undefined;
+let server: HostedPreview | undefined;
+/** where the extension is installed: the preview process is a file next to the extension's own */
+let extensionPath = '';
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** the latest request; an older one that is still starting is dropped */
 let latest = 0;
@@ -43,7 +46,16 @@ async function open(uri: Uri | undefined): Promise<void> {
   const request = ++latest;
   const file = target.fsPath;
   try {
-    const next = await startPreview({ file, read: (path) => unsavedText(workspace.textDocuments, path) });
+    const next = await launchPreview({
+      module: join(extensionPath, 'dist', 'preview-process.cjs'),
+      file,
+      unsaved: () => unsavedTexts(workspace.textDocuments),
+      onStopped(reason) {
+        server = undefined;
+        if (panel) panel.webview.html = stoppedHtml(reason);
+        void window.showWarningMessage(`BraceML: ${reason}`);
+      },
+    });
     if (request !== latest) return next.close();
     await close();
     server = next;
@@ -65,7 +77,8 @@ async function open(uri: Uri | undefined): Promise<void> {
   }
 }
 
-export function registerPreview(): Disposable[] {
+export function registerPreview(path: string): Disposable[] {
+  extensionPath = path;
   return [
     commands.registerCommand('braceml.openPreview', open),
     workspace.onDidChangeTextDocument(({ document }) => changed(document)),

@@ -11,7 +11,7 @@ import type { Forwarded } from './mirror.js';
 /** original files whose completion request comes from provideCompletion itself */
 const asking = new Set<string>();
 
-const enabled = () => workspace.getConfiguration('braceml').get<boolean>('forwardExpressions', true);
+const enabled = () => workspace.getConfiguration('braceml').get<boolean>('forwardExpressions', false);
 
 /** the compiled copy of `document`, open and up to date, and the place to ask at; null to answer as usual */
 async function target(document: TextDocument, position: Position): Promise<{ uri: Uri; at: Position; found: Forwarded } | null> {

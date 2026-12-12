@@ -22,6 +22,24 @@ ${note}
 `;
 }
 
+/** The page of a preview that was stopped, with the reason. */
+export function stoppedHtml(reason: string): string {
+  return `<!DOCTYPE html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>body { font-family: sans-serif; padding: 12px; }</style>
+<p><strong>The preview was stopped.</strong></p>
+<p>${escapeHtml(reason)}</p>
+`;
+}
+
+/** The text of every document with unsaved changes, by path, as the preview process needs it. */
+export function unsavedTexts(
+  documents: readonly { uri: { scheme: string; fsPath: string }; isDirty: boolean; getText(): string }[],
+): Record<string, string> {
+  return Object.fromEntries(documents.filter((d) => d.uri.scheme === 'file' && d.isDirty).map((d) => [d.uri.fsPath, d.getText().replace(/\r\n/g, '\n')]));
+}
+
 /** The text of the open document at `path`, if it has changes that aren't saved. */
 export function unsavedText(
   documents: readonly { uri: { scheme: string; fsPath: string }; isDirty: boolean; getText(): string }[],

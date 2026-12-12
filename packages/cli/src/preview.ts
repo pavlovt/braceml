@@ -34,8 +34,8 @@ export interface PreviewOptions {
 
 export interface Preview {
   url: string;
-  /** renders again and reloads the open pages if the result changed */
-  refresh(): void;
+  /** renders again and reloads the open pages if the result changed; resolves when that is done */
+  refresh(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -157,13 +157,16 @@ export async function startPreview(options: PreviewOptions): Promise<Preview> {
   // one build at a time, in the order they were asked for
   let queue = Promise.resolve();
   const refresh = () => {
-    queue = queue.then(async () => {
+    const run = queue.then(async () => {
       const next = await build(options);
       const changed = next.html !== current.html;
       current = next;
       stamps = next.files.map(stamp).join();
       if (changed) for (const client of clients) client.write('data: reload\n\n');
     });
+    // a failed build must not stop the ones after it
+    queue = run.catch(() => {});
+    return run;
   };
 
   const server = createServer((req, res) => {
@@ -190,7 +193,7 @@ export async function startPreview(options: PreviewOptions): Promise<Preview> {
   const timer = setInterval(() => {
     if (current.files.map(stamp).join() !== stamps) {
       stamps = current.files.map(stamp).join();
-      refresh();
+      refresh().catch(() => {});
     }
   }, INTERVAL);
 

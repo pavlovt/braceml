@@ -35,7 +35,7 @@ export function activate(context: ExtensionContext): Promise<void> {
       },
     },
   );
-  context.subscriptions.push(watchSaves(), ...registerPreview());
+  context.subscriptions.push(watchSaves(), ...registerPreview(context.extensionPath));
   return client.start();
 }
 

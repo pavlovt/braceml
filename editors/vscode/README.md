@@ -28,10 +28,11 @@ JavaScript in the template's expressions does, on your machine, so preview only 
 ## Settings
 
 - `braceml.allowUnknownTags`: accept any lower-case tag name. Match the `allowUnknownTags` option of your compiler.
-- `braceml.forwardExpressions` (default on): completion and hover inside expressions in `.svelte` and `.vue`
+- `braceml.forwardExpressions` (default off): completion and hover inside expressions in `.svelte` and `.vue`
   files. The extension writes the compiled file to `.braceml-check/` in the project, the copy `braceml check`
-  uses, and asks the Svelte or Vue extension about it. Add `"files.exclude": { "**/.braceml-check": true }` to
-  hide the copy in the Explorer.
+  uses, and asks the Svelte or Vue extension about it. It is off because other extensions (Svelte, TypeScript,
+  Tailwind IntelliSense, test runners) index that copy too, which slows a large project down. Add
+  `"files.exclude": { "**/.braceml-check": true }` to hide the copy in the Explorer.
 
 ## With the Svelte extension
 

@@ -100,12 +100,13 @@ and works alongside the official Svelte extension. It also shows errors while yo
 completes elements, attributes and blocks, and it can format templates. The `template-braceml` snippet inserts an empty
 block.
 
-Inside an expression, such as `user.` in `p '{user.name}'`, completion and hover come from
+With `braceml.forwardExpressions` turned on (it is off by default), completion and hover inside an
+expression, such as `user.` in `p '{user.name}'`, come from
 the Svelte extension: the BraceML extension compiles the file into `.braceml-check/`, the
 copy `braceml check` uses, asks the Svelte extension about the same place in the compiled
 file, and maps the answer back. The copy has its own `.gitignore`; to hide it in the
 Explorer too, add `"files.exclude": { "**/.braceml-check": true }` to your settings.
-`braceml.forwardExpressions: false` turns this off.
+It is off by default because the copy is indexed by other extensions too, which slows a large project down.
 
 The Svelte extension can't parse BraceML, so it shows a false `Expected token }` error in
 each file with a BraceML block. It reports that error instead of type-checking the file, so

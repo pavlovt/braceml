@@ -167,8 +167,8 @@
         },
         "braceml.forwardExpressions": {
           "type": "boolean",
-          "default": true,
-          "description": "Completion and hover inside expressions in .svelte and .vue files, from the Svelte or Vue extension. The compiled file is written to .braceml-check/ in the project, the copy braceml check uses."
+          "default": false,
+          "description": "Completion and hover inside expressions in .svelte and .vue files, from the Svelte or Vue extension. Off by default: it writes a copy of the project to .braceml-check/, which Svelte, TypeScript, Tailwind and test extensions then index as well. The compiled file is written there, the copy braceml check uses."
         }
       }
     }
