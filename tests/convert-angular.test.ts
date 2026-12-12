@@ -1,0 +1,123 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { compileAngular } from '@braceml/angular';
+import { angularToBraceml, sameAngularMarkup, UnsupportedError } from '@braceml/convert/angular';
+
+/** converts, compiles back and compares, as `braceml migrate` does */
+function roundTrip(source: string): { braceml: string; same: boolean } {
+  const braceml = angularToBraceml(source)!;
+  const back = compileAngular(braceml);
+  return { braceml, same: sameAngularMarkup(source, back) };
+}
+
+describe('angularToBraceml', () => {
+  it('converts elements, attributes, text and interpolation', () => {
+    const source = [
+      '<div class="card kind-{{ kind }}" [title]="name" (click)="go($event)" [(ngModel)]="v" #box *ngIf="ok" [ngClass]="{ on: active }" disabled>',
+      '  Hello {{ name | uppercase }}! <b>bold</b> and <a href="/x">link</a>.',
+      '  <input type="text">',
+      '  <app-card [item]="item" />',
+      '  <p>Text</p>',
+      '</div>',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("Hello {name | uppercase}!");
+    expect(braceml).toContain('(click)="go($event)"');
+    expect(braceml).toContain("p 'Text'");
+    expect(same).toBe(true);
+  });
+
+  it('converts blocks', () => {
+    const source = [
+      '@if (items.length > 0; as n) {',
+      '  @let total = items.length;',
+      '  <p>{{ total }} items</p>',
+      '  @for (item of items; track item.id; let i = $index) {',
+      '    <li>{{ i }}: {{ item.name }}</li>',
+      '  } @empty {',
+      '    <li>None</li>',
+      '  }',
+      '} @else if (loading) {',
+      '  <p>Loading</p>',
+      '} @else {',
+      '  <p>Empty</p>',
+      '}',
+      '@switch (mode) {',
+      "  @case ('grid') { <p>Grid</p> }",
+      '  @default { <p>List</p> }',
+      '}',
+      '@for (tag of tags; track $index) {',
+      '  <span>{{ tag }}</span>',
+      '}',
+      '@defer (on viewport; prefetch on idle) {',
+      '  <app-chart></app-chart>',
+      '} @placeholder (minimum 500ms) {',
+      '  <p>Chart</p>',
+      '} @loading (after 100ms; minimum 1s) {',
+      '  <app-spinner></app-spinner>',
+      '} @error {',
+      '  <p>Failed</p>',
+      '}',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('each items as item, i (item.id)');
+    expect(braceml).toContain('@const total = items.length');
+    expect(braceml).toContain('defer on viewport; prefetch on idle {');
+    expect(same).toBe(true);
+  });
+
+  it('keeps comments, ng-template, ng-content and svg', () => {
+    const source = '<!-- note -->\n<ng-template #t let-x="x"><b>{{ x }}</b></ng-template>\n<ng-content select="a" />\n<svg viewBox="0 0 4 4"><circle [attr.cx]="x" r="2"></circle></svg>\n';
+    expect(roundTrip(source).same).toBe(true);
+  });
+
+  it('keeps text with quotes, backslashes and a brace in an interpolation', () => {
+    expect(roundTrip(`<p>It's "quoted" \\ and {{ x ? '}' : '{' }}</p>\n`).same).toBe(true);
+  });
+
+  it('returns null for an empty template', () => {
+    expect(angularToBraceml('  \n')).toBeNull();
+  });
+
+  it('reports what it does not convert', () => {
+    expect(() => angularToBraceml('<Foo />')).toThrow('upper-case');
+    expect(() => angularToBraceml('@for (a of b; track a; let i = $index, last = $last) { x }')).toThrow('not supported');
+    expect(() => angularToBraceml('<p>{{ a</p>')).toThrow(UnsupportedError);
+  });
+
+  it('is told apart by sameAngularMarkup when the template differs', () => {
+    expect(sameAngularMarkup('<p>a</p>', '<p>a</p>\n')).toBe(true);
+    expect(sameAngularMarkup('<p>a  b</p>', '<p>a b</p>')).toBe(true);
+    expect(sameAngularMarkup('<p>a</p>', '<p>b</p>')).toBe(false);
+    expect(sameAngularMarkup('<p class="a">x</p>', '<p class="b">x</p>')).toBe(false);
+    expect(sameAngularMarkup('<p>{{ a }}</p>', '<p>{{ b }}</p>')).toBe(false);
+    expect(sameAngularMarkup('<!-- a --><p></p>', '<!-- b --><p></p>')).toBe(false);
+  });
+});
+
+describe('the fixtures as a corpus', () => {
+  it('converts each expected.angular, and what converts compiles back to the same template', () => {
+    const root = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+    const failures: string[] = [];
+    let converted = 0;
+    for (const name of readdirSync(root)) {
+      const file = join(root, name, 'expected.angular');
+      if (!existsSync(file)) continue;
+      const source = readFileSync(file, 'utf8');
+      try {
+        const out = angularToBraceml(source);
+        if (out === null) continue;
+        converted++;
+        if (!sameAngularMarkup(source, compileAngular(out))) failures.push(`${name}: differs`);
+      } catch (error) {
+        if (!(error instanceof UnsupportedError)) failures.push(`${name}: ${(error as Error).message.split('\n')[0]}`);
+      }
+    }
+    expect(failures).toEqual([]);
+    expect(converted).toBeGreaterThan(20);
+  });
+});

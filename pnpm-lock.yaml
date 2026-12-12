@@ -442,6 +442,9 @@ importers:
 
   packages/convert:
     dependencies:
+      '@angular/compiler':
+        specifier: '>=17'
+        version: 22.3.0
       '@babel/parser':
         specifier: ^7.26.0
         version: 7.29.15

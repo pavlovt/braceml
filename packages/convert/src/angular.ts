@@ -1,0 +1,359 @@
+import { formatTemplates } from '@braceml/core';
+import { parseTemplate } from '@angular/compiler';
+import { elementLines, textLine, UnsupportedError } from './shared.js';
+
+export { UnsupportedError };
+
+export interface AngularConvertOptions {
+  indent?: string;
+  printWidth?: number;
+}
+
+type N = any;
+type Run = { raw: string; parts: string[] };
+
+/**
+ * Converts an Angular template (the `.component.html` file) to BraceML and returns the text of the
+ * `.component.braceml` file. Returns null for an empty template, and throws `UnsupportedError` for
+ * what it can't convert. The caller should compile the result back and compare it with
+ * `sameAngularMarkup`.
+ */
+export function angularToBraceml(source: string, options: AngularConvertOptions = {}): string | null {
+  const parsed = parseTemplate(source, 'template.html', { preserveWhitespaces: true });
+  if (parsed.errors?.length) throw new UnsupportedError(parsed.errors[0].msg.split('\n')[0], parsed.errors[0].span?.start.offset ?? 0);
+  if (!source.trim()) return null;
+  const lines = new Converter(source).region(parsed.nodes, 0, source.length);
+  if (!lines.length) return null;
+  const file = `${lines.join('\n')}\n`;
+  return formatTemplates(file, 'braceml', { indent: options.indent, printWidth: options.printWidth });
+}
+
+const BLOCKS = new Set(['IfBlock', 'ForLoopBlock', 'SwitchBlock', 'DeferredBlock', 'LetDeclaration']);
+const ELEMENTS = new Set(['Element', 'Template', 'Content']);
+const TEXTS = new Set(['Text', 'BoundText']);
+
+const kind = (n: N): string => n.constructor.name;
+
+class Converter {
+  private readonly bodyless = new WeakSet<string[]>();
+
+  constructor(private readonly src: string) {}
+
+  private fail(message: string, offset: number): never {
+    throw new UnsupportedError(message, offset);
+  }
+
+  private slice(span: { start: { offset: number }; end: { offset: number } }): string {
+    return this.src.slice(span.start.offset, span.end.offset);
+  }
+
+  /** an expression for a special tag or an attribute: one line, as BraceML needs */
+  private oneLine(expression: string, offset: number): string {
+    if (!/[\r\n]/.test(expression)) return expression.trim();
+    if (/['"`]|\/\//.test(expression)) this.fail('An expression over several lines with a string or a comment is not supported', offset);
+    return expression.replace(/\s+/g, ' ').trim();
+  }
+
+  /**
+   * The lines for what lies between `from` and `to` of the source: the child nodes that are
+   * elements or blocks, and the text and comments in the gaps between them. `atStart` says that
+   * the region begins its parent's content, and the same for the end.
+   */
+  region(children: N[], from: number, to: number): string[] {
+    return this.groups(children, from, to).flat();
+  }
+
+  private groups(children: N[], from: number, to: number): string[][] {
+    const out: string[][] = [];
+    const state: { run: Run | null } = { run: null };
+    const flush = (end: boolean): void => {
+      if (!state.run) return;
+      const text = textLine(state.run.parts, out.length === 0, end, state.run.raw);
+      if (text) out.push([text]);
+      state.run = null;
+    };
+    const gap = (start: number, end: number): void => {
+      const text = this.src.slice(start, end);
+      let last = 0;
+      for (const m of text.matchAll(/<!--([\s\S]*?)-->/g)) {
+        this.text(text.slice(last, m.index), start + last, state);
+        flush(false);
+        if (m[1].includes('*/')) this.fail("A comment that contains '*/' is not supported", start + m.index);
+        out.push([`/*${m[1]}*/`]);
+        last = m.index + m[0].length;
+      }
+      this.text(text.slice(last), start + last, state);
+    };
+
+    let at = from;
+    for (const child of children) {
+      const name = kind(child);
+      if (TEXTS.has(name)) continue;
+      if (!ELEMENTS.has(name) && !BLOCKS.has(name)) this.fail(`'${name}' is not supported`, child.sourceSpan.start.offset);
+      gap(at, child.sourceSpan.start.offset);
+      flush(false);
+      out.push(this.node(child));
+      at = child.sourceSpan.end.offset;
+    }
+    gap(at, to);
+    flush(true);
+    return out;
+  }
+
+  /** adds the raw text of a gap to the current run, with `{{ e }}` as `{e}` */
+  private text(raw: string, offset: number, state: { run: Run | null }): void {
+    if (!raw) return;
+    const run = (state.run ??= { raw: '', parts: [] });
+    let i = 0;
+    while (i < raw.length) {
+      const open = raw.indexOf('{{', i);
+      if (open === -1) break;
+      const close = this.interpolationEnd(raw, open + 2);
+      if (close === -1) this.fail('An interpolation without its closing braces is not supported', offset + open);
+      this.plain(run, raw.slice(i, open), offset + i);
+      run.raw += '{}';
+      run.parts.push(`{${this.oneLine(raw.slice(open + 2, close), offset + open).replace(/\\/g, '\\\\')}}`);
+      i = close + 2;
+    }
+    this.plain(run, raw.slice(i), offset + i);
+  }
+
+  private plain(run: Run, text: string, offset: number): void {
+    if (/[{}]/.test(text)) this.fail('A brace in text is not supported: BraceML reads it as an expression', offset);
+    run.raw += text;
+    run.parts.push(text.replace(/\\/g, '\\\\'));
+  }
+
+  /** where `}}` closes an interpolation that starts at `from`, skipping strings */
+  private interpolationEnd(text: string, from: number): number {
+    for (let i = from; i < text.length; i++) {
+      const c = text[i];
+      if (c === '"' || c === "'" || c === '`') {
+        for (i++; i < text.length && text[i] !== c; i += text[i] === '\\' ? 2 : 1);
+      } else if (c === '}' && text[i + 1] === '}') return i;
+    }
+    return -1;
+  }
+
+  private node(node: N): string[] {
+    switch (kind(node)) {
+      case 'IfBlock':
+        return this.ifBlock(node);
+      case 'ForLoopBlock':
+        return this.forBlock(node);
+      case 'SwitchBlock':
+        return this.switchBlock(node);
+      case 'DeferredBlock':
+        return this.deferBlock(node);
+      case 'LetDeclaration': {
+        const text = this.slice(node.sourceSpan).replace(/^@let\s+/, '').replace(/;\s*$/, '');
+        return [`@const ${this.oneLine(text, node.sourceSpan.start.offset)}`];
+      }
+      default:
+        return this.element(node);
+    }
+  }
+
+  /** `if (a; as b)`: the name of a block and what is in the parentheses of its opening line */
+  private header(node: N): { name: string; arg: string } {
+    const text = this.slice(node.startSourceSpan);
+    const match = /^@(\w+(?:\s+if)?)\s*(?:\(([\s\S]*)\))?\s*\{$/.exec(text);
+    if (!match) this.fail(`This block header is not supported: ${text}`, node.startSourceSpan.start.offset);
+    return { name: match[1].replace(/\s+/g, ' '), arg: this.oneLine(match[2] ?? '', node.startSourceSpan.start.offset) };
+  }
+
+  /** the lines of a block's body: between the `{` of its header and its closing `}` */
+  private body(node: N, children: N[] = node.children): string[] {
+    // a `@for` or `@defer` ends at the last of its blocks; `mainBlockSpan` is the first block alone
+    const end = node.mainBlockSpan ? node.mainBlockSpan.end.offset - 1 : node.endSourceSpan.start.offset;
+    return this.region(children, node.startSourceSpan.end.offset, end).map((l) => (l ? `  ${l}` : l));
+  }
+
+  private ifBlock(node: N): string[] {
+    const out: string[] = [];
+    node.branches.forEach((branch: N, i: number) => {
+      const { name, arg } = this.header(branch);
+      out.push(i === 0 ? `if ${arg} {` : name === 'else' ? '} else {' : `} else if ${arg} {`, ...this.body(branch));
+    });
+    out.push('}');
+    return out;
+  }
+
+  private forBlock(node: N): string[] {
+    const { arg } = this.header(node);
+    const at = node.startSourceSpan.start.offset;
+    const [loop, ...rest] = splitTop(arg, ';').map((p) => p.trim());
+    const match = /^([\w$]+)\s+of\s+([\s\S]+)$/.exec(loop);
+    if (!match) this.fail("This '@for' is not supported", at);
+    let index = '';
+    let key = '';
+    for (const part of rest) {
+      if (part === '') continue;
+      if (part.startsWith('track ') || part.startsWith('track\n')) key = part.slice(5).trim();
+      else {
+        const variable = /^let\s+([\w$]+)\s*=\s*\$index$/.exec(part);
+        if (!variable) this.fail(`'${part}' in '@for' is not supported; only 'let i = $index' is`, at);
+        index = variable[1];
+      }
+    }
+    let head = `each ${match[2].trim()} as ${match[1]}`;
+    if (index) head += `, ${index}`;
+    if (key && key !== '$index') head += ` (${key})`;
+    const out = [`${head} {`, ...this.body(node)];
+    if (node.empty) out.push('} else {', ...this.body(node.empty));
+    out.push('}');
+    return out;
+  }
+
+  private switchBlock(node: N): string[] {
+    const { arg } = this.header(node);
+    const out = [`switch ${arg} {`];
+    for (const group of node.groups) {
+      if (group.cases.length !== 1) this.fail('Several @case blocks that share one body are not supported', group.cases[0].startSourceSpan.start.offset);
+      const test = group.cases[0];
+      const { name, arg: value } = this.header(test);
+      out.push(`  ${name === 'default' ? 'default' : `case ${value}`} {`, ...this.body(test, group.children).map((l) => (l ? `  ${l}` : l)), '  }');
+    }
+    out.push('}');
+    return out;
+  }
+
+  private deferBlock(node: N): string[] {
+    const part = (n: N): string[] => {
+      const { name, arg } = this.header(n);
+      return [`} ${name}${arg ? ` ${arg}` : ''} {`, ...this.body(n)];
+    };
+    const { arg } = this.header(node);
+    const out = [`defer${arg ? ` ${arg}` : ''} {`, ...this.body(node)];
+    for (const sub of [node.placeholder, node.loading, node.error]) if (sub) out.push(...part(sub));
+    out.push('}');
+    return out;
+  }
+
+  private element(node: N): string[] {
+    const name = kind(node);
+    // `<div *ngIf="c">` is a template around the element, and both have the same span
+    const structural = name === 'Template' && !/^<ng-template[\s>\/]/.test(this.slice(node.startSourceSpan));
+    const el = structural ? node.children.find((c: N) => kind(c) === 'Element') : node;
+    if (!el) this.fail('This template is not supported', node.sourceSpan.start.offset);
+    const start = el.startSourceSpan;
+    const text = this.slice(start);
+    const tag = /^<([^\s>\/]+)/.exec(text)![1];
+    if (/^[A-Z]/.test(tag)) this.fail(`The component '<${tag}>' starts with an upper-case letter; Angular components are written by their selector`, start.start.offset);
+    const attributes = this.attributes(text, tag.length + 1, start.start.offset);
+
+    const end = el.endSourceSpan;
+    const hasBody = end && end.start.offset > start.start.offset && end.start.offset >= start.end.offset;
+    const groups = hasBody ? this.groups(el.children, start.end.offset, end.start.offset) : [];
+    const mixed = hasBody && el.children.some((c: N) => TEXTS.has(kind(c)));
+    return elementLines(attributes, tag, groups, mixed, this.bodyless);
+  }
+
+  /** the attributes of an opening tag, as written, with `{{ e }}` in a plain value as `{e}` */
+  private attributes(text: string, from: number, offset: number): string[] {
+    const out: string[] = [];
+    const re = /\s*([^\s"'<>\/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/y;
+    let position = from;
+    for (;;) {
+      re.lastIndex = position;
+      const m = re.exec(text);
+      if (!m) break;
+      const [all, name, value] = m;
+      if (value === undefined) out.push(name);
+      else if (/^[\[(*#@]/.test(name) || !value.includes('{{')) out.push(all.trim());
+      else if (name.startsWith('attr.')) out.push(`${name.slice(5)}=${this.interpolated(value, offset + m.index)}`);
+      else out.push(`${name}=${this.interpolated(value, offset + m.index)}`);
+      position = m.index + all.length;
+    }
+    const tail = text.slice(position).trim();
+    if (tail !== '>' && tail !== '/>') this.fail(`This tag is not supported: ${text}`, offset);
+    return out;
+  }
+
+  private interpolated(value: string, offset: number): string {
+    const quote = value[0] === '"' || value[0] === "'" ? value[0] : '';
+    const inner = quote ? value.slice(1, -1) : value;
+    let out = '';
+    let i = 0;
+    while (i < inner.length) {
+      const open = inner.indexOf('{{', i);
+      if (open === -1) break;
+      const close = this.interpolationEnd(inner, open + 2);
+      if (close === -1) this.fail('An interpolation without its closing braces is not supported', offset);
+      out += inner.slice(i, open) + `{${this.oneLine(inner.slice(open + 2, close), offset)}}`;
+      i = close + 2;
+    }
+    out += inner.slice(i);
+    return `${quote || '"'}${out}${quote || '"'}`;
+  }
+}
+
+/** splits at a separator that isn't inside a string, parentheses, brackets or braces */
+function splitTop(text: string, separator: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '"' || c === "'" || c === '`') for (i++; i < text.length && text[i] !== c; i += text[i] === '\\' ? 2 : 1);
+    else if ('([{'.includes(c)) depth++;
+    else if (')]}'.includes(c)) depth--;
+    else if (c === separator && depth === 0) {
+      out.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(text.slice(start));
+  return out;
+}
+
+/** The templates of two Angular files with positions and layout whitespace left out. */
+export function sameAngularMarkup(a: string, b: string): boolean {
+  return JSON.stringify(normalizeAngularMarkup(a)) === JSON.stringify(normalizeAngularMarkup(b));
+}
+
+const ORDERLESS = new Set(['attributes', 'inputs', 'outputs', 'references']);
+const DROP = /span|Span|^i18n$|^source$|^isSelfClosing$|^location$|^absoluteOffset$/;
+
+export function normalizeAngularMarkup(source: string): unknown {
+  const parsed = parseTemplate(source, 'template.html', { collectCommentNodes: true });
+  const seen = new WeakSet<object>();
+  const clean = (value: unknown, key = ''): unknown => {
+    if (value === null || typeof value !== 'object') return value;
+    if (seen.has(value)) return '[cycle]';
+    seen.add(value);
+    if (Array.isArray(value)) {
+      const items = value.map((v) => clean(v));
+      // the target prints `class` before `id`
+      if (ORDERLESS.has(key)) items.sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)));
+      return tidy(items);
+    }
+    const out: Record<string, unknown> = { $: value.constructor.name };
+    for (const [key, v] of Object.entries(value)) {
+      if (DROP.test(key) || typeof v === 'function') continue;
+      out[key] = clean(v, key);
+    }
+    seen.delete(value);
+    return out;
+  };
+  const comments = (parsed.commentNodes ?? []).map((c: N) => c.value.replace(/\s+/g, ' ').trim());
+  return { nodes: clean(parsed.nodes), comments };
+}
+
+/** Whitespace runs are one space, blank text is dropped, and the edges of a list of nodes are trimmed. */
+function tidy(nodes: unknown[]): unknown[] {
+  const isText = (n: any) => n && typeof n === 'object' && n.$ === 'Text';
+  const isBound = (n: any) => n && typeof n === 'object' && n.$ === 'BoundText';
+  const collapse = (s: string) => s.replace(/\s+/g, ' ');
+  for (const n of nodes as any[]) {
+    if (isText(n)) n.value = collapse(n.value);
+    if (isBound(n) && Array.isArray(n.value?.ast?.strings)) n.value.ast.strings = n.value.ast.strings.map(collapse);
+  }
+  const first: any = nodes[0];
+  const last: any = nodes[nodes.length - 1];
+  if (isText(first)) first.value = first.value.trimStart();
+  if (isText(last)) last.value = last.value.trimEnd();
+  if (isBound(first) && first.value?.ast?.strings) first.value.ast.strings[0] = first.value.ast.strings[0].trimStart();
+  if (isBound(last) && last.value?.ast?.strings) last.value.ast.strings[last.value.ast.strings.length - 1] = last.value.ast.strings[last.value.ast.strings.length - 1].trimEnd();
+  return nodes.filter((n: any) => !(isText(n) && !n.value.trim()));
+}

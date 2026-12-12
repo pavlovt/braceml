@@ -320,7 +320,7 @@ tags stays one string, which keeps its spacing. Add `--class-attribute` for Tail
 
 It reads plain HTML. Svelte or JSX syntax in the input stays as text, and an element that
 BraceML doesn't know needs the `allowUnknownTags` option to compile. To convert a Svelte,
-Vue or React project, use `braceml migrate`.
+Vue, Angular or React project, use `braceml migrate`.
 
 ### Migrating a Svelte project
 
@@ -358,6 +358,22 @@ A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, 
 `v-for` on the same element as `v-if`, a slot with props that aren't `{ a, b }`, a literal `{` or `}`
 in text, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). A Vue `each … else` isn't
 produced, because the Vue target prints a long `v-if` for it.
+
+### Migrating an Angular project
+
+In an Angular project (one with `angular.json`), `braceml migrate` converts each `x.component.html`
+to a new `x.component.braceml` next to it, with Angular's own template parser to read it. The
+`.html` file stays as it is: `braceml build src -t angular` rewrites it from the BraceML, as
+[the Angular guide](angular.md) describes. `@if`, `@for`, `@switch`, `@defer` and `@let` blocks become
+`if`, `each`, `switch`, `defer` and `@const`, with the header written as Angular has it
+(`defer on viewport; prefetch on idle {`). Attributes (`[x]`, `(click)`, `[(ngModel)]`, `*ngIf`,
+`#ref`) pass through, and `{{ e }}` becomes `{e}`.
+
+Only files named `*.component.html` are converted, because that is what `braceml build` compiles;
+an Angular 20 project that names its templates `app.html` has nothing converted. A file stays as
+it is, and is listed, when it uses an upper-case tag, a `@for` that declares a variable other than
+`let i = $index`, several `@case` blocks that share one body, an ICU message, a brace in text, or
+an unclosed `{{`. A component that already has a `.component.braceml` file is skipped.
 
 ### Previews
 

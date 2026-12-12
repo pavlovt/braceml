@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { compileAngular } from '@braceml/angular';
 import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelteFile } from '@braceml/svelte';
 import { transformVue } from '@braceml/vue/vite';
@@ -24,7 +25,7 @@ export interface MigrateResult {
 }
 
 /** tests and stories keep their JSX: their runners may not run the Vite plugin */
-const SOURCES = { svelte: /\.svelte$/, vue: /\.vue$/, react: /(?<!\.(test|spec|stories))\.[jt]sx$/ };
+const SOURCES = { svelte: /\.svelte$/, vue: /\.vue$/, angular: /\.component\.html$/, react: /(?<!\.(test|spec|stories))\.[jt]sx$/ };
 
 /** The files `braceml migrate` reads: absolute paths, sorted. */
 function sourceFiles(dir: string, files: RegExp): string[] {
@@ -48,29 +49,36 @@ function dirtyTree(root: string): boolean | null {
 }
 
 /**
- * Converts the Svelte, Vue or React templates under `dir` to BraceML, in place. A file is written only
+ * Converts the Svelte, Vue, Angular or React templates under `dir` to BraceML, in place. A file is written only
  * when the BraceML compiles back to the code it came from; any other file is left alone and listed.
  */
 export async function migrate(dir: string, options: MigrateOptions = {}): Promise<MigrateResult> {
   const log = options.log ?? (() => {});
   const root = findProjectRoot(dir);
   const kind = root && projectKind(root);
-  if (!root || (kind !== 'svelte' && kind !== 'vue' && kind !== 'react')) {
-    throw new Error(`No Svelte project (svelte.config.js, or a package.json that depends on svelte), Vue project (a package.json that depends on vue) or React project (a package.json that depends on react) found in '${dir}' or above it.`);
+  if (!root || (kind !== 'svelte' && kind !== 'vue' && kind !== 'angular' && kind !== 'react')) {
+    throw new Error(`No Svelte project (svelte.config.js, or a package.json that depends on svelte), Vue project (a package.json that depends on vue), Angular project (angular.json) or React project (a package.json that depends on react) found in '${dir}' or above it.`);
   }
   if (!options.dryRun && dirtyTree(root)) {
     throw new Error('The working tree has uncommitted changes. Commit or stash them first, so the migration is one change to review, or use --dry-run.');
   }
 
   const result: MigrateResult = { converted: [], left: [], skipped: 0, parts: 0, ands: 0 };
-  const convert = kind === 'svelte' ? await svelteConverter(result) : kind === 'vue' ? await vueConverter(result) : await reactConverter(result);
+  const convert = kind === 'svelte' ? await svelteConverter(result) : kind === 'vue' ? await vueConverter(result) : kind === 'angular' ? await angularConverter(result) : await reactConverter(result);
   for (const file of sourceFiles(dir, SOURCES[kind])) {
-    const name = relative(root, file).replace(/\\/g, '/');
+    let name = relative(root, file).replace(/\\/g, '/');
+    // an Angular template becomes a .braceml file next to it, which `braceml build` turns back into the .html
+    const target = kind === 'angular' ? file.replace(/\.html$/, '.braceml') : file;
+    if (kind === 'angular' && existsSync(target)) {
+      result.skipped++;
+      continue;
+    }
     const output = convert(readFileSync(file, 'utf8'), file, name);
     if (output === null) continue;
+    if (kind === 'angular') name = name.replace(/\.html$/, '.braceml');
     result.converted.push(name);
     if (options.dryRun) log(`--- ${name}\n${output}`);
-    else writeFileSync(file, output);
+    else writeFileSync(target, output);
   }
   return result;
 }
@@ -138,6 +146,31 @@ async function vueConverter(result: MigrateResult): Promise<Convert> {
   };
 }
 
+async function angularConverter(result: MigrateResult): Promise<Convert> {
+  let convert: typeof import('@braceml/convert/angular');
+  try {
+    convert = await import('@braceml/convert/angular');
+  } catch {
+    throw new Error("braceml migrate needs '@angular/compiler' to be installed next to @braceml/cli, as it is in an Angular project.");
+  }
+  return (source, file, name) => {
+    try {
+      const output = convert.angularToBraceml(source);
+      if (output === null) {
+        result.skipped++;
+        return null;
+      }
+      if (convert.sameAngularMarkup(source, compileAngular(output, { filename: file }))) return output;
+      result.left.push({ file: name, reason: 'The BraceML does not compile back to the same template' });
+    } catch (error) {
+      const message = (error as Error).message.split('\n')[0];
+      const at = error instanceof convert.UnsupportedError ? `:${lineOf(source, error.offset)}` : '';
+      result.left.push({ file: `${name}${at}`, reason: message });
+    }
+    return null;
+  };
+}
+
 async function reactConverter(result: MigrateResult): Promise<Convert> {
   const { reactToBraceml, sameReactCode } = await import('@braceml/convert/react');
   return (source, file, name) => {
@@ -182,6 +215,15 @@ export function setupSteps(root: string): string[] {
       `In ${config}: import { braceml } from '@braceml/react/vite' and add braceml() to plugins, before react()`,
       'npx braceml check --unused   (type-checks templates; turn off noUnusedLocals and no-unused-vars for them)',
       ...(translated ? ['Before extracting messages: npx braceml copy-jsx src, and extract from .braceml/extract. Extractors miss messages in templates and may delete translations'] : []),
+      'npx braceml agents   (so AI tools know the syntax)',
+    ];
+  }
+  if (projectKind(root) === 'angular') {
+    return [
+      'npm install -D @braceml/cli',
+      "In package.json scripts: 'braceml build src -t angular' before 'ng serve' and 'ng build', and 'braceml build src -t angular --watch' while you work",
+      'The new x.component.braceml files are the source from now on; braceml build rewrites each x.component.html, so stop editing the .html files (and consider git-ignoring them)',
+      'npx braceml check   (type-checks templates with ngc)',
       'npx braceml agents   (so AI tools know the syntax)',
     ];
   }

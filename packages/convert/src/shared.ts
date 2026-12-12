@@ -15,3 +15,37 @@ export function quoteText(body: string): string {
   if (!body.includes('"')) return `"${body}"`;
   return `'${body.replace(/'/g, "\\'")}'`;
 }
+
+const MAX_ONE_LINE = 80;
+
+/** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
+export function textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string): string {
+  // whitespace-only runs between nodes are layout when they contain a line break, and a space otherwise
+  if (!raw.trim() && !raw.includes('{')) return /\n/.test(raw) || atStart || atEnd ? '' : quoteText(' ');
+  let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
+  if (atStart) body = body.trimStart();
+  if (atEnd) body = body.trimEnd();
+  return body ? quoteText(body) : '';
+}
+
+/**
+ * The lines of an element from its head and the lines of its children, as the formatter writes them:
+ * `p 'Hello'` for one text, `p { 'a ' b '.' }` for a short run of text and inline elements, and a block otherwise.
+ * `bodyless` collects heads that have no body, which a text on the same line would become the body of.
+ */
+export function elementLines(attributes: string[], name: string, groups: string[][], mixed: boolean, bodyless: WeakSet<string[]>): string[] {
+  const grouped = attributes.some((a) => a.includes('\n'));
+  const head = grouped ? [`${name}(`, ...attributes.map((a) => `  ${a}`), ')'] : [[name, ...attributes].join(' ')];
+  const lines = groups.flat();
+  const last = head.length - 1;
+  if (lines.length === 0) {
+    bodyless.add(head);
+    return head;
+  }
+  // one text: `p 'Hello'`
+  if (lines.length === 1 && /^['"`]/.test(lines[0])) return [...head.slice(0, last), `${head[last]} ${lines[0]}`];
+  // text next to elements stays on one line when it is short
+  const oneLine = `${head[last]} { ${lines.join(' ')} }`;
+  if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(bodyless.has(g) && i < groups.length - 1)) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
+  return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
+}

@@ -15,6 +15,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- convert, cli: `braceml migrate` converts Angular projects, with `@braceml/convert/angular` (`angularToBraceml`
+  and `sameAngularMarkup`; `@angular/compiler` is an optional peer dependency). Each `x.component.html` becomes an
+  `x.component.braceml` next to it, when the BraceML compiles back to the same template.
 - convert, cli: `braceml migrate` converts Vue projects, with `@braceml/convert/vue` (`vueToBraceml` and
   `sameVueMarkup`; `vue` is an optional peer dependency). A `.vue` file is written only when the BraceML compiles
   back to the same template.

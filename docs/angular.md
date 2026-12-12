@@ -76,6 +76,10 @@ With `--source-map` it also writes `x.component.html.map` next to each output, w
 position in the HTML back to the `.braceml` file. The HTML gets no `sourceMappingURL` comment,
 because Angular would print it, so point your tool at the map file.
 
+To move an existing project to BraceML, run `npx braceml migrate src`: it writes an
+`x.component.braceml` for every `x.component.html` it can convert, and checks that each compiles back
+to the same template. See the [language guide](language.md#migrating-an-angular-project).
+
 While you work, run `npm run watch:templates` in a second terminal next to `npm start`.
 The watcher rewrites a component's `.html` file when you save its `.braceml` file, and
 `ng serve` reloads the page.

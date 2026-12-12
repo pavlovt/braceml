@@ -25,6 +25,9 @@
       "@braceml/convert/vue": [
         "./packages/convert/src/vue.ts"
       ],
+      "@braceml/convert/angular": [
+        "./packages/convert/src/angular.ts"
+      ],
       "@braceml/convert/react": [
         "./packages/convert/src/react.ts"
       ],

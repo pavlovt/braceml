@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'vue/compiler-sfc';
-import { quoteText, UnsupportedError } from './shared.js';
+import { elementLines, quoteText, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -22,7 +22,6 @@ const COMPONENT = 1;
 const SLOT = 2;
 const TEMPLATE = 3;
 
-const MAX_ONE_LINE = 80;
 const PRESERVE = new Set(['pre', 'textarea']);
 const IDENTIFIER = /^[A-Za-z_$][\w$]*$/;
 
@@ -77,7 +76,7 @@ class Converter {
     let run: { raw: string; parts: string[] } | null = null;
     const flush = (end: boolean): void => {
       if (!run) return;
-      const text = this.textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
+      const text = textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
       if (text) out.push([text]);
       run = null;
     };
@@ -118,15 +117,6 @@ class Converter {
     }
     flush(true);
     return out;
-  }
-
-  /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
-  private textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string): string {
-    if (!raw.trim() && !raw.includes('{')) return /\n/.test(raw) || atStart || atEnd ? '' : quoteText(' ');
-    let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
-    if (atStart) body = body.trimStart();
-    if (atEnd) body = body.trimEnd();
-    return body ? quoteText(body) : '';
   }
 
   private node(node: N, inComponent: boolean): string[] {
@@ -251,24 +241,9 @@ class Converter {
     }
     const name = el.tag + selector;
 
-    const grouped = attributes.some((a) => a.includes('\n'));
-    const head = grouped ? [`${name}(`, ...attributes.map((a) => `  ${a}`), ')'] : [[name, ...attributes].join(' ')];
     const children: N[] = el.children;
     const groups = this.groups(children, true, true, PRESERVE.has(el.tag), el.tagType === COMPONENT);
-    const lines = groups.flat();
-    const last = head.length - 1;
-    if (lines.length === 0) {
-      this.bodyless.add(head);
-      return head;
-    }
-
-    // one text: `p 'Hello'`
-    if (lines.length === 1 && /^['"`]/.test(lines[0])) return [...head.slice(0, last), `${head[last]} ${lines[0]}`];
-    // text next to elements stays on one line when it is short
-    const mixed = children.some((n) => n.type === TEXT || n.type === INTERPOLATION);
-    const oneLine = `${head[last]} { ${lines.join(' ')} }`;
-    if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && i < groups.length - 1)) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
-    return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
+    return elementLines(attributes, name, groups, children.some((n) => n.type === TEXT || n.type === INTERPOLATION), this.bodyless);
   }
 }
 

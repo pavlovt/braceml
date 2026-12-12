@@ -222,6 +222,31 @@ describe('braceml migrate in a Vue project', () => {
   });
 });
 
+describe('braceml migrate in an Angular project', () => {
+  it('writes .component.braceml next to .component.html, and lists what it cannot convert', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-migrate-'));
+    writeFileSync(join(dir, 'angular.json'), '{}\n');
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src', 'a.component.html'), '@if (ok) {\n  <p class="a">Hello {{ name }}</p>\n}\n');
+    writeFileSync(join(dir, 'src', 'b.component.html'), '<Foo />\n');
+    writeFileSync(join(dir, 'src', 'done.component.html'), '<p>x</p>\n');
+    writeFileSync(join(dir, 'src', 'done.component.braceml'), "p 'x'\n");
+    writeFileSync(join(dir, 'src', 'plain.html'), '<p>x</p>\n');
+    spawnSync('git', ['init', '-q'], { cwd: dir });
+    spawnSync('git', ['add', '-A'], { cwd: dir });
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '-m', 'init'], { cwd: dir });
+    const { status, stdout, stderr } = run('migrate', dir);
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    expect(stdout).toContain('Converted 1 file.');
+    expect(stdout).toContain('b.component.html:1: The component');
+    expect(stdout).toContain('braceml build src -t angular');
+    expect(readFileSync(join(dir, 'src', 'a.component.braceml'), 'utf8')).toContain('if ok {');
+    expect(readFileSync(join(dir, 'src', 'a.component.html'), 'utf8')).toContain('@if (ok)');
+    expect(readFileSync(join(dir, 'src', 'done.component.braceml'), 'utf8')).toBe("p 'x'\n");
+  });
+});
+
 describe('braceml migrate in a React project', () => {
   const git = (cwd: string, ...args: string[]) => spawnSync('git', args, { cwd, encoding: 'utf8' });
   function project(files: Record<string, string>, dependencies = '"react": "^19"'): string {
