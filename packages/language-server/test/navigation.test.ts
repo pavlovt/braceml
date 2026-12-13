@@ -176,6 +176,16 @@ describe('folding ranges', () => {
       [5, 7],
     ]);
   });
+
+  const folds = (text: string) => getFoldingRanges(braceml(text)).map((r) => [r.startLine, r.endLine]);
+
+  it('folds a block that holds a comment with an apostrophe', () => {
+    expect(folds(`div {\n  // don't\n  p 'a'\n}\nul {\n  li 'b'\n  li 'c'\n}`)).toEqual([[0, 2], [4, 6]]);
+  });
+
+  it('folds a block that holds a multi-line text with an apostrophe', () => {
+    expect(folds(`div {\n  p '''\n    it's\n  '''\n}\nul {\n  li 'b'\n  li 'c'\n}`)).toEqual([[0, 3], [1, 2], [5, 7]]);
+  });
 });
 
 describe('code actions', () => {

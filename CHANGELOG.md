@@ -131,6 +131,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `p '{a /* } */}'` are no longer cut at the inner `}` ("Invalid JavaScript in '/'").
   The names a template reads are found with the same scanner: `title={/'/.test(who)}` no longer hides `who` ("who is not
   defined"), and the words of a regex literal or a comment are not read as names.
+- language-server: folding a block that holds a comment or a multi-line text with an apostrophe, such as `// don't`,
+  lost the fold of the block (and the blocks after it): the closing `}` is found from the end of the last child now.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

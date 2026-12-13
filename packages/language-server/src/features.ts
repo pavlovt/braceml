@@ -14,7 +14,6 @@ import {
   componentAt,
   componentUses,
   findReferences,
-  matchingClose,
   parseLenient,
   wordAt,
 } from './navigation.js';
@@ -172,7 +171,10 @@ export function getFoldingRanges(document: TextDocument): FoldingRange[] {
           if (children.length === 0) continue;
           // from the `{` before the first child to its `}`
           const open = source.lastIndexOf('{', children[0].loc.start);
-          const close = open < node.loc.start ? -1 : matchingClose(source, open);
+          // the `}` follows the last child; the AST ends it, so a quote in a comment or a text can't hide it
+          let close = children[children.length - 1].loc.end;
+          while (/\s/.test(source[close] ?? '')) close++;
+          if (open < node.loc.start || source[close] !== '}') close = -1;
           if (close !== -1) add(open, close);
           visit(children);
         }
