@@ -1,8 +1,9 @@
 import { formatTemplates, parse as parseBraceml } from '@braceml/core';
 import { children, cookJsxText, hasJsx, isBlank, isFragmentImport, isJsx, isName, isNothing, orEmpty, parseFile, RUNTIME, typeArguments } from './react-jsx.js';
-import { quoteText, sortBetween, UnsupportedError } from './shared.js';
+import { quoteText, UnsupportedError } from './shared.js';
 
 export { cookJsxText } from './react-jsx.js';
+export { sameReactCode } from './react-same.js';
 
 export interface ReactConvertOptions {
   /** `.tsx` files are read as TypeScript */
@@ -35,8 +36,6 @@ const EVENTS = new Map(
   ].map((name) => [name, name.toLowerCase()]),
 );
 EVENTS.set('onDoubleClick', 'ondblclick');
-
-const parseModule = (code: string, filename: string): N => parseFile(code, filename).program;
 
 /** comments that the type checker reads, which it can't in a template */
 const DIRECTIVE = /@ts-(expect-error|ignore)/;
@@ -581,174 +580,4 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   code = dropFragmentImport(formatTemplates(code, 'jsx', { indent: options.indent }), options.filename);
   result.code = source.includes('\r\n') ? code.replace(/\n/g, '\r\n') : code;
   return result;
-}
-
-const POSITION_KEYS = new Set(['start', 'end', 'loc', 'range', 'extra', 'comments', 'leadingComments', 'trailingComments', 'innerComments']);
-const FRAGMENTS = new Set(['', 'Fragment', 'React.Fragment', '__BraceML_Fragment']);
-
-function jsxName(node: N): string {
-  if (node.type === 'JSXMemberExpression') return `${jsxName(node.object)}.${jsxName(node.property)}`;
-  if (node.type === 'JSXNamespacedName') return `${node.namespace.name}:${node.name.name}`;
-  return node.name;
-}
-
-function normalizeAttributes(attributes: N[]): unknown[] {
-  const items = attributes.map((a) => {
-    if (a.type === 'JSXSpreadAttribute') return { spread: normalize(a.argument) };
-    let value = a.value;
-    if (value?.type === 'JSXExpressionContainer') value = value.expression;
-    return { name: jsxName(a.name), value: value === null ? true : value.type === 'StringLiteral' ? value.value : normalize(value) };
-  });
-  return sortBetween(items, (item) => 'spread' in item, (item) => ('name' in item ? (item.name as string) : ''));
-}
-
-/** JSX children as React gets them, one for each string, with fragments that have no key left out */
-function normalizeChildren(nodes: N[]): unknown[] {
-  const out: unknown[] = [];
-  const add = (item: any) => {
-    if (item.T !== '') out.push(item);
-  };
-  for (const node of nodes) {
-    if (node.type === 'JSXText') add({ T: cookJsxText(node.value) });
-    else if (node.type === 'JSXExpressionContainer') {
-      if (node.expression.type === 'JSXEmptyExpression') continue;
-      if (node.expression.type === 'StringLiteral') add({ T: node.expression.value });
-      else add({ E: normalize(node.expression) });
-    } else {
-      const child = normalizeJsx(node);
-      if (child.J === '' && child.attributes.length === 0) child.children.forEach(add);
-      else add(child);
-    }
-  }
-  return out;
-}
-
-function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: any[] } {
-  const opening = node.openingElement;
-  const name = opening ? jsxName(opening.name) : '';
-  let attributes: N[] = opening?.attributes ?? [];
-  let kids: N[] = node.children;
-  // `<X>{f}</X>` is `<X children={f} />` when no spread after it could replace it
-  const last = attributes.at(-1);
-  if (last?.name?.name === 'children' && last.value?.type === 'JSXExpressionContainer' && kids.every(isBlank)) {
-    attributes = attributes.slice(0, -1);
-    kids = [last.value];
-  }
-  return {
-    J: FRAGMENTS.has(name) ? '' : name,
-    attributes: normalizeAttributes(attributes),
-    ...(typeArguments(opening) && { types: normalize(typeArguments(opening)) }),
-    children: normalizeChildren(kids),
-  };
-}
-
-/** one side of a condition: a string is text, and a fragment around one node is that node */
-function normalizeBranch(node: N): unknown {
-  if (isNothing(node)) return null;
-  if (node.type === 'StringLiteral') return { T: node.value };
-  if (!isJsx(node)) return normalize(node);
-  const jsx = normalizeJsx(node);
-  if (jsx.J !== '' || jsx.attributes.length) return jsx;
-  if (jsx.children.length === 0) return null;
-  if (jsx.children.length > 1) return jsx;
-  const [only] = jsx.children;
-  return only.E !== undefined ? only.E : only;
-}
-
-/**
- * `a ?? <x/>` and `a != null ? a : <x/>`, or `a || <x/>` and `a ? a : <x/>`, where `a` is a name:
- * the form of both, or null.
- */
-function fallback(node: N): unknown {
-  if (node.type === 'LogicalExpression' && (node.operator === '??' || node.operator === '||')) {
-    if (!isName(node.left) || !hasJsx(node.right)) return null;
-    return { Or: node.operator, value: normalize(node.left), else: normalizeBranch(node.right) };
-  }
-  if (node.type !== 'ConditionalExpression' || !hasJsx(node.alternate)) return null;
-  const { test } = node;
-  const nullish = test.type === 'BinaryExpression' && test.operator === '!=' && test.right.type === 'NullLiteral';
-  const name = nullish ? test.left : test;
-  if (!isName(name) || JSON.stringify(normalizeBranch(node.consequent)) !== JSON.stringify(normalize(name))) return null;
-  return { Or: nullish ? '??' : '||', value: normalize(name), else: normalizeBranch(node.alternate) };
-}
-
-function normalize(value: N): unknown {
-  if (Array.isArray(value)) return value.map(normalize);
-  if (value === null || typeof value !== 'object') return value;
-  if (isJsx(value)) return normalizeBranch(value);
-  const or = fallback(value);
-  if (or) return or;
-  // `a && <x/>` and `a ? <x/> : null` are the same condition
-  if (value.type === 'LogicalExpression' && value.operator === '&&' && hasJsx(value.right)) {
-    return { If: normalize(value.left), then: normalizeBranch(value.right), else: null };
-  }
-  if (value.type === 'ConditionalExpression' && hasJsx(value)) {
-    return { If: normalize(value.test), then: normalizeBranch(value.consequent), else: normalizeBranch(value.alternate) };
-  }
-  // `=> { return x; }` is `=> x`
-  const body = value.type === 'ArrowFunctionExpression' && value.body.type === 'BlockStatement' ? value.body : null;
-  if (body && !body.directives.length && body.body.length === 1 && body.body[0].type === 'ReturnStatement' && body.body[0].argument) {
-    return normalize({ ...value, body: body.body[0].argument });
-  }
-  const map = mapCall(value);
-  if (map) return { Map: normalize(map[0]), fn: normalize(map[1]) };
-  const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) if (!POSITION_KEYS.has(key)) out[key] = normalize(v as N);
-  return out;
-}
-
-/** the list of `[...(xs ?? [])]`, `xs ?? []` or `xs`, which each loops over the same way */
-function listOf(node: N): N {
-  let list = node.type === 'ArrayExpression' && node.elements.length === 1 && node.elements[0]?.type === 'SpreadElement' ? node.elements[0].argument : node;
-  // `(xs ?? []).map(…)` is `each xs ?? []`, which compiles to `[...((xs ?? []) ?? [])]`
-  while (orEmpty(list)) list = list.left;
-  return list;
-}
-
-/** `xs.map(f)`, `[...(xs ?? [])].map(f)` or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */
-function mapCall(node: N): [N, N] | null {
-  if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return null;
-  const callee = node.callee;
-  if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return null;
-  const [first, second] = node.arguments;
-  if (callee.object.name === 'Array' && callee.property.name === 'from' && second && hasJsx(second)) {
-    return [listOf(first), second];
-  }
-  if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) return [listOf(callee.object), first];
-  return null;
-}
-
-/** whether the normalized code reads the name `Fragment`; a `<Fragment>` tag is no longer one */
-function readsFragment(value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false;
-  const node = value as N;
-  return (node.type === 'Identifier' && node.name === 'Fragment') || Object.values(node).some(readsFragment);
-}
-
-function normalizeModule(code: string, filename: string): unknown {
-  const program = parseModule(code, filename);
-  const fragment = readsFragment(normalize(program.body.filter((node: N) => node.type !== 'ImportDeclaration')));
-  // the tag and the helpers a compiled template imports
-  program.body = program.body.filter((node: N) => {
-    if (node.type === 'EmptyStatement') return false;
-    if (node.type !== 'ImportDeclaration' || !node.specifiers.length) return true;
-    node.specifiers = node.specifiers.filter(
-      (s: N) =>
-        !s.local.name.startsWith('__BraceML_') &&
-        !(node.source.value === RUNTIME && s.imported?.name === 'braceml') &&
-        !(!fragment && isFragmentImport(node, s)),
-    );
-    return node.specifiers.length > 0;
-  });
-  return normalize(program);
-}
-
-/**
- * True when two modules differ only in ways that render the same: layout and quotes, the order of
- * attributes, `&&` against `? : null`, `??` and `||` against a condition over the same name, `.map`
- * against `Array.from`, fragments without a key, an
- * import of `Fragment` that nothing reads, a `children` attribute against the child itself, and `=> { return x }` against `=> x`.
- */
-export function sameReactCode(a: string, b: string, filename: string): boolean {
-  return JSON.stringify(normalizeModule(a, filename)) === JSON.stringify(normalizeModule(b, filename));
 }
