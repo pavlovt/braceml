@@ -4,7 +4,8 @@
 export type LiteralKind = 'string' | 'template' | 'comment' | 'regex';
 
 /**
- * The result of a scan. `end` is where it stopped, `depth` the bracket depth there. `unclosed` is set
+ * The result of a scan. `end` is where it stopped, `depth` the bracket depth there, counting all three
+ * kinds of bracket together (also from `skipBalanced`, which looks for the closer of one kind only). `unclosed` is set
  * when a string, template literal, comment or bracket isn't closed before the end: `offset` is its
  * opening quote, backtick, `/*` or bracket, and `reason` the error message for it.
  */
@@ -112,9 +113,13 @@ function templateEnd(code: string, i: number, to: number, holes: [number, number
 /**
  * Walks JavaScript code from `from`, calling `visit(i, depth)` for each character outside strings,
  * template literals, comments and regex literals, and outside a `\` escape and the character after it.
+ * That escape rule is BraceML's, from its text escapes such as `\'`, not JavaScript's: a `\` outside a
+ * literal skips the next character, unless that is a line break, which it never skips.
  * An opener is visited with the depth outside it, its closer with the depth inside, a stray closer with 0.
- * Returns where `visit` or `literal` returned true, or `to` with the final depth. `unclosed` is set,
- * and `end` is its offset, when a string, template literal or comment doesn't end before `to`.
+ * Returns where `visit` or `literal` returned true, or `to` with the final depth. `unclosed` is set when a
+ * string, template literal or comment doesn't end before `to`; `end` is then where that literal starts, and
+ * `unclosed.offset` the place that is not closed, which for a template literal whose `${…}` hole holds the
+ * unclosed string is the inner quote, not the backtick.
  */
 export function walkCode(
   code: string,
@@ -184,8 +189,9 @@ export function walkCode(
 
 /**
  * Skips the bracket at `open` and everything up to its matching closer, counting only brackets of its
- * own kind. Returns `end` after the closer. `unclosed` is set when the bracket doesn't close before `to`
- * (at `open`) or a literal inside it doesn't end (at that literal).
+ * own kind. `code[open]` should be `(`, `[` or `{`; any other character is paired with `}`. Returns `end`
+ * after the closer. `unclosed` is set when the bracket doesn't close before `to` (at `open`) or a literal
+ * inside it doesn't end (at that literal).
  */
 export function skipBalanced(code: string, open: number, to = code.length): CodeScan {
   const opener = code[open];

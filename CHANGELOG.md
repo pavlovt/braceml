@@ -132,7 +132,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - html: `{expr}` in a text or a quoted value is split with the parser's scanner, so `p '{/}/.test(s) ? 1 : 2}'` and
   `p '{a /* } */}'` are no longer cut at the inner `}` ("Invalid JavaScript in '/'").
   The names a template reads are found with the same scanner: `title={/'/.test(who)}` no longer hides `who` ("who is not
-  defined"), and the words of a regex literal or a comment are not read as names.
+  defined"), and the words of a regex literal or a comment are not read as names (the flags of a regex, `/x/g`, still are, which is harmless).
 - language-server: folding a block that holds a comment or a multi-line text with an apostrophe, such as `// don't`,
   lost the fold of the block (and the blocks after it): the closing `}` is found from the end of the last child now.
   Finding references (and renaming) of a snippet or `@const` reads strings, template literals with their `${…}` holes, comments
