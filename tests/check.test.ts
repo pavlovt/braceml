@@ -204,6 +204,26 @@ describe('the copy of the project', () => {
   });
 });
 
+describe('the copy of a project with a broken template', () => {
+  const T = '<template lang="braceml">';
+  const bad = `<script lang="ts">\n  let n = 1;\n</script>\n${T}\n  // see </template>\n  p {\n</template>\n`;
+
+  it('blanks the whole block, though a </template> sits in a comment of it', () => {
+    const dir = project('blank', { 'src/Bad.svelte': bad });
+    new Mirror(dir, 'svelte').sync();
+    expect(readFileSync(join(dir, '.braceml-check', 'src', 'Bad.svelte'), 'utf8')).toBe('<script lang="ts">\n  let n = 1;\n</script>\n\n\n\n\n');
+  });
+
+  it('reports the error of the block at its line', () => {
+    const dir = project('blank-error', { 'src/Bad.svelte': bad });
+    const mirror = new Mirror(dir, 'svelte');
+    mirror.sync();
+    const errors = [...mirror.compileErrors.values()].map((e) => e.message);
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toMatch(/Unclosed '\{'.*Bad\.svelte:6:5/);
+  });
+});
+
 describe('the copy of the project: watching and paths', () => {
   it('copies the files of a folder that appears or moves in as a whole', () => {
     const dir = project('watch-folder', { 'src/a.ts': 'export const a = 1;\n' });

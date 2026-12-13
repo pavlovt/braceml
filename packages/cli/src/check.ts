@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wat
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
-import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
+import { BraceMLError, findTemplates, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
 import { compileSvelteFile } from '@braceml/svelte';
@@ -30,7 +30,17 @@ const SKIP = new Set(['node_modules', '.git', 'build', 'dist', '.braceml', MIRRO
 const SKIP_PATHS = [join('.svelte-kit', 'output')];
 /** in the copy of a SvelteKit project, the project's own tsconfig.json, which the copy's extends */
 const KIT_TSCONFIG = 'tsconfig.project.json';
-const TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>[\s\S]*?<\/template>/g;
+
+/** the file without its BraceML blocks, which keep their line breaks */
+function blankTemplates(source: string, kind: 'svelte' | 'vue'): string {
+  let output = '';
+  let last = 0;
+  for (const t of findTemplates(source, kind)) {
+    output += source.slice(last, t.open) + source.slice(t.open, t.close).replace(/[^\n]/g, '');
+    last = t.close;
+  }
+  return output + source.slice(last);
+}
 
 export type ProjectKind = 'svelte' | 'vue' | 'react' | 'angular';
 /** the kinds checked through a compiled copy of the project */
@@ -257,7 +267,7 @@ export class Mirror implements SourceMapper {
         this.compileErrors.set(rel, err);
         // check the script without the broken template; blank lines keep the line numbers.
         // A React template is part of the script, so the whole file goes unchecked
-        output = this.kind === 'react' ? `// @ts-nocheck\n${source}` : source.replace(TEMPLATE, (block) => block.replace(/[^\n]/g, ''));
+        output = this.kind === 'react' ? `// @ts-nocheck\n${source}` : blankTemplates(source, this.kind);
       }
       this.files.set(rel, { source, segments });
     } else {
