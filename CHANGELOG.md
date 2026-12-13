@@ -121,6 +121,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   "'/' is not a valid prop name".
   Sorting classes read a quote in a comment or a regex literal of a `class={…}` array, `// it's active` or `/* it's */`, as the
   start of a string and mixed up the comment and the code; comments and regex literals are skipped now.
+  `braceml classes` and the Tailwind class list read the same way: a comment or a regex literal in a `class={…}` gives no
+  words, and a template literal gives its text without the `${…}` holes, whose own strings are read.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

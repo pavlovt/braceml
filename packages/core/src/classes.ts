@@ -1,4 +1,5 @@
 import { parse } from './parser.js';
+import { walkCode } from './scan.js';
 import { findTemplates } from './templates.js';
 import type { FileKind } from './templates.js';
 import { walk } from './walk.js';
@@ -8,16 +9,26 @@ function words(list: string, out: Set<string>): void {
   for (const word of list.split(/\s+/)) if (word && !/[{}$]/.test(word)) out.add(word);
 }
 
-/** The text of every string literal in an expression, split into words. */
+/**
+ * The text of every string literal in an expression, split into words. A template literal gives its
+ * text with `{}` in place of each hole, and its holes are read too. Comments and regex literals give nothing.
+ */
 function literals(expression: string, out: Set<string>): void {
-  for (let i = 0; i < expression.length; i++) {
-    const quote = expression[i];
-    if (quote !== "'" && quote !== '"' && quote !== '`') continue;
-    let end = i + 1;
-    while (end < expression.length && expression[end] !== quote) end += expression[end] === '\\' ? 2 : 1;
-    words(expression.slice(i + 1, end), out);
-    i = end;
-  }
+  walkCode(expression, 0, () => false, {
+    literal(kind, start, end, holes) {
+      if (kind === 'string') words(expression.slice(start + 1, end - 1), out);
+      else if (kind === 'template') {
+        let text = '';
+        let from = start + 1;
+        for (const [open, close] of holes) {
+          text += expression.slice(from, open - 2) + '{}';
+          from = close + 1;
+          literals(expression.slice(open, close), out);
+        }
+        words(text + expression.slice(from, end - 1), out);
+      }
+    },
+  });
 }
 
 /**

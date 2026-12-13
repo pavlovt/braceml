@@ -23,6 +23,15 @@ describe('classNames', () => {
     expect(classNames("import { braceml } from '@braceml/react';\nconst x = braceml`\n  .a.b\n`;", 'jsx')).toEqual(['a', 'b']);
     expect(classNames('.a {', 'braceml')).toEqual([]);
   });
+
+  it('reads strings in a class expression, not comments, regex literals or the code of a template hole', () => {
+    expect(classNames("p class={`btn btn-${size} ${on ? 'z' : 'y'}`} 'x'", 'braceml')).toEqual(['btn', 'y', 'z']);
+  });
+
+  it('does not pair quotes across a comment in a class array', () => {
+    const source = "p class={[\n  // it's active\n  'p-4',\n  on && 'flex',\n]} 'x'";
+    expect(classNames(source, 'braceml')).toEqual(['flex', 'p-4']);
+  });
 });
 
 describe('the classes option of the Vite plugins', () => {
