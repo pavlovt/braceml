@@ -10,7 +10,7 @@ export interface CompileHtmlFileOptions extends Omit<RenderOptions, 'filename' |
 
 /** Resolves `Name` to the first `<dir>/Name.braceml` that exists. */
 export function componentResolver(dirs: string | string[]): ComponentResolver {
-  const list = (Array.isArray(dirs) ? dirs : [dirs]).map((dir) => resolve(dir));
+  const list = componentDirs(dirs);
   return (name) => {
     for (const dir of list) {
       const filename = join(dir, `${name}.braceml`);
@@ -18,6 +18,19 @@ export function componentResolver(dirs: string | string[]): ComponentResolver {
     }
     return null;
   };
+}
+
+const componentDirs = (dirs: string | string[]): string[] => (Array.isArray(dirs) ? dirs : [dirs]).map((dir) => resolve(dir));
+
+/** The files `componentResolver(dirs)` looks at for `name`, up to the one it found: those before it are missing now, and may appear. */
+export function probedComponentFiles(dirs: string | string[], name: string, found?: string): string[] {
+  const out: string[] = [];
+  for (const dir of componentDirs(dirs)) {
+    const filename = join(dir, `${name}.braceml`);
+    out.push(filename);
+    if (filename === found) break;
+  }
+  return out;
 }
 
 function fileOptions(file: string, options: CompileHtmlFileOptions): RenderOptions {
@@ -106,7 +119,8 @@ export function createRenderer(options: RendererOptions): Renderer {
       filename: file,
       resolveComponent(name, importer) {
         const found = resolveComponent(name, importer);
-        if (found?.filename) files.set(found.filename, stamp(found.filename));
+        // a file that is missing now, but would come first once it is written, counts too
+        for (const probed of probedComponentFiles(components ?? root, name, found?.filename)) files.set(probed, stamp(probed));
         return found;
       },
     });

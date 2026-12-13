@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- html: `probedComponentFiles` (from `@braceml/html/node`), the component files a resolver looked at, up to the one it found.
 - core: `singleQuote`, a JavaScript string literal in single quotes.
 - core: `MarkupDialect.innerHtml` also receives the `@html` node and the printer context.
 - core: `walkCode` and `skipBalanced`, the JavaScript scanner the parser uses, for tools that read a template's expressions.
@@ -122,6 +123,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli: `build --watch` waits 50 ms and builds a file once for the several events one save raises.
 - cli: `braceml preview` no longer makes up data for the expression of an `on:` handler, and reads `\n`, `\t`, `\x41` and `\u0041` in a string constant of the script as the characters they stand for.
 - react, vue, astro: the Vite plugins leave a file under `node_modules` alone also when its path has backslashes (Windows).
+- html, cli: a renderer with `cache: false` and `braceml preview` notice a component file written earlier in the search path than the one in use, or for a component that had none.
 - html: a render function is no longer async because `await` appears in a string, a comment or a property name of an expression.
 - core: `KNOWN_TAGS` has the MathML child elements (`mrow`, `mi`, `msup`, ...) and the SVG filter primitives (`feComponentTransfer`, `feTurbulence`, ...), which were unknown tags.
 - react: `onscrollend` prints `onScrollEnd`, and `fetchpriority`, `popovertarget` and `popovertargetaction` print `fetchPriority`, `popoverTarget` and `popoverTargetAction`.

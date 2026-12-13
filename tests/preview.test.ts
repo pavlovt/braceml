@@ -77,6 +77,14 @@ describe('braceml preview', () => {
     await until('<h2>Tablet</h2>');
   });
 
+  it('shows a component whose file is written after the preview started', async () => {
+    const dir = project({ 'Page.braceml': "div {\n  Badge text='x'\n}\n" });
+    preview = await startPreview({ file: join(dir, 'Page.braceml') });
+    expect(await page()).toContain('dashed');
+    writeFileSync(join(dir, 'Badge.braceml'), "em 'now {text}'\n");
+    await until('<em>now x</em>');
+  });
+
   it("renders the template's @preview data when there is no data file", async () => {
     const dir = project({
       'Card.braceml': "@preview [\n  { title: 'Laptop', money: (n) => `${n} EUR` },\n  { title: 'Phone', money: String },\n]\n@preview { title: 'Tablet', money: String }\nh2 '{title} {money(2)}'\n",

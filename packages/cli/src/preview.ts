@@ -10,7 +10,7 @@ import { dirname, join, parse as parsePath, resolve } from 'node:path';
 import { fileKind, findTemplates, parse } from '@braceml/core';
 import type { MarkdownConverter } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
-import { componentResolver } from '@braceml/html/node';
+import { componentResolver, probedComponentFiles } from '@braceml/html/node';
 import { inferFilePreviewData, previewDataFile } from './preview-data.js';
 
 export interface PreviewOptions {
@@ -135,7 +135,8 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
       return out;
     };
 
-    const search = componentResolver(options.components?.length ? options.components : dirname(file));
+    const dirs = options.components?.length ? options.components : dirname(file);
+    const search = componentResolver(dirs);
     const templates = regions.map((region) => {
       // padding keeps the line numbers of errors those of the file
       const source = text.slice(0, region.start).replace(/[^\n]/g, ' ') + region.source;
@@ -145,9 +146,9 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
         markdown: options.markdown,
         resolveComponent(name) {
           const found = search(name, file);
-          if (!found?.filename) return found;
-          files.push(found.filename);
-          return { ...found, source: read(found.filename) };
+          // files that don't exist yet are watched too, so the preview shows one when it is written
+          files.push(...probedComponentFiles(dirs, name, found?.filename));
+          return found?.filename ? { ...found, source: read(found.filename) } : found;
         },
       });
       return { render, preview: parse(source, { filename: file, markdown: options.markdown }).preview ?? [] };

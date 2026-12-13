@@ -79,6 +79,14 @@ describe('createRenderer', () => {
     expect(await render('home')).toBe('<p>two, longer</p>\n<hr>\n');
   });
 
+  it('compiles a view again when a component appears earlier in the search path', async () => {
+    const views = project({ 'home.braceml': `Card`, 'shared/Card.braceml': `p 'shared'` });
+    const { render } = createRenderer({ views, components: [join(views, 'own'), join(views, 'shared')], cache: false });
+    expect(await render('home')).toBe('<p>shared</p>\n');
+    write(join(views, 'own', 'Card.braceml'), `p 'own'`);
+    expect(await render('home')).toBe('<p>own</p>\n');
+  });
+
   it('keeps compiled views without checking files when cache is on', async () => {
     const views = project({ 'home.braceml': `p 'one'` });
     const { render } = createRenderer({ views, cache: true });
