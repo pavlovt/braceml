@@ -349,3 +349,9 @@ it('still reads @render children() as the children when tracking', () => {
   const slot = 'div {\n  @render children()\n}\n';
   expect(printAstro(parse(slot), { source: slot, track: true }).code).toContain('<slot />');
 });
+
+it('maps an expression in a quoted class to its own column when the id before it prints longer', () => {
+  const file = ['<template lang="braceml">', '  p#i class="b {e1} c" \'x\'', '  p#j.k class="b {e2} c" \'x\'', '</template>', ''].join('\n');
+  const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte' })!;
+  sameColumns(mapped(code, segments, file, names(2)));
+});

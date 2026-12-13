@@ -312,7 +312,10 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         if (classIdx !== -1) {
           const attr = attrs[classIdx];
           attrs.splice(classIdx, 1);
-          if (attr.kind === 'static' && attr.value) merged.push(target === 'svelte' ? escapeOutsideExpressions(attr.value) : escapeAttr(attr.value));
+          if (attr.kind === 'static' && attr.value) {
+            const value = interpolate(attr.value, ctx, attr.loc.start, attr.loc.end);
+            merged.push(target === 'svelte' ? escapeOutsideExpressions(value) : escapeAttr(value));
+          }
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
             const expression = copy(attr.expression, attr);

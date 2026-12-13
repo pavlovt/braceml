@@ -235,6 +235,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `input(type=checkbox checked)`, no longer turns the rest of the file into an error. ([67ed089])
 - html: a double quote inside the `{…}` of a quoted `class` value, `p class="a {on ? "b" : "c"}"`, ended the attribute in the output.
   The html target has no expressions, so it escapes the quote as `&quot;` there. Svelte still reads `{…}` as JavaScript.
+- svelte: an expression in a quoted `class` value, `class="a {on}"`, is mapped to its own column in the source map, as in other attributes.
+  The columns after an `#id` or an attribute printed in a different length were off.
 
 ### Docs
 
