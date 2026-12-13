@@ -697,7 +697,7 @@ pre > code js`
 - In an `md` text a line may start with a code fence or a code span, so only a backtick with nothing
   after it but a `}` or a comment closes the text.
 - `${x}` is an error that suggests `{x}`: without it, a habit from JavaScript would print a `$`
-  and then the value.
+  and then the value. Not in the code of an `md` text, where braces are literal (3.3).
 - A language name works before it (3.2): ``js`…` ``, ``md`…` ``, ``html`…` ``. It works wherever a
   text can go: as a node, as an element's body and after `>`. Attribute values stay `'…'` and
   `"…"`.

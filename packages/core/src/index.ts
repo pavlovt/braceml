@@ -11,6 +11,7 @@ export { hasInterpolation, splitInterpolation, splitList } from './interpolation
 export type { InterpolationPart } from './interpolation.js';
 export { extractLineOffsets, generatedPosition, joinWithMap, markColumn, markLines, originalOffset } from './sourcemap.js';
 export type { LineOffsets, MappedPiece, Segment, SourceMap } from './sourcemap.js';
+export { protectMarkdownCode, unprotectMarkdownCode } from './markdown.js';
 export { classNames } from './classes.js';
 export { parseProps } from './props.js';
 export type { Prop, Props } from './props.js';

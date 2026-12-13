@@ -1,4 +1,4 @@
-import { splitInterpolation, type Attribute, type MarkdownConverter, type Node } from '@braceml/core';
+import { protectMarkdownCode, splitInterpolation, unprotectMarkdownCode, type Attribute, type MarkdownConverter, type Node } from '@braceml/core';
 import MarkdownIt from 'markdown-it';
 import type { Options } from 'markdown-it';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
@@ -47,7 +47,7 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
 
   return (text, block) => {
     const expressions: string[] = [];
-    const masked = text.value
+    const masked = protectMarkdownCode(text.value, true)
       .split('\n')
       .map((line) =>
         splitInterpolation(line)
@@ -68,7 +68,7 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
             value = value.replace(/[ \t]*\n\s*/g, ' ');
           }
           // in code the braces of an expression are literal too
-          return [{ type: 'Text', value: code ? escape(restore(value)) : restore(escape(value)), loc }];
+          return [{ type: 'Text', value: unprotectMarkdownCode(code ? escape(restore(value)) : restore(escape(value))), loc }];
         }
         if ('data' in child) return [{ type: 'Comment', value: child.data.trim(), loc }];
         if (!('tagName' in child)) return [];
@@ -77,7 +77,9 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
         if (name === 'script' || name === 'style') code = true;
         const attributes = child.attrs.map((a): Attribute => {
           const attribute = a.prefix ? `${a.prefix}:${a.name}` : a.name;
-          const value = a.value === '' && BOOLEAN.has(attribute) ? null : restore(a.value.replace(/&/g, '&amp;').replace(/\{/g, '&#123;').replace(/\}/g, '&#125;'));
+          // an interpolated value is a string in the JavaScript targets, which decode no entity: `&` stays as written
+          const amp = a.value.includes(MARK) ? a.value : a.value.replace(/&/g, '&amp;');
+          const value = a.value === '' && BOOLEAN.has(attribute) ? null : unprotectMarkdownCode(restore(amp.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')));
           return { kind: 'static', name: attribute, value, loc };
         });
         const nodes =

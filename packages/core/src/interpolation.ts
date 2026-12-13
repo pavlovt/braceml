@@ -125,7 +125,7 @@ export function splitList(list: string): string[] {
 }
 
 /** Index of the `}` that closes an expression starting at `from`, or -1. */
-function expressionEnd(s: string, from: number): number {
+export function expressionEnd(s: string, from: number): number {
   let depth = 0;
   let i = from;
   while (i < s.length) {

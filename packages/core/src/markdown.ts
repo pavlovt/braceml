@@ -1,5 +1,5 @@
 import type { Attribute, ElementNode, Node, TextNode } from './ast.js';
-import { splitInterpolation } from './interpolation.js';
+import { expressionEnd, splitInterpolation } from './interpolation.js';
 
 /** A piece of inline Markdown: text, or an element with its children. */
 type Inline = string | { code: string } | { tag: string; attrs: [string, string][]; kids: Inline[] };
@@ -8,6 +8,11 @@ const ESCAPABLE = '\\`*_[]()~';
 const LINK = /^\[((?:[^\[\]\\]|\\.)*)\]\(\s*([^()\s]*)(?:\s+"([^"]*)")?\s*\)/;
 const OPEN = '\uE000';
 const CLOSE = '\uE001';
+/** stand for the braces of code, which are literal and so never part of an `{expr}` */
+const CODE_OPEN = '\uE002';
+const CODE_CLOSE = '\uE003';
+/** an HTML tag with its attributes, whose values are not Markdown */
+const TAG = /^<\/?[A-Za-z][\w:-]*(?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>/;
 
 const isWord = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
@@ -25,11 +30,64 @@ function codeSpan(s: string, i: number): [number, number, number] | null {
   return null;
 }
 
+/**
+ * `value` with the braces in its code spans, and with `full` in its fenced code blocks, hidden, so that
+ * they are not read as `{expr}`: `` `{` to open and `}` to close `` has no expression. An expression that
+ * starts first keeps its backticks. With `full` a line is read on its own, as an expression must close on it.
+ * `unprotectMarkdownCode` writes the hidden braces as entities.
+ */
+export function protectMarkdownCode(value: string, full = false): string {
+  const hide = (s: string) => s.replace(/\{/g, CODE_OPEN).replace(/\}/g, CODE_CLOSE);
+  const prose = (s: string): string => {
+    let out = '';
+    let from = 0;
+    for (let i = 0; i < s.length; ) {
+      if (s[i] === '\\' && i + 1 < s.length && ESCAPABLE.includes(s[i + 1])) i += 2;
+      else if (s[i] === '{') {
+        const end = expressionEnd(s, i + 1);
+        i = end === -1 ? i + 1 : end + 1;
+      } else if (s[i] === '`') {
+        const span = codeSpan(s, i);
+        if (!span) i++;
+        else {
+          out += s.slice(from, i) + hide(s.slice(i, span[2]));
+          from = i = span[2];
+        }
+      } else i++;
+    }
+    return out + s.slice(from);
+  };
+  if (!full) return prose(value);
+  let fence = '';
+  return value
+    .split('\n')
+    .map((line) => {
+      const open = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (fence) {
+        if (open && open[1][0] === fence[0] && open[1].length >= fence.length && !line.slice(open[0].length).trim()) fence = '';
+        return hide(line);
+      }
+      // a backtick fence has no backtick in its info string; that is a code span
+      if (open && !(open[1][0] === '`' && line.slice(open[0].length).includes('`'))) {
+        fence = open[1];
+        return hide(line);
+      }
+      return prose(line);
+    })
+    .join('\n');
+}
+
+/** the braces `protectMarkdownCode` hid, as `&#123;` and `&#125;` */
+export function unprotectMarkdownCode(value: string): string {
+  return value.replace(new RegExp(CODE_OPEN, 'g'), '&#123;').replace(new RegExp(CODE_CLOSE, 'g'), '&#125;');
+}
+
 /** The index of the marker that closes the one opened before `from`, or -1. */
 function findClose(s: string, marker: string, from: number): number {
   for (let j = from; j < s.length; ) {
     if (s[j] === '\\') j += 2;
     else if (s[j] === '`') j = codeSpan(s, j)?.[2] ?? j + 1;
+    else if (s[j] === '<') j += TAG.exec(s.slice(j))?.[0].length ?? 1;
     else if (s.startsWith(marker, j) && j > from && !isSpace(s[j - 1])) {
       const single = marker.length === 1;
       const doubled = single && marker === '*' && (s[j + 1] === '*' || s[j - 1] === '*');
@@ -70,6 +128,10 @@ function parseInline(s: string): Inline[] {
       flush();
       out.push({ code });
       i = span[2];
+    } else if (c === '<' && TAG.test(s.slice(i))) {
+      const tag = TAG.exec(s.slice(i))![0];
+      text += tag;
+      i += tag.length;
     } else if (c === '[') {
       const m = LINK.exec(s.slice(i));
       if (!m) {
@@ -117,11 +179,11 @@ function parseInline(s: string): Inline[] {
  */
 export function markdownInline(node: TextNode): Node[] {
   const expressions: string[] = [];
-  const masked = splitInterpolation(node.value)
+  const masked = splitInterpolation(protectMarkdownCode(node.value))
     .map((part) => (part.kind === 'text' ? part.value : `${OPEN}${expressions.push(part.value) - 1}${CLOSE}`))
     .join('');
   const restore = (value: string, code = false): string =>
-    value.replace(new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g'), (_m, n: string) => (code ? `&#123;${expressions[+n]}&#125;` : `{${expressions[+n]}}`));
+    unprotectMarkdownCode(value.replace(new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g'), (_m, n: string) => (code ? `&#123;${expressions[+n]}&#125;` : `{${expressions[+n]}}`)));
   const { loc } = node;
 
   const text = (value: string): Node => ({ type: 'Text', value, loc });

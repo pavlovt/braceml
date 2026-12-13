@@ -21,7 +21,7 @@ import type {
 } from './ast.js';
 import { BraceMLError } from './errors.js';
 import { applyFilters, splitInterpolation } from './interpolation.js';
-import { markdownInline } from './markdown.js';
+import { markdownInline, protectMarkdownCode } from './markdown.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -805,7 +805,8 @@ class Parser {
   private checkDollarBrace(value: string, start: number): void {
     // in a script, `${x}` is JavaScript's own
     if (this.rawText) return;
-    const parts = splitInterpolation(value);
+    // in an `md` text, the braces of code are literal
+    const parts = splitInterpolation(this.src.startsWith('md`', start) ? protectMarkdownCode(value, true) : value);
     parts.forEach((part, i) => {
       if (part.kind === 'text' && part.value.endsWith('$') && parts[i + 1]?.kind === 'expression') {
         this.error(`Use '{${parts[i + 1].value}}' instead of '\${${parts[i + 1].value}}'. Backtick text has no \${…}`, start);

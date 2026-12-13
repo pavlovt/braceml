@@ -97,6 +97,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, markdown: in an `md` text, a `{` in one code span and a `}` in the next were read as one expression, so
+  ``md'Write `{` to open and `}` to close'`` lost its code. Code spans, and with `@braceml/markdown` fenced code, are
+  read before `{expr}`. The inline reader turned `_` and `*` inside an HTML attribute into `<em>`, as in
+  `<a href="/_a_b_">`; it leaves tags alone. `@braceml/markdown` wrote `&amp;` into an interpolated link such as
+  `/search?q={q}&page={p}`, which React, Vue and Astro put in a JavaScript string and never decode; it stays `&`.
+  `echo ${HOME}` in a code block or span of an `md` backtick text was rejected as `${x}`; braces in code are literal.
 - cli: `braceml check` had several gaps. An invalid `tsconfig.json` stopped it with a bare JSON error; the message
   names the file. A `paths` alias that leaves the project, as in a monorepo, was not followed when the config has
   a `baseUrl`. An error in a file outside the project was reported one folder too high. When `ngc` failed with no

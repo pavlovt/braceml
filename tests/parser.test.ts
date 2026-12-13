@@ -394,6 +394,13 @@ describe('backtick text', () => {
     expect(() => parse('p `\n  a\n b\n  `')).toThrow('This line is indented less than the closing `');
   });
 
+  it('allows ${x} in the code of an md text, where braces are literal', () => {
+    expect(() => parse('div md`\n  ```sh\n  echo ${HOME}\n  ```\n  `\n')).not.toThrow();
+    expect(() => parse('div md`\n  Run `echo ${HOME}` first\n  `\n')).not.toThrow();
+    expect(() => parse('div md`\n  Hi ${name}\n  `\n')).toThrow("Use '{name}' instead of '${name}'");
+    expect(() => parse('div `\n  echo ${HOME}\n  `\n')).toThrow("Use '{HOME}'");
+  });
+
   it('reports ${x} and an unterminated text', () => {
     expect(() => parse('p `Hi ${name}`')).toThrow("Use '{name}' instead of '${name}'");
     expect(body('p `Hi {`${a}`}`').value).toBe('Hi {`${a}`}');
@@ -425,6 +432,20 @@ describe('inline Markdown in md text', () => {
     expect(plain).toHaveLength(1);
     expect(plain[0]).toMatchObject({ value: 'Press <kbd>S</kbd>', lang: 'md' });
     expect(kids("p 'a **b**'")[0].value).toBe('a **b**');
+  });
+
+  it('reads code spans before expressions, so braces in two spans do not pair up', () => {
+    expect(shape(kids("p md'Write `{` to open and `}` to close'"))).toEqual(['Write ', ['code', '&#123;'], ' to open and ', ['code', '&#125;'], ' to close']);
+    expect(shape(kids("p md'`{a}` is {b}'"))).toEqual([['code', '&#123;a&#125;'], ' is {b}']);
+    // a backtick inside an expression is JavaScript's
+    expect(shape(kids("p md'{`a`} and **b**'"))).toEqual(['{`a`} and ', ['strong', 'b']]);
+  });
+
+  it('leaves the attributes of an HTML tag alone', () => {
+    expect(shape(kids('p md\'<a href="/_a_b_" title="*x* `y`">go</a> **z**\''))).toEqual(['<a href="/_a_b_" title="*x* `y`">go</a> ', ['strong', 'z']]);
+    expect(shape(kids("p md'*see <b class=\"a*b\">x</b>*'"))).toEqual([['em', 'see <b class="a*b">x</b>']]);
+    // not a tag
+    expect(shape(kids("p md'a < b and *c*'"))).toEqual(['a < b and ', ['em', 'c']]);
   });
 
   it('keeps the text as written when keepComments is set, for formatters and editors', () => {

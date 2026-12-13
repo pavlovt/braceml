@@ -36,6 +36,23 @@ describe('@braceml/markdown', () => {
     expect(render(source, { name: 'Ann', id: 7 }, options)).toBe('<div><h1>Hi Ann</h1><p><a href="/u/7">me</a></p></div>');
   });
 
+  it('reads code spans before expressions', () => {
+    const braces = compileHtml("p md'Write `{` to open and `}` to close'", options);
+    expect(braces).toContain('<code>&#123;</code>');
+    expect(braces).toContain('<code>&#125;</code>');
+    expect(compileHtml("p md'`{a}` is {b}'", options)).toContain('<code>&#123;a&#125;</code> is {b}');
+    expect(compileHtml("div md'''\n  ```sh\n  echo ${HOME} {\n  ```\n  '''", options)).toContain('echo $&#123;HOME&#125; &#123;');
+  });
+
+  it('leaves the & of an interpolated link to the target', () => {
+    const source = "p md'[go](/search?q={q}&page={p})'";
+    expect(compileHtml(source, options)).toContain('<a href="/search?q={q}&page={p}">go</a>');
+    // a static link keeps its entity
+    expect(compileHtml("p md'[go](/a?b=1&c=2)'", options)).toContain('<a href="/a?b=1&amp;c=2">go</a>');
+    expect(render(source, { q: 'x', p: 2 }, options)).toBe('<p><a href="/search?q=x&amp;page=2">go</a></p>');
+    expect(compileJsx(source, options).code).toContain('`/search?q=${q}&page=${p}`');
+  });
+
   it('makes blocks only from a multi-line text', () => {
     expect(compileHtml("div md'- a'", options)).toBe('<div>- a</div>\n');
     expect(compileHtml("div md'''- a'''", options)).toBe('<div>- a</div>\n');
