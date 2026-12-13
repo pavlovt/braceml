@@ -102,6 +102,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   regex literals. An unterminated string in an attribute expression is reported at its quote, not at the end of the file.
   The braces of a quoted text, `'{`${`}'`}`}'` or `'{/'/.test(s)}'`, are found the same way.
   The same goes for `{expr}` in a text or a quoted value, where `{/}/.test(s)}` and `{a /* } */}` were cut at the inner `}`.
+  A block header, such as `if /'/.test(s) {`, reads regex literals and comments too. A `{` hidden in a `//` comment of a
+  header no longer swallows the blocks after it: the next `}` reports "Unexpected '}' in 'if' header". `if a] {` hands
+  `a]` on to the target, which reports it, instead of "Expected '{'".
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

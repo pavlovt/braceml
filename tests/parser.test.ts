@@ -226,6 +226,30 @@ describe('expressions', () => {
   });
 });
 
+describe('block headers', () => {
+  const where = (source: string) => {
+    try {
+      parse(source);
+    } catch (e) {
+      const err = e as BraceMLError;
+      return `${err.line}:${err.column} ${err.reason.split('. ')[0]}`;
+    }
+    return 'no error';
+  };
+
+  it('reads a regex literal in a header', () => {
+    expect(parse("if /'/.test(s) {\n  p 'x'\n}").children[0]).toMatchObject({ branches: [{ test: "/'/.test(s)" }] });
+  });
+
+  it('stops at a closing brace in a header, so a `{` in a comment does not swallow the blocks after it', () => {
+    expect(where("if ok // it's on {\n  p 'x'\n}\ndiv {\n  p 'y'\n}")).toBe("3:1 Unexpected '}' in 'if' header");
+  });
+
+  it('hands a stray closing bracket in a header on to the target', () => {
+    expect(parse("if a] {\n  p 'x'\n}").children[0]).toMatchObject({ branches: [{ test: 'a]' }] });
+  });
+});
+
 describe('each header', () => {
   it.each([
     ['items as item', { collection: 'items', pattern: 'item', index: null, key: null }],

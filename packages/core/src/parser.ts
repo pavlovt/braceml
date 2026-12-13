@@ -22,7 +22,7 @@ import type {
 import { BraceMLError } from './errors.js';
 import { applyFilters, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
-import { skipBalanced } from './scan.js';
+import { skipBalanced, walkCode } from './scan.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -239,30 +239,20 @@ class Parser {
 
   /**
    * Reads a block header (`if <expr> {`) up to the first `{` that is not nested
-   * inside (), [] or a string. Leaves the cursor on that `{`.
+   * inside (), [], a string, a comment or a regex. Leaves the cursor on that `{`.
    */
   private readHeader(keyword: string): string {
     const start = this.pos;
-    let depth = 0;
-    let i = this.pos;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '"' || c === "'" || c === '`') {
-        i = this.skipJsString(i);
-        continue;
-      }
-      if (c === '(' || c === '[') depth++;
-      else if (c === ')' || c === ']') depth--;
-      else if (c === '{') {
-        if (depth === 0 && !(keyword === 'each' && this.eachHeaderBraces(start, i)) && !this.awaitPatternBraces(keyword, start, i)) break;
-        i = this.balanced(i);
-        continue;
-      }
-      i++;
-    }
-    if (i >= this.src.length) this.error(`Expected '{' after '${keyword}' header`, start);
-    this.pos = i;
-    return this.src.slice(start, i).trim();
+    const src = this.src;
+    const r = walkCode(src, start, (i, depth) => {
+      if (depth !== 0) return;
+      if (src[i] === '}') this.error(`Unexpected '}' in '${keyword}' header`, i);
+      return src[i] === '{' && !(keyword === 'each' && this.eachHeaderBraces(start, i)) && !this.awaitPatternBraces(keyword, start, i);
+    });
+    if (r.unclosed) this.error(r.unclosed.reason, r.unclosed.offset);
+    if (r.end >= src.length) this.error(`Expected '{' after '${keyword}' header`, start);
+    this.pos = r.end;
+    return src.slice(start, r.end).trim();
   }
 
   /**
