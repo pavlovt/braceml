@@ -188,6 +188,11 @@ describe('vite plugin', () => {
     expect(() => transformBraceML(code, file)).toThrow(`${file}:4`);
   });
 
+  it('reports an error at its column in the file after escaped backticks', () => {
+    const code = ["import { braceml } from '@braceml/react';", 'const a = braceml`', "  p title='\\`\\`' 'x' 'y' {", '`;', ''].join('\n');
+    expect(() => transformBraceML(code, 'a.jsx')).toThrow('a.jsx:3:26');
+  });
+
   it('rejects ${} holes', () => {
     const code = 'import { braceml } from "@braceml/react";\nconst a = braceml`p ${x}`;';
     expect(() => transformBraceML(code, file)).toThrow('Use {expression}');
@@ -276,6 +281,14 @@ describe('the Jest transform', () => {
     const key = transformer.getCacheKey(source, join(root, 'a.jsx'), options);
     expect(transformer.getCacheKey(source, join(root, 'a.jsx'), options)).toBe(key);
     expect(transformer.getCacheKey(source.replace('Hi', 'Yo'), join(root, 'a.jsx'), options)).not.toBe(key);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('reports an error at its column in the file after escaped backticks', () => {
+    const root = project();
+    const code = ["import { braceml } from '@braceml/react';", 'const a = braceml`', "  p title='\\`\\`' 'x' 'y' {", '`;', ''].join('\n');
+    const transformer = createTransformer({ transformer: 'fake' });
+    expect(() => transformer.process(code, join(root, 'a.jsx'), { config: { rootDir: root }, configString: '{}' })).toThrow('a.jsx:3:26');
     rmSync(root, { recursive: true, force: true });
   });
 

@@ -87,15 +87,22 @@ export function transformBraceML(code: string, filename: string, options: BraceM
     });
     const padded = padding + template;
     const inFile = (offset: number) => offset + removed.filter((at) => at <= offset).length;
-    const output = compileJsx(padded, {
-      filename,
-      indent: options.indent,
-      allowUnknownTags: options.allowUnknownTags,
-      markdown: options.markdown,
-      suspense: options.suspense,
-      names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX, Suspense: SUSPENSE, Resolve: RESOLVE },
-      track: true,
-    });
+    let output: ReturnType<typeof compileJsx>;
+    try {
+      output = compileJsx(padded, {
+        filename,
+        indent: options.indent,
+        allowUnknownTags: options.allowUnknownTags,
+        markdown: options.markdown,
+        suspense: options.suspense,
+        names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX, Suspense: SUSPENSE, Resolve: RESOLVE },
+        track: true,
+      });
+    } catch (err) {
+      // an error offset counts the characters of the template without its escapes
+      if (err instanceof BraceMLError) throw new BraceMLError(err.reason, code, inFile(err.offset), err.filename);
+      throw err;
+    }
     uses.Fragment ||= output.uses.Fragment;
     uses.Await ||= output.uses.Await;
     uses.cx ||= output.uses.cx;

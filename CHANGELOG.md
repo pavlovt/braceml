@@ -246,7 +246,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   and Prettier no longer empties a commented-out block in a `.svelte` or `.astro` file.
 - svelte, vue, astro: a `<template lang="braceml">` without `</template>` is now an error at the opening tag. It used to be left
   in the file as markup, and the framework failed later or not at all.
-- core: in a `.jsx` or `.tsx` file, a template error is reported at its file column after an escaped backtick, `${` or backslash, in `braceml fmt` and Prettier.
+- core, react: in a `.jsx` or `.tsx` file, a template error is reported at its file column after an escaped backtick, `${` or backslash, in `braceml fmt`, Prettier, the Vite plugin and the Jest transform.
 - language-server: in `.jsx`/`.tsx` files, diagnostics, definition, references, rename, hover, symbols and folding no longer point
   one character early per `` \` ``, `\\` or `\${` before them, and completion and hover work at the end of a template.
 
