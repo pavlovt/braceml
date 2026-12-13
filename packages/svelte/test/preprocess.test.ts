@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compile, preprocess } from 'svelte/compiler';
-import { braceml } from '../src/index.js';
+import { braceml, compileSvelteFile } from '../src/index.js';
 
 const component = `<script lang="ts">
   let count = $state(0);
@@ -38,5 +38,25 @@ describe('svelte preprocessor', () => {
   it('reports errors with line numbers of the .svelte file', async () => {
     const broken = '<script></script>\n\n<template lang="braceml">\n  div {\n</template>\n';
     await expect(preprocess(broken, [braceml()], { filename: 'Broken.svelte' })).rejects.toThrow('Broken.svelte:4:');
+  });
+});
+
+describe('finding the templates', () => {
+  const T = '<template lang="braceml">';
+  const compile1 = (src: string) => compileSvelteFile(src, { filename: 'A.svelte' })?.code;
+
+  it('ends a block at the </template> where a node could start', () => {
+    expect(compile1(`${T}\n  p 'Close with </template>.'\n</template>\n<p>after</p>\n`)).toBe(
+      '<p>Close with </template>.</p>\n<p>after</p>\n',
+    );
+  });
+
+  it('leaves a block inside a script alone', () => {
+    const src = `<script>\n  const s = '${T}p {x}</template>';\n</script>\n${T}\n  p 'x'\n</template>\n`;
+    expect(compile1(src)).toBe(`<script>\n  const s = '${T}p {x}</template>';\n</script>\n<p>x</p>\n`);
+  });
+
+  it('throws for a block without </template>', () => {
+    expect(() => compile1(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.svelte:1:1/);
   });
 });

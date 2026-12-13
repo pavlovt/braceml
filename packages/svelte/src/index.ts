@@ -1,4 +1,4 @@
-import { joinWithMap, parse, printMarkup, printMarkupTracked } from '@braceml/core';
+import { findTemplates, joinWithMap, parse, printMarkup, printMarkupTracked } from '@braceml/core';
 import type { MappedPiece, MarkdownConverter, Segment, SourceMap } from '@braceml/core';
 
 export interface CompileSvelteOptions {
@@ -67,27 +67,18 @@ export function compileSvelteFile(
   if (!content.includes('<template')) return null;
   const { filename } = options;
   const lang = options.lang ?? 'braceml';
-  const pattern = new RegExp(
-    `<template\\b[^>]*\\blang=["']${escapeRegExp(lang)}["'][^>]*>([\\s\\S]*?)<\\/template>`,
-    'g',
-  );
   const pieces: MappedPiece[] = [];
   let last = 0;
-  for (const match of content.matchAll(pattern)) {
-    const innerStart = match.index + match[0].indexOf('>') + 1;
+  for (const t of findTemplates(content, 'svelte', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .svelte file
-    const padded = content.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
+    const padded = content.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code, offsets, segments } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
     // the first line starts at column 0, so trimming only the end keeps the columns of the segments
-    pieces.push({ start: last, end: match.index }, { code: code.trimEnd(), offsets, segments });
-    last = match.index + match[0].length;
+    pieces.push({ start: last, end: t.open }, { code: code.trimEnd(), offsets, segments });
+    last = t.close;
   }
   if (last === 0) return null;
   pieces.push({ start: last, end: content.length });
   return joinWithMap(content, pieces, filename);
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
