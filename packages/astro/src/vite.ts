@@ -1,4 +1,4 @@
-import { joinWithMap, parse } from '@braceml/core';
+import { findTemplates, joinWithMap, parse } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { printAstro } from './index.js';
@@ -14,10 +14,6 @@ export interface BraceMLAstroOptions {
   markdown?: MarkdownConverter;
 }
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * Replaces `<template lang="braceml">…</template>` in an .astro file with Astro markup, or
  * returns null if there is none. The frontmatter and everything else stay as they are, and
@@ -26,17 +22,15 @@ function escapeRegExp(s: string): string {
 export function transformAstro(code: string, filename: string, options: BraceMLAstroOptions = {}) {
   const lang = options.lang ?? 'braceml';
   if (!code.includes('<template')) return null;
-  const pattern = new RegExp(`<template\\b[^>]*\\blang=["']${escapeRegExp(lang)}["'][^>]*>([\\s\\S]*?)<\\/template>`, 'g');
   const pieces: MappedPiece[] = [];
   let last = 0;
-  for (const match of code.matchAll(pattern)) {
-    const innerStart = match.index + match[0].indexOf('>') + 1;
+  for (const t of findTemplates(code, 'astro', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .astro file
-    const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[1];
+    const padded = code.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printAstro(ast, { source: padded, filename, indent: options.indent, track: true });
-    pieces.push({ start: last, end: match.index }, { code: markup.trimEnd(), offsets, segments });
-    last = match.index + match[0].length;
+    pieces.push({ start: last, end: t.open }, { code: markup.trimEnd(), offsets, segments });
+    last = t.close;
   }
   if (last === 0) return null;
   pieces.push({ start: last, end: code.length });

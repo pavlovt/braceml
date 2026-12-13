@@ -211,6 +211,24 @@ describe('astro vite plugin', () => {
   it('leaves a file without a BraceML block alone', () => {
     expect(transformAstro('---\n---\n<p>plain</p>\n', 'Plain.astro')).toBe(null);
   });
+
+  describe('finding the templates', () => {
+    const T = '<template lang="braceml">';
+    const run = (src: string) => transformAstro(src, 'A.astro')?.code;
+
+    it('leaves a block inside the frontmatter alone', () => {
+      const src = `---\nconst s = '${T}p {x}</template>';\n---\n${T}\n  p 'x'\n</template>\n`;
+      expect(run(src)).toBe(`---\nconst s = '${T}p {x}</template>';\n---\n<p>x</p>\n`);
+    });
+
+    it('ends a block at the </template> where a node could start', () => {
+      expect(run(`${T}\n  /* old </template> */\n  p 'x'\n</template>\n`)).toBe('<!-- old </template> -->\n<p>x</p>\n');
+    });
+
+    it('throws for a block without </template>', () => {
+      expect(() => run(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.astro:1:1/);
+    });
+  });
 });
 
 describe('vite plugin', () => {
