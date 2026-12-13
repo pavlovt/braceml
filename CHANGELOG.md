@@ -97,6 +97,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html, express: a template read inherited properties. `'{constructor}'` printed `function Object()` and `{...o}`
+  printed the keys `o` inherits; only own properties are read now, also in `strict` and `preview`. `createRenderer`
+  followed a link inside the views directory to a file outside it; the path is now resolved before it is checked. The
+  Express engine, with no `views` setting, passed no component directories, so no component was found; the views
+  directory is used.
 - html: `p '{a // note` + a line break + `}'` compiled to invalid JavaScript, because an expression was checked with a
   line break after it and emitted without. A name used twice in `each` (`each xs as i, i`) is a BraceML error at the
   template, not a JavaScript `SyntaxError`; `snippet row(a = b)` reads `b` from the data instead of throwing a

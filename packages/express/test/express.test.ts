@@ -61,3 +61,13 @@ describe('Express view engine', () => {
     expect(html).toContain('<title>Home · Docs</title>');
   });
 });
+
+describe('Express view engine without a views setting', () => {
+  it('finds components next to the view', async () => {
+    const dir = project({ 'Card.braceml': `p 'card'`, 'page.braceml': `Card` });
+    const html = await new Promise<string>((done, fail) =>
+      braceml()(join(dir, 'page.braceml'), {}, (err, out) => (err ? fail(err) : done(out!))),
+    );
+    expect(html).toBe('<p>card</p>\n');
+  });
+});

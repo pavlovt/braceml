@@ -45,7 +45,7 @@ export function braceml(options: BraceMLEngineOptions = {}) {
     const key = `${root}\0${cache}`;
     let renderer = renderers.get(key);
     if (!renderer) {
-      renderer = createRenderer({ ...options, views: root, components: options.components ?? views, cache });
+      renderer = createRenderer({ ...options, views: root, components: options.components ?? (views.length ? views : undefined), cache });
       renderers.set(key, renderer);
     }
     return renderer;

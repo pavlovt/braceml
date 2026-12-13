@@ -317,3 +317,17 @@ describe('html render compile checks', () => {
     expect(render("each xs as x {\n  @const y = x\n  p '{y}'\n}", { xs: [1, 2] })).toBe('<p>1</p>\n<p>2</p>\n');
   });
 });
+
+describe('html render reads own properties only', () => {
+  it('prints only the own keys of a spread', () => {
+    const o = Object.create({ evil: 'y' }) as Record<string, string>;
+    o.good = 'x';
+    expect(render('div {...o}', { o })).toBe('<div good="x"></div>\n');
+  });
+
+  it('does not read names from Object.prototype', () => {
+    expect(render("p '{constructor}'")).toBe('<p></p>\n');
+    expect(render("p '{toString}'", {})).toBe('<p></p>\n');
+    expect(() => compileHtmlFunction("p '{constructor}'", { strict: true })({})).toThrow(/'constructor' is not in the data/);
+  });
+});

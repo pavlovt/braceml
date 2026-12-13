@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { compileHtmlFunction, compileHtmlModule } from './index.js';
 import type { ComponentResolver, RenderFunction, RenderOptions } from './index.js';
@@ -64,6 +64,15 @@ interface CachedView {
   files: Map<string, string>;
 }
 
+/** the path with its links resolved; a path that doesn't exist is returned as it is */
+const real = (path: string): string => {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
+  }
+};
+
 /** a file's modification time and size, which change when it is edited */
 const stamp = (file: string): string => {
   try {
@@ -110,7 +119,8 @@ export function createRenderer(options: RendererOptions): Renderer {
     extra: Record<string, unknown> = {},
   ): Promise<string> => {
     const path = resolve(file);
-    const rel = relative(root, path);
+    // a link inside the views directory must not lead out of it
+    const rel = relative(real(root), real(path));
     if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
     return load(path)(data, { ...globals, ...extra });
   };

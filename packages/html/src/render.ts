@@ -10,7 +10,7 @@ import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, 
 
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor as new (code: string) => unknown;
 
-const GET_HELPER = 'function $$get(scope, name) { return name in scope ? scope[name] : $$g[name]; }';
+const GET_HELPER = 'function $$get(scope, name) { return Object.hasOwn(scope, name) ? scope[name] : Object.hasOwn($$g, name) ? $$g[name] : undefined; }';
 
 /** Inlined into every compiled template, so the output needs no runtime. */
 const HELPERS = `const $$escapes = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -39,6 +39,7 @@ function $$attrs(list) {
     if (e.length === 2) { out.set(e[0], e[1]); continue; }
     const props = e[0];
     for (const k in props) {
+      if (!Object.hasOwn(props, k)) continue;
       const v = props[k];
       if (typeof v === 'function' || k.startsWith('$$') || /^on[a-z]/i.test(k) || !/^[^\\s"'<>\\/=\\u0000-\\u001f\\u007f]+$/.test(k)) continue;
       out.set(k, $$attr(k, k === 'class' ? $$cls(v) || null : v));
@@ -68,10 +69,10 @@ function $$render(v, what) {
  */
 const STRICT_HELPER = `function $$strict(scope, file) {
   return new Proxy(scope, {
-    has: (t, k) => k in t || !(k in globalThis || k === 'arguments' || String(k).startsWith('$$')),
+    has: (t, k) => Object.hasOwn(t, k) || !(Object.hasOwn(globalThis, k) || k === 'arguments' || String(k).startsWith('$$')),
     get(t, k) {
       if (k === Symbol.unscopables) return undefined;
-      if (k in t) return t[k];
+      if (Object.hasOwn(t, k)) return t[k];
       throw new ReferenceError("'" + String(k) + "' is not in the data or the globals of " + file);
     },
   });
@@ -326,7 +327,7 @@ function $$ph(label, depth = 0) {
     ownKeys: () => [],
   });
 }
-function $$get(scope, name) { return name in scope ? scope[name] : name in $$g ? $$g[name] : $$ph(name); }`;
+function $$get(scope, name) { return Object.hasOwn(scope, name) ? scope[name] : Object.hasOwn($$g, name) ? $$g[name] : $$ph(name); }`;
 
 /**
  * Returns `function render($$data) { … }` plus the helpers it uses, as JavaScript source.

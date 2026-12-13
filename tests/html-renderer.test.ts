@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -143,5 +143,22 @@ describe('the strict option', () => {
 
   it("can't be used for an ES module", () => {
     expect(() => compileHtmlModule(`p 'x'`, { strict: true })).toThrow("The strict option can't be used for an ES module");
+  });
+});
+
+describe('createRenderer and symbolic links', () => {
+  it('rejects a view reached through a link to a directory outside the views directory', async () => {
+    const root = project({ 'secret/s.braceml': `p 'secret'`, 'views/home.braceml': `p 'home'` });
+    // a junction needs no privilege on Windows
+    symlinkSync(join(root, 'secret'), join(root, 'views', 'link'), 'junction');
+    const { render } = createRenderer({ views: join(root, 'views') });
+    await expect(render('link/s')).rejects.toThrow('outside the views directory');
+    expect(await render('home')).toBe('<p>home</p>\n');
+  });
+
+  it('accepts views when the views directory is itself reached through a link', async () => {
+    const root = project({ 'real/home.braceml': `p 'home'` });
+    symlinkSync(join(root, 'real'), join(root, 'alias'), 'junction');
+    expect(await createRenderer({ views: join(root, 'alias') }).render('home')).toBe('<p>home</p>\n');
   });
 });
