@@ -197,8 +197,10 @@ function read(file: string): string {
 
 type SortClasses = (lists: string[]) => string[];
 
-/** Tailwind's class sorter for `file`, from the project it is in */
-async function classSorter(file: string): Promise<SortClasses> {
+const sorters = new Map<string, Promise<SortClasses>>();
+
+/** Tailwind's class sorter for `file`, from the project it is in; one per plugin and configuration, since loading it is slow */
+function classSorter(file: string): Promise<SortClasses> {
   let path: string;
   try {
     path = createRequire(resolve(file)).resolve('prettier-plugin-tailwindcss/sorter');
@@ -210,15 +212,28 @@ async function classSorter(file: string): Promise<SortClasses> {
     if (value !== undefined && !existsSync(value)) throw new CliError(`Can't read '${value}': file not found.`);
     return value;
   };
-  const { createSorter } = await import(pathToFileURL(path).href);
-  const sorter = await createSorter({
-    filepath: resolve(file),
-    stylesheetPath: setting('tailwind-stylesheet'),
-    configPath: setting('tailwind-config'),
-    // sorting only reorders: the formatter checks that every class is still there
-    preserveDuplicates: true,
-  });
-  return (lists) => sorter.sortClassAttributes(lists);
+  const stylesheetPath = setting('tailwind-stylesheet');
+  const configPath = setting('tailwind-config');
+  // without a stylesheet or config, the plugin finds one from the file's folder
+  const key = JSON.stringify([path, stylesheetPath, configPath, stylesheetPath || configPath ? '' : dirname(resolve(file))]);
+  let sorter = sorters.get(key);
+  if (!sorter) {
+    sorter = (async () => {
+      const { createSorter } = await import(pathToFileURL(path).href);
+      const created = await createSorter({
+        filepath: resolve(file),
+        stylesheetPath,
+        configPath,
+        // sorting only reorders: the formatter checks that every class is still there
+        preserveDuplicates: true,
+      });
+      return (lists: string[]) => created.sortClassAttributes(lists);
+    })();
+    sorters.set(key, sorter);
+    // a failed load is tried again for the next file
+    sorter.catch(() => sorters.delete(key));
+  }
+  return sorter;
 }
 
 /** `markdown()` of the `@braceml/markdown` that the project of `from` has, for --markdown */

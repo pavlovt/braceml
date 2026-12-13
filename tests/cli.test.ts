@@ -342,6 +342,22 @@ describe('braceml fmt --sort-classes', () => {
     expect(run('fmt', file, '--sort-classes', '--check').status).toBe(0);
   }, 30_000);
 
+  it('creates the sorter once for files that share a project', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-sort-'));
+    const plugin = join(dir, 'node_modules', 'prettier-plugin-tailwindcss');
+    mkdirSync(plugin, { recursive: true });
+    const log = join(dir, 'created.log');
+    writeFileSync(join(plugin, 'package.json'), JSON.stringify({ name: 'prettier-plugin-tailwindcss', version: '0.7.0', exports: { './sorter': './sorter.mjs' } }));
+    writeFileSync(
+      join(plugin, 'sorter.mjs'),
+      `import { appendFileSync } from 'node:fs';\nexport async function createSorter() {\n  appendFileSync(${JSON.stringify(log)}, 'x');\n  return { sortClassAttributes: (lists) => lists };\n}\n`,
+    );
+    const files = ['a', 'b', 'c'].map((name) => join(dir, `${name}.braceml`));
+    for (const file of files) writeFileSync(file, '.p-4.flex\n');
+    expect(run('fmt', ...files, '--sort-classes').status).toBe(0);
+    expect(readFileSync(log, 'utf8')).toBe('x');
+  });
+
   it('says what to install', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-sort-'));
     const file = join(dir, 'a.braceml');
