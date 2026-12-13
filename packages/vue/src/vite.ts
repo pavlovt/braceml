@@ -68,7 +68,7 @@ export function braceml(options: BraceMLPluginOptions = {}) {
     transform(code: string, id: string) {
       const filename = id.split('?')[0];
       // only the whole .vue file; Vue's own sub-requests (?vue&type=…) come after this one
-      if (!filename.endsWith('.vue') || id.includes('?') || filename.includes('/node_modules/')) return null;
+      if (!filename.endsWith('.vue') || id.includes('?') || /[\\/]node_modules[\\/]/.test(filename)) return null;
       const result = transformVue(code, filename, options);
       return result && { code: result.code, map: result.map };
     },

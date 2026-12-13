@@ -152,7 +152,7 @@ export function braceml(options: BraceMLPluginOptions = {}) {
     enforce: 'pre' as const,
     transform(code: string, id: string) {
       const filename = id.split('?')[0];
-      if (!/\.[jt]sx$/.test(filename) || filename.includes('/node_modules/')) return null;
+      if (!/\.[jt]sx$/.test(filename) || /[\\/]node_modules[\\/]/.test(filename)) return null;
       return transformBraceML(code, filename, options);
     },
   };

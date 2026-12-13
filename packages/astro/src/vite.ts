@@ -55,7 +55,7 @@ export function braceml(options: BraceMLAstroOptions = {}) {
         const filename = id.split('?')[0];
         // the whole .astro file, with or without a query; Astro's own sub-requests
         // (?astro&type=style…) come from its compiled output, not from this source
-        if (!filename.endsWith('.astro') || /[?&]astro(&|=|$)/.test(id) || filename.includes('/node_modules/')) return null;
+        if (!filename.endsWith('.astro') || /[?&]astro(&|=|$)/.test(id) || /[\\/]node_modules[\\/]/.test(filename)) return null;
         const result = transformAstro(code, filename, options);
         return result && { code: result.code, map: result.map };
       },
