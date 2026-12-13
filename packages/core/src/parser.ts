@@ -22,6 +22,7 @@ import type {
 import { BraceMLError } from './errors.js';
 import { applyFilters, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
+import { skipBalanced } from './scan.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -163,7 +164,7 @@ class Parser {
         continue;
       }
       if (quote === '`' && c === '$' && this.src[i + 1] === '{') {
-        i = this.skipJsBraces(i + 1);
+        i = this.balanced(i + 1);
         continue;
       }
       if (c === quote) return i + 1;
@@ -185,58 +186,11 @@ class Parser {
     return i;
   }
 
-  /** i on `{`; returns index after the matching `}` */
-  private skipJsBraces(i: number): number {
-    const open = i;
-    let depth = 0;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '"' || c === "'" || c === '`') {
-        i = this.skipJsString(i);
-        continue;
-      }
-      if (c === '/') {
-        const after = this.skipJsComment(i);
-        if (after !== i) {
-          i = after;
-          continue;
-        }
-      }
-      if (c === '{') depth++;
-      else if (c === '}') {
-        depth--;
-        if (depth === 0) return i + 1;
-      }
-      i++;
-    }
-    this.error("Unclosed '{' in expression", open);
-  }
-
-  /** i on `(` or `[`; returns index after the matching bracket */
-  private skipJsBrackets(i: number): number {
-    const open = i;
-    let depth = 0;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '"' || c === "'" || c === '`') {
-        i = this.skipJsString(i);
-        continue;
-      }
-      if (c === '/') {
-        const after = this.skipJsComment(i);
-        if (after !== i) {
-          i = after;
-          continue;
-        }
-      }
-      if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']' || c === '}') {
-        depth--;
-        if (depth === 0) return i + 1;
-      }
-      i++;
-    }
-    this.error(`Unclosed '${this.src[open]}' in expression`, open);
+  /** i on `{`, `(` or `[`; returns the index after the matching closer */
+  private balanced(i: number): number {
+    const r = skipBalanced(this.src, i);
+    if (r.unclosed) this.error(r.unclosed.reason, r.unclosed.offset);
+    return r.end;
   }
 
   /** cursor on the `<` after a component name: reads to the matching `>`, and returns both with it */
@@ -276,7 +230,7 @@ class Parser {
   /** cursor on `{`: reads a balanced JS expression and returns its inner text */
   private readBracedExpression(): string {
     const start = this.pos;
-    const end = this.skipJsBraces(start);
+    const end = this.balanced(start);
     this.pos = end;
     const inner = this.src.slice(start + 1, end - 1).trim();
     if (!inner) this.error('Empty expression', start);
@@ -301,7 +255,7 @@ class Parser {
       else if (c === ')' || c === ']') depth--;
       else if (c === '{') {
         if (depth === 0 && !(keyword === 'each' && this.eachHeaderBraces(start, i)) && !this.awaitPatternBraces(keyword, start, i)) break;
-        i = this.skipJsBraces(i);
+        i = this.balanced(i);
         continue;
       }
       i++;
@@ -320,7 +274,7 @@ class Parser {
     const before = this.src.slice(start, i).trim();
     if (/(^|\s)as$/.test(before)) return true;
     if (before) return false;
-    let j = this.skipJsBraces(i);
+    let j = this.balanced(i);
     while (this.src[j] === ' ' || this.src[j] === '\t') j++;
     const c = this.src[j];
     return c === '{' || c === ',' || (this.src.startsWith('as', j) && /\s/.test(this.src[j + 2] ?? ''));
@@ -332,7 +286,7 @@ class Parser {
     const before = this.src.slice(start, i).trim();
     const own = keyword === 'await' ? /(^|\s)(then|catch)$/ : /^(then|catch)?$/;
     if (!own.test(before)) return false;
-    let j = this.skipJsBraces(i);
+    let j = this.balanced(i);
     while (this.src[j] === ' ' || this.src[j] === String.fromCharCode(9)) j++;
     return this.src[j] === '{';
   }
@@ -1249,7 +1203,7 @@ class Parser {
         while (!this.eof()) {
           const c = this.peek();
           if (/[\w$.]/.test(c) || (c === '?' && this.peek(1) === '.')) this.pos++;
-          else if ((c === '(' || c === '[') && this.pos > s) this.pos = this.skipJsBrackets(this.pos);
+          else if ((c === '(' || c === '[') && this.pos > s) this.pos = this.balanced(this.pos);
           else break;
         }
         expression = this.src.slice(s, this.pos);

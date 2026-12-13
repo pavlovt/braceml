@@ -199,6 +199,24 @@ describe('expressions', () => {
   it('stops a special tag at a closing brace on the same line', () => {
     expect(compileSvelte('div { @html raw }')).toBe('<div>\n  {@html raw}\n</div>\n');
   });
+
+  it('reads a regex literal, with a quote or a bracket in it, in an attribute expression or a spread', () => {
+    expect(parse("p title={/'/.test(s)} 'x'").children[0]).toMatchObject({ attributes: [{ kind: 'expression', expression: "/'/.test(s)" }] });
+    expect(parse("p title={/}/.test(s)} 'x'").children[0]).toMatchObject({ attributes: [{ kind: 'expression', expression: '/}/.test(s)' }] });
+    const [input] = parse('input ...a.b(/[)]/) disabled').children;
+    expect(input.type === 'Element' && input.attributes.map((a) => (a.kind === 'spread' ? a.expression : a.kind === 'static' ? a.name : ''))).toEqual(['a.b(/[)]/)', 'disabled']);
+  });
+
+  it('points an unterminated string at its quote', () => {
+    try {
+      parse("p title={'abc} 'x'\np 'y'");
+      expect.unreachable();
+    } catch (e) {
+      expect(e).toBeInstanceOf(BraceMLError);
+      expect([(e as BraceMLError).line, (e as BraceMLError).column]).toEqual([1, 18]);
+      expect((e as BraceMLError).reason).toContain('Unterminated string in expression');
+    }
+  });
 });
 
 describe('each header', () => {
