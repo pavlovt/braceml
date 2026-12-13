@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, mixedContent, parse, parseProps, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, parse, parseProps, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -119,71 +119,29 @@ export function splitInterpolation(value: string): ({ text: string } | { express
   return splitParts(value).map((p) => (p.kind === 'text' ? { text: p.value } : { expression: p.value.trim() }));
 }
 
-/** Index of the `}` that closes the `{` at `open`, skipping JS strings; -1 if none. */
-function matchingBrace(s: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < s.length; i++) {
-    const c = s[i];
-    if (c === '"' || c === "'" || c === '`') {
-      i = skipString(s, i);
-    } else if (c === '{') depth++;
-    else if (c === '}' && --depth === 0) return i;
-  }
-  return -1;
-}
-
-function skipString(s: string, start: number): number {
-  const quote = s[start];
-  for (let i = start + 1; i < s.length; i++) {
-    if (s[i] === '\\') i++;
-    else if (quote === '`' && s[i] === '$' && s[i + 1] === '{') {
-      const end = matchingBrace(s, i + 1);
-      if (end === -1) return s.length;
-      i = end;
-    } else if (s[i] === quote) return i;
-  }
-  return s.length;
-}
+const NAME_CHAR = /[\p{ID_Continue}$\u200c\u200d]/u;
 
 /** Adds the identifiers an expression reads (not property names) to `names`. Extra names are harmless. */
 function scanNames(code: string, names: Set<string>): void {
-  let i = 0;
-  while (i < code.length) {
-    const c = code[i];
-    if (c === '"' || c === "'") {
-      i = skipString(code, i) + 1;
-    } else if (c === '`') {
-      // only the ${…} parts of a template literal are code
-      const end = skipString(code, i);
-      const body = code.slice(i + 1, end);
-      for (let j = 0; j < body.length; j++) {
-        if (body[j] === '\\') j++;
-        else if (body[j] === '$' && body[j + 1] === '{') {
-          const close = matchingBrace(body, j + 1);
-          scanNames(body.slice(j + 2, close === -1 ? body.length : close), names);
-          j = close === -1 ? body.length : close;
-        }
-      }
-      i = end + 1;
-    } else if (c === '/' && code[i + 1] === '/') {
-      const nl = code.indexOf('\n', i);
-      i = nl === -1 ? code.length : nl;
-    } else if (c === '/' && code[i + 1] === '*') {
-      const close = code.indexOf('*/', i + 2);
-      i = close === -1 ? code.length : close + 2;
-    } else if (/[0-9]/.test(c)) {
-      while (i < code.length && /[\w.]/.test(code[i])) i++;
-    } else if (/[\p{ID_Start}_$]/u.test(c)) {
-      const start = i;
-      while (i < code.length && /[\p{ID_Continue}$\u200c\u200d]/u.test(code[i])) i++;
-      let p = start - 1;
+  walkCode(
+    code,
+    0,
+    (i) => {
+      if (!/[\p{ID_Start}_$]/u.test(code[i]) || (i > 0 && NAME_CHAR.test(code[i - 1]))) return;
+      let end = i + 1;
+      while (end < code.length && NAME_CHAR.test(code[end])) end++;
+      let p = i - 1;
       while (p >= 0 && /\s/.test(code[p])) p--;
       const property = code[p] === '.' && code.slice(p - 2, p + 1) !== '...';
-      if (!property) names.add(code.slice(start, i));
-    } else {
-      i++;
-    }
-  }
+      if (!property) names.add(code.slice(i, end));
+    },
+    {
+      // only the ${…} parts of a template literal are code
+      literal(kind, _start, _end, holes) {
+        if (kind === 'template') for (const [open, close] of holes) scanNames(code.slice(open, close), names);
+      },
+    },
+  );
 }
 
 function escapeAttr(value: string): string {

@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: `walkCode` and `skipBalanced`, the JavaScript scanner the parser uses, for tools that read a template's expressions.
 - cli, html, vscode: `braceml preview` makes up sample data for the names a template reads that no data gives.
   It reads the template (each loops, property chains, comparisons, attributes, methods and the constants of the
   script) and gives each name a value that looks real, such as a list of three people for `each users as user`.
@@ -128,6 +129,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   same scanner as the parser, so the expressions are kept as written and an unclosed brace stays text.
 - html: `{expr}` in a text or a quoted value is split with the parser's scanner, so `p '{/}/.test(s) ? 1 : 2}'` and
   `p '{a /* } */}'` are no longer cut at the inner `}` ("Invalid JavaScript in '/'").
+  The names a template reads are found with the same scanner: `title={/'/.test(who)}` no longer hides `who` ("who is not
+  defined"), and the words of a regex literal or a comment are not read as names.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

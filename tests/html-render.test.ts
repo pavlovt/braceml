@@ -310,6 +310,47 @@ describe('html render compile checks', () => {
     expect(compileHtmlFunction("p '{a /* } */}'")({ a: 1 })).toBe('<p>1</p>\n');
   });
 
+  // the names a template reads, as the module declares them from the data
+  const namesOf = (source: string) =>
+    [...compileHtmlModule(source).matchAll(/\$\$get\(\$\$scope, "([^"]+)"\)/g)].map((m) => m[1]).sort();
+
+  it('reads the names after a regex literal with a quote', () => {
+    expect(compileHtmlFunction("p title={/'/.test(who) ? 'y' : 'n'} 'x'")({ who: "it's" })).toBe('<p title="y">x</p>\n');
+  });
+
+  it('lists the names after a regex literal with a quote', () => {
+    expect(namesOf("p title={/'/.test(who) ? 'y' : 'n'} 'x'")).toEqual(['who']);
+  });
+
+  it('does not read the words of a regex literal as names', () => {
+    expect(namesOf("p title={/nothere/.test(a) ? 1 : 2} 'x'")).toEqual(['a']);
+  });
+
+  it('does not read the words of a regex literal with a class as names', () => {
+    expect(namesOf("p title={/[/]nothere/.test(a) ? 1 : 2} 'x'")).toEqual(['a']);
+  });
+
+  it('reads the names of a division', () => {
+    expect(namesOf("p title={x / y / z} 'x'")).toEqual(['x', 'y', 'z']);
+  });
+
+  it('does not read a comment as code', () => {
+    expect(namesOf("p title={a /* nothere */ + b} 'x'")).toEqual(['a', 'b']);
+    expect(namesOf("p title={a // nothere\n + b} 'x'")).toEqual(['a', 'b']);
+  });
+
+  it('reads the names in the holes of a template literal, and not its text', () => {
+    const src = "p title={`nothere ${who} ${n + `${m} nope`}`} 'x'";
+    expect(namesOf(src)).toEqual(['m', 'n', 'who']);
+    expect(compileHtmlFunction(src)({ who: 'W', n: 1, m: 2 })).toBe('<p title="nothere W 12 nope">x</p>\n');
+  });
+
+  it('does not read a property after . as a name, and reads one after ...', () => {
+    expect(namesOf("p '{o.nope + o . gone + o?.maybe}'")).toEqual(['o']);
+    expect(namesOf("p '{[...xs, ...ys].length}'")).toEqual(['xs', 'ys']);
+    expect(namesOf("p '{x1 + a2b + 0xff + 1e3 + 1.5e2}'")).toEqual(['a2b', 'x1']);
+  });
+
   it('reports an each name used twice as a BraceML error', () => {
     expect(() => compileHtmlFunction("each xs as i, i { p '{i}' }")).toThrow(/Invalid JavaScript.*already been declared/);
     expect(() => compileHtmlFunction("each xs as { a }, a { p '{a}' }")).toThrow(/Invalid JavaScript.*already been declared/);
