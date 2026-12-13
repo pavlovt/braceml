@@ -1,12 +1,13 @@
-import type { IfBlock, Node, SwitchBlock, Template } from './ast.js';
+import type { IfBlock, Loc, Node, SwitchBlock, Template } from './ast.js';
 
 /**
  * A `switch` as the `if` chain the targets print: each case compares the
- * subject with `===`, so the subject is evaluated once per case.
+ * subject with `===`, so the subject is evaluated once per case. `copy` marks the subject and each
+ * case value as copied from the source, where it is written at `loc`.
  */
-export function switchToIf(node: SwitchBlock): IfBlock {
+export function switchToIf(node: SwitchBlock, copy: (text: string, loc: Loc | undefined) => string = (text) => text): IfBlock {
   const branches = node.cases.map((c, i) => ({
-    test: c.tests === null ? (i === 0 ? 'true' : null) : c.tests.map((t) => `(${node.subject}) === (${t})`).join(' || '),
+    test: c.tests === null ? (i === 0 ? 'true' : null) : c.tests.map((t) => `(${copy(node.subject, node.subjectLoc)}) === (${copy(t, c.testsLoc)})`).join(' || '),
     children: c.children,
   }));
   return { type: 'If', branches, loc: node.loc };

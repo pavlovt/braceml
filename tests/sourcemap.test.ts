@@ -433,3 +433,26 @@ describe('multi-line expressions', () => {
     expect(compared).toBeGreaterThan(50);
   });
 });
+
+describe('a name written twice', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  // [template, where the output finds the expression, where the source writes it]
+  const rows: [string, (s: string) => number, (s: string) => number][] = [
+    ['  input value={value}', (s) => s.lastIndexOf('value'), (s) => s.indexOf('={value}') + 2],
+    ['  input bind:value={value}', (s) => s.lastIndexOf('value'), (s) => s.indexOf('={value}') + 2],
+    ['  a href="/users/{users}" \'x\'', (s) => s.lastIndexOf('users'), (s) => s.indexOf('{users}') + 1],
+    ["  p 'item: {item}'", (s) => s.lastIndexOf('item'), (s) => s.indexOf('{item}') + 1],
+    ['  div > @html html', (s) => s.lastIndexOf('html'), (s) => s.lastIndexOf('html')],
+    ["  if aa {\n    p '{b}'\n  } else if b {\n    p 'x'\n  }", (s) => s.indexOf('else if b') + 8, (s) => s.indexOf('else if b') + 8],
+    ["  await load() {\n    p 'Loading {name}'\n  } then name {\n    p 'x'\n  }", (s) => s.lastIndexOf('name'), (s) => s.lastIndexOf('name')],
+    ["  switch s {\n    case a { p '{b}' }\n    case b { p 'x' }\n  }", (s) => s.lastIndexOf('(b)') + 1, (s) => s.indexOf('case b') + 5],
+  ];
+
+  it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
+    const file = `<template lang="braceml">\n${tpl}\n</template>\n`;
+    const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte', allowUnknownTags: true })!;
+    expect(back(code, segments, outputAt(code))).toBe(sourceAt(file));
+  });
+});

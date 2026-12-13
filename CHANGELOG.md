@@ -83,6 +83,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core: AST nodes record where their expressions are written (`expressionLoc`, `expressionLocs`, `testLoc`, `subjectLoc`,
   `testsLoc`, `headerLoc`, `thenValueLoc`, `catchErrorLoc`, `signatureLoc`, `triggerLoc`, `paramsLoc`; all optional), so a
   tool can find an expression's own column. A test checks each span against its field in every fixture.
+- core: `copyAt` and `expressionCopier` mark an expression as a copy of the source at a span, for dialects; `switchToIf`
+  takes an optional function that marks the subject and case values it copies.
 
 ### Changed
 
@@ -106,6 +108,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- svelte: a source map puts an expression at its own column when its text also appears earlier in the attribute, text or
+  block: `value={value}`, `bind:value={value}`, `href="/users/{users}"`, `p 'item: {item}'`, `@html html`, an `else if`
+  test or `then` value that a child also uses, and a `switch` case.
 - core, svelte, react, astro, vue, angular: source maps map each line of a multi-line expression to its own line, such as the
   second line of `title={aa +
     bb}`; before, the later lines pointed at the element.
