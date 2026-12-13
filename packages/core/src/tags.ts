@@ -17,9 +17,14 @@ export const KNOWN_TAGS = new Set(
     'svg g defs symbol use path rect circle ellipse line polyline polygon text tspan textpath image ' +
     'clippath mask pattern marker lineargradient radialgradient stop filter foreignobject desc ' +
     'fegaussianblur feoffset feblend fecolormatrix fecomposite feflood femerge femergenode ' +
+    'fecomponenttransfer feconvolvematrix fediffuselighting fedisplacementmap fedistantlight fedropshadow ' +
+    'fefunca fefuncb fefuncg fefuncr feimage femorphology fepointlight fespecularlighting fespotlight ' +
+    'fetile feturbulence ' +
     'animate animatetransform animatemotion view switch ' +
-    // MathML root
-    'math'
+    // MathML root and children
+    'math mrow mi mn mo msup msub msubsup mfrac msqrt mroot mtext mspace ms mtable mtr mtd munder mover ' +
+    'munderover mmultiscripts mprescripts mstyle mpadded mphantom merror menclose semantics annotation ' +
+    'annotation-xml'
   ).split(/\s+/),
 );
 

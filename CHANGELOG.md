@@ -113,6 +113,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: `KNOWN_TAGS` has the MathML child elements (`mrow`, `mi`, `msup`, ...) and the SVG filter primitives (`feComponentTransfer`, `feTurbulence`, ...), which were unknown tags.
+- react: `onscrollend` prints `onScrollEnd`, and `fetchpriority`, `popovertarget` and `popovertargetaction` print `fetchPriority`, `popoverTarget` and `popoverTargetAction`.
 - html: in render functions, `style:x|important` keeps its modifier and prints `x: value !important`, as in Svelte, where it was dropped; a component with a selector class and no spread gets its props in the order written, with `class` last, as before.
 - core, react, astro, vue, angular, html: a hyphenated `class:is-active` or `style:font-size` shorthand is an error, where it printed `is - active` as JavaScript; `style:x|important` is an error outside the svelte target, where it printed an invalid property.
 - core: a second body on an element (`p 'a' { }`) says an element has one body, where it said text must be quoted; `codeFrame` keeps tabs so the caret lines up and underlines up to a `BraceMLError`'s `endOffset`.

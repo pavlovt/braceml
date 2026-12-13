@@ -764,3 +764,10 @@ describe('codeFrame', () => {
     expect(frame).toContain('| ' + '  ' + '^^^^^');
   });
 });
+
+describe('known tags', () => {
+  it('accepts MathML and SVG filter elements', () => {
+    expect(() => parse(`math { mrow { mi 'x' msup { mi 'x' mn '2' } } }`)).not.toThrow();
+    expect(() => parse('svg { filter { feGaussianBlur stdDeviation=2 } }')).not.toThrow();
+  });
+});

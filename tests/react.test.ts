@@ -356,3 +356,14 @@ describe('a static class over several lines', () => {
     expect(compileAstro(source)).toContain("['a\\r\\nb', { x: y }]");
   });
 });
+
+describe('event and attribute names with no JSX alias in the react target', () => {
+  it('maps onscrollend, fetchpriority and popovertarget to their JSX names', () => {
+    const { code } = compileJsx("div onscrollend={f}\nimg fetchpriority=high\nbutton popovertarget=x popovertargetaction=hide 'Close'");
+    expect(code).not.toContain('onScrollend');
+    expect(code).toContain('onScrollEnd');
+    expect(code).toContain('fetchPriority');
+    expect(code).toContain('popoverTarget');
+    expect(code).toContain('popoverTargetAction');
+  });
+});
