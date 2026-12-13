@@ -78,7 +78,8 @@ describe('the preview process', () => {
   });
 
   const built = fileURLToPath(new URL('../editors/vscode/dist/preview-process.cjs', import.meta.url));
-  it.skipIf(!existsSync(built))('serves a page from the built process, with unsaved text', async () => {
+  it.skipIf(!existsSync(built) && !process.env.CI)('serves a page from the built process, with unsaved text', async () => {
+    expect(existsSync(built), 'build editors/vscode first').toBe(true); // CI must not skip this
     const dir = mkdtempSync(join(tmpdir(), 'braceml-host-'));
     const file = join(dir, 'A.braceml');
     writeFileSync(file, "p 'on disk'\n");

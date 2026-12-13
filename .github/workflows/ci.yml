@@ -7,10 +7,15 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        node: [20, 22]
+        os: [ubuntu-latest]
+        node: [20, 22, 24]
+        include:
+          - os: windows-latest
+            node: 22
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -23,6 +28,9 @@ jobs:
       - run: pnpm build
       # pnpm links a package's command only if its file exists, so install again to get `braceml`
       - run: pnpm install --frozen-lockfile
+      # the preview-host test runs against the built extension and fails in CI if it is missing
+      - name: Build the VS Code extension
+        run: pnpm --filter braceml-vscode build
       - run: pnpm test
       - name: Build and type-check the SvelteKit example
         run: |
@@ -45,6 +53,9 @@ jobs:
       # the Angular CLI and Astro need a newer Node than 20
       - name: Build todo examples
         run: pnpm --filter "braceml-example-todo-*" ${{ matrix.node < 22 && '--filter "!braceml-example-todo-angular"' || '' }} build
+      # the express, hono and nest examples start servers; only the build-only server examples run here
+      - name: Build the Eleventy and Nest examples
+        run: pnpm --filter braceml-example-eleventy-site --filter braceml-example-nest-site build
       - name: Build the Astro examples
         if: matrix.node >= 22
         run: pnpm --filter "braceml-example-astro-*" build

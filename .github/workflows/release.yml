@@ -9,7 +9,8 @@ on:
   push:
     branches: [main]
 
-permissions: {}
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -72,7 +73,11 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+      - run: pnpm typecheck
       - run: pnpm build
+      - name: Format check
+        run: pnpm exec prettier --check .github
       # changeset packs with `pnpm pack`, which turns workspace:^ dependencies into real versions
       - id: pack
         uses: changesets/action/pack@v2
