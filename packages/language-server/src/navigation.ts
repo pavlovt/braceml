@@ -249,61 +249,32 @@ function identifiersIn(source: string, start: number, end: number, name: string)
   return found;
 }
 
-function skipString(source: string, i: number, end: number): number {
-  const quote = source[i];
-  for (let j = i + 1; j < end; j++) {
-    if (source[j] === '\\') j++;
-    else if (source[j] === quote) return j + 1;
-  }
-  return end;
-}
-
 /** index of the bracket that closes the one at `open`, or -1 */
 export function matchingClose(source: string, open: number): number {
-  const pairs: Record<string, string> = { '{': '}', '[': ']', '(': ')' };
-  const stack: string[] = [];
-  for (let i = open; i < source.length; i++) {
-    const c = source[i];
-    if (c === "'" || c === '"' || c === '`') {
-      i = skipString(source, i, source.length) - 1;
-    } else if (pairs[c]) stack.push(pairs[c]);
-    else if (c === stack[stack.length - 1]) {
-      stack.pop();
-      if (stack.length === 0) return i;
-    }
-  }
-  return -1;
+  const r = skipBalanced(source, open);
+  return r.unclosed ? -1 : r.end - 1;
 }
 
-/** index of `char` outside brackets and strings, from `from`, or -1 */
+/** index of `char` outside brackets, strings, comments and regex literals, from `from`, or -1 */
 function topLevelIndex(text: string, char: string, from: number): number {
-  for (let i = from; i < text.length; i++) {
-    const c = text[i];
-    if (c === "'" || c === '"' || c === '`') i = skipString(text, i, text.length) - 1;
-    else if (c === '{' || c === '[' || c === '(') {
-      const close = matchingClose(text, i);
-      if (close === -1) return -1;
-      i = close;
-    } else if (c === char && text[i + 1] !== '=' && text[i - 1] !== '=') return i;
-  }
-  return -1;
+  const r = walkCode(text, from, (i, depth) => depth === 0 && text[i] === char && text[i + 1] !== '=' && text[i - 1] !== '=');
+  return r.unclosed || r.end >= text.length ? -1 : r.end;
 }
 
 function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
   let last = 0;
-  for (let i = 0; i < text.length; i++) {
+  let angle = 0;
+  walkCode(text, 0, (i, depth) => {
+    if (depth > 0) return;
     const c = text[i];
-    if (c === "'" || c === '"' || c === '`') i = skipString(text, i, text.length) - 1;
-    else if (c === '{' || c === '[' || c === '(' || c === '<') {
-      const close = c === '<' ? text.indexOf('>', i) : matchingClose(text, i);
-      if (close === -1) break;
-      i = close;
-    } else if (c === ',') {
+    if (c === '<') angle++;
+    else if (c === '>' && text[i - 1] !== '=' && angle > 0) angle--;
+    else if (c === ',' && angle === 0) {
       parts.push(text.slice(last, i));
       last = i + 1;
     }
-  }
+  });
   parts.push(text.slice(last));
   return parts.filter((p) => p.trim());
 }

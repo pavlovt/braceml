@@ -135,6 +135,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   lost the fold of the block (and the blocks after it): the closing `}` is found from the end of the last child now.
   Finding references (and renaming) of a snippet or `@const` reads strings, template literals with their `${…}` holes, comments
   and regex literals as the parser does: a name in a hole is found, and one in a comment is not.
+  The brackets and commas of a snippet signature or `@const` are read the same way, so a comma in a comment of a parameter list,
+  `snippet row(a /* , x */, b)`, no longer declares a name that hides the one outside.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

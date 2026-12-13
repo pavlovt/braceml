@@ -15,6 +15,7 @@ import {
   getRename,
   prepareRename,
 } from '../src/index.js';
+import { matchingClose } from '../src/navigation.js';
 
 const braceml = (text: string, uri = 'file:///a.braceml') => TextDocument.create(uri, 'braceml', 1, text);
 const svelte = (text: string, uri = 'file:///a.svelte') => TextDocument.create(uri, 'svelte', 1, text);
@@ -177,6 +178,39 @@ describe('document symbols', () => {
       symbols.map((s) => (s.children?.length ? [s.name, simple(s.children)] : s.name));
     expect(simple(getDocumentSymbols(document))).toEqual([['row', [['Card#c', ['x']]]], 'main#app']);
     expect(textOf(document, getDocumentSymbols(document)[1].selectionRange)).toBe('5:4:#app');
+  });
+});
+
+describe('matching brackets', () => {
+  it('skips a quoted brace and a comment', () => {
+    expect(matchingClose("{ a: '}' /* } */ }", 0)).toBe(17);
+  });
+
+  it('skips a brace in a regex literal', () => {
+    expect(matchingClose('{ /}/.test(s) }', 0)).toBe(14);
+  });
+
+  it('skips a brace in a template literal hole', () => {
+    expect(matchingClose('{ `${`}`}` }', 0)).toBe(11);
+  });
+
+  it('returns -1 for a bracket that does not close', () => {
+    expect(matchingClose("{ a: '}'", 0)).toBe(-1);
+  });
+
+  it('is not fooled by a comma in a comment of a snippet signature', () => {
+    const { document, position } = at('@const |x = 1\nsnippet row(a /* , x */, b) {\n  p \'{x}\'\n}');
+    expect(getReferences(document, position, false).map((l) => textOf(document, l.range))).toEqual(['2:6:x']);
+  });
+
+  it('splits parameters at the top level only', () => {
+    const { document, position } = at("@const |x = 1\nsnippet row(a = f(1, 2), { b, c }: T<U, V>, d = (e) => e) {\n  p '{x}'\n}");
+    expect(getReferences(document, position, false).map((l) => textOf(document, l.range))).toEqual(['2:6:x']);
+  });
+
+  it('keeps the arrow of a function type out of the angle count of a parameter', () => {
+    const { document, position } = at("@const |x = 1\nsnippet row(m: Map<() => void, x>) {\n  p '{x}'\n}");
+    expect(getReferences(document, position, false).map((l) => textOf(document, l.range))).toEqual(['2:6:x']);
   });
 });
 
