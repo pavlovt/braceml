@@ -1,6 +1,6 @@
 import { parse as parseJs } from '@babel/parser';
 import { formatTemplates, parse as parseBraceml } from '@braceml/core';
-import { quoteText } from './shared.js';
+import { quoteText, UnsupportedError } from './shared.js';
 
 export interface ReactConvertOptions {
   /** `.tsx` files are read as TypeScript */
@@ -35,16 +35,6 @@ const EVENTS = new Map(
   ].map((name) => [name, name.toLowerCase()]),
 );
 EVENTS.set('onDoubleClick', 'ondblclick');
-
-/** A piece of JSX that BraceML can't express. */
-class Unsupported extends Error {
-  constructor(
-    message: string,
-    readonly offset: number,
-  ) {
-    super(message);
-  }
-}
 
 function parseFile(code: string, filename: string): N {
   const plugins: ('jsx' | 'typescript')[] = /\.tsx$/.test(filename) ? ['jsx', 'typescript'] : ['jsx'];
@@ -181,7 +171,7 @@ class Converter {
   }
 
   private fail(message: string, node: N): never {
-    throw new Unsupported(message, node.start);
+    throw new UnsupportedError(message, node.start);
   }
 
   private slice(node: N): string {
@@ -601,14 +591,14 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
     const converter = new Converter(input, comments);
     try {
       const body = converter.tree(root).join('\n');
-      if (!body.trim()) throw new Unsupported('An empty fragment has nothing to write', root.start);
+      if (!body.trim()) throw new UnsupportedError('An empty fragment has nothing to write', root.start);
       try {
         parseBraceml(body);
       } catch (error) {
-        throw new Unsupported((error as Error).message.split('\n')[0].replace(/^.*?\d+:\d+:\s*/, ''), root.start);
+        throw new UnsupportedError((error as Error).message.split('\n')[0].replace(/^.*?\d+:\d+:\s*/, ''), root.start);
       }
       const problem = commentProblem(input, comments, root, body);
-      if (problem) throw new Unsupported(problem.reason, problem.offset);
+      if (problem) throw new UnsupportedError(problem.reason, problem.offset);
       // the template is in a template literal, which needs these escaped
       const escaped = body.replace(/[`\\]|\$\{/g, (m) => `\\${m}`);
       replacements.push({ range: replacedRange(input, root), text: `braceml\`\n${escaped}\n\`` });
@@ -616,7 +606,7 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
       else result.converted++;
       result.ands += converter.ands;
     } catch (error) {
-      if (!(error instanceof Unsupported)) throw error;
+      if (!(error instanceof UnsupportedError)) throw error;
       // the tree is listed once, not each piece of it that stays as well
       if (!part) result.left.push({ offset: error.offset, reason: error.message });
       queue.push(...innerRoots(root).map((inner) => ({ root: inner, part: true })));
