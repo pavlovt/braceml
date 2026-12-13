@@ -321,6 +321,10 @@ describe('an interpolated attribute value', () => {
     expect(() => transformSync(`const output = (${code});`, { loader: 'jsx' })).not.toThrow();
   });
 
+  it('splits two expressions after a property named like a keyword and a division', () => {
+    expect(jsx("a href=\"{s.new / 2} and {t / 3}\" 'x'")).toContain('href={`${s.new / 2} and ${t / 3}`}');
+  });
+
   it('keeps an unclosed brace as text', () => {
     expect(jsx('a href="a {b" \'x\'')).toContain('href={`a {b`}');
   });

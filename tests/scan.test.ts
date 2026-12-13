@@ -20,6 +20,22 @@ describe('walkCode literals', () => {
     },
   );
 
+  it.each(['a.in / 2 / b', 'a?.new / 2 / b', 'a . of / 2 / b', '[...new X] / 2 / y'])(
+    'reads %s as division: a property named like a keyword is a value',
+    (code) => {
+      expect(literals(code)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['return /x/', '/x/'],
+    ["x => /'/", "/'/"],
+    ['x in /a/', '/a/'],
+    ['...new /a/', '/a/'],
+  ])('reads a regex in %s', (code, regex) => {
+    expect(literals(code)).toEqual([['regex', regex]]);
+  });
+
   it('reads a division after a string', () => {
     expect(literals('"a".length / 2')).toEqual([['string', '"a"']]);
   });

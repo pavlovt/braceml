@@ -7,6 +7,14 @@ const text = (value: string) => ({ kind: 'text', value });
 const expr = (value: string) => ({ kind: 'expression', value });
 
 describe('splitInterpolation', () => {
+  it('reads a property named like a keyword before a division', () => {
+    expect(splitInterpolation('{s.new / 2} and {t / 3}')).toEqual([
+      { kind: 'expression', value: 's.new / 2' },
+      { kind: 'text', value: ' and ' },
+      { kind: 'expression', value: 't / 3' },
+    ]);
+  });
+
   it('splits literal text and expressions', () => {
     expect(splitInterpolation('Hi {name}!')).toEqual([text('Hi '), expr('name'), text('!')]);
     expect(splitInterpolation('{a}{b}')).toEqual([expr('a'), expr('b')]);

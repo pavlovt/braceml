@@ -351,6 +351,14 @@ describe('html render compile checks', () => {
     expect(namesOf("p '{x1 + a2b + 0xff + 1e3 + 1.5e2}'")).toEqual(['a2b', 'x1']);
   });
 
+  it('reads the names after a property named like a keyword and a division', () => {
+    expect(compileHtmlFunction("p '{(stats.new / total) / 2}'")({ stats: { new: 4 }, total: 2 })).toBe('<p>1</p>\n');
+  });
+
+  it('lists the names after a property named like a keyword and a division', () => {
+    expect(namesOf("p '{stats.in / total / 2}'")).toEqual(['stats', 'total']);
+  });
+
   it('reports an each name used twice as a BraceML error', () => {
     expect(() => compileHtmlFunction("each xs as i, i { p '{i}' }")).toThrow(/Invalid JavaScript.*already been declared/);
     expect(() => compileHtmlFunction("each xs as { a }, a { p '{a}' }")).toThrow(/Invalid JavaScript.*already been declared/);

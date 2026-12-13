@@ -55,7 +55,11 @@ function regexAllowed(code: string, from: number, prev: number, afterLiteral: bo
   if (WORD.test(c)) {
     let s = prev;
     while (s > from && WORD.test(code[s - 1])) s--;
-    return REGEX_AFTER.has(code.slice(s, prev + 1));
+    if (!REGEX_AFTER.has(code.slice(s, prev + 1))) return false;
+    // `a.in / 2`, `x?.new / 2`: a property named like a keyword is a value
+    let p = s - 1;
+    while (p >= from && /\s/.test(code[p])) p--;
+    return !(code[p] === '.' && code[p - 1] !== '.');
   }
   return true;
 }

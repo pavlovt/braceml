@@ -165,6 +165,10 @@ p 'after'
 });
 
 describe('expressions', () => {
+  it('reads a property named like a keyword before a division in a header', () => {
+    expect(() => parse("if (stats.new / total) / 2 > 1 {\n  p 'x'\n}")).not.toThrow();
+  });
+
   it('respects strings and nested braces in attribute expressions', () => {
     const out = compileSvelte('div title={`a ${ {b: "}"}.b }`} \'x\'');
     expect(out).toBe('<div title={`a ${ {b: "}"}.b }`}>x</div>\n');
