@@ -14,6 +14,7 @@ import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
 import { compileAngularWithMap } from '@braceml/angular';
 import { transformAstro } from '@braceml/astro/vite';
+import { markdown } from '@braceml/markdown';
 
 const lineOf = (code: string, text: string) => code.slice(0, code.indexOf(text)).split('\n').length;
 const columnOf = (code: string, text: string) => {
@@ -532,5 +533,37 @@ describe('a name written twice in angular', () => {
     const source = `${tpl}\n`;
     const { code, segments } = compileAngularWithMap(source, { filename: 'app.component.braceml' });
     expect(back(code, segments, outputAt(code))).toBe(sourceAt(source));
+  });
+});
+
+describe('expressions in md text', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  const line = "p md'Hi **{alpha}** and {beta}'";
+  const plain = `${line}\n`;
+  const targets: [string, string, (source: string) => { code: string; segments: Parameters<typeof originalOffset>[0] }][] = [
+    ['svelte', `<template lang="braceml">\n  ${plain}</template>\n`, (f) => compileSvelteFile(f, { filename: 'App.svelte' })!],
+    ['react', `div {\n  ${line}\n}\n`, (s) => compileJsx(s, { track: true }) as never],
+    ['astro', plain, (s) => printAstro(parse(s), { source: s, track: true }) as never],
+    ['vue', `<template lang="braceml">\n  ${plain}</template>\n`, (f) => transformVue(f, 'App.vue')!],
+    ['angular', plain, (s) => compileAngularWithMap(s, { filename: 'app.component.braceml' })],
+  ];
+
+  it.each(targets)('maps each expression to its own column in %s', (_name, file, compile) => {
+    const { code, segments } = compile(file);
+    expect(back(code, segments, code.indexOf('alpha'))).toBe(file.indexOf('alpha'));
+    expect(back(code, segments, code.indexOf('beta'))).toBe(file.indexOf('beta'));
+  });
+});
+
+describe('expressions in md text with the markdown package', () => {
+  it('maps each expression to its own column in svelte', () => {
+    const source = "p md'Hi **{alpha}** and [link]({beta})'\n";
+    const { code, segments } = printMarkupTracked(parse(source, { markdown: markdown() }), { target: 'svelte', source });
+    for (const name of ['alpha', 'beta']) {
+      const at = code.indexOf(name);
+      expect(originalOffset(segments!, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1)).toBe(source.indexOf(name));
+    }
   });
 });

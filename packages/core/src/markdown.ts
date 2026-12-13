@@ -1,4 +1,4 @@
-import type { Attribute, ElementNode, Node, TextNode } from './ast.js';
+import type { Attribute, ElementNode, Loc, Node, TextNode } from './ast.js';
 import { expressionEnd, splitInterpolation } from './interpolation.js';
 
 /** A piece of inline Markdown: text, or an element with its children. */
@@ -182,14 +182,28 @@ export function markdownInline(node: TextNode): Node[] {
   const masked = splitInterpolation(protectMarkdownCode(node.value))
     .map((part) => (part.kind === 'text' ? part.value : `${OPEN}${expressions.push(part.value) - 1}${CLOSE}`))
     .join('');
-  const restore = (value: string, code = false): string =>
-    unprotectMarkdownCode(value.replace(new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g'), (_m, n: string) => (code ? `&#123;${expressions[+n]}&#125;` : `{${expressions[+n]}}`)));
+  // the spans of the node's `{…}` codes, when they are the ones masked above
+  const locs = node.expressionLocs?.length === expressions.length ? node.expressionLocs : undefined;
+  const restore = (value: string, code = false, used?: number[]): string =>
+    unprotectMarkdownCode(
+      value.replace(new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g'), (_m, n: string) => {
+        used?.push(+n);
+        return code ? `&#123;${expressions[+n]}&#125;` : `{${expressions[+n]}}`;
+      }),
+    );
+  /** a restored value with the spans of its expressions, when each one still is an expression */
+  const part = (value: string): { value: string; expressionLocs?: Loc[] } => {
+    const used: number[] = [];
+    const restored = restore(value, false, used);
+    const count = splitInterpolation(restored).filter((p) => p.kind === 'expression').length;
+    return locs && used.length && count === used.length ? { value: restored, expressionLocs: used.map((n) => locs[n]) } : { value: restored };
+  };
   const { loc } = node;
 
-  const text = (value: string): Node => ({ type: 'Text', value, loc });
+  const text = (value: string | { value: string; expressionLocs?: Loc[] }): Node => (typeof value === 'string' ? { type: 'Text', value, loc } : { type: 'Text', ...value, loc });
   const build = (items: Inline[]): Node[] =>
     items.map((item): Node => {
-      if (typeof item === 'string') return text(restore(item));
+      if (typeof item === 'string') return text(part(item));
       const element = (name: string, attributes: Attribute[], children: Node[]): ElementNode => ({
         type: 'Element',
         name,
@@ -202,7 +216,7 @@ export function markdownInline(node: TextNode): Node[] {
       });
       // braces in code are literal, and so are `<` and `&`
       if ('code' in item) return element('code', [], [text(restore(item.code.replace(/&/g, '&amp;').replace(/</g, '&lt;'), true))]);
-      const attributes: Attribute[] = item.attrs.map(([name, value]) => ({ kind: 'static', name, value: restore(value), loc }));
+      const attributes: Attribute[] = item.attrs.map(([name, value]) => ({ kind: 'static', name, ...part(value), loc }));
       return element(item.tag, attributes, build(item.kids));
     });
   const nodes = build(parseInline(masked));

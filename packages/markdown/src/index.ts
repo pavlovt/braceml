@@ -1,4 +1,4 @@
-import { protectMarkdownCode, splitInterpolation, unprotectMarkdownCode, type Attribute, type MarkdownConverter, type Node } from '@braceml/core';
+import { protectMarkdownCode, splitInterpolation, unprotectMarkdownCode, type Attribute, type Loc, type MarkdownConverter, type Node } from '@braceml/core';
 import MarkdownIt from 'markdown-it';
 import type { Options } from 'markdown-it';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
@@ -55,7 +55,21 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
           .join(''),
       )
       .join('\n');
-    const restore = (value: string) => value.replace(PLACEHOLDER, (_match, n: string) => `{${expressions[+n]}}`);
+    // the spans of the text's `{…}` codes, when they are the ones masked above
+    const locs = text.expressionLocs?.length === expressions.length ? text.expressionLocs : undefined;
+    let used: number[] = [];
+    const restore = (value: string) =>
+      value.replace(PLACEHOLDER, (_match, n: string) => {
+        used.push(+n);
+        return `{${expressions[+n]}}`;
+      });
+    /** the spans of the expressions `value` has after the last call of `restore`, when each one still is an expression */
+    const spans = (value: string): { expressionLocs?: Loc[] } => {
+      const found = used;
+      used = [];
+      const count = splitInterpolation(value).filter((p) => p.kind === 'expression').length;
+      return locs && found.length && count === found.length ? { expressionLocs: found.map((n) => locs[n]) } : {};
+    };
     const { loc } = text;
 
     const convert = (children: ChildNode[], code: boolean, pre: boolean): Node[] =>
@@ -68,7 +82,9 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
             value = value.replace(/[ \t]*\n\s*/g, ' ');
           }
           // in code the braces of an expression are literal too
-          return [{ type: 'Text', value: unprotectMarkdownCode(code ? escape(restore(value)) : restore(escape(value))), loc }];
+          used = [];
+          const restored = unprotectMarkdownCode(code ? escape(restore(value)) : restore(escape(value)));
+          return [{ type: 'Text', value: restored, ...spans(restored), loc }];
         }
         if ('data' in child) return [{ type: 'Comment', value: child.data.trim(), loc }];
         if (!('tagName' in child)) return [];
@@ -79,8 +95,9 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
           const attribute = a.prefix ? `${a.prefix}:${a.name}` : a.name;
           // an interpolated value is a string in the JavaScript targets, which decode no entity: `&` stays as written
           const amp = a.value.includes(MARK) ? a.value : a.value.replace(/&/g, '&amp;');
+          used = [];
           const value = a.value === '' && BOOLEAN.has(attribute) ? null : unprotectMarkdownCode(restore(amp.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')));
-          return { kind: 'static', name: attribute, value, loc };
+          return { kind: 'static', name: attribute, value, ...(value === null ? {} : spans(value)), loc };
         });
         const nodes =
           name === 'script' || name === 'style'

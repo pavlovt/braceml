@@ -111,6 +111,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, markdown: an expression in `md` text, such as `p md'Hi **{name}**'`, keeps its own column in source maps, in every
+  target, with the inline Markdown of core and with `@braceml/markdown`.
 - svelte: a source map puts an expression at its own column when its text also appears earlier in the attribute, text or
   block: `value={value}`, `bind:value={value}`, `href="/users/{users}"`, `p 'item: {item}'`, `@html html`, an `else if`
   test or `then` value that a child also uses, and a `switch` case.
