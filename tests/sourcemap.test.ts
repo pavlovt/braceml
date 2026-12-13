@@ -605,6 +605,10 @@ describe('angular: @html, snippets and @render', () => {
 
   const rows: [string, (s: string) => number, (s: string) => number][] = [
     ['p.lead > @html body', (s) => s.indexOf('[innerHTML]="body"') + 13, (s) => s.lastIndexOf('body')],
+    ["snippet row(item) {\n  p '{item}'\n}", (s) => s.indexOf('#row') + 1, (s) => s.indexOf('row(item)')],
+    ["snippet row(item) {\n  p '{item}'\n}", (s) => s.indexOf('let-item') + 4, (s) => s.indexOf('row(item)') + 4],
+    ["snippet row(item) {\n  p '{item}'\n}\n@render row(item)", (s) => s.indexOf('"row;') + 1, (s) => s.lastIndexOf('row(')],
+    ["snippet row() {\n  p 'x'\n}\n@render row()", (s) => s.lastIndexOf('"row"') + 1, (s) => s.lastIndexOf('row(')],
   ];
   it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
     const source = `${tpl}\n`;

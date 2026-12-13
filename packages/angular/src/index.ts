@@ -290,8 +290,11 @@ export function angularDialect(ast: Template): MarkupDialect {
           if (bad) {
             ctx.fail(`Snippet parameter '${bad}' is not supported by the ${NAME} target. Use plain names`, node.loc.start);
           }
-          const lets = names.map((p) => ` let-${p}="${p}"`).join('');
-          return [`${pad}<ng-template #${name}${lets}>`, ...body(node.children), `${pad}</ng-template>`];
+          // the name, then the parameters, so a parameter named like the snippet is not taken for it
+          const copy = node.signatureLoc ? sourceCursor(ctx, node.signatureLoc.start, node.signatureLoc.end) : (t: string) => t;
+          const copiedName = copy(name);
+          const lets = names.map((p) => ` let-${copy(p)}="${p}"`).join('');
+          return [`${pad}<ng-template #${copiedName}${lets}>`, ...body(node.children), `${pad}</ng-template>`];
         }
 
         case 'Special':
@@ -313,7 +316,10 @@ export function angularDialect(ast: Template): MarkupDialect {
                 if (args.length) ctx.fail("'@render children()' takes no arguments in the 'angular' target", node.loc.start);
                 return [`${pad}<ng-content />`];
               }
-              if (args.length === 0) return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(name)} />`];
+              // the name, then the arguments, so an argument named like the snippet is not taken for it
+              const copy = node.expressionLoc ? sourceCursor(ctx, node.expressionLoc.start, node.expressionLoc.end) : (t: string) => t;
+              const copiedName = copy(name);
+              if (args.length === 0) return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(copiedName)} />`];
               const params = snippets.get(name);
               if (!params) {
                 return ctx.fail(
@@ -324,12 +330,8 @@ export function angularDialect(ast: Template): MarkupDialect {
               if (args.length > params.length) {
                 ctx.fail(`Snippet '${name}' takes ${params.length} argument(s), not ${args.length}`, node.loc.start);
               }
-              // the arguments follow the name, so a name that is also an argument is not taken for it
-              const copy = node.expressionLoc
-                ? sourceCursor(ctx, node.expressionLoc.start + node.expression.indexOf('(') + 1, node.expressionLoc.end)
-                : (t: string) => t;
               const context = args.map((arg, i) => `${params[i]}: ${copy(arg)}`).join(', ');
-              return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(`${name}; context: { ${context} }`)} />`];
+              return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(`${copiedName}; context: { ${context} }`)} />`];
             }
             case 'html':
               return ctx.fail(`'@html' must be the only child of an HTML element in the ${NAME} target`, node.loc.start);
