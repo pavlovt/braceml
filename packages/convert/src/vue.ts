@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'vue/compiler-sfc';
-import { elementLines, losesWhitespace, quoteText, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, oneLine, quoteText, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -61,9 +61,7 @@ class Converter {
 
   /** an expression for a special tag or an attribute: one line, as BraceML needs */
   private oneLine(expression: string, node: N): string {
-    if (!/[\r\n]/.test(expression)) return expression.trim();
-    if (/['"`]|\/\//.test(expression)) this.fail('An expression over several lines with a string or a comment is not supported', node);
-    return expression.replace(/\s+/g, ' ').trim();
+    return oneLine(expression, (message) => this.fail(message, node));
   }
 
   /** inside `pre` or `textarea`, where whitespace is content in every nested element */

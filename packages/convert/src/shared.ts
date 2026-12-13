@@ -22,6 +22,16 @@ export function quoteText(body: string): string {
  */
 export const losesWhitespace = (text: string): boolean => /[^\S ]|  /.test(text);
 
+/**
+ * An expression that was written over several lines, joined into one for a place that is one line. A string
+ * or a comment in it can't be joined without changing it, so `fail` reports that.
+ */
+export function oneLine(expression: string, fail: (message: string) => never): string {
+  if (!/[\r\n]/.test(expression)) return expression.trim();
+  if (/['"`]|\/\//.test(expression)) fail('An expression over several lines with a string or a comment is not supported');
+  return expression.replace(/\s+/g, ' ').trim();
+}
+
 const MAX_ONE_LINE = 80;
 
 /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
