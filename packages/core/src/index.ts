@@ -1,7 +1,8 @@
 export * from './ast.js';
 export { BraceMLError, codeFrame, positionAt } from './errors.js';
 export type { Position } from './errors.js';
-export { parse, splitEachHeader, splitSnippetSignature } from './parser.js';
+export { splitEachHeader, splitSnippetSignature } from './headers.js';
+export { parse } from './parser.js';
 export type { MarkdownConverter, ParseOptions } from './parser.js';
 export { format } from './format.js';
 export type { FormatOptions } from './format.js';
