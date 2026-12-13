@@ -1,0 +1,5 @@
+---
+'@braceml/core': minor
+---
+
+`findTemplates` ends a `<template lang="braceml">` block at the first `</template>` where a node could start, so one in a text, an expression or a comment no longer cuts it short, skips blocks inside HTML comments, `<script>`, `<style>` and an Astro frontmatter, takes `{ lang, strict, filename }` (strict throws for a block without `</template>`), and gives each region its whole block's `open`/`close`, the tag's other `attributes` and `fileOffset`/`sourceOffset`.

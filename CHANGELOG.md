@@ -16,6 +16,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Added
 
 - core: `walkCode` and `skipBalanced`, the JavaScript scanner the parser uses, for tools that read a template's expressions.
+- core: `findTemplates` takes `{ lang, strict, filename }`, and each region gives the whole block's `open`/`close`, the
+  tag's other `attributes`, and `fileOffset`/`sourceOffset` between the file and the region's source.
 - cli, html, vscode: `braceml preview` makes up sample data for the names a template reads that no data gives.
   It reads the template (each loops, property chains, comparisons, attributes, methods and the constants of the
   script) and gives each name a value that looks real, such as a list of three people for `each users as user`.
@@ -238,6 +240,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - svelte: an expression in a quoted `class` value, `class="a {on}"`, is mapped to its own column in the source map, as in other attributes.
   The columns after an `#id` or an attribute printed in a different length were off.
 - svelte: a backslash in a selector class, `p.a\b class={x}`, is escaped in the `class={['a\\b', x]}` array it prints, not read as `\b`.
+- core: a `</template>` in a text, an expression or a comment of a `<template lang="braceml">` block no longer ends
+  the block: it ends at the first `</template>` where a node could start. A block inside an HTML comment, a
+  `<script>`, a `<style>` or an Astro frontmatter is not found, so `braceml fmt` and the language server leave it alone.
 
 ### Docs
 

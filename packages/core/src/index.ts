@@ -18,6 +18,6 @@ export { classNames } from './classes.js';
 export { parseProps } from './props.js';
 export type { Prop, Props } from './props.js';
 export { fileKind, findTemplates, formatTemplates } from './templates.js';
-export type { FileKind, TemplateRegion } from './templates.js';
+export type { FileKind, FindTemplatesOptions, TemplateRegion } from './templates.js';
 export { switchToIf, walk } from './walk.js';
 export { KNOWN_TAGS, isKnownTag } from './tags.js';

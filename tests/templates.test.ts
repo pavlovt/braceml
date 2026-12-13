@@ -1,0 +1,115 @@
+import { describe, expect, it } from 'vitest';
+import { findTemplates, formatTemplates } from '@braceml/core';
+import type { FileKind } from '@braceml/core';
+
+const T = '<template lang="braceml">';
+
+const sources = (text: string, kind: FileKind = 'svelte') => findTemplates(text, kind).map((r) => r.source);
+
+describe('findTemplates: where a block ends', () => {
+  it('reads past a </template> inside a text', () => {
+    const text = `${T}\n  p 'Close with </template>.'\n</template>\n<p>after</p>\n`;
+    expect(sources(text)).toEqual(["\n  p 'Close with </template>.'\n"]);
+  });
+
+  it.each([`// old </template>`, `/* old </template> */`])('reads past a </template> inside %s', (comment) => {
+    const body = `\n  ${comment}\n  p 'x'\n`;
+    expect(sources(`${T}${body}</template>\n`)).toEqual([body]);
+  });
+
+  it('reads past a </template> inside an html text', () => {
+    const body = `\n  pre > code html'''\n    <template>\n      <p>x</p>\n    </template>\n  '''\n  p 'y'\n`;
+    expect(sources(`${T}${body}</template>\n`)).toEqual([body]);
+  });
+
+  it.each([`\n  @html '<template><i>x</i></template>'\n  p 'y'\n`, `\n  p title={'</template>'} 'y'\n`])(
+    'reads past a </template> inside an expression: %j',
+    (body) => {
+      expect(sources(`${T}${body}</template>\n`)).toEqual([body]);
+    },
+  );
+
+  it('reads past an opener and a </template> inside a text, before the next block', () => {
+    const body = `\n  p 'Write ${T} and </template>.'\n`;
+    expect(sources(`${T}${body}</template>\n${T}\n  p 'y'\n</template>\n`)).toEqual([body, "\n  p 'y'\n"]);
+  });
+
+  it('ends a broken body at the first </template> where a node could start, at any depth', () => {
+    const text = `${T}\n  // see </template>\n  p {\n</template>\n<p>after</p>\n`;
+    expect(sources(text)).toEqual(['\n  // see </template>\n  p {\n']);
+  });
+
+  it("falls back to the first </template> when the body doesn't parse up to one", () => {
+    const text = `${T}\n  p 'it</template>\n<p>after</p>\n`;
+    expect(sources(text)).toEqual(["\n  p 'it"]);
+  });
+
+  it('skips an unclosed block, or throws when strict', () => {
+    const text = `${T}\n  p 'x'\n`;
+    expect(sources(text)).toEqual([]);
+    expect(() => findTemplates(text, 'svelte', { strict: true, filename: 'A.svelte' })).toThrow(
+      /Missing '<\/template>'.*A\.svelte:1:1/,
+    );
+  });
+});
+
+describe('findTemplates: blocks that are not compiled', () => {
+  it.each([
+    `<!-- ${T}\n  p {broken}\n</template> -->\n${T}\n  p 'x'\n</template>\n`,
+    `<!-- old: ${T} -->\n${T}\n  p 'x'\n</template>\n`,
+  ])('skips a block inside an HTML comment: %j', (text) => {
+    expect(sources(text)).toEqual(["\n  p 'x'\n"]);
+  });
+
+  it.each([
+    `<script>\n  const s = '${T}p {x}</template>';\n</script>\n${T}\n  p 'x'\n</template>\n`,
+    `<style>\n  /* ${T}p {x}</template> */\n</style>\n${T}\n  p 'x'\n</template>\n`,
+  ])('skips a block inside a script or a style: %j', (text) => {
+    expect(sources(text)).toEqual(["\n  p 'x'\n"]);
+  });
+
+  it('skips a block inside an Astro frontmatter', () => {
+    const text = `---\nconst s = '${T}p {x}</template>';\n---\n${T}\n  p 'x'\n</template>\n`;
+    expect(sources(text, 'astro')).toEqual(["\n  p 'x'\n"]);
+  });
+});
+
+describe('findTemplates: region fields', () => {
+  it('gives the whole block, the other attributes and identity maps', () => {
+    const text = `<script>let a;</script>\n<template setup lang="braceml" data-x>p 'x'</template>\n`;
+    const [r] = findTemplates(text, 'vue');
+    expect(text.slice(r.open, r.start)).toBe('<template setup lang="braceml" data-x>');
+    expect(text.slice(r.end, r.close)).toBe('</template>');
+    expect(r.attributes).toBe(' setup  data-x');
+    expect(r.source).toBe("p 'x'");
+    expect(r.fileOffset(2)).toBe(r.start + 2);
+    expect(r.sourceOffset(r.start + 2)).toBe(2);
+  });
+
+  it('takes a lang', () => {
+    const text = `<template lang="bxml">p 'a'</template>\n<template lang="b.ml">p 'b'</template>\n`;
+    expect(findTemplates(text, 'svelte', { lang: 'b.ml' }).map((r) => r.source)).toEqual(["p 'b'"]);
+  });
+
+  it('gives a .braceml file and a tagged template their whole block', () => {
+    const [file] = findTemplates("p 'x'\n", 'braceml');
+    expect([file.open, file.start, file.end, file.close, file.attributes]).toEqual([0, 0, 6, 6, '']);
+    const text = "import { braceml } from '@braceml/react';\nconst a = braceml`\n  p 'x'\n`;\n";
+    const [r] = findTemplates(text, 'jsx');
+    expect(text.slice(r.open, r.start)).toBe('braceml`');
+    expect(text.slice(r.end, r.close)).toBe('`');
+    expect(r.source).toBe("\n  p 'x'\n");
+  });
+});
+
+describe('formatTemplates with the scanner', () => {
+  it('keeps a </template> inside a text', () => {
+    const text = `${T}\n  p 'Close with </template>.'\n</template>\n<p>after</p>\n`;
+    expect(formatTemplates(text, 'svelte')).toBe(text);
+  });
+
+  it('leaves a block inside an HTML comment as written', () => {
+    const text = `<!-- ${T}\n  p {broken}\n</template> -->\n${T}\n  p 'x'\n</template>\n`;
+    expect(formatTemplates(text, 'svelte')).toBe(text);
+  });
+});

@@ -1,5 +1,7 @@
 import { format } from './format.js';
 import type { FormatOptions } from './format.js';
+import { BraceMLError } from './errors.js';
+import { templateBodyEnd } from './parser.js';
 
 export type FileKind = 'braceml' | 'svelte' | 'vue' | 'astro' | 'jsx';
 
@@ -11,11 +13,28 @@ export interface TemplateRegion {
   end: number;
   /** In a .jsx or .tsx file, a backtick, a backslash and `${` are escaped in the file and not here. */
   source: string;
+  /** offset of the whole block: `<template` or the tag of a tagged template */
+  open: number;
+  /** offset after the whole block: after `</template>` or the closing backtick */
+  close: number;
+  /** the opening tag's attributes other than `lang`, as written: `' setup'` */
+  attributes: string;
+  /** the offset in the file of an offset in `source` */
+  fileOffset(offset: number): number;
+  /** the offset in `source` of an offset in the file */
+  sourceOffset(offset: number): number;
 }
 
-/** `<template lang="braceml">` in a .svelte, .vue or .astro file */
-const SVELTE_TEMPLATE = /<template\b[^>]*\blang=["']braceml["'][^>]*>([\s\S]*?)<\/template>/g;
+export interface FindTemplatesOptions {
+  /** the `lang` of a `<template>` that holds BraceML, default `braceml` */
+  lang?: string;
+  /** throw a BraceMLError for a `<template lang="braceml">` without `</template>` */
+  strict?: boolean;
+  filename?: string;
+}
+
 const JSX_TEMPLATE = /\bbraceml\s*`/g;
+const CLOSE = '</template>';
 
 /** The kind of file a name refers to, or null if it can't hold BraceML. */
 export function fileKind(filename: string): FileKind | null {
@@ -27,18 +46,81 @@ export function fileKind(filename: string): FileKind | null {
   return null;
 }
 
-/** .braceml files are one region; other files have one per template. */
-export function findTemplates(text: string, kind: FileKind): TemplateRegion[] {
-  if (kind === 'braceml') return [{ start: 0, end: text.length, source: text }];
-  if (kind === 'svelte' || kind === 'vue' || kind === 'astro') {
-    return [...text.matchAll(SVELTE_TEMPLATE)].map((m) => ({
-      start: m.index + m[0].indexOf('>') + 1,
-      end: m.index + m[0].lastIndexOf('</template>'),
-      source: m[1],
-    }));
-  }
-  if (!text.includes('@braceml/react')) return [];
+function region(start: number, end: number, source: string, open: number, close: number, attributes = ''): TemplateRegion {
+  return { start, end, source, open, close, attributes, fileOffset: (o) => start + o, sourceOffset: (f) => f - start };
+}
 
+/**
+ * .braceml files are one region; other files have one per template. In a .svelte, .vue or .astro
+ * file, a block ends at the first `</template>` where a node could start, and a block inside an
+ * HTML comment, a `<script>`, a `<style>` or an Astro frontmatter is not one.
+ */
+export function findTemplates(text: string, kind: FileKind, options: FindTemplatesOptions = {}): TemplateRegion[] {
+  if (kind === 'braceml') return [region(0, text.length, text, 0, text.length)];
+  if (kind === 'jsx') return jsxTemplates(text);
+
+  const lang = (options.lang ?? 'braceml').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const opener = new RegExp(`<template\\b([^>]*)\\blang=["']${lang}["']([^>]*)>`, 'y');
+  const next = new RegExp(opener.source, 'g');
+  const raw = /<(script|style)\b[^>]*>/iy;
+  const ends: Record<string, RegExp> = { '!--': /-->/g, script: /<\/script/gi, style: /<\/style/gi };
+  // where a search for an end found none, so that it is not repeated from a later offset
+  const none = new Map<RegExp, number>();
+  const find = (re: RegExp, from: number): number => {
+    if (from >= (none.get(re) ?? Infinity)) return -1;
+    re.lastIndex = from;
+    const at = re.exec(text)?.index ?? -1;
+    if (at === -1) none.set(re, from);
+    return at;
+  };
+  const regions: TemplateRegion[] = [];
+  let i = 0;
+  // an Astro file's frontmatter is JavaScript
+  if (kind === 'astro' && /^---[ \t]*\r?\n/.test(text)) {
+    const m = /\r?\n---[ \t]*(\r?\n|$)/.exec(text.slice(3));
+    if (m) i = 3 + m.index + m[0].length;
+  }
+  for (;;) {
+    const lt = text.indexOf('<', i);
+    if (lt === -1) return regions;
+    // an unclosed comment, script or style is passed over by its opening tag alone
+    if (text.startsWith('<!--', lt)) {
+      const e = find(ends['!--'], lt + 4);
+      i = e === -1 ? lt + 4 : e + 3;
+      continue;
+    }
+    raw.lastIndex = lt;
+    const r = raw.exec(text);
+    if (r) {
+      const e = find(ends[r[1].toLowerCase()], raw.lastIndex);
+      i = e === -1 ? raw.lastIndex : e;
+      continue;
+    }
+    opener.lastIndex = lt;
+    const m = opener.exec(text);
+    if (!m) {
+      i = lt + 1;
+      continue;
+    }
+    const start = opener.lastIndex;
+    const first = text.indexOf(CLOSE, start);
+    if (first === -1) {
+      if (options.strict) throw new BraceMLError(`Missing '${CLOSE}' for '${m[0]}'`, text, lt, options.filename);
+      return regions;
+    }
+    // the body is parsed up to the next opener only, so a broken one isn't read to the end of the file
+    next.lastIndex = first;
+    const limit = next.exec(text)?.index ?? text.length;
+    let end = templateBodyEnd(text.slice(0, limit), start);
+    // a body that doesn't parse up to a `</template>` ends at the first one, as it did before
+    if (end === -1) end = first;
+    regions.push(region(start, end, text.slice(start, end), lt, end + CLOSE.length, m[1] + m[2]));
+    i = end + CLOSE.length;
+  }
+}
+
+function jsxTemplates(text: string): TemplateRegion[] {
+  if (!text.includes('@braceml/react')) return [];
   const regions: TemplateRegion[] = [];
   for (const match of text.matchAll(JSX_TEMPLATE)) {
     const line = text.slice(text.lastIndexOf('\n', match.index) + 1, match.index);
@@ -46,7 +128,8 @@ export function findTemplates(text: string, kind: FileKind): TemplateRegion[] {
     const start = match.index + match[0].length;
     let end = start;
     while (end < text.length && text[end] !== '`') end += text[end] === '\\' ? 2 : 1;
-    regions.push({ start, end, source: text.slice(start, end).replace(/\\([`$\\])/g, '$1') });
+    const source = text.slice(start, end).replace(/\\([`$\\])/g, '$1');
+    regions.push(region(start, end, source, match.index, Math.min(end + 1, text.length)));
   }
   return regions;
 }

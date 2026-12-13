@@ -56,6 +56,21 @@ const TAG_CHAR = /[A-Za-z0-9:_-]/;
 const SELECTOR_STOP = /[\s.#{}'"()=>]/;
 const VALUE_STOP = /[\s{}'"()>]/;
 
+/** thrown inside bodyEnd where the closer is found, at any depth, to stop the parse */
+class BodyEnd {
+  constructor(readonly offset: number) {}
+}
+
+/**
+ * The offset of the `</template>` that ends a template body starting at `from` in `text`: the
+ * first one where a node could start, so one in a text, an expression or a comment is passed over.
+ * -1 when the body doesn't parse up to one. For templates.ts, not exported from the package.
+ */
+export function templateBodyEnd(text: string, from: number): number {
+  // as the formatter reads it: any tag, and an `md` text stays a text
+  return new Parser(text, undefined, true, true).bodyEnd(from, '</template>');
+}
+
 export function parse(source: string, options: ParseOptions = {}): Template {
   return new Parser(
     source,
@@ -82,6 +97,8 @@ class Parser {
   // ---------------------------------------------------------------- helpers
 
   private error(message: string, offset = this.pos): never {
+    // bodyEnd needs no message, and a BraceMLError counts the lines up to its offset
+    if (this.closer !== null) throw new BodyEnd(-1);
     throw new BraceMLError(message, this.src, offset, this.filename);
   }
 
@@ -89,6 +106,22 @@ class Parser {
   private skipped: Loc[] | null = null;
   /** comments to put at the start of the next block */
   private carried: Node[] = [];
+  /** set by bodyEnd: the nodes end where this text starts */
+  private closer: string | null = null;
+
+  /** throw mode only: the offset of the first `closer` where a node could start, or -1 */
+  bodyEnd(from: number, closer: string): number {
+    this.pos = from;
+    this.closer = closer;
+    try {
+      this.parseNodes(null);
+    } catch (err) {
+      if (err instanceof BodyEnd) return err.offset;
+      if (err instanceof BraceMLError) return -1;
+      throw err;
+    }
+    return -1;
+  }
 
   private peek(offset = 0): string {
     return this.src[this.pos + offset] ?? '';
@@ -315,6 +348,7 @@ class Parser {
     const nodes: Node[] = [];
     for (;;) {
       this.skipSpace();
+      if (this.closer !== null && this.startsWith(this.closer)) throw new BodyEnd(this.pos);
       if (this.eof()) {
         if (openOffset !== null) this.recoverable(() => this.error("Unclosed '{'", openOffset));
         return nodes;
