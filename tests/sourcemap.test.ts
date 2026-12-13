@@ -490,3 +490,25 @@ describe('a name written twice in react and astro', () => {
     expect(back(code, segments!, code.indexOf('(row) =>') + 1)).toBe(source.indexOf('(row)') + 1);
   });
 });
+
+describe('a name written twice in vue', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  // [template, where the output finds the expression, where the source writes it]
+  const rows: [string, (s: string) => number, (s: string) => number][] = [
+    ['  input value={value}', (s) => s.indexOf(':value="value"') + 8, (s) => s.indexOf('={value}') + 2],
+    ['  input bind:value={value}', (s) => s.indexOf('v-model="value"') + 9, (s) => s.indexOf('={value}') + 2],
+    ['  a href="/users/{users}" \'x\'', (s) => s.lastIndexOf('users'), (s) => s.indexOf('{users}') + 1],
+    ["  p 'item: {item}'", (s) => s.lastIndexOf('item'), (s) => s.indexOf('{item}') + 1],
+    ["  if aa {\n    p '{b}'\n  } else if b {\n    p 'x'\n  }", (s) => s.indexOf('v-else-if="b"') + 11, (s) => s.indexOf('else if b') + 8],
+    ["  switch s {\n    case a { p '{b}' }\n    case b { p 'x' }\n  }", (s) => s.lastIndexOf('(b)') + 1, (s) => s.indexOf('case b') + 5],
+    ["  each xs as x, i (x) {\n    li 'a'\n  }", (s) => s.indexOf(':key="x"') + 6, (s) => s.lastIndexOf('(x)') + 1],
+  ];
+
+  it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
+    const file = `<template lang="braceml">\n${tpl}\n</template>\n`;
+    const { code, segments } = transformVue(file, 'App.vue')!;
+    expect(back(code, segments, outputAt(code))).toBe(sourceAt(file));
+  });
+});

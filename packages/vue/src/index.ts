@@ -1,4 +1,4 @@
-import { parse, printMarkup, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import { copyAt, expressionCopier, parse, printMarkup, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, MarkupContext, MarkdownConverter, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
 
 export interface CompileVueOptions {
@@ -111,7 +111,7 @@ export function vueDialect(ast: Template): MarkupDialect {
   };
 
   const attributeBody = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
-    const copy = (expression: string) => ctx.copy(expression, a.loc.start, a.loc.end);
+    const copy = (expression: string) => copyAt(ctx, expression, a.kind === 'static' ? undefined : a.expressionLoc);
     if (a.kind === 'spread') return `v-bind=${quoteAttr(copy(a.expression))}`;
     if (a.kind === 'attach') return unsupported(ctx, "'{@attach}'", a.loc.start, 'Use a custom directive (v-name)');
     const { name } = a;
@@ -148,7 +148,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       return `:${name}=${quoteAttr(expression)}`;
     }
     if (a.kind !== 'static' || a.value === null) return name;
-    if (hasExpression(a.value)) return `:${name}=${quoteAttr(literal(a.value, sourceCursor(ctx, a.loc.start, a.loc.end)))}`;
+    if (hasExpression(a.value)) return `:${name}=${quoteAttr(literal(a.value, expressionCopier(ctx, a.value, a.expressionLocs)))}`;
     return `${name}=${quoteAttr(a.value)}`;
   };
 
@@ -167,7 +167,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       if (verbatim.has(node) && hasExpression(value)) {
         ctx.fail(`'{…}' is not supported inside 'v-pre' in the ${NAME} target. Write &#123; and &#125; for braces`, node.loc.start);
       }
-      return text(value, sourceCursor(ctx, node.loc.start, node.loc.end));
+      return text(value, expressionCopier(ctx, value, node.expressionLocs));
     },
 
     innerHtml: (expression) => `v-html=${quoteAttr(expression)}`,
@@ -191,8 +191,8 @@ export function vueDialect(ast: Template): MarkupDialect {
           continue;
         }
         const value = a.kind === 'expression' ? a.expression : a.value;
-        const copy = (expression: string) => ctx.copy(expression, a.loc.start, a.loc.end);
-        const quoted = (v: string) => literal(v, sourceCursor(ctx, a.loc.start, a.loc.end));
+        const copy = (expression: string) => copyAt(ctx, expression, a.kind === 'static' ? undefined : a.expressionLoc);
+        const quoted = (v: string) => literal(v, expressionCopier(ctx, v, a.kind === 'static' ? a.expressionLocs : undefined));
         if (a.name === 'class') {
           if (a.kind === 'expression') classExpressions.push(copy(a.expression));
           else if (a.value && hasExpression(a.value)) classExpressions.push(quoted(a.value));
@@ -226,31 +226,31 @@ export function vueDialect(ast: Template): MarkupDialect {
 
     printBlock(node, depth, ctx) {
       const pad = ctx.pad(depth);
-      // header expressions in source order; `find` looks one up anywhere in the node
-      const copy = sourceCursor(ctx, node.loc.start, node.loc.end);
-      const find = (expression: string) => ctx.copy(expression, node.loc.start, node.loc.end);
       switch (node.type) {
         case 'Doctype':
           return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
 
         case 'If':
           return node.branches.flatMap((b, i) => {
-            const directive = i === 0 ? `v-if=${quoteAttr(copy(b.test!))}` : b.test !== null ? `v-else-if=${quoteAttr(copy(b.test))}` : 'v-else';
+            const directive = i === 0 ? `v-if=${quoteAttr(copyAt(ctx, b.test!, b.testLoc))}` : b.test !== null ? `v-else-if=${quoteAttr(copyAt(ctx, b.test, b.testLoc))}` : 'v-else';
             return withDirective(ctx, b.children, depth, [directive]);
           });
 
         case 'Switch':
-          return this.printBlock(switchToIf(node), depth, ctx);
+          return this.printBlock(switchToIf(node, (t, loc) => copyAt(ctx, t, loc)), depth, ctx);
 
         case 'Each': {
-          const pattern = node.pattern ? find(node.pattern) : '$item';
-          const index = node.index && find(node.index);
+          // the header's parts in source order: collection, pattern, index, key
+          const copy = node.headerLoc ? sourceCursor(ctx, node.headerLoc.start, node.headerLoc.end) : (t: string) => t;
+          const collection = copy(node.collection);
+          const pattern = node.pattern ? copy(node.pattern) : '$item';
+          const index = node.index && copy(node.index);
+          const keyed = node.key !== null ? copy(node.key) : null;
           const alias = index ? `(${pattern}, ${index})` : IDENTIFIER.test(node.pattern || '$item') ? pattern : `(${pattern})`;
           // v-for over an object loops over its values, so an array-like such as `{ length: 3 }` becomes an array
-          const collection = find(node.collection);
           const list = node.collection.startsWith('{') ? `Array.from(${collection})` : collection;
           const extra = [`v-for=${quoteAttr(`${alias} in ${list}`)}`];
-          if (node.key !== null) extra.push(`:key=${quoteAttr(copy(node.key))}`);
+          if (keyed !== null) extra.push(`:key=${quoteAttr(keyed)}`);
           const out = withDirective(ctx, node.children, depth, extra);
           if (node.fallback) {
             const c = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
@@ -267,7 +267,7 @@ export function vueDialect(ast: Template): MarkupDialect {
           if (only?.type !== 'Element' || others.length) {
             return ctx.fail(`A 'key' block must contain exactly one element in the ${NAME} target`, node.loc.start);
           }
-          return ctx.printElement(only, depth, [`:key=${quoteAttr(copy(node.expression))}`]);
+          return ctx.printElement(only, depth, [`:key=${quoteAttr(copyAt(ctx, node.expression, node.expressionLoc))}`]);
         }
 
         case 'Defer':

@@ -115,6 +115,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   test or `then` value that a child also uses, and a `switch` case.
 - react, astro: a source map puts an expression at its own column in the same cases, and an astro snippet's parameters
   at their own column when the snippet has the same name as a parameter, `snippet row(row)`.
+- vue: a source map puts an expression at its own column in the same cases, and an `each` key, `:key="x"`, at the key and
+  not at the pattern `x`.
 - core, svelte, react, astro, vue, angular: source maps map each line of a multi-line expression to its own line, such as the
   second line of `title={aa +
     bb}`; before, the later lines pointed at the element.
