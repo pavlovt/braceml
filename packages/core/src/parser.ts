@@ -139,7 +139,7 @@ class Parser {
   }
 
   private peekWord(): string {
-    const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(this.src.slice(this.pos, this.pos + 32));
+    const m = this.looking(/[A-Za-z_][A-Za-z0-9_]*/);
     return m ? m[0] : '';
   }
 
@@ -566,6 +566,13 @@ class Parser {
     return { type: 'Comment', value: this.src.slice(loc.start + 2, loc.end).trim(), style: 'line', loc };
   }
 
+  /** matches `re` at the cursor, whatever the length of the match */
+  private looking(re: RegExp): RegExpExecArray | null {
+    const sticky = new RegExp(re.source, re.flags.replace('y', '') + 'y');
+    sticky.lastIndex = this.pos;
+    return sticky.exec(this.src);
+  }
+
   private parseNode(): Node {
     const c = this.peek();
     if (c === "'" || c === '"' || c === '`' || this.atTextLanguage()) return this.parseText();
@@ -574,7 +581,7 @@ class Parser {
     const word = this.peekWord();
     if (word === 'doctype' && this.atKeyword(word)) return this.parseDoctype();
     // `switch x {` is a block; `switch {` and `switch(` are SVG's <switch>
-    if (word === 'switch' && /^switch[ \t]+[^\s{]/.test(this.src.slice(this.pos, this.pos + 9))) return this.parseSwitch();
+    if (word === 'switch' && this.looking(/switch[ \t]+[^\s{]/)) return this.parseSwitch();
     if ((word === 'case' || word === 'default') && this.atKeyword(word)) {
       this.error(`'${word}' outside a 'switch' block`);
     }
@@ -599,7 +606,7 @@ class Parser {
       this.error(`'${word}' without a preceding ${owner} block`);
     }
     // a `...` placeholder in a children block, as in `ul {` / `...` / `}`
-    if (/^\.\.\.(?![\w$.({[])/.test(this.src.slice(this.pos, this.pos + 4))) this.error("Expected an expression after '...'");
+    if (this.looking(/\.\.\.(?![\w$.({[])/)) this.error("Expected an expression after '...'");
     if (TAG_START.test(c) || c === '.' || c === '#') return this.parseElement();
     if (c === '{') {
       this.error("Unexpected '{'. Text and expressions must be quoted, e.g. '{name}'");
@@ -611,7 +618,7 @@ class Parser {
 
   /** at `html`, `js` or `md` right before a quote, which names the language of the text */
   private atTextLanguage(): boolean {
-    return /^(?:html|js|md)['"`]/.test(this.src.slice(this.pos, this.pos + 5));
+    return this.looking(/(?:html|js|md)['"`]/) !== null;
   }
 
   /**
@@ -632,7 +639,7 @@ class Parser {
 
   private parseText(): TextNode {
     const start = this.pos;
-    const lang = /^(html|js|md)(?=['"`])/.exec(this.src.slice(this.pos, this.pos + 5))?.[1] as TextNode['lang'];
+    const lang = this.looking(/(html|js|md)(?=['"`])/)?.[1] as TextNode['lang'];
     if (lang) this.pos += lang.length;
     const node = this.parseQuotedText(start);
     if (lang) node.lang = lang;
@@ -1134,7 +1141,7 @@ class Parser {
         if (grouped) this.error("Unclosed '(' in element attributes", groupOpen);
         break;
       }
-      if (c === '{' && /^\{[ \t]*\.\.\./.test(this.src.slice(this.pos, this.pos + 8))) {
+      if (c === '{' && this.looking(/\{[ \t]*\.\.\./)) {
         // Svelte-style spread `{...props}`: `...` on the `{` line can't start a children block
         const start = this.pos;
         const inner = this.readBracedExpression().replace(/^\.\.\./, '').trim();
@@ -1142,7 +1149,7 @@ class Parser {
         el.attributes.push({ kind: 'spread', expression: inner, loc: { start, end: this.pos } });
         continue;
       }
-      if (c === '{' && /^\{\s*@attach(?![\w$])/.test(this.src.slice(this.pos, this.pos + 16))) {
+      if (c === '{' && this.looking(/\{\s*@attach(?![\w$])/)) {
         // Svelte attachment `{@attach fn}`: a children block can never start with `@attach`
         const start = this.pos;
         const expression = this.readBracedExpression().replace(/^@attach/, '').trim();
@@ -1152,7 +1159,7 @@ class Parser {
       }
       if (c === '{' && grouped) {
         // `{src}` is `src={src}` inside a group, where a `{` can't open the children
-        const m = /^\{\s*([A-Za-z_$][\w$]*)\s*\}/.exec(this.src.slice(this.pos, this.pos + 200));
+        const m = this.looking(/\{\s*([A-Za-z_$][\w$]*)\s*\}/);
         if (!m) {
           this.error("Missing ')' before the children block. Inside 'tag(' … ')', '{…}' can only hold a name, as in {src}", groupOpen);
         }
@@ -1180,7 +1187,7 @@ class Parser {
         const n = this.peek();
         if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = this.body(el, () => this.expand(this.parseText()));
         else if (TAG_START.test(n) || n === '.' || n === '#') el.children = this.body(el, () => [this.parseElement()]);
-        else if (/^@(render|html)(?![\w$])/.test(this.src.slice(this.pos, this.pos + 8))) el.children = [this.parseSpecial()];
+        else if (this.looking(/@(render|html)(?![\w$])/)) el.children = [this.parseSpecial()];
         else this.error("Expected an element, text, '@render' or '@html' after '>'");
         syntax.body = 'chain';
         break;
@@ -1213,7 +1220,7 @@ class Parser {
    * children, so `field` would be reported as an unknown element. Say how to write it.
    */
   private checkAttributeShorthand(el: ElementNode): void {
-    const m = /^\{[ \t]*([a-z_$][\w$]*)[ \t]*\}([^\n]*)/.exec(this.src.slice(this.pos, this.pos + 200));
+    const m = this.looking(/\{[ \t]*([a-z_$][\w$]*)[ \t]*\}([^\n]*)/);
     if (!m || isKnownTag(m[1])) return;
     const moreHead = m[2].trim() !== '' && !m[2].trim().startsWith('//');
     if (this.allowUnknownTags && !moreHead) return;

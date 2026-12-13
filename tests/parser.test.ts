@@ -95,6 +95,17 @@ describe('errors', () => {
   });
 });
 
+describe('lookahead with extra whitespace', () => {
+  it('reads switch and spread however far apart the words are', () => {
+    const ast = parse("switch    x {\n  case 1 { p 'a' }\n}");
+    expect(ast.children[0].type).toBe('Switch');
+    const el = parse('div {          ...props}').children[0] as { attributes: { kind: string }[] };
+    expect(el.attributes.map((a) => a.kind)).toEqual(['spread']);
+    const att = parse('div {\n    @attach tip(x)}').children[0] as { attributes: { kind: string }[] };
+    expect(att.attributes.map((a) => a.kind)).toEqual(['attach']);
+  });
+});
+
 describe('error recovery', () => {
   const recover = (source: string) => {
     const errors: BraceMLError[] = [];

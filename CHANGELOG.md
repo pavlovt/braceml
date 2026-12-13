@@ -97,6 +97,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: `switch   x {` with extra spaces, and `{     ...props}` or `{@attach …}` with a long indentation, were
+  rejected, because the parser looked at a fixed number of characters. It now matches at the cursor.
 - core, language-server: an unterminated `/*` or a dangling `/-` is recorded as an error while the parser
   recovers. Typing one no longer stops the editor's diagnostics.
 - html, cli: `braceml preview` of a .svelte, .vue or .tsx component whose snippets have types, such as
