@@ -337,3 +337,53 @@ describe('braceml fmt --sort-classes', () => {
     expect(without.stderr).toContain('prettier-plugin-tailwindcss');
   });
 });
+
+describe('braceml flags', () => {
+  it('prints one line and exits 2 on an unknown flag or a flag with a wrong value', () => {
+    for (const args of [['--bogus'], ['fmt', 'a.braceml', '--check=x']]) {
+      const { status, stderr } = run(...args);
+      expect(status).toBe(2);
+      expect(stderr.trim().split('\n')).toHaveLength(1);
+      expect(stderr).not.toContain('node:internal');
+    }
+    expect(run('--bogus').stderr).toContain("Unknown option '--bogus'");
+  });
+
+  it('rejects a flag that belongs to another command', () => {
+    const cases: [string[], string][] = [
+      [['migrate', '--watch'], "'--watch' doesn't work with 'braceml migrate'"],
+      [['build', 'src', '--dry-run'], "'--dry-run' doesn't work with 'braceml build'"],
+      [['fmt', 'a.braceml', '--port', '1'], "'--port' doesn't work with 'braceml fmt'"],
+      [['classes', '--sort-classes'], "'--sort-classes' doesn't work with 'braceml classes'"],
+      [['a.braceml', '--unused'], "'--unused' doesn't work with 'braceml <file>'"],
+    ];
+    for (const [args, message] of cases) {
+      const { status, stderr } = run(...args);
+      expect(status).toBe(2);
+      expect(stderr.trim()).toBe(message + '.');
+    }
+  });
+
+  it('prints one line when a directory is missing or is a file', () => {
+    for (const command of ['check', 'migrate', 'classes', 'copy-jsx']) {
+      const missing = run(command, 'nope-dir');
+      expect(missing.status).toBe(1);
+      expect(missing.stderr.trim()).toBe("Can't read 'nope-dir': directory not found.");
+    }
+    for (const command of ['classes', 'copy-jsx', 'build']) {
+      const file = run(command, 'package.json', ...(command === 'build' ? ['-t', 'angular'] : []));
+      expect(file.status).toBe(1);
+      expect(file.stderr.trim()).toBe("Can't read 'package.json': not a directory.");
+    }
+  });
+
+  it('prints one line when copy-jsx cannot write its folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-copy-'));
+    writeFileSync(join(dir, 'a.js'), 'x');
+    const other = mkdtempSync(join(tmpdir(), 'braceml-copy-'));
+    writeFileSync(join(other, 'file'), 'x');
+    const blocked = run('copy-jsx', dir, '-o', join(other, 'file', 'sub'));
+    expect(blocked.status).toBe(1);
+    expect(blocked.stderr.trim().split('\n')).toHaveLength(1);
+  });
+});

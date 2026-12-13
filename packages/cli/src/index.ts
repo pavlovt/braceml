@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readdirSync, statSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { compileAngular, compileAngularWithMap } from '@braceml/angular';
 import { compileAstro } from '@braceml/astro';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
@@ -98,33 +98,66 @@ Markdown:
   -v, --version                      Show the version
 `;
 
-const { values, positionals } = parseArgs({
-  allowPositionals: true,
-  options: {
-    target: { type: 'string', short: 't', default: 'html' },
-    out: { type: 'string', short: 'o' },
-    check: { type: 'boolean' },
-    'sort-classes': { type: 'boolean' },
-    'tailwind-stylesheet': { type: 'string' },
-    'tailwind-config': { type: 'string' },
-    module: { type: 'boolean' },
-    watch: { type: 'boolean' },
-    'source-map': { type: 'boolean' },
-    markdown: { type: 'boolean' },
-    data: { type: 'string' },
-    'write-data': { type: 'boolean' },
-    css: { type: 'string' },
-    port: { type: 'string' },
-    threshold: { type: 'string' },
-    unused: { type: 'boolean' },
-    'fail-on-warnings': { type: 'boolean' },
-    components: { type: 'string', multiple: true },
-    'class-attribute': { type: 'boolean' },
-    'dry-run': { type: 'boolean' },
-    help: { type: 'boolean', short: 'h' },
-    version: { type: 'boolean', short: 'v' },
-  },
-});
+/** An error to print as-is, without a stack trace; `exitCode` 2 is for wrong usage. */
+class CliError extends Error {
+  constructor(message: string, readonly exitCode = 1) {
+    super(message);
+  }
+}
+
+const OPTIONS = {
+  target: { type: 'string', short: 't', default: 'html' },
+  out: { type: 'string', short: 'o' },
+  check: { type: 'boolean' },
+  'sort-classes': { type: 'boolean' },
+  'tailwind-stylesheet': { type: 'string' },
+  'tailwind-config': { type: 'string' },
+  module: { type: 'boolean' },
+  watch: { type: 'boolean' },
+  'source-map': { type: 'boolean' },
+  markdown: { type: 'boolean' },
+  data: { type: 'string' },
+  'write-data': { type: 'boolean' },
+  css: { type: 'string' },
+  port: { type: 'string' },
+  threshold: { type: 'string' },
+  unused: { type: 'boolean' },
+  'fail-on-warnings': { type: 'boolean' },
+  components: { type: 'string', multiple: true },
+  'class-attribute': { type: 'boolean' },
+  'dry-run': { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' },
+  version: { type: 'boolean', short: 'v' },
+} satisfies NonNullable<ParseArgsConfig['options']>;
+
+/** The flags each command takes, besides --help and --version; `<file>` is compiling a file. */
+const COMMAND_FLAGS: Record<string, string[]> = {
+  '<file>': ['target', 'out', 'module', 'components', 'markdown'],
+  fmt: ['check', 'sort-classes', 'tailwind-stylesheet', 'tailwind-config'],
+  build: ['target', 'watch', 'source-map', 'markdown'],
+  check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown'],
+  'copy-jsx': ['out', 'markdown'],
+  migrate: ['dry-run'],
+  classes: ['out', 'watch'],
+  preview: ['data', 'write-data', 'components', 'css', 'port', 'markdown'],
+  convert: ['out', 'class-attribute'],
+  agents: [],
+};
+
+function parse() {
+  try {
+    return parseArgs({ allowPositionals: true, tokens: true, options: OPTIONS });
+  } catch (err) {
+    // a bad flag is a mistake in the command, not a crash: one line, no stack trace
+    if (typeof (err as NodeJS.ErrnoException).code === 'string' && (err as NodeJS.ErrnoException).code!.startsWith('ERR_PARSE_ARGS_')) {
+      console.error((err as Error).message);
+      process.exit(2);
+    }
+    throw err;
+  }
+}
+
+const { values, positionals, tokens } = parse();
 
 if (values.version) {
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
@@ -137,8 +170,21 @@ function output(text: string): void {
   else process.stdout.write(text);
 }
 
-/** An error to print as-is, without a stack trace. */
-class CliError extends Error {}
+/** Rejects a flag that was given but belongs to another command. */
+function checkFlags(command: string): void {
+  const allowed = COMMAND_FLAGS[command];
+  for (const token of tokens ?? []) {
+    if (token.kind !== 'option' || token.name === 'help' || token.name === 'version' || allowed.includes(token.name)) continue;
+    const name = command === '<file>' ? 'braceml <file>' : `braceml ${command}`;
+    throw new CliError(`'--${token.name}' doesn't work with '${name}'.`, 2);
+  }
+}
+
+/** Throws a CliError unless `dir` is a folder. */
+function needDir(dir: string): void {
+  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  if (!statSync(dir).isDirectory()) throw new CliError(`Can't read '${dir}': not a directory.`);
+}
 
 function read(file: string): string {
   try {
@@ -278,7 +324,7 @@ function build(dir: string, markdown?: MarkdownConverter): number {
     console.error('braceml build works only with -t angular.');
     return 1;
   }
-  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  needDir(dir);
   const failed = componentTemplates(dir).filter((file) => !buildFile(file, markdown)).length;
   if (!values.watch) return failed ? 1 : 0;
 
@@ -298,7 +344,7 @@ const within = (path: string, dir: string) => path === dir || path.startsWith(di
 
 /** copies `dir` with every braceml`…` template compiled, for extractors and other source readers */
 function copyJsx(dir: string, markdown?: MarkdownConverter): number {
-  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  needDir(dir);
   const from = resolve(dir);
   const to = resolve(values.out ?? join('.braceml', 'extract'));
   if (within(to, from) || within(from, to)) throw new CliError(`The copy can't be inside '${dir}', or around it. Choose another folder with -o.`);
@@ -307,9 +353,15 @@ function copyJsx(dir: string, markdown?: MarkdownConverter): number {
   if (existsSync(to) && readdirSync(to).length && !(existsSync(mark) && readFileSync(mark, 'utf8').startsWith(COPY_MARK))) {
     throw new CliError(`'${to}' is not empty and was not written by braceml copy-jsx. Choose another folder with -o.`);
   }
-  rmSync(to, { recursive: true, force: true });
-  cpSync(from, to, { recursive: true, filter: (path) => basename(path) !== 'node_modules' });
-  writeFileSync(mark, `${COPY_MARK}\n*\n`);
+  try {
+    rmSync(to, { recursive: true, force: true });
+    cpSync(from, to, { recursive: true, filter: (path) => basename(path) !== 'node_modules' });
+    writeFileSync(mark, `${COPY_MARK}\n*\n`);
+  } catch (err) {
+    const { code, message } = err as NodeJS.ErrnoException;
+    if (!code) throw err;
+    throw new CliError(`Can't write '${to}': ${message.split(', ')[0]}.`);
+  }
 
   let compiled = 0;
   let failed = 0;
@@ -333,7 +385,7 @@ function copyJsx(dir: string, markdown?: MarkdownConverter): number {
 }
 
 function classes(dir = '.'): number {
-  if (!existsSync(dir)) throw new CliError(`Can't read '${dir}': directory not found.`);
+  needDir(dir);
   const file = values.out ?? join(dir, '.braceml', 'classes.txt');
   const run = (): void => {
     const list = collectClasses(dir);
@@ -353,6 +405,7 @@ function classes(dir = '.'): number {
 }
 
 async function migrateProject(dir = '.'): Promise<number> {
+  needDir(dir);
   const result = await migrate(dir, { dryRun: values['dry-run'], log: console.log }).catch((err: Error) => {
     throw new CliError(err.message);
   });
@@ -402,6 +455,7 @@ function agents(file = 'AGENTS.md'): number {
 }
 
 async function checkProject(dir = '.'): Promise<number> {
+  needDir(dir);
   const root = findProjectRoot(dir);
   if (!root) throw new CliError(`No Svelte, Vue, React or Angular project (svelte.config.js, angular.json, or a package.json that depends on svelte, vue or react) found in '${dir}' or above it.`);
   const args = [
@@ -416,6 +470,8 @@ async function checkProject(dir = '.'): Promise<number> {
 
 function main(): number | Promise<number> {
   const [command, ...rest] = positionals;
+  const known = command !== undefined && command !== '<file>' && Object.hasOwn(COMMAND_FLAGS, command);
+  if (known || positionals.length === 1) checkFlags(known ? command : '<file>');
   if (command === 'check' && rest.length <= 1) return checkProject(rest[0]);
   if (command === 'fmt' && rest.length > 0) return formatFiles(rest);
   if (command === 'convert' && rest.length === 1) {
@@ -436,7 +492,7 @@ function main(): number | Promise<number> {
 function fail(err: unknown): void {
   if (!(err instanceof BraceMLError || err instanceof CliError)) throw err;
   console.error(err.message);
-  process.exitCode = 1;
+  process.exitCode = err instanceof CliError ? err.exitCode : 1;
 }
 
 try {
