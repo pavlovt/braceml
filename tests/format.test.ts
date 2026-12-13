@@ -407,3 +407,16 @@ describe('format with @preview', () => {
     expect(format(source)).toBe("@preview {\n  title: 'Laptop',\n}\n\ndiv {\n  p '{title}'\n}\n");
   });
 });
+
+describe('format keeps comments in attribute groups', () => {
+  it.each([
+    'input(\n  // note\n)\n',
+    'input(\n  // note\n  type=text\n)\n',
+    'input(\n  /* note */\n)\n',
+    'input(\n  /* note */\n  type=text\n)\n',
+  ])('%j', (input) => {
+    const out = format(input);
+    expect(out).toContain('note');
+    expect(format(out)).toBe(out);
+  });
+});

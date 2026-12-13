@@ -300,7 +300,7 @@ class Formatter {
     if (oneLine) return [oneLine];
     const firstLine = (inline + suffix).split('\n')[0];
     const tooWide = attributes.length > 1 && pad.length + firstLine.length > this.width;
-    if (attributes.length && (syntax.multilineGroup || syntax.groupComments.length || tooWide)) {
+    if (syntax.groupComments.length || (attributes.length && (syntax.multilineGroup || tooWide))) {
       const inner = this.pad(depth + 1);
       const group = this.groupLines(el, attributes).map((line) => inner + line);
       return [`${pad}${selector}(`, ...group, `${pad})${suffix}`, ...after];
