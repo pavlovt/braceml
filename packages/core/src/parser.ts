@@ -1172,30 +1172,16 @@ class Parser {
 
 /** index of a whitespace-delimited word at nesting depth 0, or -1 */
 function findTopLevelWord(text: string, word: string): number {
-  let depth = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"' || c === "'" || c === '`') {
-      const q = c;
-      i++;
-      while (i < text.length && text[i] !== q) {
-        if (text[i] === '\\') i++;
-        i++;
-      }
-      continue;
-    }
-    if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (
+  const r = walkCode(
+    text,
+    0,
+    (i, depth) =>
       depth === 0 &&
       text.startsWith(word, i) &&
       (i === 0 || /\s/.test(text[i - 1])) &&
-      (i + word.length === text.length || /\s/.test(text[i + word.length]))
-    ) {
-      return i;
-    }
-  }
-  return -1;
+      (i + word.length === text.length || /\s/.test(text[i + word.length])),
+  );
+  return r.unclosed || r.end >= text.length ? -1 : r.end;
 }
 
 /** splits on commas that are not inside brackets or strings */
@@ -1219,14 +1205,10 @@ function splitTopLevel(text: string): string[] {
 }
 
 function lastTopLevelComma(text: string): number {
-  let depth = 0;
   let found = -1;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (c === ',' && depth === 0) found = i;
-  }
+  walkCode(text, 0, (i, depth) => {
+    if (text[i] === ',' && depth === 0) found = i;
+  });
   return found;
 }
 
@@ -1247,22 +1229,15 @@ export function splitEachHeader(header: string): Pick<EachBlock, 'collection' | 
   let rest = header.slice(asAt + 2).trim();
   let key: string | null = null;
 
-  if (rest.endsWith(')')) {
-    let depth = 0;
-    for (let i = rest.length - 1; i >= 0; i--) {
-      const c = rest[i];
-      if (c === ')') depth++;
-      else if (c === '(') {
-        depth--;
-        if (depth === 0) {
-          if (i > 0 && /[\s,]/.test(rest[i - 1])) {
-            key = rest.slice(i + 1, -1).trim();
-            rest = rest.slice(0, i).trim();
-          }
-          break;
-        }
-      }
-    }
+  // the key is the last top-level `(` after a space or comma that closes at the end
+  const open = walkCode(rest, 0, (i, depth) => {
+    if (rest[i] !== '(' || depth !== 0 || i === 0 || !/[\s,]/.test(rest[i - 1])) return;
+    const r = skipBalanced(rest, i);
+    return !r.unclosed && r.end === rest.length;
+  });
+  if (open.end < rest.length && !open.unclosed) {
+    key = rest.slice(open.end + 1, -1).trim();
+    rest = rest.slice(0, open.end).trim();
   }
 
   let index: string | null = null;

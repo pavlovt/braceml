@@ -109,6 +109,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   sent the comment into the output (`{@html raw // note}`); the comment is a comment now, and a `/* */` comment stays in the
   expression. A stray `)` no longer keeps a `}` after it from closing the block.
   `@preview { re: /}/ }` reads the regex literal as well.
+  An `each` header with a quote or bracket in its key, `(item['a)'])`, a comma inside a string, `'a,b'`, or `as` inside a
+  comment, `items /* as */ as item`, is split correctly.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

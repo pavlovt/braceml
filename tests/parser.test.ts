@@ -302,6 +302,9 @@ describe('each header', () => {
     ['items as item, i (item.id)', { collection: 'items', pattern: 'item', index: 'i', key: 'item.id' }],
     ['items as { id, name } (id)', { collection: 'items', pattern: '{ id, name }', index: null, key: 'id' }],
     ['items', { collection: 'items', pattern: '', index: null, key: null }],
+    ["items as item (item['a)'])", { collection: 'items', pattern: 'item', index: null, key: "item['a)']" }],
+    ["'a,b'", { collection: "'a,b'", pattern: '', index: null, key: null }],
+    ['items /* as */ as item', { collection: 'items /* as */', pattern: 'item', index: null, key: null }],
   ])('%s', (header, expected) => {
     expect(splitEachHeader(header)).toEqual(expected);
   });
