@@ -114,4 +114,23 @@ describe('vite plugin', () => {
   it('leaves files without a BraceML template alone', () => {
     expect(transformVue('<template><p>hi</p></template>', '/src/Plain.vue')).toBeNull();
   });
+
+  describe('finding the templates', () => {
+    const T = '<template lang="braceml">';
+    const run = (src: string) => transformVue(src, 'A.vue')?.code;
+
+    it('ends a block at the </template> where a node could start', () => {
+      expect(run(`${T}\n  // old </template>\n  p 'x'\n</template>\n`)).toBe('<template>\n<p>x</p>\n</template>\n');
+    });
+
+    it('leaves a block inside an HTML comment alone', () => {
+      expect(run(`<!-- old: ${T} -->\n${T}\n  p 'x'\n</template>\n`)).toBe(
+        `<!-- old: ${T} -->\n<template>\n<p>x</p>\n</template>\n`,
+      );
+    });
+
+    it('throws for a block without </template>', () => {
+      expect(() => run(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.vue:1:1/);
+    });
+  });
 });

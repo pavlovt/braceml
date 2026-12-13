@@ -1,4 +1,4 @@
-import { joinWithMap, parse, printMarkupTracked } from '@braceml/core';
+import { findTemplates, joinWithMap, parse, printMarkupTracked } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { vueDialect } from './index.js';
@@ -14,10 +14,6 @@ export interface BraceMLPluginOptions {
   markdown?: MarkdownConverter;
 }
 
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 /**
  * Replaces `<template lang="braceml">…</template>` in a .vue file with a plain
  * `<template>` holding Vue markup, or returns null if there is none. `segments` maps
@@ -26,14 +22,12 @@ function escapeRegExp(s: string): string {
 export function transformVue(code: string, filename: string, options: BraceMLPluginOptions = {}) {
   const lang = options.lang ?? 'braceml';
   if (!code.includes('<template')) return null;
-  const pattern = new RegExp(`<template\\b([^>]*)\\blang=["']${escapeRegExp(lang)}["']([^>]*)>([\\s\\S]*?)<\\/template>`, 'g');
 
   const pieces: MappedPiece[] = [];
   let last = 0;
-  for (const match of code.matchAll(pattern)) {
-    const innerStart = match.index + match[0].indexOf('>') + 1;
+  for (const t of findTemplates(code, 'vue', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .vue file
-    const padded = code.slice(0, innerStart).replace(/[^\n]/g, ' ') + match[3];
+    const padded = code.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printMarkupTracked(ast, {
       target: vueDialect(ast),
@@ -41,14 +35,14 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
       filename,
       indent: options.indent,
     });
-    const attrs = (match[1] + match[2]).replace(/\s+/g, ' ').trimEnd();
+    const attrs = t.attributes.replace(/\s+/g, ' ').trimEnd();
     pieces.push(
-      { start: last, end: match.index },
+      { start: last, end: t.open },
       { code: `<template${attrs}>\n`, offsets: [null] },
       { code: markup, offsets, segments },
       { code: '</template>', offsets: [null] },
     );
-    last = match.index + match[0].length;
+    last = t.close;
   }
   if (last === 0) return null;
   pieces.push({ start: last, end: code.length });
