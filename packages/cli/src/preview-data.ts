@@ -8,6 +8,7 @@ import { dirname, join, parse as parsePath, resolve } from 'node:path';
 import { findTemplates, fileKind, parse, parseProps, splitEachHeader, splitInterpolation, splitList, splitSnippetSignature, walk } from '@braceml/core';
 import type { MarkdownConverter, Node } from '@braceml/core';
 import { closing, isOp, splitArguments, tokenize, type Token } from './preview-tokens.js';
+import { shape, valueFor, type Shape } from './preview-values.js';
 
 export interface InferredData {
   /** a value for each name the template reads, which can be written as JSON */
@@ -15,22 +16,6 @@ export interface InferredData {
   /** names the template calls: the preview gives each a function */
   functions: string[];
 }
-
-/** what the template does with a value, as far as it shows */
-interface Shape {
-  props: Map<string, Shape>;
-  item?: Shape;
-  kinds: Set<'array' | 'object' | 'string' | 'number' | 'boolean' | 'function'>;
-  literals: (string | number)[];
-  /** read by a key that another value gives, as in `cells[column.key]` */
-  keyed?: { key: Shape; keyName: string; value: Shape };
-  /** only tested, never typed: `if x` */
-  truthy?: boolean;
-  /** the text it is used as, such as an address */
-  hint?: 'url';
-}
-
-const shape = (): Shape => ({ props: new Map(), kinds: new Set(), literals: [] });
 
 const KEYWORDS = new Set(
   ('true false null undefined typeof instanceof in of new void await async function return this var let const if else delete yield ' +
@@ -441,95 +426,6 @@ function visit(analysis: Analysis, nodes: Node[]): void {
   }
   // a `@const` is the block's own
   analysis.truncate(depth);
-}
-
-// ---- values that look like real data
-
-const PEOPLE = ['Ada Lovelace', 'Grace Hopper', 'Alan Turing', 'Katherine Johnson'];
-const TITLES = ['Customer satisfaction survey', 'Quarterly planning review', 'Product feedback form', 'Team onboarding checklist'];
-const SENTENCES = [
-  'The quick brown fox jumps over the lazy dog.',
-  'A short note that shows how longer text wraps.',
-  'Another line of sample text for this field.',
-];
-const WORDS = ['Alpha', 'Bravo', 'Charlie', 'Delta'];
-
-const words = (name: string) => name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
-const singular = (name: string) => name.replace(/ies$/i, 'y').replace(/(ss|us)$/i, '$1').replace(/s$/i, '') || name;
-
-function dateText(i: number, day = true): string {
-  const date = new Date(Date.UTC(2026, 11, 1 + i * 3, 10, 30));
-  return day ? date.toISOString() : date.toISOString().slice(0, 10);
-}
-
-function stringFor(name: string, i: number, hint?: 'url'): string {
-  const n = name.toLowerCase();
-  const w = words(name);
-  if (hint === 'url' || /(^|\s)(url|href|link|website|src|image|img|photo|avatar|thumbnail|icon|logo)$/.test(w)) {
-    return /image|img|photo|avatar|thumbnail|icon|logo|src/.test(w) ? `https://example.com/images/${i + 1}.png` : `https://example.com/${i + 1}`;
-  }
-  if (/(^|\s)(id|uuid|key)$/.test(w)) return `${/^id$/.test(n) ? '' : `${w.split(' ')[0].slice(0, 1)}_`}${1001 + i}`;
-  if (/e-?mail/.test(n)) return ['ada@example.com', 'grace@example.com', 'alan@example.com'][i % 3];
-  if (/^(first ?name)$/.test(w)) return ['Ada', 'Grace', 'Alan'][i % 3];
-  if (/^(last ?name|surname)$/.test(w)) return ['Lovelace', 'Hopper', 'Turing'][i % 3];
-  if (/(^|\s)(name|author|user|username|owner|customer|assignee|member|person|contact|respondent|reviewer)$/.test(w) && !/(file|class|tag|column|field)\s?name/.test(w)) return PEOPLE[i % PEOPLE.length];
-  if (/(^|\s)(title|heading|headline|subject)$/.test(w)) return TITLES[i % TITLES.length];
-  if (/(^|\s)(date|time|timestamp)$|(^|\s)(at|on|since|until)$|^(created|updated|modified|deleted|due|start|end)(\s|$)/.test(w)) return /date$/.test(w) ? dateText(i, false) : dateText(i);
-  if (/(description|summary|message|body|content|text|comment|note|bio|excerpt|caption)$/.test(w)) return SENTENCES[i % SENTENCES.length];
-  if (/(^|\s)(label|placeholder|tooltip|hint)$/.test(w)) return WORDS[i % WORDS.length];
-  if (/(^|\s)(phone|tel|mobile)$/.test(w)) return `+1 555 01${10 + i}`;
-  if (/(^|\s)(city)$/.test(w)) return ['Berlin', 'Lisbon', 'Sofia'][i % 3];
-  if (/(^|\s)(country)$/.test(w)) return ['Germany', 'Portugal', 'Bulgaria'][i % 3];
-  if (/(^|\s)(address)$/.test(w)) return `${12 + i} Example Street`;
-  if (/colou?r$/.test(w)) return ['#4f46e5', '#059669', '#d97706'][i % 3];
-  if (/(^|\s)(status|state|stage|phase)$/.test(w)) return ['active', 'pending', 'complete'][i % 3];
-  if (/(^|\s)(type|kind|category|role|variant|size|tone|level)$/.test(w)) return ['default', 'primary', 'secondary'][i % 3];
-  if (/(^|\s)(class|classes|class name|cls|style)$|class$/.test(w)) return '';
-  if (/slug/.test(w)) return `sample-item-${i + 1}`;
-  if (/^(lang|locale)$/.test(w)) return 'en';
-  return `Sample ${w || 'text'}`.replace(/\s+$/, '') + (i ? ` ${i + 1}` : '');
-}
-
-function numberFor(name: string, i: number): number {
-  const w = words(name);
-  if (/(^|\s)(page|index|idx|i|offset|position|selected)$/.test(w)) return i;
-  if (/(pages|page count|total pages)$/.test(w)) return 5;
-  if (/(price|amount|cost|fee|balance|total price|revenue)$/.test(w)) return [19.99, 4.5, 129][i % 3];
-  if (/(percent|progress|score|rating|ratio)$/.test(w)) return [72, 45, 90][i % 3];
-  if (/year$/.test(w)) return 2026 - i;
-  if (/age$/.test(w)) return 34 + i * 7;
-  return [12, 7, 3][i % 3];
-}
-
-function booleanFor(name: string): boolean {
-  return !/(^|\s)(loading|busy|error|invalid|disabled|pending|submitting|saving|collapsed|hidden|readonly|empty|deleted|archived|dirty|failed|open|reviewing|editing)$/.test(words(name));
-}
-
-/** A value for a shape: `name` is what it is called, `i` the position among its siblings. */
-function valueFor(s: Shape | undefined, name: string, i: number, depth = 0): unknown {
-  if (!s) return stringFor(name, i);
-  if (depth > 6) return null;
-  if (s.keyed) {
-    const { key, keyName, value } = s.keyed;
-    return Object.fromEntries([0, 1, 2].map((k) => [String(valueFor(key, keyName, k, depth + 1)), valueFor(value, singular(name), k, depth + 1)]));
-  }
-  if (s.kinds.has('array') || s.item) {
-    const item = s.item ?? shape();
-    return [0, 1, 2].map((k) => valueFor(item, singular(name), k, depth + 1));
-  }
-  if (s.props.size) {
-    return Object.fromEntries([...s.props].filter(([, p]) => !p.kinds.has('function')).map(([key, p]) => [key, valueFor(p, key, i, depth + 1)]));
-  }
-  if (s.kinds.has('string')) return s.literals.length ? String(s.literals[i % s.literals.length]) : stringFor(name, i, s.hint);
-  if (s.kinds.has('number')) {
-    const numbers = s.literals.filter((l): l is number => typeof l === 'number');
-    return numbers.length ? numbers[i % numbers.length] : numberFor(name, i);
-  }
-  if (s.kinds.has('boolean')) return booleanFor(name);
-  // only tested: whatever the name says, or true
-  if (s.truthy && /^(is|has|show|can|should|are|was)[A-Z_ ]|^(loading|busy|error|disabled|open|active|selected|checked|visible|hidden|empty)$/.test(name)) return booleanFor(name);
-  if (s.kinds.has('object')) return {};
-  return stringFor(name, i, s.hint);
 }
 
 // ---- constants the script defines

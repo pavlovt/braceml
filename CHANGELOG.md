@@ -356,7 +356,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Infrastructure
 
 - cli: the copy of a project that `braceml check` checks (`Mirror`, the compilers, the tsconfig rewrite) is in `mirror.ts`; `@braceml/cli/check` exports the same names.
-- cli: the preview-data tokenizer is in `preview-tokens.ts`.
+- cli: the preview-data tokenizer is in `preview-tokens.ts`, and the sample values in `preview-values.ts`.
 - convert: the Svelte, Vue, Angular and React converters share one `quoteText`, `textLine`, `elementLines`, `oneLine`,
   `sortBetween` and `UnsupportedError` in `shared.ts`, in place of their own copies. No output changes.
 - vue, angular, html: one copy of `quoteAttr` and `singleQuote`, in core; `@braceml/react/compiler` still exports both.
