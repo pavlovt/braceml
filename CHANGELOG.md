@@ -97,6 +97,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
+  line breaks are escaped now.
 - html: `@props` names and `children` of a component were read through `Object.prototype`, so a polluted prototype
   reached them and a default was ignored; they are own properties only now. A missing view under a views directory
   that is itself a link said "outside the views directory" instead of "View not found", and a view whose name starts

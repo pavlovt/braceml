@@ -50,7 +50,7 @@ function text(value: string, copy: Copy): string {
 function literal(value: string, copy: Copy = asIs): string {
   const parts = splitInterpolation(value);
   if (parts.length === 1 && parts[0].kind === 'expression') return copy(parts[0].value.trim());
-  if (parts.every((p) => p.kind === 'text')) return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+  if (parts.every((p) => p.kind === 'text')) return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`;
   const body = parts
     .map((p) => (p.kind === 'expression' ? `\${${copy(p.value.trim())}}` : p.value.replace(/[\\`]|\$(?=\{)/g, (c) => '\\' + c)))
     .join('');

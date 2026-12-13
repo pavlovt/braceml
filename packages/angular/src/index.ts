@@ -127,7 +127,7 @@ export function angularDialect(ast: Template): MarkupDialect {
         if (value === null) return `[${prefix}.${rest}]=${quoteAttr(rest)}`;
         if (prefix === 'style') {
           if (hasExpression(value)) return `style.${rest}=${quoteAttr(quoted(value))}`;
-          return `[style.${rest}]=${quoteAttr(`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`)}`;
+          return `[style.${rest}]=${quoteAttr(`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`)}`;
         }
         return unsupported(ctx, `A quoted '${name}' value`, a.loc.start, `Write ${name}={condition}`);
       }
