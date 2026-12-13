@@ -62,7 +62,8 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
   const lang = (options.lang ?? 'braceml').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const opener = new RegExp(`<template\\b([^>]*)\\blang=["']${lang}["']([^>]*)>`, 'y');
   const next = new RegExp(opener.source, 'g');
-  const raw = /<(script|style)\b[^>]*>/iy;
+  // a tag of one case only: `<Script>` is a component and `<style-guide>` a custom element
+  const raw = /<(script|style|SCRIPT|STYLE)(?=[\s/>])[^>]*>/y;
   const ends: Record<string, RegExp> = { '!--': /-->/g, script: /<\/script/gi, style: /<\/style/gi };
   // where a search for an end found none, so that it is not repeated from a later offset
   const none = new Map<RegExp, number>();

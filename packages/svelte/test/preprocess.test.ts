@@ -56,6 +56,12 @@ describe('finding the templates', () => {
     expect(compile1(src)).toBe(`<script>\n  const s = '${T}p {x}</template>';\n</script>\n<p>x</p>\n`);
   });
 
+  it('compiles a block inside a custom element named like a style', () => {
+    expect(compile1(`<style-guide>\n${T}\n  p 'x'\n</template>\n</style-guide>\n`)).toBe(
+      '<style-guide>\n<p>x</p>\n</style-guide>\n',
+    );
+  });
+
   it('throws for a block without </template>', () => {
     expect(() => compile1(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.svelte:1:1/);
   });

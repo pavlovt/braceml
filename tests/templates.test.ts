@@ -92,6 +92,23 @@ describe('findTemplates: blocks that are not compiled', () => {
     expect(sources(text)).toEqual(["\n  p 'x'\n"]);
   });
 
+  it.each([
+    `<style-guide>\n${T}\n  p 'x'\n</template>\n</style-guide>\n`,
+    `<script:x>a</script:x>\n${T}\n  p 'x'\n</template>\n`,
+    `<Script src="a.js" />\n${T}\n  p 'x'\n</template>\n<script>let a;</script>\n`,
+    `<Style>a</Style>\n${T}\n  p 'x'\n</template>\n<style>b</style>\n`,
+    `<scripts>\n${T}\n  p 'x'\n</template>\n`,
+  ])('does not take a custom element or a component for a script or a style: %j', (text) => {
+    expect(sources(text, 'astro')).toEqual(["\n  p 'x'\n"]);
+  });
+
+  it.each([`<SCRIPT>\n  '${T}p {x}</template>'\n</SCRIPT>\n`, `<STYLE >\n  /* ${T}p {x}</template> */\n</STYLE>\n`])(
+    'skips a block inside an upper-case script or style: %j',
+    (head) => {
+      expect(sources(`${head}${T}\n  p 'x'\n</template>\n`)).toEqual(["\n  p 'x'\n"]);
+    },
+  );
+
   it('skips a block inside an Astro frontmatter', () => {
     const text = `---\nconst s = '${T}p {x}</template>';\n---\n${T}\n  p 'x'\n</template>\n`;
     expect(sources(text, 'astro')).toEqual(["\n  p 'x'\n"]);
