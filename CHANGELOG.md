@@ -133,6 +133,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   defined"), and the words of a regex literal or a comment are not read as names.
 - language-server: folding a block that holds a comment or a multi-line text with an apostrophe, such as `// don't`,
   lost the fold of the block (and the blocks after it): the closing `}` is found from the end of the last child now.
+  Finding references (and renaming) of a snippet or `@const` reads strings, template literals with their `${…}` holes, comments
+  and regex literals as the parser does: a name in a hole is found, and one in a comment is not.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

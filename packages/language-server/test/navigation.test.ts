@@ -119,6 +119,22 @@ p '{total}'
     const { document, position } = at(`if a {\n  @const |n = 1\n  // n here\n  p 'n {n} {"n"}'\n}\n`);
     expect(getReferences(document, position, false).map((l) => textOf(document, l.range))).toEqual(['3:8:n']);
   });
+
+  const refs = (text: string) => {
+    const { document, position } = at(text);
+    return getReferences(document, position, false).map((l) => textOf(document, l.range));
+  };
+
+  it('is found in the holes of a template literal', () => {
+    expect(refs("@const |total = 1\np title={`${total}`} 'x'\np '{`${total}`}'")).toEqual(['1:12:total', '2:7:total']);
+  });
+
+  it('is not found in a comment, and is found after a regex literal with a quote', () => {
+    expect(refs("@const |total = 1\np title={/* total */ total} 'x'\np title={/'/.test(s) && total} 'y'")).toEqual([
+      '1:21:total',
+      '2:24:total',
+    ]);
+  });
 });
 
 describe('components', () => {

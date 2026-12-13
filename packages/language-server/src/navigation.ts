@@ -1,4 +1,4 @@
-import { parse, splitSnippetSignature } from '@braceml/core';
+import { parse, skipBalanced, splitSnippetSignature, walkCode } from '@braceml/core';
 import type { Attribute, Node, Template } from '@braceml/core';
 
 /**
@@ -214,36 +214,38 @@ function braceRanges(source: string, start: number, end: number): [number, numbe
   for (let i = start; i < end; i++) {
     if (source[i] === '\\') i++;
     else if (source[i] === '{') {
-      const close = matchingClose(source, i);
-      if (close === -1 || close > end) break;
-      ranges.push([i + 1, close]);
-      i = close;
+      const r = skipBalanced(source, i, end);
+      if (r.unclosed) break;
+      ranges.push([i + 1, r.end - 1]);
+      i = r.end - 1;
     }
   }
   return ranges;
 }
 
-/** offsets of `name` as an identifier between `start` and `end`, skipping strings and `.name` */
+/** offsets of `name` as an identifier between `start` and `end`, skipping strings, comments, regex literals and `.name` */
 function identifiersIn(source: string, start: number, end: number, name: string): number[] {
   const found: number[] = [];
-  let i = start;
-  while (i < end) {
-    const c = source[i];
-    if (c === "'" || c === '"' || c === '`') {
-      i = skipString(source, i, end);
-      continue;
-    }
-    IDENTIFIER.lastIndex = i;
-    const m = /[A-Za-z_$]/.test(c) && (i === 0 || !/[\w$]/.test(source[i - 1])) ? IDENTIFIER.exec(source) : null;
-    if (!m) {
-      i++;
-      continue;
-    }
-    const before = source.slice(Math.max(0, i - 3), i).trimEnd();
-    const member = before.endsWith('.') && !before.endsWith('...');
-    if (m[0] === name && !member && i + name.length <= end) found.push(i);
-    i += m[0].length;
-  }
+  walkCode(
+    source,
+    start,
+    (i) => {
+      if (!/[A-Za-z_$]/.test(source[i]) || (i > 0 && /[\w$]/.test(source[i - 1]))) return;
+      IDENTIFIER.lastIndex = i;
+      const m = IDENTIFIER.exec(source);
+      if (!m) return;
+      const before = source.slice(Math.max(0, i - 3), i).trimEnd();
+      const member = before.endsWith('.') && !before.endsWith('...');
+      if (m[0] === name && !member && i + name.length <= end) found.push(i);
+    },
+    {
+      to: end,
+      // the code in a template literal's `${…}` holes
+      literal(kind, _start, _end, holes) {
+        if (kind === 'template') for (const [open, close] of holes) found.push(...identifiersIn(source, open, close, name));
+      },
+    },
+  );
   return found;
 }
 
