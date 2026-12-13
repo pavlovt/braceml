@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { losesWhitespace, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -11,7 +11,6 @@ export interface SvelteConvertOptions {
 
 type N = any;
 
-const MAX_ONE_LINE = 80;
 const PRESERVE = new Set(['pre', 'textarea', 'script', 'style']);
 
 /**
@@ -270,8 +269,6 @@ class Converter {
     if (el.type === 'SvelteComponent') attributes.push(`this={${this.slice(el.expression)}}`);
     for (const a of el.attributes) attributes.push(this.attribute(a));
 
-    const grouped = attributes.some((a) => a.includes('\n'));
-    const head = grouped ? [`${el.name}(`, ...attributes.map((a) => `  ${a}`), ')'] : [[el.name, ...attributes].join(' ')];
     const children: N[] = el.fragment.nodes;
     const outer = this.preserve;
     this.preserve = outer || PRESERVE.has(el.name);
@@ -281,20 +278,7 @@ class Converter {
     } finally {
       this.preserve = outer;
     }
-    const lines = groups.flat();
-    const last = head.length - 1;
-    if (lines.length === 0) {
-      this.bodyless.add(head);
-      return head;
-    }
-
-    // one text: `p 'Hello'`
-    if (lines.length === 1 && /^['"`]/.test(lines[0])) return [...head.slice(0, last), `${head[last]} ${lines[0]}`];
-    // text next to elements stays on one line when it is short
-    const mixed = children.some((n) => n.type === 'Text' || n.type === 'ExpressionTag');
-    const oneLine = `${head[last]} { ${lines.join(' ')} }`;
-    if (!grouped && mixed && groups.every((g, i) => g.length === 1 && !g[0].startsWith('@') && !(this.bodyless.has(g) && i < groups.length - 1)) && oneLine.length <= MAX_ONE_LINE) return [oneLine];
-    return [...head.slice(0, last), `${head[last]} {`, ...lines.map((l) => (l ? `  ${l}` : l)), '}'];
+    return elementLines(attributes, el.name, groups, children.some((n) => n.type === 'Text' || n.type === 'ExpressionTag'), this.bodyless);
   }
 }
 
