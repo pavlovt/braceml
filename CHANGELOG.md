@@ -78,6 +78,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   compilers, preprocessors and Vite plugins pass to the parser. ([c489df6])
 - tree-sitter: the grammar reads `defer` blocks and `@props`, and `defer` triggers are no longer highlighted as
   JavaScript. Tests cover both. ([f339c20])
+- cli: `@braceml/cli/check`, `@braceml/cli/preview` and `@braceml/cli/preview-data` are public entry points, which the
+  VS Code extension imports instead of reaching into the package's source. `Mirror` takes an `allowUnknownTags` option.
 
 ### Changed
 
@@ -270,6 +272,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   Completion offers an import by the name it has in the file (`Modal as Dialog`) and no longer a `type` import
   (`import { type Props }`). A plain error in the formatter is logged and answers with no edits, instead of failing
   the request, and a change of settings keeps the options the client passed at the start.
+- vscode: forwarding to the Svelte or Vue extension compiles with the `braceml.allowUnknownTags` setting (a file with a
+  custom tag found no copy), and no longer waits 1.5 s for a copy of a file with CRLF line ends, whose compiled code mixes
+  `\r\n` and `\n`. A completion request that comes while an earlier one for the same file is still answered is no longer
+  dropped. A saved file is copied again when its drive letter has another case (`c:\` and `C:\`), and one project
+  has one copy.
+- vscode: the language server also serves unsaved files (`untitled:`).
 
 ### Docs
 

@@ -2,8 +2,8 @@
  * The child process of `preview-host.ts`: runs the preview server and answers its messages.
  * Unsaved text comes with each message, because this process can't ask the editor.
  */
-import { startPreview } from '../../../packages/cli/src/preview.js';
-import type { Preview } from '../../../packages/cli/src/preview.js';
+import { startPreview } from '@braceml/cli/preview';
+import type { Preview } from '@braceml/cli/preview';
 
 const key = (path: string) => (process.platform === 'win32' ? path.toLowerCase() : path);
 let unsaved = new Map<string, string>();

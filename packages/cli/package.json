@@ -33,6 +33,21 @@
   "bin": {
     "braceml": "./dist/index.js"
   },
+  "exports": {
+    "./check": {
+      "types": "./dist/check.d.ts",
+      "default": "./dist/check.js"
+    },
+    "./preview": {
+      "types": "./dist/preview.d.ts",
+      "default": "./dist/preview.js"
+    },
+    "./preview-data": {
+      "types": "./dist/preview-data.d.ts",
+      "default": "./dist/preview-data.js"
+    },
+    "./package.json": "./package.json"
+  },
   "dependencies": {
     "@braceml/angular": "workspace:^",
     "@braceml/astro": "workspace:^",

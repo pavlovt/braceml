@@ -14,14 +14,10 @@ export function activate(context: ExtensionContext): Promise<void> {
     'BraceML',
     { module, transport: TransportKind.ipc },
     {
-      documentSelector: [
-        { scheme: 'file', language: 'braceml' },
-        { scheme: 'file', language: 'svelte' },
-        { scheme: 'file', language: 'vue' },
-        { scheme: 'file', language: 'astro' },
-        { scheme: 'file', language: 'javascriptreact' },
-        { scheme: 'file', language: 'typescriptreact' },
-      ],
+      // a file that isn't saved yet has the untitled scheme
+      documentSelector: ['file', 'untitled'].flatMap((scheme) =>
+        ['braceml', 'svelte', 'vue', 'astro', 'javascriptreact', 'typescriptreact'].map((language) => ({ scheme, language })),
+      ),
       initializationOptions: {
         allowUnknownTags: workspace.getConfiguration('braceml').get('allowUnknownTags'),
       },

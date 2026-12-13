@@ -5,20 +5,25 @@
  */
 import { CompletionItem, CompletionList, Hover, Position, Range, Uri, commands, workspace } from 'vscode';
 import type { CompletionContext, Disposable, MarkdownString, MarkedString, TextDocument } from 'vscode';
-import { forward, notListed, updated } from './mirror.js';
+import { forward, notListed, sameCode, updated } from './mirror.js';
 import type { Forwarded } from './mirror.js';
 
-/** original files whose completion request comes from provideCompletion itself */
+/**
+ * The requests that provideCompletion makes itself, by file and position. Another request for the file,
+ * from typing on while an earlier one is still being answered, is at another position and is answered.
+ */
 const asking = new Set<string>();
+const askingKey = (document: TextDocument, position: Position) => `${document.uri.toString()}@${position.line}:${position.character}`;
 
 const enabled = () => workspace.getConfiguration('braceml').get<boolean>('forwardExpressions', false);
+const allowUnknownTags = () => workspace.getConfiguration('braceml').get<boolean>('allowUnknownTags', false);
 
 /** the compiled copy of `document`, open and up to date, and the place to ask at; null to answer as usual */
 async function target(document: TextDocument, position: Position): Promise<{ uri: Uri; at: Position; found: Forwarded } | null> {
   if (!enabled() || document.uri.scheme !== 'file') return null;
   let found: Forwarded | null;
   try {
-    found = forward(document.uri.fsPath, document.getText(), document.offsetAt(position));
+    found = forward(document.uri.fsPath, document.getText(), document.offsetAt(position), { allowUnknownTags: allowUnknownTags() });
   } catch {
     // a template that doesn't compile has no copy to ask; diagnostics say why
     return null;
@@ -32,11 +37,12 @@ async function target(document: TextDocument, position: Position): Promise<{ uri
 
 /** VS Code reloads an open document when its file changes; wait for that, but not for long */
 function loaded(copy: TextDocument, code: string): Promise<void> {
-  if (copy.getText() === code) return Promise.resolve();
+  // the compiled file can mix line ends, which an open document has made one kind
+  if (sameCode(copy.getText(), code)) return Promise.resolve();
   return new Promise((done) => {
     const timer = setTimeout(finish, 1500);
     const listener = workspace.onDidChangeTextDocument(({ document }) => {
-      if (document === copy && copy.getText() === code) finish();
+      if (document === copy && sameCode(copy.getText(), code)) finish();
     });
     function finish() {
       clearTimeout(timer);
@@ -60,7 +66,7 @@ export async function provideCompletion(
   position: Position,
   context: CompletionContext,
 ): Promise<CompletionList | null> {
-  const key = document.uri.toString();
+  const key = askingKey(document, position);
   // asked below for the items other extensions give the original file: add nothing to them
   if (asking.has(key)) return new CompletionList([]);
   const t = await target(document, position);

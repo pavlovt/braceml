@@ -8,7 +8,7 @@ import { ViewColumn, commands, env, Uri, window, workspace } from 'vscode';
 import type { Disposable, TextDocument, WebviewPanel } from 'vscode';
 import { basename } from 'node:path';
 import { fileKind } from '@braceml/core';
-import { writePreviewData } from '../../../packages/cli/src/preview-data.js';
+import { writePreviewData } from '@braceml/cli/preview-data';
 import { join } from 'node:path';
 import { launchPreview } from './preview-host.js';
 import type { HostedPreview } from './preview-host.js';

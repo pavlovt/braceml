@@ -37,6 +37,15 @@
       "@braceml/markdown": [
         "./packages/markdown/src/index.ts"
       ],
+      "@braceml/cli/check": [
+        "./packages/cli/src/check.ts"
+      ],
+      "@braceml/cli/preview": [
+        "./packages/cli/src/preview.ts"
+      ],
+      "@braceml/cli/preview-data": [
+        "./packages/cli/src/preview-data.ts"
+      ],
       "@braceml/prettier-plugin": [
         "./packages/prettier-plugin/src/index.ts"
       ],

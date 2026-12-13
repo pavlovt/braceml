@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { forward, notListed, updated } from '../editors/vscode/src/mirror.js';
+import { forward, notListed, sameCode, updated } from '../editors/vscode/src/mirror.js';
 
 const base = fileURLToPath(new URL('./.forward-tmp/', import.meta.url));
 afterAll(() => rmSync(base, { recursive: true, force: true }));
@@ -63,5 +63,44 @@ describe('merging forwarded completion items', () => {
     const forwarded = [{ label: 'count' }, { label: { label: 'caches', description: 'lib.dom' } }, { label: 'user' }];
     const original = [{ label: 'count' }, { label: 'caches' }];
     expect(notListed(forwarded, original)).toEqual([{ label: 'user' }]);
+  });
+});
+
+describe('CRLF files', () => {
+  const crlf = app.replace(/\n/g, '\r\n');
+  it('finds the same place in a file with CRLF line ends', () => {
+    const dir = project('crlf', { 'src/App.svelte': crlf });
+    const offset = crlf.indexOf('name}');
+    const found = forward(join(dir, 'src', 'App.svelte'), crlf, offset)!;
+    const line = found.code.split(/\r?\n/)[found.line];
+    expect(line.slice(found.character)).toMatch(/^name\}<\/p>/);
+    expect(found.toSource(found.line, found.character)).toBe(offset);
+  });
+});
+
+describe('the allowUnknownTags setting', () => {
+  const widget = app.replace("p.greeting 'Hi {user.name}'", "blink 'Hi {user.name}'");
+  it('compiles an unknown tag only when the setting allows it', () => {
+    const dir = project('unknown-tags', { 'src/App.svelte': widget });
+    const file = join(dir, 'src', 'App.svelte');
+    const offset = widget.indexOf('name}');
+    // an unknown tag is a compile error, which leaves nothing to forward to
+    expect(forward(file, widget, offset)).toBe(null);
+    expect(forward(file, widget, offset, { allowUnknownTags: true })?.code).toContain('<blink>Hi {user.name}</blink>');
+    // and the setting can be turned off again
+    expect(forward(file, widget, offset, { allowUnknownTags: false })).toBe(null);
+  });
+});
+
+describe.skipIf(process.platform !== 'win32')('Windows paths', () => {
+  /** VS Code writes the drive letter in lower case; Node's own paths have it in upper case */
+  const lowerDrive = (path: string) => path[0].toLowerCase() + path.slice(1);
+
+  it('keeps the copy up to date for a file whose drive letter is in another case', () => {
+    const dir = project('drive-case', { 'src/App.svelte': app, 'src/data.ts': 'export const a = 1;\n' });
+    forward(join(dir, 'src', 'App.svelte'), app, app.indexOf('name}'));
+    writeFileSync(join(dir, 'src', 'data.ts'), 'export const a = 2;\n');
+    updated(lowerDrive(join(dir, 'src', 'data.ts')));
+    expect(readFileSync(join(dir, '.braceml-check', 'src', 'data.ts'), 'utf8')).toBe('export const a = 2;\n');
   });
 });

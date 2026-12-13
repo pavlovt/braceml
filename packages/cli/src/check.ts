@@ -65,20 +65,30 @@ interface Mirrored {
 }
 
 /** the file types each kind compiles, and how */
-type Compile = (source: string, filename: string, markdown?: MarkdownConverter) => { code: string; segments: Segment[][] } | null;
+type Compile = (
+  source: string,
+  filename: string,
+  markdown?: MarkdownConverter,
+  allowUnknownTags?: boolean,
+) => { code: string; segments: Segment[][] } | null;
 const COMPILERS: Record<MirrorKind, { files: RegExp; compile: Compile }> = {
-  svelte: { files: /\.svelte$/, compile: (source, filename, markdown) => compileSvelteFile(source, { filename, markdown }) },
-  vue: { files: /\.vue$/, compile: (source, filename, markdown) => transformVue(source, filename, { markdown }) },
+  svelte: { files: /\.svelte$/, compile: (source, filename, markdown, allowUnknownTags) => compileSvelteFile(source, { filename, markdown, allowUnknownTags }) },
+  vue: { files: /\.vue$/, compile: (source, filename, markdown, allowUnknownTags) => transformVue(source, filename, { markdown, allowUnknownTags }) },
   react: { files: /\.[jt]sx$/, compile: compileReactFile },
 };
 
 /** the name `braceml` is imported under from @braceml/react */
 const TAG_IMPORT = /\bimport\s*\{[^}]*?\bbraceml\b(?:\s+as\s+([\w$]+))?[^}]*\}\s*from\s*['"]@braceml\/react['"]/;
 
-function compileReactFile(source: string, filename: string, markdown?: MarkdownConverter): { code: string; segments: Segment[][] } | null {
+function compileReactFile(
+  source: string,
+  filename: string,
+  markdown?: MarkdownConverter,
+  allowUnknownTags?: boolean,
+): { code: string; segments: Segment[][] } | null {
   let compiled: ReturnType<typeof transformBraceML>;
   try {
-    compiled = transformBraceML(source, filename, { markdown });
+    compiled = transformBraceML(source, filename, { markdown, allowUnknownTags });
   } catch (err) {
     // JavaScript that doesn't parse is tsc's to report, in the file as it is
     if (err instanceof SyntaxError) return null;
@@ -154,6 +164,8 @@ export class Mirror implements SourceMapper {
     private readonly kind: MirrorKind,
     private readonly markdown?: MarkdownConverter,
     private readonly unused = false,
+    /** accepts any lower-case tag name, as the project's compiler does */
+    readonly allowUnknownTags = false,
   ) {
     this.dir = join(root, MIRROR);
     mkdirSync(this.dir, { recursive: true });
@@ -257,7 +269,7 @@ export class Mirror implements SourceMapper {
     this.compileErrors.delete(rel);
     if (source !== null) {
       try {
-        const compiled = compile(source, from, this.markdown);
+        const compiled = compile(source, from, this.markdown, this.allowUnknownTags);
         if (compiled) {
           output = compiled.code;
           segments = compiled.segments;
