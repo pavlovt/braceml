@@ -1,6 +1,8 @@
-import { parse as parseJs } from '@babel/parser';
 import { formatTemplates, parse as parseBraceml } from '@braceml/core';
+import { children, cookJsxText, hasJsx, isBlank, isFragmentImport, isJsx, isName, isNothing, orEmpty, parseFile, RUNTIME, typeArguments } from './react-jsx.js';
 import { quoteText, sortBetween, UnsupportedError } from './shared.js';
+
+export { cookJsxText } from './react-jsx.js';
 
 export interface ReactConvertOptions {
   /** `.tsx` files are read as TypeScript */
@@ -23,8 +25,6 @@ export interface ReactConversion {
 
 type N = any;
 
-const RUNTIME = '@braceml/react';
-
 /** event props whose lower-case name BraceML turns back into this one, besides `onClick` and other single words */
 const EVENTS = new Map(
   [
@@ -35,11 +35,6 @@ const EVENTS = new Map(
   ].map((name) => [name, name.toLowerCase()]),
 );
 EVENTS.set('onDoubleClick', 'ondblclick');
-
-function parseFile(code: string, filename: string): N {
-  const plugins: ('jsx' | 'typescript')[] = /\.tsx$/.test(filename) ? ['jsx', 'typescript'] : ['jsx'];
-  return parseJs(code, { sourceType: 'module', plugins });
-}
 
 const parseModule = (code: string, filename: string): N => parseFile(code, filename).program;
 
@@ -103,26 +98,8 @@ function commentProblem(source: string, comments: N[], root: N, template: string
   return null;
 }
 
-const isNode = (value: unknown): value is N => typeof value === 'object' && value !== null && typeof (value as N).type === 'string';
-
-function children(node: N): N[] {
-  return Object.entries(node)
-    .filter(([key]) => key !== 'loc' && key !== 'extra' && !key.endsWith('Comments'))
-    .flatMap(([, value]) => (Array.isArray(value) ? value : [value]))
-    .filter(isNode);
-}
-
-const isJsx = (node: N) => node.type === 'JSXElement' || node.type === 'JSXFragment';
-const hasJsx = (node: N): boolean => isJsx(node) || children(node).some(hasJsx);
 /** BraceML reads an expression as JavaScript, where a quote opens a string */
 const quoteInJsxText = (node: N): boolean => (node.type === 'JSXText' && /['"`]/.test(node.value)) || children(node).some(quoteInJsxText);
-/** a side of a condition that renders nothing */
-const isNothing = (node: N) => node.type === 'NullLiteral' || (node.type === 'StringLiteral' && node.value === '');
-
-/** a name or `a.b?.c`, which reads the same twice */
-const isName = (node: N): boolean =>
-  node.type === 'Identifier' ||
-  ((node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression') && !node.computed && isName(node.object));
 
 /** the attribute values and spreads of a tree, which keep their lines and comments in a template */
 function copiedValues(node: N): N[] {
@@ -132,20 +109,6 @@ function copiedValues(node: N): N[] {
       node.type === 'JSXAttribute' && node.name.name !== 'key' && node.value?.type === 'JSXExpressionContainer' ? [node.value.expression]
     : [];
   return [...own, ...children(node).flatMap(copiedValues)];
-}
-
-/** The text JSX renders for a text between tags: lines are trimmed, and empty ones dropped. */
-export function cookJsxText(raw: string): string {
-  const lines = raw.split(/\r\n|\n|\r/);
-  const last = lines.reduce((found, line, i) => (/[^ \t]/.test(line) ? i : found), 0);
-  return lines
-    .map((line, i) => {
-      let text = line.replace(/\t/g, ' ');
-      if (i > 0) text = text.replace(/^ +/, '');
-      if (i < lines.length - 1) text = text.replace(/ +$/, '');
-      return text && i !== last ? `${text} ` : text;
-    })
-    .join('');
 }
 
 /** BraceML reads `\\` as one backslash, in the text of a template and in its expressions */
@@ -515,8 +478,6 @@ function whyJsx(e: N): string {
   return "JSX inside '{…}' in a form the converter doesn't convert";
 }
 
-const isBlank = (node: N) => node.type === 'JSXText' && !cookJsxText(node.value);
-
 /** the only child of a component when it is a function that renders JSX: a render prop */
 function renderProp(node: N): N | null {
   const [only, more] = node.children.filter((c: N) => !isBlank(c));
@@ -549,10 +510,6 @@ function replacedRange(source: string, node: N): [number, number] {
   const close = /^\s*\)/.exec(source.slice(node.end));
   return close ? [open, node.end + close[0].length] : [node.start, node.end];
 }
-
-/** `Fragment` in `import { Fragment } from 'react'` */
-const isFragmentImport = (declaration: N, s: N) =>
-  declaration.source.value === 'react' && s.type === 'ImportSpecifier' && s.imported.name === 'Fragment' && s.local.name === 'Fragment';
 
 /** takes `Fragment` out of the import from react once nothing else names it */
 function dropFragmentImport(code: string, filename: string): string {
@@ -643,11 +600,6 @@ function normalizeAttributes(attributes: N[]): unknown[] {
     return { name: jsxName(a.name), value: value === null ? true : value.type === 'StringLiteral' ? value.value : normalize(value) };
   });
   return sortBetween(items, (item) => 'spread' in item, (item) => ('name' in item ? (item.name as string) : ''));
-}
-
-/** the `<T>` of `<List<T>>`, which Babel versions name differently */
-function typeArguments(opening: N): N {
-  return opening?.typeArguments ?? opening?.typeParameters;
 }
 
 /** JSX children as React gets them, one for each string, with fragments that have no key left out */
@@ -744,9 +696,6 @@ function normalize(value: N): unknown {
   for (const [key, v] of Object.entries(value)) if (!POSITION_KEYS.has(key)) out[key] = normalize(v as N);
   return out;
 }
-
-/** `xs ?? []` */
-const orEmpty = (node: N) => node.type === 'LogicalExpression' && node.operator === '??' && node.right.type === 'ArrayExpression' && !node.right.elements.length;
 
 /** the list of `[...(xs ?? [])]`, `xs ?? []` or `xs`, which each loops over the same way */
 function listOf(node: N): N {
