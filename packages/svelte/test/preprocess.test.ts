@@ -59,4 +59,10 @@ describe('finding the templates', () => {
   it('throws for a block without </template>', () => {
     expect(() => compile1(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.svelte:1:1/);
   });
+
+  it('leaves a file that only writes the opening tag in a text alone', () => {
+    expect(compile1(`<p>Write <code>{'${T}'}</code> in a file.</p>\n`)).toBeUndefined();
+    const src = `${T}\n  p 'x'\n</template>\n<p>Write <code>{'${T}'}</code></p>\n`;
+    expect(compile1(src)).toBe(`<p>x</p>\n<p>Write <code>{'${T}'}</code></p>\n`);
+  });
 });

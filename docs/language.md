@@ -1189,7 +1189,8 @@ This target produces Svelte 5 markup.
   `svelte-check` on compiled copies (see the [Svelte guide](svelte.md#type-checking)).
   The block ends at the `</template>` where a node could start: one inside a text, an
   expression or a comment doesn't end it. A block inside an HTML comment, a `<script>` or
-  a `<style>` is not compiled, and a block without `</template>` is an error.
+  a `<style>` is not compiled, and a block without `</template>` is an error when its
+  opening tag begins a line; one in the middle of a line, such as `{'<template lang="braceml">'}`, is text.
 
 #### 5.3 react
 

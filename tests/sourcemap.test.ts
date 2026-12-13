@@ -228,6 +228,11 @@ describe('astro vite plugin', () => {
     it('throws for a block without </template>', () => {
       expect(() => run(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.astro:1:1/);
     });
+
+    it('leaves an opening tag written in an expression alone', () => {
+      expect(run(`<p>{'${T}'}</p>\n`)).toBeUndefined();
+      expect(run(`${T}\n  p 'x'\n</template>\n<p>{'${T}'}</p>\n`)).toBe(`<p>x</p>\n<p>{'${T}'}</p>\n`);
+    });
   });
 });
 

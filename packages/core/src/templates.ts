@@ -105,7 +105,9 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
     const start = opener.lastIndex;
     const first = text.indexOf(CLOSE, start);
     if (first === -1) {
-      if (options.strict) throw new BraceMLError(`Missing '${CLOSE}' for '${m[0]}'`, text, lt, options.filename);
+      // an opener in the middle of a line is text, as in `{'<template lang="braceml">'}`
+      const begins = /^[ \t]*$/.test(text.slice(text.lastIndexOf('\n', lt - 1) + 1, lt));
+      if (options.strict && begins) throw new BraceMLError(`Missing '${CLOSE}' for '${m[0]}'`, text, lt, options.filename);
       return regions;
     }
     // the body is parsed up to the next opener only, so a broken one isn't read to the end of the file

@@ -132,5 +132,11 @@ describe('vite plugin', () => {
     it('throws for a block without </template>', () => {
       expect(() => run(`${T}\n  p 'x'\n`)).toThrow(/Missing '<\/template>'.*A\.vue:1:1/);
     });
+
+    it('leaves an opening tag written in a custom block alone', () => {
+      const src = `${T}\n  p 'x'\n</template>\n<docs>\nWrite ${T} in a file.\n</docs>\n`;
+      expect(run(src)).toBe(`<template>\n<p>x</p>\n</template>\n<docs>\nWrite ${T} in a file.\n</docs>\n`);
+      expect(run(`<docs>\nWrite ${T} in a file.\n</docs>\n`)).toBeUndefined();
+    });
   });
 });

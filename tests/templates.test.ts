@@ -53,6 +53,30 @@ describe('findTemplates: where a block ends', () => {
   });
 });
 
+describe('findTemplates: strict', () => {
+  const strict = (text: string, kind: FileKind = 'svelte') => findTemplates(text, kind, { strict: true, filename: 'A.svelte' });
+
+  it.each([
+    `<p>Write <code>{'${T}'}</code> in a file.</p>\n`,
+    `<p>Write ${T} in a file.</p>\n`,
+    `${T}\n  p 'x'\n</template>\n<p>Write <code>{'${T}'}</code></p>\n`,
+  ])('does not throw for an opener in the middle of a line: %j', (text) => {
+    expect(() => strict(text)).not.toThrow();
+  });
+
+  it('keeps the closed blocks before an opener in the middle of a line', () => {
+    const text = `${T}\n  p 'x'\n</template>\n<p>Write <code>{'${T}'}</code></p>\n`;
+    expect(strict(text).map((r) => r.source)).toEqual(["\n  p 'x'\n"]);
+  });
+
+  it.each([`${T}\n  p 'x'\n`, `  ${T}\n  p 'x'\n`, `<p>a</p>\n\t${T}\n  p 'x'\n`])(
+    'throws for an unclosed opener that begins its line: %j',
+    (text) => {
+      expect(() => strict(text)).toThrow(/Missing '<\/template>'/);
+    },
+  );
+});
+
 describe('findTemplates: blocks that are not compiled', () => {
   it.each([
     `<!-- ${T}\n  p {broken}\n</template> -->\n${T}\n  p 'x'\n</template>\n`,
