@@ -136,6 +136,15 @@ p '{total}'
       '2:24:total',
     ]);
   });
+
+  it.each([
+    ["@const |a = [1]\neach a as a {\n  p '{a}'\n}", ['1:5:a']],
+    ['@const |t = tip\ndiv {@attach t}', ['1:13:t']],
+    ["@const |a = p\nawait a then a {\n  p '{a}'\n}", ['1:6:a']],
+    ["@const |v = 1\nscript 'let x = {v}'\np '{v}'", ['2:4:v']],
+  ])('is read from the spans of %j', (text, expected) => {
+    expect(refs(text)).toEqual(expected);
+  });
 });
 
 describe('components', () => {

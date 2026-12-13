@@ -1,5 +1,5 @@
 import { parse, skipBalanced, splitSnippetSignature, walkCode } from '@braceml/core';
-import type { Attribute, Node, Template } from '@braceml/core';
+import type { Loc, Node, Template } from '@braceml/core';
 
 /**
  * Names a template declares and where they're used, read from the BraceML AST. Offsets are
@@ -129,7 +129,7 @@ export function findReferences(binding: Binding, source: string): number[] {
     for (const node of list) visitNode(node);
   };
   const visitNode = (node: Node): void => {
-    for (const [start, end] of codeRanges(node, source, binding.name)) {
+    for (const [start, end] of codeRanges(node, binding.name)) {
       for (const at of identifiersIn(source, start, end, binding.name)) found.push(at);
     }
     for (const list of childLists(node)) {
@@ -141,84 +141,61 @@ export function findReferences(binding: Binding, source: string): number[] {
 }
 
 /**
- * The stretches of a node's own source, not its children's, that hold expressions. `name` is
- * the name being looked for, so a header that declares it again is left out.
+ * The stretches of a node's own source, not its children's, that hold expressions, read from
+ * the spans the parser records. `name` is the name being looked for, so a header that declares
+ * it again is left out.
  */
-function codeRanges(node: Node, source: string, name: string): [number, number][] {
+function codeRanges(node: Node, name: string): [number, number][] {
+  const ranges: [number, number][] = [];
+  const add = (...locs: (Loc | undefined)[]): void => {
+    for (const l of locs) if (l) ranges.push([l.start, l.end]);
+  };
+  const declares = (pattern: string | null): boolean => !!pattern && patternNames(pattern).some((p) => p.name === name);
   switch (node.type) {
     case 'Element':
-      return node.attributes.flatMap((a) => attributeRanges(a, source));
+      for (const a of node.attributes) {
+        if (a.kind === 'static') add(...(a.expressionLocs ?? []));
+        else add(a.expressionLoc);
+      }
+      break;
     case 'Text':
-      return braceRanges(source, node.loc.start, node.loc.end);
+      add(...(node.expressionLocs ?? []));
+      break;
     case 'Special': {
-      const text = source.slice(node.loc.start, node.loc.end);
-      const head = /^@\w+\s*/.exec(text)?.[0].length ?? 0;
-      if (node.kind !== 'const') return [[node.loc.start + head, node.loc.end]];
-      // the value of `@const x = value`; the name itself is the declaration
-      const eq = topLevelIndex(text, '=', head);
-      return eq === -1 ? [] : [[node.loc.start + eq + 1, node.loc.end]];
+      const l = node.expressionLoc;
+      if (!l) break;
+      if (node.kind !== 'const') add(l);
+      else {
+        // the value of `@const x = value`; the name itself is the declaration
+        const eq = topLevelIndex(node.expression, '=', 0);
+        if (eq !== -1) ranges.push([l.start + eq + 1, l.end]);
+      }
+      break;
     }
-    case 'Snippet':
-    case 'Comment':
-    case 'Doctype':
-      return [];
+    case 'If':
+      add(...node.branches.map((b) => b.testLoc));
+      break;
+    case 'Switch':
+      add(node.subjectLoc, ...node.cases.map((c) => c.testsLoc));
+      break;
+    case 'Key':
+      add(node.expressionLoc);
+      break;
+    case 'Defer':
+      add(node.triggerLoc, node.placeholder?.paramsLoc, node.loading?.paramsLoc, node.error?.paramsLoc);
+      break;
     case 'Each': {
+      const l = node.headerLoc;
+      if (!l) break;
       // `each items as item`: when the pattern declares the name, only the collection refers to it
-      const gaps = headerGaps(node, source);
-      if (!patternNames(`${node.pattern},${node.index ?? ''}`).some((p) => p.name === name)) return gaps;
-      const at = source.indexOf(node.collection, node.loc.start);
-      return at === -1 ? [] : [[at, at + node.collection.length]];
+      if (declares(`${node.pattern},${node.index ?? ''}`)) ranges.push([l.start, l.start + node.collection.length]);
+      else add(l);
+      break;
     }
-    case 'Await': {
-      const at = source.indexOf(node.expression, node.loc.start);
-      const own = at === -1 ? [] : ([[at, at + node.expression.length]] as [number, number][]);
-      return [node.thenValue, node.catchError].some((v) => v && patternNames(v).some((p) => p.name === name))
-        ? own
-        : headerGaps(node, source);
-    }
-    default:
-      return headerGaps(node, source);
-  }
-}
-
-function attributeRanges(attribute: Attribute, source: string): [number, number][] {
-  const { start, end } = attribute.loc;
-  if (attribute.kind === 'static') {
-    const eq = source.indexOf('=', start);
-    return eq === -1 || eq >= end ? [] : braceRanges(source, eq + 1, end);
-  }
-  // after the `=` of `name={value}`, so the name itself isn't searched
-  const from = attribute.kind === 'expression' && !attribute.shorthand ? source.indexOf('=', start) + 1 : start;
-  const at = source.indexOf(attribute.expression, from);
-  return at === -1 || at >= end ? [] : [[at, at + attribute.expression.length]];
-}
-
-/** a block's own text: its keywords and headers, between its children */
-function headerGaps(node: Node, source: string): [number, number][] {
-  const children = childLists(node)
-    .flat()
-    .sort((a, b) => a.loc.start - b.loc.start);
-  const gaps: [number, number][] = [];
-  let at = node.loc.start;
-  for (const child of children) {
-    if (child.loc.start > at) gaps.push([at, child.loc.start]);
-    at = Math.max(at, child.loc.end);
-  }
-  if (node.loc.end > at) gaps.push([at, node.loc.end]);
-  return gaps;
-}
-
-/** the insides of every `{…}` in quoted text between `start` and `end` */
-function braceRanges(source: string, start: number, end: number): [number, number][] {
-  const ranges: [number, number][] = [];
-  for (let i = start; i < end; i++) {
-    if (source[i] === '\\') i++;
-    else if (source[i] === '{') {
-      const r = skipBalanced(source, i, end);
-      if (r.unclosed) break;
-      ranges.push([i + 1, r.end - 1]);
-      i = r.end - 1;
-    }
+    case 'Await':
+      add(node.expressionLoc);
+      if (!declares(node.thenValue) && !declares(node.catchError)) add(node.thenValueLoc, node.catchErrorLoc);
+      break;
   }
   return ranges;
 }
