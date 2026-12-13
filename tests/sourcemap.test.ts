@@ -223,6 +223,14 @@ describe('vite plugin', () => {
     expect(trace(map, code, 'const before').line).toBe(2);
   });
 
+  it('maps a template in a CRLF file to the same lines and columns', () => {
+    const crlf = file.replace(/\n/g, '\r\n');
+    const { code, map } = transformBraceML(crlf, '/App.jsx')!;
+    expect(trace(map, code, '<h1')).toMatchObject({ line: 6, column: 6 });
+    expect(trace(map, code, '<p>')).toMatchObject({ line: 9, column: 6 });
+    expect(trace(map, code, 'const after').line).toBe(13);
+  });
+
   it('does not shift lines with helper imports', () => {
     const { code } = transformBraceML(file, '/App.jsx')!;
     expect(code.split('\n')[1]).toBe('const before = 1;');

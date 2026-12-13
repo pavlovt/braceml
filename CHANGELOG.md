@@ -97,6 +97,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: `svelte:element this={tag} onclick={go} for="x"` printed `onclick` and `for` as written, which React does
+  not read, and `@html` in it was refused; it maps its attributes and events as an HTML element does. `bind:this={x}`
+  next to `{@attach}` was written three times into the ref callback, so an expression such as `a ?? b` broke and
+  `pick()` ran again at each use; it is read once. The Vite plugin read the template from Babel's text, where each
+  `\r\n` is one character, so a source map in a CRLF file drifted by one column per line; it reads the file's own text.
 - astro: `await` or `svelte:element` as the only child of `if`, `each` or a snippet printed its own `{ }` inside
   another, which is not valid. They print as a bare expression there. `@render header()` after
   `Card { snippet header() { … } }` printed `{header()}`, a `ReferenceError`; a component's own snippets are slots,

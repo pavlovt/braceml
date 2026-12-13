@@ -80,7 +80,8 @@ export function transformBraceML(code: string, filename: string, options: BraceM
     const padding = code.slice(0, start).replace(/[^\n]/g, ' ');
     // offsets in the template without its escapes, where each one removed a backslash
     const removed: number[] = [];
-    const template = quasi.quasis[0].value.raw.replace(/\\([`$\\])/g, (_, c: string, at: number) => {
+    // from the file itself: Babel's `raw` turns each \r\n into \n, which would shift every offset after it
+    const template = code.slice(start, quasi.quasis[0].end).replace(/\\([`$\\])/g, (_, c: string, at: number) => {
       removed.push(padding.length + at - removed.length);
       return c;
     });

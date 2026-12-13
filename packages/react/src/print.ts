@@ -176,6 +176,9 @@ export function interpolate(value: string): string {
  */
 export const keepsLineBreaks = (value: string) => value.includes('\n') && !/[<&]/.test(value);
 
+/** the name `svelte:element` is printed with: a parameter of an arrow function that is called with the tag */
+const DYNAMIC_TAG = '$Tag';
+
 /** multi-line text with entities and no tags, which stays JSX text but must spell its line breaks */
 const spellsLineBreaks = (value: string) => value.includes('\n') && value.includes('&') && !value.includes('<');
 
@@ -676,9 +679,10 @@ export class JsxPrinter {
     if (own) this.fail(`An element has one ref in the '${this.target}' target. Use 'ref', 'bind:this' or '{@attach}', not both`, own.loc.start);
     if (attachments.length === 0) return { at, code: `ref={${bound}}` };
     if (attachments.length === 1 && bound === null) return { at, code: `ref={${attachments[0]}}` };
-    // bind:this takes a ref object or a callback ref
-    const set = (value: string) => `typeof ${bound} === 'function' ? ${bound}(${value}) : (${bound}.current = ${value})`;
+    // bind:this takes a ref object or a callback ref; its expression is read once
+    const set = (value: string) => `typeof $bound === 'function' ? $bound(${value}) : ($bound.current = ${value})`;
     const body = [
+      ...(bound === null ? [] : [`const $bound = ${bound};`]),
       `const $cleanups = [${attachments.join(', ')}].map(($attach) => $attach($node));`,
       ...(bound === null ? [] : [`${set('$node')};`]),
       'return () => {',
@@ -750,7 +754,7 @@ export class JsxPrinter {
     const at = el.attributes.find((a) => a.kind !== 'spread' && a.kind !== 'attach' && a.name === 'this');
     if (!at || at.kind !== 'expression') this.fail("'svelte:element' needs this={tag}", el.loc.start);
     const pad = this.pad(depth);
-    const rest: ElementNode = { ...el, name: '$Tag', component: true, attributes: el.attributes.filter((a) => a !== at) };
+    const rest: ElementNode = { ...el, name: DYNAMIC_TAG, attributes: el.attributes.filter((a) => a !== at) };
     return [`${pad}(($Tag) => (`, ...this.printElement(rest, depth + 1, key), `${pad}))(${this.within(at.expression, at)})`];
   }
 
@@ -783,7 +787,7 @@ export class JsxPrinter {
 
     if (children.length === 0) {
       if (props.length) return [`${pad}${open}`, ...props, `${pad}/>`];
-      if (el.component || isVoid || html !== null) return [`${pad}${open} />`];
+      if (el.component || el.name === DYNAMIC_TAG || isVoid || html !== null) return [`${pad}${open} />`];
       return [`${pad}${open}></${el.name}>`];
     }
 
