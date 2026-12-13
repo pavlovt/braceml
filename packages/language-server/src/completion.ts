@@ -24,7 +24,7 @@ export function getCompletions(document: TextDocument, position: Position): Comp
   const offset = document.offsetAt(position);
   const region = regionAt(document, offset);
   if (!region) return [];
-  const context = contextAt(region.source, offset - region.start);
+  const context = contextAt(region.source, region.sourceOffset(offset));
   if (context.kind === 'none') return [];
 
   const range: Range = {

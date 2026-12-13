@@ -14,7 +14,7 @@ export function getHover(document: TextDocument, position: Position): Hover | nu
   const offset = document.offsetAt(position);
   const region = regionAt(document, offset);
   if (!region) return null;
-  const inner = offset - region.start;
+  const inner = region.sourceOffset(offset);
   const { source } = region;
 
   let start = inner;
@@ -29,10 +29,10 @@ export function getHover(document: TextDocument, position: Position): Hover | nu
   if (component) {
     const declared = componentProps(document, component.name);
     if (!declared) return null;
-    const at = region.start + component.start;
+    const at = region.fileOffset(component.start);
     return {
       contents: { kind: MarkupKind.Markdown, value: `\`\`\`braceml\n${declared.line}\n\`\`\`` },
-      range: { start: document.positionAt(at), end: document.positionAt(at + component.name.length) },
+      range: { start: document.positionAt(at), end: document.positionAt(region.fileOffset(component.start + component.name.length)) },
     };
   }
 
@@ -45,6 +45,6 @@ export function getHover(document: TextDocument, position: Position): Hover | nu
 
   return {
     contents: { kind: MarkupKind.Markdown, value: doc },
-    range: { start: document.positionAt(region.start + start), end: document.positionAt(region.start + end) },
+    range: { start: document.positionAt(region.fileOffset(start)), end: document.positionAt(region.fileOffset(end)) },
   };
 }

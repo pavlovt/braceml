@@ -1,12 +1,9 @@
 import { findTemplates } from '@braceml/core';
-import type { FileKind } from '@braceml/core';
+import type { FileKind, TemplateRegion } from '@braceml/core';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 
 /** A stretch of a document that holds BraceML source. */
-export interface Region {
-  /** offset of the first BraceML character in the document */
-  start: number;
-  source: string;
+export interface Region extends TemplateRegion {
   /** the target its code compiles for; a .braceml file may be for svelte or for html */
   target: 'svelte' | 'vue' | 'react' | 'astro' | 'braceml';
 }
@@ -27,5 +24,5 @@ export function findRegions(document: TextDocument): Region[] {
 }
 
 export function regionAt(document: TextDocument, offset: number): Region | undefined {
-  return findRegions(document).find((r) => offset >= r.start && offset <= r.start + r.source.length);
+  return findRegions(document).find((r) => offset >= r.start && offset <= r.end);
 }

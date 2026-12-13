@@ -23,7 +23,7 @@ interface Problem {
 export function getDiagnostics(document: TextDocument, options: DiagnosticOptions = {}): Diagnostic[] {
   return findRegions(document).flatMap((region) =>
     checkRegion(region, options).map((p) => ({
-      range: { start: document.positionAt(region.start + p.start), end: document.positionAt(region.start + p.end) },
+      range: { start: document.positionAt(region.fileOffset(p.start)), end: document.positionAt(region.fileOffset(p.end)) },
       severity: p.severity,
       source: 'braceml',
       message: p.message,

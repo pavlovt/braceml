@@ -245,6 +245,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `<script>`, a `<style>` or an Astro frontmatter is not found, so `braceml fmt` and the language server leave it alone,
   and Prettier no longer empties a commented-out block in a `.svelte` or `.astro` file.
 - core: in a `.jsx` or `.tsx` file, a template error is reported at its file column after an escaped backtick, `${` or backslash, in `braceml fmt` and Prettier.
+- language-server: in `.jsx`/`.tsx` files, diagnostics, definition, references, rename, hover, symbols and folding no longer point
+  one character early per `` \` ``, `\\` or `\${` before them, and completion and hover work at the end of a template.
 
 ### Docs
 

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TextDocument } from 'vscode-languageserver-textdocument';
-import { contextAt, findRegions, getCompletions, getDefinition, getDiagnostics, getHover } from '../src/index.js';
+import { contextAt, findRegions, getCompletions, getDefinition, getDiagnostics, getHover, getReferences } from '../src/index.js';
 
 const braceml = (text: string) => TextDocument.create('file:///a.braceml', 'braceml', 1, text);
 const svelte = (text: string) => TextDocument.create('file:///a.svelte', 'svelte', 1, text);
@@ -328,6 +328,37 @@ describe('JSX templates', () => {
     const text = `${head}const a = braceml\`\n  each xs as x { }\n\`;\n`;
     const doc = jsx(text);
     expect(getHover(doc, doc.positionAt(text.indexOf('each') + 1))).not.toBeNull();
+  });
+
+  describe('after an escape in the file', () => {
+    it('reports an error at its place in the file', () => {
+      const text = `${head}const a = braceml\`\n  p title='\\\`\\\`' 'x'\n  input bind:value={v}\n\`;\n`;
+      const doc = jsx(text);
+      const [d] = getDiagnostics(doc);
+      expect(d.range.start).toEqual(doc.positionAt(text.indexOf('bind:value')));
+    });
+
+    it('finds the references of a name at their place in the file', () => {
+      const text = `${head}const a = braceml\`\n  p title='\\\`' 'x'\n  @const total = 1\n  p title='\\\`' '{total}'\n\`;\n`;
+      const doc = jsx(text);
+      const refs = getReferences(doc, doc.positionAt(text.indexOf('{total}') + 2), true);
+      expect(refs.map((r) => doc.offsetAt(r.range.start))).toEqual([text.indexOf('total'), text.lastIndexOf('total')]);
+    });
+
+    it('shows hover help at the word in the file', () => {
+      const text = `${head}const a = braceml\`\n  div title='\\\`' { each xs as x { } }\n\`;\n`;
+      const doc = jsx(text);
+      const hover = getHover(doc, doc.positionAt(text.indexOf('each') + 1));
+      expect(doc.offsetAt(hover!.range!.start)).toBe(text.indexOf('each'));
+    });
+
+    it('completes after escapes in the file', () => {
+      const text = `${head}const a = braceml\`\n  p title='\\\`\\\`\\\`' 'x'\n  e|\`;\n`;
+      const doc = jsx(text.replace('|', ''));
+      const items = getCompletions(doc, doc.positionAt(text.indexOf('|')));
+      expect(items.map((i) => i.label)).toContain('each');
+      expect(doc.offsetAt(items.find((i) => i.label === 'each')!.textEdit!.range.start)).toBe(text.indexOf('e|'));
+    });
   });
 });
 

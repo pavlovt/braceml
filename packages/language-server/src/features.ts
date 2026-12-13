@@ -26,12 +26,12 @@ interface Parsed {
 function parsedAt(document: TextDocument, position: Position): (Parsed & { offset: number }) | undefined {
   const offset = document.offsetAt(position);
   const region = regionAt(document, offset);
-  return region && { region, ast: parseLenient(region.source), offset: offset - region.start };
+  return region && { region, ast: parseLenient(region.source), offset: region.sourceOffset(offset) };
 }
 
 const range = (document: TextDocument, region: Region, start: number, length: number): Range => ({
-  start: document.positionAt(region.start + start),
-  end: document.positionAt(region.start + start + length),
+  start: document.positionAt(region.fileOffset(start)),
+  end: document.positionAt(region.fileOffset(start + length)),
 });
 
 /** Go to definition: a snippet or `@const`, or the file a component is imported from. */
@@ -154,7 +154,7 @@ export function getDocumentSymbols(document: TextDocument): DocumentSymbol[] {
 /** Children blocks, multi-line text and block comments. The closing line stays visible. */
 export function getFoldingRanges(document: TextDocument): FoldingRange[] {
   const ranges: FoldingRange[] = [];
-  const line = (region: Region, offset: number) => document.positionAt(region.start + offset).line;
+  const line = (region: Region, offset: number) => document.positionAt(region.fileOffset(offset)).line;
   for (const region of findRegions(document)) {
     const { source } = region;
     const add = (start: number, end: number, kind?: FoldingRangeKind) => {
