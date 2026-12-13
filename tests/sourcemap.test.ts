@@ -512,3 +512,25 @@ describe('a name written twice in vue', () => {
     expect(back(code, segments, outputAt(code))).toBe(sourceAt(file));
   });
 });
+
+describe('a name written twice in angular', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  // [template, where the output finds the expression, where the source writes it]
+  const rows: [string, (s: string) => number, (s: string) => number][] = [
+    ['input value={value}', (s) => s.indexOf('[value]="value"') + 9, (s) => s.indexOf('={value}') + 2],
+    ["a href=\"/users/{users}\" 'x'", (s) => s.lastIndexOf('users'), (s) => s.indexOf('{users}') + 1],
+    ["p 'item: {item}'", (s) => s.lastIndexOf('item'), (s) => s.indexOf('{item}') + 1],
+    ["p 'item: {n, plural, =0 {none} other {many}} {item}'", (s) => s.lastIndexOf('item'), (s) => s.lastIndexOf('{item}') + 1],
+    ["if aa {\n  p '{b}'\n} else if b {\n  p 'x'\n}", (s) => s.indexOf('else if (b)') + 9, (s) => s.indexOf('else if b') + 8],
+    ["switch s {\n  case a { p '{b}' }\n  case b { p 'x' }\n}", (s) => s.indexOf('@case (b)') + 7, (s) => s.indexOf('case b') + 5],
+    ["each xs as x, i (x) {\n  li 'a'\n}", (s) => s.indexOf('track x') + 6, (s) => s.lastIndexOf('(x)') + 1],
+  ];
+
+  it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
+    const source = `${tpl}\n`;
+    const { code, segments } = compileAngularWithMap(source, { filename: 'app.component.braceml' });
+    expect(back(code, segments, outputAt(code))).toBe(sourceAt(source));
+  });
+});

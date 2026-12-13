@@ -117,6 +117,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   at their own column when the snippet has the same name as a parameter, `snippet row(row)`.
 - vue: a source map puts an expression at its own column in the same cases, and an `each` key, `:key="x"`, at the key and
   not at the pattern `x`.
+- angular: a source map puts an expression at its own column in the same cases, and an `@for` `track` at the key, an `@case`
+  at its value and an `@render` argument at the argument; an expression after an ICU message in a text was marked at the
+  wrong place.
 - core, svelte, react, astro, vue, angular: source maps map each line of a multi-line expression to its own line, such as the
   second line of `title={aa +
     bb}`; before, the later lines pointed at the element.

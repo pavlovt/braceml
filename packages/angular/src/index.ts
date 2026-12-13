@@ -1,5 +1,5 @@
-import { joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
-import type { Attribute, ElementNode, MarkupContext, MarkdownConverter, MarkupDialect, Template } from '@braceml/core';
+import { copyAt, expressionCopier, joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import type { Attribute, ElementNode, Loc, MarkupContext, MarkdownConverter, MarkupDialect, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
   filename?: string;
@@ -57,7 +57,7 @@ function text(value: string, copy: Copy): string {
     .map((p) =>
       p.kind === 'expression'
         ? ICU.test(p.value)
-          ? `{${p.value}}`
+          ? `{${copy(p.value)}}`
           : `{{ ${copy(p.value.trim())} }}`
         : p.value.replace(/[{}@]/g, (c) => ({ '{': '&#123;', '}': '&#125;', '@': '&#64;' })[c]!),
     )
@@ -106,8 +106,8 @@ export function angularDialect(ast: Template): MarkupDialect {
   };
 
   const attributeBody = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
-    const copy = (expression: string) => ctx.copy(expression, a.loc.start, a.loc.end);
-    const quoted = (v: string) => interpolated(v, sourceCursor(ctx, a.loc.start, a.loc.end));
+    const copy = (expression: string) => copyAt(ctx, expression, a.kind === 'static' ? undefined : a.expressionLoc);
+    const quoted = (v: string) => interpolated(v, expressionCopier(ctx, v, a.kind === 'static' ? a.expressionLocs : undefined));
     if (a.kind === 'spread') return unsupported(ctx, 'A spread attribute', a.loc.start, 'Bind each input on its own');
     if (a.kind === 'attach') return unsupported(ctx, "'{@attach}'", a.loc.start, 'Use an attribute directive');
     const { name } = a;
@@ -172,7 +172,7 @@ export function angularDialect(ast: Template): MarkupDialect {
       return el.name;
     },
 
-    printText: (value, node, ctx) => text(value, sourceCursor(ctx, node.loc.start, node.loc.end)),
+    printText: (value, node, ctx) => text(value, expressionCopier(ctx, value, node.expressionLocs)),
 
     innerHtml: (expression) => `[innerHTML]=${quoteAttr(expression)}`,
 
@@ -185,8 +185,8 @@ export function angularDialect(ast: Template): MarkupDialect {
       let binding: string | null = null;
       for (const a of el.attributes) {
         if (!('name' in a) || a.name !== 'class') continue;
-        if (a.kind === 'expression') binding = ctx.mark(a.loc.start) + `[class]=${quoteAttr(ctx.copy(a.expression, a.loc.start, a.loc.end))}`;
-        else if (a.value) statics.push(hasExpression(a.value) ? interpolated(a.value, sourceCursor(ctx, a.loc.start, a.loc.end)) : a.value);
+        if (a.kind === 'expression') binding = ctx.mark(a.loc.start) + `[class]=${quoteAttr(copyAt(ctx, a.expression, a.expressionLoc))}`;
+        else if (a.value) statics.push(hasExpression(a.value) ? interpolated(a.value, expressionCopier(ctx, a.value, a.expressionLocs)) : a.value);
       }
       if (statics.length) parts.push(`class=${quoteAttr(statics.join(' '))}`);
       if (binding) parts.push(binding);
@@ -202,9 +202,6 @@ export function angularDialect(ast: Template): MarkupDialect {
     printBlock(node, depth, ctx) {
       const pad = ctx.pad(depth);
       const body = (nodes: Parameters<MarkupContext['printNodes']>[0]) => ctx.printNodes(nodes, depth + 1);
-      // header expressions in source order; `find` looks one up anywhere in the node
-      const copy = sourceCursor(ctx, node.loc.start, node.loc.end);
-      const find = (expression: string) => ctx.copy(expression, node.loc.start, node.loc.end);
       switch (node.type) {
         case 'Doctype':
           return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
@@ -212,8 +209,8 @@ export function angularDialect(ast: Template): MarkupDialect {
         case 'If': {
           const out: string[] = [];
           node.branches.forEach((b, i) => {
-            if (i === 0) out.push(`${pad}@if (${copy(b.test!)}) {`);
-            else if (b.test !== null) out.push(`${pad}} @else if (${copy(b.test)}) {`);
+            if (i === 0) out.push(`${pad}@if (${copyAt(ctx, b.test!, b.testLoc)}) {`);
+            else if (b.test !== null) out.push(`${pad}} @else if (${copyAt(ctx, b.test, b.testLoc)}) {`);
             else out.push(`${pad}} @else {`);
             out.push(...body(b.children));
           });
@@ -224,12 +221,12 @@ export function angularDialect(ast: Template): MarkupDialect {
         case 'Switch': {
           // @case takes one value, so a case with several becomes an @if chain
           if (node.cases.some((c) => c.tests !== null && c.tests.length > 1)) {
-            return this.printBlock(switchToIf(node), depth, ctx);
+            return this.printBlock(switchToIf(node, (t, loc) => copyAt(ctx, t, loc)), depth, ctx);
           }
           const inner = ctx.pad(depth + 1);
-          const out = [`${pad}@switch (${copy(node.subject)}) {`];
+          const out = [`${pad}@switch (${copyAt(ctx, node.subject, node.subjectLoc)}) {`];
           for (const c of node.cases) {
-            out.push(c.tests === null ? `${inner}@default {` : `${inner}@case (${copy(c.tests[0])}) {`);
+            out.push(c.tests === null ? `${inner}@default {` : `${inner}@case (${copyAt(ctx, c.tests[0], c.testsLoc)}) {`);
             out.push(...ctx.printNodes(c.children, depth + 2), `${inner}}`);
           }
           out.push(`${pad}}`);
@@ -251,9 +248,14 @@ export function angularDialect(ast: Template): MarkupDialect {
             );
           }
           // Angular requires track; like Svelte, an each without a key is keyed by position
-          const track = node.key === null || node.key === node.index ? '$index' : find(node.key);
-          const index = node.index && node.index !== '$index' ? `; let ${find(node.index)} = $index` : '';
-          const loop = `${node.pattern ? find(pattern) : pattern} of ${find(node.collection)}`;
+          // the header's parts in source order: collection, pattern, index, key
+          const copy = node.headerLoc ? sourceCursor(ctx, node.headerLoc.start, node.headerLoc.end) : (t: string) => t;
+          const collection = copy(node.collection);
+          const item = node.pattern ? copy(pattern) : pattern;
+          const indexName = node.index && node.index !== '$index' ? copy(node.index) : null;
+          const track = node.key === null || node.key === node.index ? '$index' : copy(node.key);
+          const index = indexName !== null ? `; let ${indexName} = $index` : '';
+          const loop = `${item} of ${collection}`;
           const out = [`${pad}@for (${loop}; track ${track}${index}) {`, ...body(node.children)];
           if (node.fallback) out.push(`${pad}} @empty {`, ...body(node.fallback));
           out.push(`${pad}}`);
@@ -264,11 +266,11 @@ export function angularDialect(ast: Template): MarkupDialect {
           return unsupported(ctx, "'await' block", node.loc.start, "Use '@if (promise | async; as value)' in an Angular template");
 
         case 'Defer': {
-          const header = (word: string, value: string | null) => (value ? `${pad}} @${word} (${find(value)}) {` : `${pad}} @${word} {`);
-          const out = [node.trigger ? `${pad}@defer (${find(node.trigger)}) {` : `${pad}@defer {`, ...body(node.children)];
+          const header = (word: string, value: string | null, loc: Loc | undefined) => (value ? `${pad}} @${word} (${copyAt(ctx, value, loc)}) {` : `${pad}} @${word} {`);
+          const out = [node.trigger ? `${pad}@defer (${copyAt(ctx, node.trigger, node.triggerLoc)}) {` : `${pad}@defer {`, ...body(node.children)];
           for (const word of ['placeholder', 'loading', 'error'] as const) {
             const branch = node[word];
-            if (branch) out.push(header(word, branch.params), ...body(branch.children));
+            if (branch) out.push(header(word, branch.params, branch.paramsLoc), ...body(branch.children));
           }
           out.push(`${pad}}`);
           return out;
@@ -276,7 +278,7 @@ export function angularDialect(ast: Template): MarkupDialect {
 
         case 'Key':
           // Angular has no key, but a loop over one item recreates its content when the item changes
-          return [`${pad}@for ($key of [${find(node.expression)}]; track $key) {`, ...body(node.children), `${pad}}`];
+          return [`${pad}@for ($key of [${copyAt(ctx, node.expression, node.expressionLoc)}]; track $key) {`, ...body(node.children), `${pad}}`];
 
         case 'Snippet': {
           const [name, params] = snippetParts(node.signature);
@@ -298,7 +300,7 @@ export function angularDialect(ast: Template): MarkupDialect {
               if (!/^[A-Za-z_$][\w$]*\s*=/.test(node.expression)) {
                 ctx.fail(`'@let' can't destructure in the ${NAME} target. Declare one name per '@const'`, node.loc.start);
               }
-              return [`${pad}@let ${copy(node.expression)};`];
+              return [`${pad}@let ${copyAt(ctx, node.expression, node.expressionLoc)};`];
             }
             case 'render': {
               const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
@@ -322,6 +324,10 @@ export function angularDialect(ast: Template): MarkupDialect {
               if (args.length > params.length) {
                 ctx.fail(`Snippet '${name}' takes ${params.length} argument(s), not ${args.length}`, node.loc.start);
               }
+              // the arguments follow the name, so a name that is also an argument is not taken for it
+              const copy = node.expressionLoc
+                ? sourceCursor(ctx, node.expressionLoc.start + node.expression.indexOf('(') + 1, node.expressionLoc.end)
+                : (t: string) => t;
               const context = args.map((arg, i) => `${params[i]}: ${copy(arg)}`).join(', ');
               return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(`${name}; context: { ${context} }`)} />`];
             }
