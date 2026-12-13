@@ -570,6 +570,7 @@ error at its second occurrence, in every target:
 - Directives count by their full name: `class:on` twice is an error, `class:on` next to
 `class:off` is not.
 - `on:` and `use:` directives may repeat, because Svelte runs each one.
+- `class:x` and `style:x` without a value read a variable called `x`, so the name must be one: `class:is-active` is an error, write `class:is-active={active}`. The `|important` modifier of `style:x` is only for the svelte target; the others report it as an error.
 - Spreads and attachments are not counted.
 - Names are compared exactly, so `onclick` and `onClick` are different attributes.
 

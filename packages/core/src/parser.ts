@@ -1245,6 +1245,11 @@ class Parser {
     if (!name) this.error(`Unexpected character '${this.peek()}' in element head`);
 
     if (this.peek() !== '=') {
+      // `class:x` and `style:x` without a value read a variable called x
+      const directive = /^(?:class|style):([^|]*)(?:\|.*)?$/.exec(name);
+      if (directive && !/^[A-Za-z_$][\w$]*$/.test(directive[1])) {
+        this.error(`The shorthand '${name}' is not a name: it reads a variable called '${directive[1]}'. Write ${name}={…}`, start, this.pos);
+      }
       return { kind: 'static', name, value: null, loc: { start, end: this.pos } };
     }
     this.pos++; // =

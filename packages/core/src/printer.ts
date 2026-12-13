@@ -174,6 +174,11 @@ class MarkupPrinter implements MarkupContext {
 
   private printElementIn(el: ElementNode, depth: number, svg: boolean, extra: string[]): string[] {
     if (el.typeArguments) this.fail(TYPE_ARGUMENTS_ERROR, el.loc.start);
+    if (this.dialect.name !== 'svelte') {
+      for (const a of el.attributes) {
+        if ('name' in a && /^style:[^|]*\|important$/.test(a.name)) this.fail(`The '|important' modifier of '${a.name}' is only supported by the svelte target`, a.loc.start);
+      }
+    }
     const pad = this.pad(depth);
     const name = this.dialect.elementName ? this.dialect.elementName(el, this) : el.name;
     let children = el.children ?? [];

@@ -621,6 +621,7 @@ export class JsxPrinter {
       } else if (a.name.startsWith('style:')) {
         found = true;
         const name = a.name.slice('style:'.length);
+        if (name.includes('|')) this.fail(`The '|${name.split('|')[1]}' modifier of '${a.name}' is only supported by the svelte target`, a.loc.start);
         const value = a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : a.value === null ? camelCase(name) : literal(this.marked(a.value, a.expressionLocs));
         entries.push(`${property(name)}: ${value}`);
       }
