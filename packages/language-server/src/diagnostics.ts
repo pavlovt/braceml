@@ -33,7 +33,14 @@ export function getDiagnostics(document: TextDocument, options: DiagnosticOption
 
 function checkRegion({ source, target }: Region, options: DiagnosticOptions): Problem[] {
   const errors: BraceMLError[] = [];
-  const ast = parse(source, { allowUnknownTags: options.allowUnknownTags, errors });
+  let ast;
+  try {
+    ast = parse(source, { allowUnknownTags: options.allowUnknownTags, errors });
+  } catch (err) {
+    // an error the parser can't recover from ends the file
+    if (!(err instanceof BraceMLError)) throw err;
+    return [...errors, err].map((e) => toProblem(source, e));
+  }
   if (errors.length > 0) return [...errors.map((err) => toProblem(source, err)), ...lint(ast, source)];
   try {
     // the printer rejects things the parser accepts, such as a void element with a body

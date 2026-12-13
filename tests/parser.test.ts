@@ -102,6 +102,14 @@ describe('error recovery', () => {
     return { ast, errors: errors.map((e) => `${e.line}:${e.column} ${e.reason.split('. ')[0]}`) };
   };
 
+  it('records an unterminated block comment and a dangling /- instead of throwing', () => {
+    expect(recover("p 'a'\n/* x").errors).toEqual(['2:1 Unterminated comment']);
+    expect(recover("p 'a'\n/-").errors).toEqual(["2:1 Expected a node after '/-'"]);
+    const { ast, errors } = recover("div {\n  /- foo\n  p 'b'\n}");
+    expect(errors).toEqual(["2:6 Unknown element 'foo'"]);
+    expect(ast.children).toHaveLength(1);
+  });
+
   it('collects every error and keeps parsing at the next line', () => {
     const { ast, errors } = recover(`ul {
   foo 'a'

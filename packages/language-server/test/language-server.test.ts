@@ -52,6 +52,11 @@ describe('diagnostics', () => {
     expect(getDiagnostics(braceml("doctype html\nhtml {\n  body > @render children()\n}"))).toEqual([]);
   });
 
+  it('reports an unterminated /* and a dangling /- while typing', () => {
+    expect(getDiagnostics(braceml("p 'a'\n/* note")).map((d) => d.message)).toEqual(['Unterminated comment']);
+    expect(getDiagnostics(braceml("p 'a'\n/-")).map((d) => d.message)).toEqual(["Expected a node after '/-'"]);
+  });
+
   it('reports parser errors without the code frame', () => {
     const [d] = getDiagnostics(braceml("div {\n  p 'x'\n"));
     expect(d.message).toBe("Unclosed '{'");

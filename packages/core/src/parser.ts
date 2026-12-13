@@ -461,12 +461,18 @@ class Parser {
         continue;
       }
       if (this.startsWith('/*')) {
-        nodes.push(this.parseBlockComment());
+        const start = this.pos;
+        const comment = this.recoverable(() => this.parseBlockComment());
+        if (comment) nodes.push(comment);
+        else this.skipBrokenNode(start);
         continue;
       }
       if (this.startsWith('/-')) {
-        const comment = this.parseNodeComment();
-        if (this.keepComments) nodes.push(comment);
+        const start = this.pos;
+        const comment = this.recoverable(() => this.parseNodeComment());
+        if (comment) {
+          if (this.keepComments) nodes.push(comment);
+        } else this.skipBrokenNode(start);
         continue;
       }
       if (this.peek() === '}') {
@@ -517,6 +523,15 @@ class Parser {
         i++;
         while (i < this.src.length && this.src[i] !== c && this.src[i] !== '\n') i += this.src[i] === '\\' ? 2 : 1;
         if (this.src[i] === c) i++;
+        continue;
+      }
+      if (c === '`') {
+        // a backtick text may span lines when the opening backtick ends its line
+        const lineEnd = this.src.indexOf('\n', i);
+        const multi = lineEnd !== -1 && this.src.slice(i + 1, lineEnd).trim() === '';
+        i++;
+        while (i < this.src.length && this.src[i] !== '`' && (multi || this.src[i] !== '\n')) i += this.src[i] === '\\' ? 2 : 1;
+        if (this.src[i] === '`') i++;
         continue;
       }
       if (c === '{') depth++;
