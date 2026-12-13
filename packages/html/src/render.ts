@@ -426,7 +426,7 @@ class RenderCompiler {
     entries.push('children');
     if (rest !== null) entries.push(`...${rest}`);
     const declared = new Set([...props.map((p) => p.local), 'children', ...(rest === null ? [] : [rest])]);
-    return { declared, destructure: `  const { ${entries.join(', ')} } = { ...$$data };` };
+    return { declared, destructure: `  const { ${entries.join(', ')} } = Object.assign(Object.create(null), $$data);` };
   }
 
   private fail(message: string, offset: number): never {

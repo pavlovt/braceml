@@ -156,6 +156,19 @@ describe('createRenderer and symbolic links', () => {
     expect(await render('home')).toBe('<p>home</p>\n');
   });
 
+  it('says a missing view is not found when the views directory is a link', async () => {
+    const root = project({ 'real/home.braceml': `p 'home'` });
+    symlinkSync(join(root, 'real'), join(root, 'alias'), 'junction');
+    await expect(createRenderer({ views: join(root, 'alias') }).render('nope')).rejects.toThrow('View not found');
+  });
+
+  it('accepts a view name that starts with two dots, and still rejects ../', async () => {
+    const root = project({ 'secret.braceml': `p 'secret'`, 'views/..x.braceml': `p 'dots'` });
+    const { render } = createRenderer({ views: join(root, 'views') });
+    expect(await render('..x')).toBe('<p>dots</p>\n');
+    await expect(render('../secret')).rejects.toThrow('outside the views directory');
+  });
+
   it('accepts views when the views directory is itself reached through a link', async () => {
     const root = project({ 'real/home.braceml': `p 'home'` });
     symlinkSync(join(root, 'real'), join(root, 'alias'), 'junction');

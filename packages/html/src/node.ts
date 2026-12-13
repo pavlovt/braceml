@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { compileHtmlFunction, compileHtmlModule } from './index.js';
 import type { ComponentResolver, RenderFunction, RenderOptions } from './index.js';
 
@@ -64,12 +64,13 @@ interface CachedView {
   files: Map<string, string>;
 }
 
-/** the path with its links resolved; a path that doesn't exist is returned as it is */
+/** the path with its links resolved; for a path that doesn't exist, its nearest existing parent is resolved */
 const real = (path: string): string => {
   try {
     return realpathSync(path);
   } catch {
-    return path;
+    const parent = dirname(path);
+    return parent === path ? path : join(real(parent), basename(path));
   }
 };
 
@@ -121,7 +122,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     const path = resolve(file);
     // a link inside the views directory must not lead out of it
     const rel = relative(real(root), real(path));
-    if (rel.startsWith('..') || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
     return load(path)(data, { ...globals, ...extra });
   };
 

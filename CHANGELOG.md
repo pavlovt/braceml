@@ -97,6 +97,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html: `@props` names and `children` of a component were read through `Object.prototype`, so a polluted prototype
+  reached them and a default was ignored; they are own properties only now. A missing view under a views directory
+  that is itself a link said "outside the views directory" instead of "View not found", and a view whose name starts
+  with two dots (`..x`) was refused as outside it.
 - core, markdown: in an `md` text, a `{` in one code span and a `}` in the next were read as one expression, so
   ``md'Write `{` to open and `}` to close'`` lost its code. Code spans, and with `@braceml/markdown` fenced code, are
   read before `{expr}`. The inline reader turned `_` and `*` inside an HTML attribute into `<em>`, as in

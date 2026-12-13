@@ -331,3 +331,31 @@ describe('html render reads own properties only', () => {
     expect(() => compileHtmlFunction("p '{constructor}'", { strict: true })({})).toThrow(/'constructor' is not in the data/);
   });
 });
+
+describe('html render ignores a polluted Object.prototype', () => {
+  const polluted = (run: () => void) => {
+    (Object.prototype as Record<string, unknown>).title = '<polluted>';
+    (Object.prototype as Record<string, unknown>).children = () => 'EVIL';
+    try {
+      run();
+    } finally {
+      delete (Object.prototype as Record<string, unknown>).title;
+      delete (Object.prototype as Record<string, unknown>).children;
+    }
+  };
+
+  it('does not read an inherited @props name or children', () => {
+    polluted(() => {
+      expect(render("@props title\np '{title}'")).toBe('<p></p>\n');
+      expect(render("@props title\np '{title}'", {})).toBe('<p></p>\n');
+      expect(compileHtmlFunction("@props title\np '{title}'", { strict: true })({})).toBe('<p></p>\n');
+      expect(render("@props title = 'dflt'\np '{title}'")).toBe('<p>dflt</p>\n');
+      expect(() => render("@props title\n@render children()")).toThrow(/children is not a function/);
+    });
+  });
+
+  it('reads inherited names of globalThis as missing in strict and as placeholders in preview', () => {
+    expect(() => compileHtmlFunction("p '{toString}'", { strict: true })({})).toThrow(/'toString' is not in the data/);
+    expect(compileHtmlFunction("p '{constructor}'", { preview: true })({})).toBe('<p>constructor</p>\n');
+  });
+});
