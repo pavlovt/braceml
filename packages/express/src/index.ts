@@ -51,8 +51,9 @@ export function braceml(options: BraceMLEngineOptions = {}) {
     return renderer;
   };
 
-  return (file: string, data: RenderData, callback: Callback): void => {
-    const { settings, _locals, cache, ...locals } = data;
+  // `object` is what Express's engine type passes, so the engine can be given to app.engine()
+  return (file: string, renderData: object, callback: Callback): void => {
+    const { settings, _locals, cache, ...locals } = renderData as RenderData;
     const views = settings?.views === undefined ? [] : [settings.views].flat();
     rendererFor(file, views, options.cache ?? cache === true)
       // Express merges app.locals, res.locals and the render data, so components see all of them

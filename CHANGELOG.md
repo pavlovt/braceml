@@ -328,6 +328,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - convert: the Svelte, Vue, Angular and React converters share one `quoteText`, `textLine`, `elementLines`, `oneLine`,
   `sortBetween` and `UnsupportedError` in `shared.ts`, in place of their own copies. No output changes.
+- tsconfig.json: `pnpm typecheck` also covers `packages/*/test` and `scripts`. express: the engine from `braceml()` takes `options: object`, so it type-checks as an argument of `app.engine()`.
 
 ### Infrastructure
 

@@ -9,6 +9,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "types": [
       "node"
     ],
@@ -100,6 +101,8 @@
     "packages/*/src",
     "editors/*/src",
     "tests",
+    "packages/*/test",
+    "scripts",
     "vitest.config.ts"
   ]
 }

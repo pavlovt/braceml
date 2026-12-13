@@ -44,7 +44,7 @@ function connect() {
       }),
     async diagnostics(uri: string): Promise<any[]> {
       for (;;) {
-        const found = notifications.findLast((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri);
+        const found = [...notifications].reverse().find((n) => n.method === 'textDocument/publishDiagnostics' && n.params.uri === uri);
         if (found) return found.params.diagnostics;
         await new Promise<void>((resolve) => waiters.push(resolve));
       }

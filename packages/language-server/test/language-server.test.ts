@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import type { TextEdit } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { contextAt, findRegions, getCompletions, getDefinition, getDiagnostics, getHover, getReferences } from '../src/index.js';
 
@@ -91,7 +92,7 @@ describe('diagnostics', () => {
 }
 bar
 `));
-    expect(ds.map((d) => [d.range.start.line, d.message.split('. ')[0]])).toEqual([
+    expect(ds.map((d) => [d.range.start.line, (d.message as string).split('. ')[0]])).toEqual([
       [1, "Unknown element 'foo'"],
       [4, "Unexpected '}'"],
       [5, "Unknown element 'bar'"],
@@ -372,7 +373,7 @@ describe('JSX templates', () => {
       const doc = jsx(text.replace('|', ''));
       const items = getCompletions(doc, doc.positionAt(text.indexOf('|')));
       expect(items.map((i) => i.label)).toContain('each');
-      expect(doc.offsetAt(items.find((i) => i.label === 'each')!.textEdit!.range.start)).toBe(text.indexOf('e|'));
+      expect(doc.offsetAt((items.find((i) => i.label === 'each')!.textEdit as TextEdit).range.start)).toBe(text.indexOf('e|'));
     });
   });
 });
