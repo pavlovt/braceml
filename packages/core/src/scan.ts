@@ -1,0 +1,217 @@
+// A small JavaScript scanner: it finds strings, template literals with their `${…}` holes,
+// comments and regex literals, so that brackets and quotes inside them are not miscounted.
+
+export type LiteralKind = 'string' | 'template' | 'comment' | 'regex';
+
+/**
+ * The result of a scan. `end` is where it stopped, `depth` the bracket depth there. `unclosed` is set
+ * when a string, template literal, comment or bracket isn't closed before the end: `offset` is its
+ * opening quote, backtick, `/*` or bracket, and `reason` the error message for it.
+ */
+export interface CodeScan {
+  end: number;
+  depth: number;
+  unclosed?: { offset: number; reason: string };
+}
+
+export interface WalkOptions {
+  /** Where to stop, `code.length` by default. A literal that runs past it is unclosed. */
+  to?: number;
+  /**
+   * Called for each literal or comment at this level (never inside a template's holes), from its first
+   * character to just after its last. `holes` are a template's `${…}`: [after the `${`, index of its `}`].
+   * Return true to stop the walk at `start`.
+   */
+  literal?(kind: LiteralKind, start: number, end: number, holes: [number, number][]): boolean | void;
+}
+
+const UNTERMINATED = 'Unterminated string in expression';
+const REGEX_AFTER = new Set([
+  'return',
+  'typeof',
+  'instanceof',
+  'in',
+  'of',
+  'new',
+  'delete',
+  'void',
+  'throw',
+  'case',
+  'do',
+  'else',
+  'yield',
+  'await',
+]);
+const WORD = /[\w$\u0080-\uffff]/;
+
+/** Whether a `/` may start a regex, judged by `prev`, the previous significant code character (-1: none). */
+function regexAllowed(code: string, from: number, prev: number, afterLiteral: boolean): boolean {
+  if (afterLiteral) return false;
+  if (prev === -1) return true;
+  const c = code[prev];
+  if (c === ')' || c === ']' || c === '}' || c === '.' || c === '<') return false;
+  if (c === '>') return code[prev - 1] === '=';
+  if ((c === '+' || c === '-') && code[prev - 1] === c) return false;
+  if (WORD.test(c)) {
+    let s = prev;
+    while (s > from && WORD.test(code[s - 1])) s--;
+    return REGEX_AFTER.has(code.slice(s, prev + 1));
+  }
+  return true;
+}
+
+/** The index after the regex literal whose `/` is at `i`, or -1 when a line break or `to` comes first. */
+function regexEnd(code: string, i: number, to: number): number {
+  let inClass = false;
+  for (let j = i + 1; j < to; j++) {
+    const c = code[j];
+    if (c === '\n' || c === '\r') return -1;
+    if (c === '\\') {
+      j++;
+      if (code[j] === '\n' || code[j] === '\r') return -1;
+    } else if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    else if (c === '/' && !inClass) return j + 1;
+  }
+  return -1;
+}
+
+/** The index after the string whose quote is at `i`, or -1 when a line break or `to` comes first. */
+function stringEnd(code: string, i: number, to: number): number {
+  const quote = code[i];
+  for (let j = i + 1; j < to; j++) {
+    const c = code[j];
+    if (c === '\\') j += code[j + 1] === '\r' && code[j + 2] === '\n' ? 2 : 1;
+    else if (c === quote) return j + 1;
+    else if (c === '\n' || c === '\r') return -1;
+  }
+  return -1;
+}
+
+/** Scans the template literal whose backtick is at `i`: `end` is after its closing backtick; fills `holes`. */
+function templateEnd(code: string, i: number, to: number, holes: [number, number][]): CodeScan {
+  for (let j = i + 1; j < to; j++) {
+    const c = code[j];
+    if (c === '\\') j++;
+    else if (c === '`') return { end: j + 1, depth: 0 };
+    else if (c === '$' && code[j + 1] === '{' && j + 1 < to) {
+      const hole = walkCode(code, j + 2, (k, depth) => code[k] === '}' && depth === 0, { to });
+      if (hole.unclosed) return hole;
+      if (hole.end >= to) break;
+      holes.push([j + 2, hole.end]);
+      j = hole.end;
+    }
+  }
+  return { end: to, depth: 0, unclosed: { offset: i, reason: UNTERMINATED } };
+}
+
+/**
+ * Walks JavaScript code from `from`, calling `visit(i, depth)` for each character outside strings,
+ * template literals, comments and regex literals, and outside a `\` escape and the character after it.
+ * An opener is visited with the depth outside it, its closer with the depth inside, a stray closer with 0.
+ * Returns where `visit` or `literal` returned true, or `to` with the final depth. `unclosed` is set,
+ * and `end` is its offset, when a string, template literal or comment doesn't end before `to`.
+ */
+export function walkCode(
+  code: string,
+  from: number,
+  visit: (i: number, depth: number) => boolean | void,
+  options: WalkOptions = {},
+): CodeScan {
+  const to = Math.min(options.to ?? code.length, code.length);
+  let depth = 0;
+  let prev = -1;
+  let afterLiteral = false;
+  let i = from;
+  while (i < to) {
+    const c = code[i];
+    const next = i + 1 < to ? code[i + 1] : '';
+    let kind: LiteralKind | null = null;
+    let end = -1;
+    const holes: [number, number][] = [];
+    if (c === "'" || c === '"') {
+      kind = 'string';
+      end = stringEnd(code, i, to);
+      if (end === -1) return { end: i, depth, unclosed: { offset: i, reason: UNTERMINATED } };
+    } else if (c === '`') {
+      kind = 'template';
+      const t = templateEnd(code, i, to, holes);
+      if (t.unclosed) return { end: i, depth, unclosed: t.unclosed };
+      end = t.end;
+    } else if (c === '/' && next === '/') {
+      kind = 'comment';
+      end = i + 2;
+      while (end < to && code[end] !== '\n') end++;
+    } else if (c === '/' && next === '*') {
+      kind = 'comment';
+      const close = code.indexOf('*/', i + 2);
+      if (close === -1 || close + 2 > to) return { end: i, depth, unclosed: { offset: i, reason: 'Unterminated comment' } };
+      end = close + 2;
+    } else if (c === '/' && regexAllowed(code, from, prev, afterLiteral)) {
+      end = regexEnd(code, i, to);
+      if (end !== -1) kind = 'regex';
+    }
+    if (kind) {
+      if (options.literal?.(kind, i, end, holes)) return { end: i, depth };
+      if (kind !== 'comment') {
+        prev = end - 1;
+        afterLiteral = true;
+      }
+      i = end;
+      continue;
+    }
+    if (c === '\\') {
+      i += 2;
+      continue;
+    }
+    if (visit(i, depth)) return { end: i, depth };
+    if (c === '(' || c === '[' || c === '{') depth++;
+    else if ((c === ')' || c === ']' || c === '}') && depth > 0) depth--;
+    if (!/\s/.test(c)) {
+      prev = i;
+      afterLiteral = false;
+    }
+    i++;
+  }
+  return { end: to, depth };
+}
+
+/**
+ * Skips the bracket at `open` and everything up to its matching closer, counting only brackets of its
+ * own kind. Returns `end` after the closer. `unclosed` is set when the bracket doesn't close before `to`
+ * (at `open`) or a literal inside it doesn't end (at that literal).
+ */
+export function skipBalanced(code: string, open: number, to = code.length): CodeScan {
+  const opener = code[open];
+  const closer = opener === '(' ? ')' : opener === '[' ? ']' : '}';
+  let n = 0;
+  const r = walkCode(
+    code,
+    open,
+    (i) => {
+      if (code[i] === opener) n++;
+      else if (code[i] === closer && --n === 0) return true;
+    },
+    { to },
+  );
+  if (r.unclosed) return r;
+  if (r.end >= Math.min(to, code.length)) {
+    return { end: r.end, depth: r.depth, unclosed: { offset: open, reason: `Unclosed '${opener}' in expression` } };
+  }
+  return { end: r.end + 1, depth: 0 };
+}
+
+/** The index after the `>` that closes the type arguments whose `<` is at `open`, or -1 if they don't close. */
+export function typeArgumentsEnd(code: string, open: number, to = code.length): number {
+  let n = 0;
+  const r = walkCode(
+    code,
+    open,
+    (i) => {
+      if (code[i] === '<') n++;
+      else if (code[i] === '>' && code[i - 1] !== '=' && --n === 0) return true;
+    },
+    { to },
+  );
+  return r.unclosed || r.end >= Math.min(to, code.length) ? -1 : r.end + 1;
+}

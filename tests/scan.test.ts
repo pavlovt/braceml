@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import { type LiteralKind, skipBalanced, typeArgumentsEnd, walkCode } from '../packages/core/src/scan.js';
+
+/** The literals and comments of `code`, as [kind, text]. */
+function literals(code: string): [LiteralKind, string][] {
+  const found: [LiteralKind, string][] = [];
+  walkCode(code, 0, () => {}, { literal: (kind, start, end) => void found.push([kind, code.slice(start, end)]) });
+  return found;
+}
+
+describe('walkCode literals', () => {
+  it('reads a regex literal holding a quote', () => {
+    expect(literals("/'/.test(s)")).toEqual([['regex', "/'/"]]);
+  });
+
+  it.each(['a / b / c', '(a) / 2 / (b)', '1 / 2 / 3', 'a++ / 2 / b', '{<b>i</b>} x={<i>y</i>}'])(
+    'reads %s as division, not a regex',
+    (code) => {
+      expect(literals(code)).toEqual([]);
+    },
+  );
+
+  it('reads a division after a string', () => {
+    expect(literals('"a".length / 2')).toEqual([['string', '"a"']]);
+  });
+
+  it.each([
+    ["xs.filter(x => /'/.test(x))", "/'/"],
+    ['typeof /x/', '/x/'],
+    ["/[/']/.test(s)", "/[/']/"],
+    ["/\\/'/.test(s)", "/\\/'/"],
+  ])('reads a regex in %s', (code, regex) => {
+    expect(literals(code)).toEqual([['regex', regex]]);
+  });
+
+  it('falls back to a plain / when a line break or the limit comes before the closing /', () => {
+    expect(literals('x = /a\nb/')).toEqual([]);
+    expect(literals('x = /a\\\nb/')).toEqual([]);
+    expect(walkCode('x = /a\n', 0, () => {}).unclosed).toBeUndefined();
+    expect(walkCode('x = /a/', 0, () => {}, { to: 6 }).unclosed).toBeUndefined();
+  });
+
+  it('reads comments, which hide quotes', () => {
+    expect(literals("a /* it's */ + b // don't\n+ c")).toEqual([
+      ['comment', "/* it's */"],
+      ['comment', "// don't"],
+    ]);
+  });
+
+  it('reads a template literal with its holes', () => {
+    const code = "`a${ `b${c}'` }d`";
+    const found: [LiteralKind, number, number, [number, number][]][] = [];
+    walkCode(code, 0, () => {}, { literal: (kind, start, end, holes) => void found.push([kind, start, end, holes]) });
+    expect(found).toEqual([['template', 0, code.length, [[4, code.indexOf('}d')]]]]);
+  });
+
+  it('stops where the literal callback returns true', () => {
+    expect(walkCode('a // c', 0, () => {}, { literal: () => true })).toEqual({ end: 2, depth: 0 });
+  });
+});
+
+describe('walkCode depth', () => {
+  it('visits a stray closer with depth 0 and ends with the open depth', () => {
+    const seen: [string, number][] = [];
+    const r = walkCode('a) + (b', 0, (i, depth) => void seen.push(['a) + (b'[i], depth]));
+    expect(seen).toContainEqual([')', 0]);
+    expect(r.depth).toBe(1);
+  });
+
+  it('gives an opener the depth outside it and its closer the depth inside', () => {
+    const seen: [string, number][] = [];
+    walkCode('(a)', 0, (i, depth) => void seen.push(['(a)'[i], depth]));
+    expect(seen).toEqual([
+      ['(', 0],
+      ['a', 1],
+      [')', 1],
+    ]);
+  });
+
+  it("doesn't visit the inside of a template", () => {
+    const code = '`${a,b}`,c';
+    const commas: number[] = [];
+    walkCode(code, 0, (i) => void (code[i] === ',' && commas.push(i)));
+    expect(commas).toEqual([8]);
+  });
+
+  it('skips a backslash and the character after it outside literals', () => {
+    const code = "a ? \\'x\\' : 1";
+    const seen: string[] = [];
+    const r = walkCode(code, 0, (i) => void seen.push(code[i]));
+    expect(r.unclosed).toBeUndefined();
+    expect(seen.join('')).toBe('a ? x : 1');
+  });
+});
+
+describe('skipBalanced', () => {
+  it.each([
+    ["{ a: '}' /* } */ }", 18],
+    ["{/}/.test(s)} 'x'", 13],
+    ["{`${`}'`}`} 'x'", 11],
+    ["{f(} 'x'", 4],
+    ["{'a\\\r\nb'}", 9],
+  ])('ends %j at %i', (code, end) => {
+    const r = skipBalanced(code, 0);
+    expect(r.unclosed).toBeUndefined();
+    expect(r.end).toBe(end);
+  });
+
+  it('reports an unterminated string at its quote', () => {
+    expect(skipBalanced("{'abc} 'x'\np 'y'", 0).unclosed).toEqual({
+      offset: 9,
+      reason: 'Unterminated string in expression',
+    });
+  });
+
+  it('reports an unclosed bracket at the opener', () => {
+    expect(skipBalanced("{ a: 1\np 'y'", 0).unclosed).toEqual({ offset: 0, reason: "Unclosed '{' in expression" });
+  });
+
+  it('stops at the limit', () => {
+    expect(skipBalanced('{ a } b', 0, 4).unclosed).toEqual({ offset: 0, reason: "Unclosed '{' in expression" });
+    expect(skipBalanced("{ 'a' }", 0, 4).unclosed).toEqual({ offset: 2, reason: 'Unterminated string in expression' });
+  });
+});
+
+describe('walkCode unclosed', () => {
+  it.each([
+    ['`a${b}', 'Unterminated string in expression'],
+    ["'a\nb'", 'Unterminated string in expression'],
+    ['/* x', 'Unterminated comment'],
+  ])('reports %j', (code, reason) => {
+    expect(walkCode(code, 0, () => {}).unclosed).toEqual({ offset: 0, reason });
+  });
+});
+
+describe('typeArgumentsEnd', () => {
+  it.each([
+    ['<T extends () => void>(a: T)', 22],
+    ["<'>' | '<'>", 11],
+    ['<Map<string, () => void>>#a', 25],
+    ['<User items', -1],
+  ])('ends %j at %i', (code, end) => {
+    expect(typeArgumentsEnd(code, 0)).toBe(end);
+  });
+});
