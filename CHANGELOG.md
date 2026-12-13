@@ -268,6 +268,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - `docs/language.md` says where a `<template lang="braceml">` block ends and which blocks are not compiled, in the
   `.svelte`, `.vue` and `.astro` bullets.
 
+### Infrastructure
+
+- convert: the Svelte, Vue, Angular and React converters share one `quoteText`, `textLine`, `elementLines`, `oneLine`,
+  `sortBetween` and `UnsupportedError` in `shared.ts`, in place of their own copies. No output changes.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added
