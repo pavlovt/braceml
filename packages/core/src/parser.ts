@@ -300,29 +300,15 @@ class Parser {
   /** `@preview`'s value: it ends at the end of a line, but not while a bracket is open */
   private readPreviewValue(tag: number): string {
     const start = this.pos;
-    let depth = 0;
-    let i = this.pos;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '"' || c === "'" || c === '`') {
-        i = this.skipJsString(i);
-        continue;
-      }
-      const afterComment = c === '/' ? this.skipJsComment(i) : i;
-      if (afterComment !== i) {
-        i = afterComment;
-        continue;
-      }
-      if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']' || c === '}') {
-        if (depth === 0) break;
-        depth--;
-      } else if (c === '\n' && depth === 0) break;
-      i++;
-    }
-    if (depth > 0) this.error("Unclosed bracket in '@preview'", tag);
-    this.pos = i;
-    return this.src.slice(start, i).trim();
+    const src = this.src;
+    const r = walkCode(src, start, (i, depth) => {
+      const c = src[i];
+      return (c === '\n' && depth === 0) || ((c === ')' || c === ']' || c === '}') && depth === 0);
+    });
+    if (r.unclosed) this.error(r.unclosed.reason, r.unclosed.offset);
+    if (r.depth > 0) this.error("Unclosed bracket in '@preview'", tag);
+    this.pos = r.end;
+    return src.slice(start, r.end).trim();
   }
 
   // ------------------------------------------------------------- structure

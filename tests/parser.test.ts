@@ -548,6 +548,10 @@ describe('@preview', () => {
     expect(parse("@preview { a: 1 }", { keepComments: true }).children).toMatchObject([{ kind: 'preview' }]);
   });
 
+  it('reads a regex literal in its value', () => {
+    expect(parse('@preview { re: /}/ }').preview).toEqual(['{ re: /}/ }']);
+  });
+
   it('is an object or an array, at the top level, with its brackets closed', () => {
     expect(() => parse('@preview title')).toThrow("'@preview' takes an object or an array");
     expect(() => parse('@preview\n{ a: 1 }')).toThrow("'@preview' requires an expression");

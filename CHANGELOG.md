@@ -108,6 +108,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   A special tag or `doctype` that ends with a `//` comment, as in `@const y = f(1) // it's fine`, threw on the apostrophe or
   sent the comment into the output (`{@html raw // note}`); the comment is a comment now, and a `/* */` comment stays in the
   expression. A stray `)` no longer keeps a `}` after it from closing the block.
+  `@preview { re: /}/ }` reads the regex literal as well.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.
