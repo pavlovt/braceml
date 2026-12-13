@@ -106,6 +106,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, svelte, react, astro, vue, angular: source maps map each line of a multi-line expression to its own line, such as the
+  second line of `title={aa +
+    bb}`; before, the later lines pointed at the element.
 - core: a regex literal in an expression, such as `title={/'/.test(s)}`, `{/}/.test(s)}` or `...a.b(/[)]/)`, was read as code: its
   quote or bracket started a string or was counted. One scanner now reads strings, template literals, comments and
   regex literals. An unterminated string in an attribute expression is reported at its quote, not at the end of the file.

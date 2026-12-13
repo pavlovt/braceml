@@ -4,7 +4,9 @@ import { fileURLToPath } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { compile, preprocess } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
-import { generatedPosition, joinWithMap, originalOffset, parse } from '@braceml/core';
+import { generatedPosition, joinWithMap, originalOffset, parse, printMarkup, printMarkupTracked } from '@braceml/core';
+import { vueDialect } from '@braceml/vue';
+import { angularDialect } from '@braceml/angular';
 import { compileJsx } from '@braceml/react/compiler';
 import { printAstro } from '../packages/astro/src/index.js';
 import { braceml, compileSvelteFile } from '@braceml/svelte';
@@ -377,4 +379,57 @@ it('maps an expression in a quoted class to its own column when the id before it
   const file = ['<template lang="braceml">', '  p#i class="b {e1} c" \'x\'', '  p#j.k class="b {e2} c" \'x\'', '</template>', ''].join('\n');
   const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte' })!;
   sameColumns(mapped(code, segments, file, names(2)));
+});
+
+describe('multi-line expressions', () => {
+  /** the source offset the output position of `at` maps back to */
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  const attr = 'p title={aa +\n    bb} \'x\'';
+  const plain = `${attr}\n`;
+  const indented = `div {\n  ${attr}\n}\n`;
+  const targets: [string, string, (source: string) => { code: string; segments: Parameters<typeof originalOffset>[0] }][] = [
+    ['svelte', `<template lang="braceml">\n${plain}</template>\n`, (f) => compileSvelteFile(f, { filename: 'App.svelte' })!],
+    ['react', indented, (s) => compileJsx(s, { track: true }) as never],
+    ['astro', plain, (s) => printAstro(parse(s), { source: s, track: true }) as never],
+    ['vue', `<template lang="braceml">\n${plain}</template>\n`, (f) => transformVue(f, 'App.vue')!],
+    ['angular', plain, (s) => compileAngularWithMap(s, { filename: 'app.component.braceml' })],
+  ];
+
+  it.each(targets)('maps the second line to its own line in %s', (_name, file, compile) => {
+    const { code, segments } = compile(file);
+    expect(back(code, segments, code.indexOf('bb'))).toBe(file.indexOf('bb'));
+    const at = generatedPosition(segments, file.indexOf('bb'));
+    expect(at).not.toBe(null);
+    expect(code.split('\n')[at!.line].startsWith('bb', at!.column)).toBe(true);
+  });
+
+  it('maps the second line of an if test in svelte', () => {
+    const file = '<template lang="braceml">\n  if cc &&\n    dd {\n    p \'y\'\n  }\n</template>\n';
+    const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte' })!;
+    expect(back(code, segments, code.indexOf('dd'))).toBe(file.indexOf('dd'));
+  });
+
+  it('prints the same svelte, vue and angular code with and without marks, for every fixture', () => {
+    const fixtures = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
+    let compared = 0;
+    for (const name of readdirSync(fixtures)) {
+      const input = join(fixtures, name, 'input.braceml');
+      if (!existsSync(input)) continue;
+      const source = readFileSync(input, 'utf8').replace(/\r\n/g, '\n');
+      for (const target of ['svelte', 'vue', 'angular']) {
+        try {
+          const ast = parse(source);
+          const dialect = target === 'svelte' ? 'svelte' : target === 'vue' ? vueDialect(ast) : angularDialect(ast);
+          const expected = printMarkup(ast, { target: dialect, source });
+          expect(printMarkupTracked(ast, { target: dialect, source }).code, `${name} (${target})`).toBe(expected);
+          compared++;
+        } catch (e) {
+          if ((e as Error).name !== 'BraceMLError') throw e; // a fixture for what the target rejects
+        }
+      }
+    }
+    expect(compared).toBeGreaterThan(50);
+  });
 });

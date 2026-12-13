@@ -374,7 +374,9 @@ export function markCopy(source: string, text: string, from: number, to = source
   if (!text) return text;
   const at = findInSource(source, text, from, to);
   if (at === -1) return text;
-  return markColumn(at) + text + markColumn(at + text.length);
+  // on each further line of the copy, a mark at its end and one after its indentation, so every line maps to its own
+  const body = text.replace(/\n([ \t]*)/g, (_m, indent: string, i: number) => `${markColumn(at + i)}\n${indent}${markColumn(at + i + 1 + indent.length)}`);
+  return markColumn(at) + body + markColumn(at + text.length);
 }
 
 /** each call copies the next expression of a node, searching on from the one before */
