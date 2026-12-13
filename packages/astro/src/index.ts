@@ -179,7 +179,9 @@ class AstroPrinter extends JsxPrinter {
     const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
     if (!call || this.snippets.has(call[1])) return this.within(node.expression, node.expressionLoc);
     const [, name, , list] = call;
-    const args = splitList(list).map(this.cursor(node.expressionLoc));
+    // the arguments follow the name, so a name that is also an argument is not taken for it
+    const { expressionLoc } = node;
+    const args = splitList(list).map(this.cursor(expressionLoc && { start: expressionLoc.start + node.expression.indexOf('(') + 1, end: expressionLoc.end }));
     const slot = name === 'children' ? 'default' : name;
     if (args.length) return `<Fragment set:html={Astro.slots.render(${singleQuote(slot)}, [${args.join(', ')}])} />`;
     return slot === 'default' ? '<slot />' : `<slot name=${quoteAttr(slot)} />`;

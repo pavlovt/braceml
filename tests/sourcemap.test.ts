@@ -570,3 +570,12 @@ describe('expressions in md text with the markdown package', () => {
     }
   });
 });
+
+describe('an astro slot argument named like the slot', () => {
+  it('maps the argument, not the name, in @render row(row)', () => {
+    const file = 'div {\n  @render row(row)\n}\n';
+    const { code, segments } = printAstro(parse(file), { source: file, track: true }) as never as { code: string; segments: Parameters<typeof originalOffset>[0] };
+    const at = code.lastIndexOf('row');
+    expect(originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1)).toBe(file.lastIndexOf('row'));
+  });
+});

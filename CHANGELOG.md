@@ -111,6 +111,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- astro: in `@render row(row)`, a source map puts the argument at its own column, not at the slot's name.
 - core, svelte, react, vue: a `switch` case with several values, such as `case x.a, a`, maps each value to its own column
   in source maps; the second value was mapped to the first one that has the same text.
 - core, markdown: an expression in `md` text, such as `p md'Hi **{name}**'`, keeps its own column in source maps, in every
