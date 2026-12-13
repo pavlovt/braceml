@@ -17,7 +17,6 @@ export interface ConvertOptions {
 const INLINE = new Set(
   'a abbr b bdi bdo br cite code data dfn em i kbd mark q s samp small span strong sub sup time u var wbr'.split(' '),
 );
-const PRESERVE = new Set(['pre', 'textarea', 'script', 'style']);
 const SELECTOR_SAFE = /^[^\s.#{}'"()=>]+$/;
 const VALUE_SAFE = /^[^\s{}'"()>]+$/;
 
@@ -56,7 +55,17 @@ function onlyInline(node: ChildNode): boolean {
   return isElement(node) && INLINE.has(node.tagName) && childrenOf(node).every(onlyInline);
 }
 
+/** a text that keeps its whitespace: one line, or a triple-quoted text that the formatter indents */
+function rawText(value: string): string[] {
+  const raw = escapeText(value);
+  if (raw.includes('\n') && !raw.includes("'''")) return ["'''", ...raw.replace(/\\/g, '\\\\').split('\n'), "'''"];
+  return [quote(raw)];
+}
+
 class Converter {
+  /** inside `pre` or `textarea`, where whitespace is content in every nested element */
+  private preserve = false;
+
   constructor(private readonly options: ConvertOptions) {}
 
   nodes(children: ChildNode[]): string[] {
@@ -103,17 +112,27 @@ class Converter {
   private element(el: Element): string[] {
     const head = this.head(el);
     const all = childrenOf(el);
-    const children = all.filter((n) => !isBlank(n));
+    const keep = this.preserve || /^(pre|textarea)$/.test(el.tagName);
+    const children = keep ? all : all.filter((n) => !isBlank(n));
 
     if (children.length === 0) return [VOID_ELEMENTS.has(el.tagName) || !all.length ? head : `${head} {}`];
 
-    if (PRESERVE.has(el.tagName)) {
-      const raw = (el.tagName === 'script' || el.tagName === 'style' ? (s: string) => s : escapeText)(serializeRaw(all));
-      // the formatter indents the lines of a triple-quoted string, which keeps its text
-      if (/^(pre|textarea)$/.test(el.tagName) && raw.includes('\n') && !raw.includes("'''")) {
-        return [`${head} '''`, ...raw.replace(/\\/g, '\\\\').split('\n'), "'''"];
+    if (el.tagName === 'script' || el.tagName === 'style') return [`${head} ${quote(serializeRaw(all))}`];
+
+    if (keep) {
+      if (all.every(isText)) {
+        const [first, ...rest] = rawText(serializeRaw(all));
+        return [`${head} ${first}`, ...rest];
       }
-      return [`${head} ${quote(raw)}`];
+      const outer = this.preserve;
+      this.preserve = true;
+      try {
+        const lines = all.flatMap((n) => (isText(n) ? rawText(n.value) : this.node(n)));
+        if (all.length === 1 && isElement(all[0])) return [`${head} > ${lines[0]}`, ...lines.slice(1)];
+        return [`${head} {`, ...lines, '}'];
+      } finally {
+        this.preserve = outer;
+      }
     }
 
     // text mixed with inline tags stays one string, which keeps its spacing

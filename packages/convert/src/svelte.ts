@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { quoteText, UnsupportedError } from './shared.js';
+import { losesWhitespace, quoteText, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -90,6 +90,9 @@ class Converter {
     return out.trim();
   }
 
+  /** inside `pre` or `textarea`, where whitespace is content in every nested element */
+  private preserve = false;
+
   private fail(message: string, node: { start: number }): never {
     throw new UnsupportedError(message, node.start);
   }
@@ -110,7 +113,7 @@ class Converter {
     };
     for (const node of list) {
       if (node.type === 'Text' || node.type === 'ExpressionTag') {
-        if (preserve && node.type === 'Text' && node.data.trim()) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', node);
+        if ((preserve || this.preserve) && node.type === 'Text' && losesWhitespace(node.data)) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', node);
         run ??= { raw: '', parts: [] };
         if (node.type === 'Text') {
           run.raw += node.data;
@@ -280,7 +283,14 @@ class Converter {
     const grouped = attributes.some((a) => a.includes('\n'));
     const head = grouped ? [`${el.name}(`, ...attributes.map((a) => `  ${a}`), ')'] : [[el.name, ...attributes].join(' ')];
     const children: N[] = el.fragment.nodes;
-    const groups = this.groups(children, true, true, PRESERVE.has(el.name));
+    const outer = this.preserve;
+    this.preserve = outer || PRESERVE.has(el.name);
+    let groups: string[][];
+    try {
+      groups = this.groups(children, true, true, this.preserve);
+    } finally {
+      this.preserve = outer;
+    }
     const lines = groups.flat();
     const last = head.length - 1;
     if (lines.length === 0) {
@@ -317,16 +327,18 @@ export function normalizeSvelteMarkup(source: string): unknown {
   return clean(ast.fragment);
 }
 
-function clean(value: N): unknown {
-  if (Array.isArray(value)) return value.map(clean);
+/** `keep` is true inside `pre` and `textarea`, where whitespace is content */
+function clean(value: N, keep = false): unknown {
+  if (Array.isArray(value)) return value.map((v) => clean(v, keep));
   if (value === null || typeof value !== 'object') return value;
-  if (value.type === 'Fragment') return fragment(value.nodes);
+  if (value.type === 'Fragment') return fragment(value.nodes, keep);
+  if (value.type === 'RegularElement' && /^(pre|textarea)$/.test(value.name)) keep = true;
   // the svelte target prints `class={x}` as `class={[x]}`, which means the same
   if (value.type === 'Attribute' && value.name === 'class' && value.value?.type === 'ExpressionTag') {
     value = { ...value, value: { ...value.value, expression: unwrapClass(value.value.expression) } };
   }
   const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v);
+  for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v, keep);
   // comments keep no layout, and an empty pending, then or catch part is the same as a missing one
   if (value.type === 'Comment') out.data = String(value.data).replace(/\s+/g, ' ').trim();
   if (value.type === 'AwaitBlock') {
@@ -365,18 +377,19 @@ function sortAttributes(list: N[]): N[] {
 }
 
 /** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
-function fragment(nodes: N[]): unknown[] {
+function fragment(nodes: N[], keep: boolean): unknown[] {
   const out: N[] = [];
   for (const n of nodes) {
     if (n.type !== 'Text') {
-      out.push(clean(n));
+      out.push(clean(n, keep));
       continue;
     }
-    const data = n.data.replace(/\s+/g, ' ');
+    const data = keep ? n.data : n.data.replace(/\s+/g, ' ');
     const previous = out[out.length - 1];
     if (previous?.type === 'Text') previous.data += data;
     else out.push({ type: 'Text', data });
   }
+  if (keep) return out;
   if (out[0]?.type === 'Text') out[0].data = out[0].data.trimStart();
   const end = out.length - 1;
   if (out[end]?.type === 'Text') out[end].data = out[end].data.trimEnd();

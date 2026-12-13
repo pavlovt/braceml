@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parseTemplate } from '@angular/compiler';
-import { elementLines, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -36,6 +36,8 @@ const kind = (n: N): string => n.constructor.name;
 
 class Converter {
   private readonly bodyless = new WeakSet<string[]>();
+  /** inside `pre` or `textarea`, where whitespace is content in every nested element */
+  private preserve = false;
 
   constructor(private readonly src: string) {}
 
@@ -120,6 +122,7 @@ class Converter {
 
   private plain(run: Run, text: string, offset: number): void {
     if (/[{}]/.test(text)) this.fail('A brace in text is not supported: BraceML reads it as an expression', offset);
+    if (this.preserve && losesWhitespace(text)) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', offset);
     run.raw += text;
     run.parts.push(text.replace(/\\/g, '\\\\'));
   }
@@ -244,7 +247,14 @@ class Converter {
 
     const end = el.endSourceSpan;
     const hasBody = end && end.start.offset > start.start.offset && end.start.offset >= start.end.offset;
-    const groups = hasBody ? this.groups(el.children, start.end.offset, end.start.offset) : [];
+    const outer = this.preserve;
+    this.preserve = outer || /^(pre|textarea)$/.test(tag);
+    let groups: string[][] = [];
+    try {
+      if (hasBody) groups = this.groups(el.children, start.end.offset, end.start.offset);
+    } finally {
+      this.preserve = outer;
+    }
     const mixed = hasBody && el.children.some((c: N) => TEXTS.has(kind(c)));
     return elementLines(attributes, tag, groups, mixed, this.bodyless);
   }
@@ -318,20 +328,22 @@ const DROP = /span|Span|^i18n$|^source$|^isSelfClosing$|^location$|^absoluteOffs
 export function normalizeAngularMarkup(source: string): unknown {
   const parsed = parseTemplate(source, 'template.html', { collectCommentNodes: true });
   const seen = new WeakSet<object>();
-  const clean = (value: unknown, key = ''): unknown => {
+  // `keep` is true inside `pre` and `textarea`, where whitespace is content
+  const clean = (value: unknown, key = '', keep = false): unknown => {
     if (value === null || typeof value !== 'object') return value;
     if (seen.has(value)) return '[cycle]';
     seen.add(value);
     if (Array.isArray(value)) {
-      const items = value.map((v) => clean(v));
+      const items = value.map((v) => clean(v, '', keep));
       // the target prints `class` before `id`
       if (ORDERLESS.has(key)) items.sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)));
-      return tidy(items);
+      return keep ? items : tidy(items);
     }
+    if (value.constructor.name === 'Element' && /^(pre|textarea)$/.test((value as N).name)) keep = true;
     const out: Record<string, unknown> = { $: value.constructor.name };
     for (const [key, v] of Object.entries(value)) {
       if (DROP.test(key) || typeof v === 'function') continue;
-      out[key] = clean(v, key);
+      out[key] = clean(v, key, keep);
     }
     seen.delete(value);
     return out;

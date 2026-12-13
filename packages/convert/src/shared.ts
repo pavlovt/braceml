@@ -16,6 +16,12 @@ export function quoteText(body: string): string {
   return `'${body.replace(/'/g, "\\'")}'`;
 }
 
+/**
+ * True for a text in `pre` or `textarea` whose whitespace a quoted text can't keep: BraceML text collapses
+ * a run of whitespace to one space, and a line break is a space.
+ */
+export const losesWhitespace = (text: string): boolean => /[^\S ]|  /.test(text);
+
 const MAX_ONE_LINE = 80;
 
 /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */

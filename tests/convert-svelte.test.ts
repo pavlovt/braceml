@@ -150,3 +150,17 @@ describe('the fixtures as a corpus', () => {
     expect(converted).toBeGreaterThan(20);
   });
 });
+
+describe('svelte whitespace in pre and textarea', () => {
+  it('refuses text with whitespace in an element nested in pre', () => {
+    expect(() => svelteToBraceml('<pre><code>a\n  b</code></pre>')).toThrow('whitespace');
+    expect(roundTrip('<pre><code>x y</code></pre>').same).toBe(true);
+  });
+
+  it('compares whitespace inside pre and textarea exactly, and elsewhere loosely', () => {
+    expect(sameSvelteMarkup('<pre><code>a\n  b</code></pre>', '<pre><code>a b</code></pre>')).toBe(false);
+    expect(sameSvelteMarkup('<pre>a\n b</pre>', '<pre>a b</pre>')).toBe(false);
+    expect(sameSvelteMarkup('<textarea>a  b</textarea>', '<textarea>a b</textarea>')).toBe(false);
+    expect(sameSvelteMarkup('<div> a\n b </div>', '<div>a b</div>')).toBe(true);
+  });
+});

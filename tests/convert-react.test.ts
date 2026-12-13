@@ -557,3 +557,21 @@ describe('a directive above the line of a tree', () => {
   });
 });
 
+
+describe('reactToBraceml string attributes', () => {
+  it.each([
+    String.raw`<p title="a\'b">x</p>`,
+    String.raw`<p title="a\nb">x</p>`,
+    String.raw`<p title='a\ "c"'>x</p>`,
+    String.raw`<p title="a\\b">x</p>`,
+    String.raw`<p title="a\n{b}">x</p>`,
+    String.raw`<p title="it's \ here">x</p>`,
+    String.raw`<p title='say "hi" \'>x</p>`,
+    '<p title="a\nb">x</p>',
+    '<p title="a &quot;b&quot; &amp; c">x</p>',
+  ])('keeps the value of %s', (jsx) => {
+    const { same, left } = roundTrip(component(jsx));
+    expect(left).toEqual([]);
+    expect(same).toBe(true);
+  });
+});

@@ -130,3 +130,31 @@ describe('the fixtures as a corpus', () => {
     expect(converted).toBeGreaterThan(20);
   });
 });
+
+describe('vue whitespace in pre and textarea', () => {
+  it('refuses text with whitespace in an element nested in pre', () => {
+    expect(() => vueToBraceml(template('<pre><code>a\n  b</code></pre>'))).toThrow('whitespace');
+    expect(roundTrip(template('<pre><code>x y</code></pre>')).same).toBe(true);
+  });
+
+  it('compares whitespace inside pre and textarea exactly, and elsewhere loosely', () => {
+    expect(sameVueMarkup(template('<pre><code>a\n  b</code></pre>'), template('<pre><code>a b</code></pre>'))).toBe(false);
+    expect(sameVueMarkup(template('<pre>a\n b</pre>'), template('<pre>a b</pre>'))).toBe(false);
+    expect(sameVueMarkup(template('<div> a\n b </div>'), template('<div>a b</div>'))).toBe(true);
+  });
+});
+
+describe('vue :key and <slot> with directives', () => {
+  it('reports an empty :key as unsupported, not as a crash', () => {
+    expect(() => vueToBraceml(template('<ul><li v-for="x in xs" :key="">{{ x }}</li></ul>'))).toThrow(UnsupportedError);
+    expect(() => vueToBraceml(template('<ul><li v-for="x in xs" :key>{{ x }}</li></ul>'))).toThrow(UnsupportedError);
+  });
+
+  it('writes <slot v-if> and <slot v-for> as @render', () => {
+    const { braceml, same } = roundTrip(template('<slot v-if="a" name="x" />'));
+    expect(braceml).toContain('@render x()');
+    expect(braceml).not.toMatch(/^\s*slot\b/m);
+    expect(same).toBe(true);
+    expect(roundTrip(template('<slot v-for="n in ns" />')).braceml).toContain('@render children()');
+  });
+});

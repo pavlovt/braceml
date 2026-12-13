@@ -335,6 +335,15 @@ describe('htmlToBraceml', () => {
     expect(compileHtml(output)).toContain('if (a < b) {}');
   });
 
+  it('keeps the elements and the whitespace inside pre and textarea', () => {
+    const exact = (html: string) => expect(compileHtml(htmlToBraceml(html))).toBe(html + '\n');
+    expect(htmlToBraceml('<pre><code>x</code></pre>')).toBe("pre > code 'x'\n");
+    exact('<pre><code>x</code></pre>');
+    exact('<pre><code>a\n  b\n</code></pre>');
+    exact('<pre>a <b>x  y</b>\n  c <i> </i></pre>');
+    exact('<textarea>  a\n b </textarea>');
+  });
+
   it.each([
     '<nav class="menu"><ul><li><a href="/">Home</a></li><li><a href="/x?a=1">X</a></li></ul></nav>',
     '<form action="/join" method="post"><label for="e">Email</label><input id="e" type="email" required><button class="p" type="submit">Join</button></form>',

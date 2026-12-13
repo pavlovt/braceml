@@ -121,3 +121,17 @@ describe('the fixtures as a corpus', () => {
     expect(converted).toBeGreaterThan(20);
   });
 });
+
+describe('angular whitespace in pre and textarea', () => {
+  it('refuses text with whitespace in pre and in an element nested in it', () => {
+    expect(() => angularToBraceml('<pre><code>a\n  b</code></pre>')).toThrow('whitespace');
+    expect(() => angularToBraceml('<pre>a\n  b</pre>')).toThrow('whitespace');
+    expect(roundTrip('<pre><code>x y</code></pre>').same).toBe(true);
+  });
+
+  it('compares whitespace inside pre and textarea exactly, and elsewhere loosely', () => {
+    expect(sameAngularMarkup('<pre><code>a\n  b</code></pre>', '<pre><code>a b</code></pre>')).toBe(false);
+    expect(sameAngularMarkup('<textarea>a  b</textarea>', '<textarea>a b</textarea>')).toBe(false);
+    expect(sameAngularMarkup('<div> a\n b </div>', '<div>a b</div>')).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'vue/compiler-sfc';
-import { elementLines, quoteText, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, quoteText, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -66,6 +66,9 @@ class Converter {
     return expression.replace(/\s+/g, ' ').trim();
   }
 
+  /** inside `pre` or `textarea`, where whitespace is content in every nested element */
+  private preserve = false;
+
   nodes(list: N[], atStart: boolean, atEnd: boolean, preserve = false, inComponent = false): string[] {
     return this.groups(list, atStart, atEnd, preserve, inComponent).flat();
   }
@@ -86,7 +89,7 @@ class Converter {
         run ??= { raw: '', parts: [] };
         if (node.type === TEXT) {
           const raw = node.loc.source;
-          if (preserve && node.content.trim()) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', node);
+          if ((preserve || this.preserve) && losesWhitespace(node.content)) this.fail('Text inside <pre> or <textarea> keeps its whitespace and is not converted', node);
           if (/[{}]/.test(raw)) this.fail('A brace in text is not supported: BraceML reads it as an expression', node);
           run.raw += node.content;
           run.parts.push(raw.replace(/\\/g, '\\\\'));
@@ -152,6 +155,7 @@ class Converter {
 
   /** the content of a `<template v-if>`, or the element that carries the directive */
   private branchBody(el: N, skip: Set<N>): string[] {
+    if (el.tagType === SLOT) return this.slotOutlet(el, skip);
     if (!isTemplate(el)) return this.element(el, skip);
     if (el.props.some((p: N) => !skip.has(p))) this.fail('A <template> with a directive and other attributes is not supported', el);
     return this.nodes(el.children, true, true);
@@ -165,6 +169,7 @@ class Converter {
     const skip = new Set<N>([d]);
     const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key' && p.arg.isStatic && !p.modifiers.length);
     if (key) skip.add(key);
+    if (key && !key.exp?.content.trim()) this.fail("':key' needs an expression", el);
     let head = `each ${this.oneLine(parsed.source.content, el)} as ${this.oneLine(parsed.value.content, el)}`;
     if (parsed.key) head += `, ${this.oneLine(parsed.key.content, el)}`;
     if (key) head += ` (${this.oneLine(key.exp.content, el)})`;
@@ -187,11 +192,12 @@ class Converter {
   }
 
   /** `<slot />` and `<slot name="x" v-bind="{ a, b }" />` */
-  private slotOutlet(el: N): string[] {
+  private slotOutlet(el: N, skip = new Set<N>()): string[] {
     if (el.children.length) this.fail('A <slot> with fallback content is not supported', el);
     let name = 'children';
     let args = '';
     for (const p of el.props) {
+      if (skip.has(p)) continue;
       if (p.type === ATTRIBUTE && p.name === 'name' && p.value) name = p.value.content;
       else if (p.type === DIRECTIVE && p.name === 'bind' && !p.arg && p.exp && /^\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*\}$/.test(p.exp.content.trim())) {
         args = p.exp.content.trim().slice(1, -1).trim().replace(/\s*,\s*/g, ', ');
@@ -242,7 +248,14 @@ class Converter {
     const name = el.tag + selector;
 
     const children: N[] = el.children;
-    const groups = this.groups(children, true, true, PRESERVE.has(el.tag), el.tagType === COMPONENT);
+    const outer = this.preserve;
+    this.preserve = outer || PRESERVE.has(el.tag);
+    let groups: string[][];
+    try {
+      groups = this.groups(children, true, true, this.preserve, el.tagType === COMPONENT);
+    } finally {
+      this.preserve = outer;
+    }
     return elementLines(attributes, name, groups, children.some((n) => n.type === TEXT || n.type === INTERPOLATION), this.bodyless);
   }
 }
@@ -254,7 +267,7 @@ export function sameVueMarkup(a: string, b: string): boolean {
 
 export function normalizeVueMarkup(source: string): unknown {
   const template = parse(source).descriptor.template;
-  return fragment(template?.ast?.children ?? []);
+  return fragment(template?.ast?.children ?? [], false);
 }
 
 const space = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -294,7 +307,8 @@ function sortedProps(props: N[]): unknown[] {
   return out;
 }
 
-function normalizeElement(el: N): unknown {
+/** `keep` is true inside `pre` and `textarea`, where whitespace is content */
+function normalizeElement(el: N, keep: boolean): unknown {
   const conditional = ['if', 'else-if', 'else'].map((n) => dir(el, n)).find(Boolean);
   const each = dir(el, 'for');
   const rest = (skip: N[]) => el.props.filter((p: N) => !skip.includes(p));
@@ -302,42 +316,43 @@ function normalizeElement(el: N): unknown {
   // `<template v-if>` is its content, and any other element with the directive is that element without it
   const wrap = (kind: string, d: N, inner: (skip: N[]) => unknown[]) => ({ [kind]: prop(d), body: inner([d]) });
   const withoutDirectives = (skip: N[]): unknown[] =>
-    isTemplate(el) && el.props.every((p: N) => skip.includes(p)) ? fragment(el.children) : [normalizeElement({ ...el, props: rest(skip) })];
+    isTemplate(el) && el.props.every((p: N) => skip.includes(p)) ? fragment(el.children, keep) : [normalizeElement({ ...el, props: rest(skip) }, keep)];
 
   if (conditional) {
-    if (each) return wrap('if', conditional, (skip) => [normalizeElementWith(el, skip, each)]);
+    if (each) return wrap('if', conditional, (skip) => [normalizeElementWith(el, skip, each, keep)]);
     return wrap('if', conditional, withoutDirectives);
   }
-  if (each) return normalizeElementWith(el, [], each);
-  if (el.tagType === SLOT) return { slot: sortedProps(el.props), children: fragment(el.children) };
-  return { tag: el.tag, props: sortedProps(el.props), children: fragment(el.children) };
+  if (each) return normalizeElementWith(el, [], each, keep);
+  if (el.tagType === SLOT) return { slot: sortedProps(el.props), children: fragment(el.children, keep) };
+  return { tag: el.tag, props: sortedProps(el.props), children: fragment(el.children, keep || PRESERVE.has(el.tag)) };
 }
 
 /** an element with `v-for`, and its `:key` as part of the loop */
-function normalizeElementWith(el: N, skip: N[], each: N): unknown {
+function normalizeElementWith(el: N, skip: N[], each: N, keep: boolean): unknown {
   const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key');
   const drop = [...skip, each, ...(key ? [key] : [])];
   const body =
     isTemplate(el) && el.props.every((p: N) => drop.includes(p))
-      ? fragment(el.children)
-      : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) })];
+      ? fragment(el.children, keep)
+      : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) }, keep)];
   return { for: prop(each), key: key?.exp ? space(key.exp.content) : null, body };
 }
 
 /** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
-function fragment(nodes: N[]): unknown[] {
+function fragment(nodes: N[], keep: boolean): unknown[] {
   const out: N[] = [];
   for (const n of nodes) {
     if (n.type === TEXT || n.type === INTERPOLATION) {
-      const part = n.type === TEXT ? { text: n.content.replace(/\s+/g, ' ') } : { text: `{{${space(n.content.content)}}}` };
+      const part = n.type === TEXT ? { text: keep ? n.content : n.content.replace(/\s+/g, ' ') } : { text: `{{${space(n.content.content)}}}` };
       const previous = out[out.length - 1];
       if (previous?.text !== undefined && previous.trimmable) previous.text += part.text;
       else out.push({ ...part, trimmable: true });
       continue;
     }
     if (n.type === COMMENT) out.push({ comment: space(n.content) });
-    else if (n.type === ELEMENT) out.push(normalizeElement(n));
+    else if (n.type === ELEMENT) out.push(normalizeElement(n, keep));
   }
+  if (keep) return out.map((n) => (n.trimmable ? { text: n.text } : n));
   const edge = (i: number, trim: 'trimStart' | 'trimEnd') => {
     if (out[i]?.trimmable) out[i].text = out[i].text[trim]();
   };

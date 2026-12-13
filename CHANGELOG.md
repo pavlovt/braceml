@@ -97,6 +97,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `<pre><code>x</code></pre>` became `pre ''`, because `htmlToBraceml` kept only the text directly inside
+  `pre` and `textarea`. It keeps the elements and the whitespace of the text in them. `braceml migrate` for Svelte, Vue
+  and Angular collapsed whitespace inside `pre` and `textarea` when it compared the result with the source, so a
+  change there went unnoticed; the comparison is exact there now, and the Svelte, Vue and Angular converters refuse
+  a text in `pre` whose whitespace BraceML can't keep, also in a nested element. Vue: an empty `:key` is reported
+  instead of crashing, and `<slot v-if>` and `<slot v-for>` become `@render`, not a `slot` element.
 - html, express: a template read inherited properties. `'{constructor}'` printed `function Object()` and `{...o}`
   printed the keys `o` inherits; only own properties are read now, also in `strict` and `preview`. `createRenderer`
   followed a link inside the views directory to a file outside it; the path is now resolved before it is checked. The
