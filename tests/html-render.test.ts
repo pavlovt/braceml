@@ -302,6 +302,14 @@ describe('html render compile checks', () => {
     expect(render("p class={a // c\n}", { a: 'k' })).toBe('<p class="k"></p>\n');
   });
 
+  it('finds the end of an interpolated expression that holds a regex literal', () => {
+    expect(compileHtmlFunction("p '{/}/.test(s) ? 1 : 2}'", { strict: true })({ s: 'a}' })).toBe('<p>1</p>\n');
+  });
+
+  it('finds the end of an interpolated expression that holds a comment', () => {
+    expect(compileHtmlFunction("p '{a /* } */}'")({ a: 1 })).toBe('<p>1</p>\n');
+  });
+
   it('reports an each name used twice as a BraceML error', () => {
     expect(() => compileHtmlFunction("each xs as i, i { p '{i}' }")).toThrow(/Invalid JavaScript.*already been declared/);
     expect(() => compileHtmlFunction("each xs as { a }, a { p '{a}' }")).toThrow(/Invalid JavaScript.*already been declared/);

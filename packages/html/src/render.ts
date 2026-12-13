@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, mixedContent, parse, parseProps, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk } from '@braceml/core';
+import { BraceMLError, doctype, mixedContent, parse, parseProps, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -116,26 +116,7 @@ function joinParts(parts: Part[]): string {
 
 /** Splits `Hello {name}!` into literal text and expressions. */
 export function splitInterpolation(value: string): ({ text: string } | { expression: string })[] {
-  const out: ({ text: string } | { expression: string })[] = [];
-  let text = '';
-  let i = 0;
-  while (i < value.length) {
-    if (value[i] !== '{') {
-      text += value[i++];
-      continue;
-    }
-    const end = matchingBrace(value, i);
-    if (end === -1) {
-      text += value.slice(i);
-      break;
-    }
-    if (text) out.push({ text });
-    text = '';
-    out.push({ expression: value.slice(i + 1, end).trim() });
-    i = end + 1;
-  }
-  if (text) out.push({ text });
-  return out;
+  return splitParts(value).map((p) => (p.kind === 'text' ? { text: p.value } : { expression: p.value.trim() }));
 }
 
 /** Index of the `}` that closes the `{` at `open`, skipping JS strings; -1 if none. */

@@ -126,6 +126,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - react: a quoted attribute value with a template literal in its expression, `href="/u/{ok ? '}' : `x`}"`, printed invalid JSX
   (the backticks were escaped inside the `${…}`), and `href="a {b"` printed `` `a ${b` ``. The value is split with the
   same scanner as the parser, so the expressions are kept as written and an unclosed brace stays text.
+- html: `{expr}` in a text or a quoted value is split with the parser's scanner, so `p '{/}/.test(s) ? 1 : 2}'` and
+  `p '{a /* } */}'` are no longer cut at the inner `}` ("Invalid JavaScript in '/'").
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.
