@@ -344,9 +344,19 @@ function build(dir: string, markdown?: MarkdownConverter): number {
   if (!values.watch) return failed ? 1 : 0;
 
   console.log(`Watching ${dir} for changes to .component.braceml files`);
+  // one save raises several events: collect the files and build each once
+  const changed = new Set<string>();
+  let timer: NodeJS.Timeout | undefined;
   watch(dir, { recursive: true }, (_event, name) => {
     const file = name && join(dir, name.toString());
-    if (file && COMPONENT_TEMPLATE.test(file) && existsSync(file) && !/(^|[\\/])node_modules[\\/]/.test(file)) buildFile(file, markdown);
+    if (!file || !COMPONENT_TEMPLATE.test(file) || /(^|[\\/])node_modules[\\/]/.test(file)) return;
+    changed.add(file);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const files = [...changed];
+      changed.clear();
+      for (const path of files) if (existsSync(path)) buildFile(path, markdown);
+    }, 50);
   });
   return 0;
 }

@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -47,6 +47,33 @@ describe('braceml build', () => {
     );
     expect(existsSync(join(dir, 'app', 'notes.html'))).toBe(false);
   });
+
+  it('--watch rebuilds a file once for a burst of changes', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    const file = join(dir, 'a.component.braceml');
+    writeFileSync(file, "p 'one'\n");
+    const child = spawn(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', 'build', dir, '-t', 'angular', '--watch'], { cwd: root, env: { ...process.env, NODE_PATH: '' } });
+    let out = '';
+    child.stdout.on('data', (chunk) => (out += chunk));
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 50));
+    };
+    try {
+      await until(() => out.includes('Watching'));
+      const wrote = () => out.split('Wrote ').length - 1;
+      expect(wrote()).toBe(1);
+      for (const text of ['two', 'three', 'four']) {
+        writeFileSync(file, `p '${text}'\n`);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      await until(() => wrote() > 1);
+      await new Promise((r) => setTimeout(r, 600));
+      expect(wrote()).toBe(2);
+      expect(readFileSync(join(dir, 'a.component.html'), 'utf8')).toBe('<p>four</p>\n');
+    } finally {
+      child.kill();
+    }
+  }, 30_000);
 
   it('writes a source map next to each output with --source-map, and no comment', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));

@@ -118,6 +118,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   folder is missing or is a file, and `copy-jsx` when it can't write its folder.
 - cli: `copy-jsx` leaves out `.git`, `dist` and `build` folders, as it did `node_modules`.
 - cli: `fmt --sort-classes` loads the Tailwind sorter once per project and configuration, not once per file.
+- cli: `build --watch` waits 50 ms and builds a file once for the several events one save raises.
 - html: a render function is no longer async because `await` appears in a string, a comment or a property name of an expression.
 - core: `KNOWN_TAGS` has the MathML child elements (`mrow`, `mi`, `msup`, ...) and the SVG filter primitives (`feComponentTransfer`, `feTurbulence`, ...), which were unknown tags.
 - react: `onscrollend` prints `onScrollEnd`, and `fetchpriority`, `popovertarget` and `popovertargetaction` print `fetchPriority`, `popoverTarget` and `popoverTargetAction`.
