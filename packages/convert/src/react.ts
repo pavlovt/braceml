@@ -1,5 +1,6 @@
 import { parse as parseJs } from '@babel/parser';
 import { formatTemplates, parse as parseBraceml } from '@braceml/core';
+import { quoteText } from './shared.js';
 
 export interface ReactConvertOptions {
   /** `.tsx` files are read as TypeScript */
@@ -155,12 +156,6 @@ export function cookJsxText(raw: string): string {
       return text && i !== last ? `${text} ` : text;
     })
     .join('');
-}
-
-function quoteText(body: string): string {
-  if (!body.includes("'")) return `'${body}'`;
-  if (!body.includes('"')) return `"${body}"`;
-  return `'${body.replace(/'/g, "\\'")}'`;
 }
 
 /** BraceML reads `\\` as one backslash, in the text of a template and in its expressions */
