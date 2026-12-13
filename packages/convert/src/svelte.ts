@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { losesWhitespace, quoteText, UnsupportedError } from './shared.js';
+import { losesWhitespace, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -107,7 +107,7 @@ class Converter {
     let run: { raw: string; parts: string[] } | null = null;
     const flush = (end: boolean): void => {
       if (!run) return;
-      const text = this.textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
+      const text = textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
       if (text) out.push([text]);
       run = null;
     };
@@ -129,16 +129,6 @@ class Converter {
     }
     flush(true);
     return out;
-  }
-
-  /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
-  private textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string): string {
-    // whitespace-only runs between nodes are layout when they contain a line break, and a space otherwise
-    if (!raw.trim() && !raw.includes('{')) return /\n/.test(raw) || atStart || atEnd ? '' : quoteText(' ');
-    let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
-    if (atStart) body = body.trimStart();
-    if (atEnd) body = body.trimEnd();
-    return body ? quoteText(body) : '';
   }
 
   private escapeText(raw: string): string {
