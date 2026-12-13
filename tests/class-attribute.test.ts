@@ -17,3 +17,9 @@ describe('a quoted class value with an expression', () => {
     expect(compileSvelte(`p class='say "hi" {x}' 'T'`)).toBe('<p class="say &quot;hi&quot; {x}">T</p>\n');
   });
 });
+
+describe('selector classes in a class={…} array', () => {
+  it('escapes a backslash in the string the svelte target builds', () => {
+    expect(compileSvelte(`p.a\\b class={x} 'T'`)).toBe(`<p class={['a\\\\b', x]}>T</p>\n`);
+  });
+});

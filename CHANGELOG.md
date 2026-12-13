@@ -237,6 +237,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   The html target has no expressions, so it escapes the quote as `&quot;` there. Svelte still reads `{…}` as JavaScript.
 - svelte: an expression in a quoted `class` value, `class="a {on}"`, is mapped to its own column in the source map, as in other attributes.
   The columns after an `#id` or an attribute printed in a different length were off.
+- svelte: a backslash in a selector class, `p.a\b class={x}`, is escaped in the `class={['a\\b', x]}` array it prints, not read as `\b`.
 
 ### Docs
 

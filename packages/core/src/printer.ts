@@ -326,7 +326,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
             } else {
               // always in an array: Svelte applies clsx to arrays and objects, but prints a
               // bare `false` as the class "false"
-              const statics = el.classes.length ? `'${el.classes.join(' ')}', ` : '';
+              const statics = el.classes.length ? `'${el.classes.join(' ').replace(/[\\']/g, '\\$&')}', ` : '';
               parts.push(`class={[${statics}${expression}]}`);
               merged.length = 0;
             }
