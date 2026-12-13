@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: `MarkupDialect.innerHtml` also receives the `@html` node and the printer context.
 - core: `walkCode` and `skipBalanced`, the JavaScript scanner the parser uses, for tools that read a template's expressions.
 - core: `typeArgumentsEnd`, which finds the end of a component's type arguments such as `List<Map<string, number>>`, for tools that read a template.
 - core: `findTemplates` takes `{ lang, strict, filename }`, and each region gives the whole block's `open`/`close`, the
@@ -112,6 +113,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - html: in render functions, a `class` written after a spread wins over the spread's even with selector classes; `class:` and `style:` directives are added to a spread's `class` and `style`, as in Svelte; a component's `class` is passed where it is written, so a later spread replaces it.
+- vue, angular: source maps put the `@html` expression at its own column.
 - vue: with a spread, a `style` written after it and `style:` directives are printed after `v-bind`, so they win over the spread's style, as in Svelte.
 - astro: in `@render row(row)`, a source map puts the argument at its own column, not at the slot's name.
 - core, svelte, react, vue: a `switch` case with several values, such as `case x.a, a`, maps each value to its own column

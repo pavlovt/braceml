@@ -579,3 +579,31 @@ describe('an astro slot argument named like the slot', () => {
     expect(originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1)).toBe(file.lastIndexOf('row'));
   });
 });
+
+describe('vue: @html, slots and each fallbacks', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  const rows: [string, (s: string) => number, (s: string) => number][] = [
+    ['  p.lead > @html body', (s) => s.indexOf('v-html="body"') + 8, (s) => s.lastIndexOf('body')],
+  ];
+  it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
+    const file = `<template lang="braceml">\n${tpl}\n</template>\n`;
+    const { code, segments } = transformVue(file, 'App.vue')!;
+    expect(back(code, segments, outputAt(code))).toBe(sourceAt(file));
+  });
+});
+
+describe('angular: @html, snippets and @render', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  const rows: [string, (s: string) => number, (s: string) => number][] = [
+    ['p.lead > @html body', (s) => s.indexOf('[innerHTML]="body"') + 13, (s) => s.lastIndexOf('body')],
+  ];
+  it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
+    const source = `${tpl}\n`;
+    const { code, segments } = compileAngularWithMap(source, { filename: 'app.component.braceml' });
+    expect(back(code, segments, outputAt(code))).toBe(sourceAt(source));
+  });
+});

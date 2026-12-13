@@ -170,7 +170,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       return text(value, expressionCopier(ctx, value, node.expressionLocs));
     },
 
-    innerHtml: (expression) => `v-html=${quoteAttr(expression)}`,
+    innerHtml: (expression, node, ctx) => `v-html=${quoteAttr(copyAt(ctx, expression, node.expressionLoc))}`,
 
     printAttributes(el, ctx) {
       const parts: string[] = [];

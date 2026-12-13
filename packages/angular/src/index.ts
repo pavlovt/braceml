@@ -174,7 +174,7 @@ export function angularDialect(ast: Template): MarkupDialect {
 
     printText: (value, node, ctx) => text(value, expressionCopier(ctx, value, node.expressionLocs)),
 
-    innerHtml: (expression) => `[innerHTML]=${quoteAttr(expression)}`,
+    innerHtml: (expression, node, ctx) => `[innerHTML]=${quoteAttr(copyAt(ctx, expression, node.expressionLoc))}`,
 
     printAttributes(el, ctx) {
       const parts: string[] = [];

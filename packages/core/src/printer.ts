@@ -1,4 +1,4 @@
-import type { Attribute, ElementNode, Loc, Node, Template, TextNode } from './ast.js';
+import type { Attribute, ElementNode, Loc, Node, SpecialTag, Template, TextNode } from './ast.js';
 import { BraceMLError } from './errors.js';
 import { extractLineOffsets, markColumn, markLines } from './sourcemap.js';
 import { splitInterpolation } from './interpolation.js';
@@ -50,9 +50,10 @@ export interface MarkupDialect {
   selfClosing(el: ElementNode, inSvg: boolean): boolean;
   /**
    * When set, `@html raw` as the only child of an HTML element is printed as
-   * this attribute on it. The dialect reports `@html` anywhere else.
+   * this attribute on it. The dialect reports `@html` anywhere else. Mark the expression with
+   * `copyAt(ctx, expression, node.expressionLoc)` so that a source map finds it.
    */
-  innerHtml?(expression: string): string;
+  innerHtml?(expression: string, node: SpecialTag, ctx: MarkupContext): string;
 }
 
 /**
@@ -182,7 +183,7 @@ class MarkupPrinter implements MarkupContext {
       const only = children.filter((n) => n.type !== 'Comment');
       if (only.length === 1 && only[0].type === 'Special' && only[0].kind === 'html') {
         children = [];
-        attrs.push(...this.dialect.printAttributes(el, this), this.dialect.innerHtml(only[0].expression));
+        attrs.push(...this.dialect.printAttributes(el, this), this.dialect.innerHtml(only[0].expression, only[0], this));
       } else attrs.push(...this.dialect.printAttributes(el, this));
     } else attrs.push(...this.dialect.printAttributes(el, this));
 
