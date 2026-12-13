@@ -1,5 +1,6 @@
 import type { Attribute, ElementNode, Node, Template } from './ast.js';
 import { parse } from './parser.js';
+import { walkCode } from './scan.js';
 
 export interface FormatOptions {
   filename?: string;
@@ -54,24 +55,23 @@ function shape(ast: Template, sortedClasses: boolean): string {
 const sortWords = (list: string) => list.split(/\s+/).filter(Boolean).sort().join(' ');
 
 /**
- * Replaces the text of each string literal in an expression. A literal with a `{` or an escape
- * in it, such as a template literal with `${…}`, is left alone.
+ * Replaces the text of each string literal in an expression. Comments and regex literals are never
+ * read as strings. A literal with a `{` or an escape in it, such as a template literal with `${…}`,
+ * is left alone, and so is an expression that doesn't scan to its end.
  */
 function mapStrings(expression: string, map: (text: string) => string): string {
   let out = '';
-  for (let i = 0; i < expression.length; i++) {
-    const quote = expression[i];
-    if (quote !== "'" && quote !== '"' && quote !== '`') {
-      out += quote;
-      continue;
-    }
-    let end = i + 1;
-    while (end < expression.length && expression[end] !== quote) end += expression[end] === '\\' ? 2 : 1;
-    const text = expression.slice(i + 1, end);
-    out += quote + (/[{\\]/.test(text) || !text.trim() ? text : map(text)) + (expression[end] ?? '');
-    i = end;
-  }
-  return out;
+  let from = 0;
+  const scan = walkCode(expression, 0, () => false, {
+    literal(kind, start, end, holes) {
+      if (kind !== 'string' && (kind !== 'template' || holes.length)) return;
+      const text = expression.slice(start + 1, end - 1);
+      if (/[{\\]/.test(text) || !text.trim()) return;
+      out += expression.slice(from, start + 1) + map(text);
+      from = end - 1;
+    },
+  });
+  return scan.unclosed ? expression : out + expression.slice(from);
 }
 
 class Formatter {

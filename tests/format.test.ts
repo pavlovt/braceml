@@ -216,6 +216,54 @@ describe('format with sortClasses', () => {
     expect(format(source, { sortClasses: (lists) => lists.map(() => 'z') })).toBe(source);
     expect(format(source, { sortClasses: () => [] })).toBe(source);
   });
+
+  describe('with comments, regex literals and templates in class={…}', () => {
+    const sortWords = (lists: string[]) => lists.map((l) => l.split(/\s+/).filter(Boolean).sort().join(' '));
+    const run = (source: string) => format(source, { sortClasses: sortWords });
+
+    it('sorts the strings after a // comment with an apostrophe and keeps the comment', () => {
+      const source = `div class={[\n  // it's active\n  'p-4 flex',\n  on && 'b a',\n]} 'x'\n`;
+      expect(run(source)).toBe(`div class={[\n  // it's active\n  'flex p-4',\n  on && 'a b',\n]} 'x'\n`);
+    });
+
+    it('sorts the strings around a /* */ comment with an apostrophe', () => {
+      expect(run(`div class={[/* it's */ 'p-4 flex', 'z y']} 'x'\n`)).toBe(
+        `div class={[/* it's */ 'flex p-4', 'y z']} 'x'\n`,
+      );
+    });
+
+    it('does not sort a quoted word inside a comment', () => {
+      expect(run(`div class={[/* 'b a' */ 'z y']} 'x'\n`)).toBe(`div class={[/* 'b a' */ 'y z']} 'x'\n`);
+    });
+
+    it('passes the shape guard with apostrophes in comments and is stable', () => {
+      // format() compares the input and the output through the same string scan, so a scan that
+      // paired quotes across a comment would be accepted by it: the output itself has to be right
+      const once = run(`div class={[\n  // it's active\n  'p-4 flex', // don't\n  on && 'b a',\n]} 'x'\n`);
+      expect(once).toBe(`div class={[\n  // it's active\n  'flex p-4', // don't\n  on && 'a b',\n]} 'x'\n`);
+      expect(run(once)).toBe(once);
+    });
+
+    it('sorts a string after a regex literal with a quote', () => {
+      expect(run(`div class={[/'/.test(s) && 'p-4 flex', 'z y']} 'x'\n`)).toBe(
+        `div class={[/'/.test(s) && 'flex p-4', 'y z']} 'x'\n`,
+      );
+    });
+
+    it('sorts a template literal without a hole and leaves one with a hole alone', () => {
+      expect(run('div class={[`p-4 flex`, `p-4 ${on ? \'b a\' : \'\'} flex`, \'z y\']} \'x\'\n')).toBe(
+        'div class={[`flex p-4`, `p-4 ${on ? \'b a\' : \'\'} flex`, \'y z\']} \'x\'\n',
+      );
+    });
+
+    it('leaves a template hole next to a quote alone and sorts the strings after it', () => {
+      expect(run('div class={[`it\'s ${x} d c`, "z y"]} \'x\'\n')).toBe('div class={[`it\'s ${x} d c`, "y z"]} \'x\'\n');
+    });
+
+    it('leaves a string with an escape or a brace, and a blank string, alone', () => {
+      expect(run(`div class={['b\\' a', 'd {c}', ' ', 'z y']} 'x'\n`)).toBe(`div class={['b\\' a', 'd {c}', ' ', 'y z']} 'x'\n`);
+    });
+  });
 });
 
 describe('prettier plugin', () => {

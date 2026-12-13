@@ -119,6 +119,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `x -> a.` and `x -> a..b` are errors instead of the call `a.(x)`.
   A comma inside a regex literal or a comment no longer splits a list of arguments or props: `@props a = /,/, b` was
   "'/' is not a valid prop name".
+  Sorting classes read a quote in a comment or a regex literal of a `class={…}` array, `// it's active` or `/* it's */`, as the
+  start of a string and mixed up the comment and the code; comments and regex literals are skipped now.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.
