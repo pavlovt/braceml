@@ -95,6 +95,39 @@ describe('findTemplates: strict', () => {
   );
 });
 
+describe('findTemplates: the opening tag', () => {
+  it('puts a multi-line opener on one line of the strict message', () => {
+    const text = `<template\n  lang="braceml"\n  setup>\n  p 'x'\n`;
+    expect(() => findTemplates(text, 'vue', { strict: true, filename: 'A.vue' })).toThrow(
+      /^Missing '<\/template>' for '<template lang="braceml" setup>' \(A\.vue:1:1\)/,
+    );
+  });
+
+  it('gives the attributes before and after the last lang', () => {
+    const attributes = (tag: string) => findTemplates(`${tag}p 'x'</template>`, 'vue')[0].attributes;
+    expect(attributes(`<template lang="braceml">`)).toBe(' ');
+    expect(attributes(`<template\n  lang='braceml'\n  setup>`)).toBe('\n  \n  setup');
+    expect(attributes(`<template x lang="braceml" lang='braceml' y>`)).toBe(' x lang="braceml"  y');
+    // the tag ends at the first >
+    expect(attributes(`<template-x lang="braceml" data-a="b>c">`)).toBe('-x  data-a="b');
+  });
+
+  it('does not take another tag or a lang of another value for an opener', () => {
+    expect(sources(`<templates lang="braceml">p 'a'</template>\n<template lang="bxml">p 'b'</template>\n`)).toEqual([]);
+  });
+
+  it.each(['<script', '<style', '<script lang="ts"', '<SCRIPT'])('finds a block below an unfinished %s', (open) => {
+    expect(sources(`${open}\n${T}\n  p 'x'\n</template>\n`)).toEqual(["\n  p 'x'\n"]);
+  });
+
+  it('reads openers with no > in linear time', () => {
+    // 4000 of them took 35 s with the regular expression
+    const text = `<template lang="braceml" \n`.repeat(4000);
+    expect(findTemplates(text, 'svelte')).toEqual([]);
+    expect(findTemplates(`${text}${T}p 'x'</template>`, 'svelte')).toHaveLength(1);
+  }, 3000);
+});
+
 describe('findTemplates: blocks that are not compiled', () => {
   it.each([
     `<!-- ${T}\n  p {broken}\n</template> -->\n${T}\n  p 'x'\n</template>\n`,
@@ -195,12 +228,20 @@ describe('findTemplates: offsets in a .jsx file', () => {
     expect(r.fileOffset(r.source.length)).toBe(r.end);
   });
 
+  it('ends a template with a backslash at the end of the file inside the file', () => {
+    const text = `${head}const a = braceml\`\n  p 'x'\\`;
+    const [r] = findTemplates(text, 'jsx');
+    expect(r.end).toBe(text.length);
+    expect(r.close).toBe(text.length);
+    expect(r.source).toBe("\n  p 'x'\\");
+  });
+
   it('gives an error in formatTemplates at its column in the file', () => {
     const text = `${head}const a = braceml\`\n  p title='\\\`\\\`' 'x' 'y' {\n\`;\n`;
     expect(() => formatTemplates(text, 'jsx')).toThrow(/\(3:26\)/);
   });
 
   it('keeps the error of other kinds as it is', () => {
-    expect(() => formatTemplates(`${T}\n  p 'x' 'y' {\n</template>\n`, 'svelte')).toThrow(/\(2:\d+\)/);
+    expect(() => formatTemplates(`${T}\n  p 'x' 'y' {\n</template>\n`, 'svelte')).toThrow(/\(2:13\)/);
   });
 });

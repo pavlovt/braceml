@@ -60,10 +60,11 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
   if (kind === 'jsx') return jsxTemplates(text);
 
   const lang = (options.lang ?? 'braceml').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const opener = new RegExp(`<template\\b([^>]*)\\blang=["']${lang}["']([^>]*)>`, 'y');
-  const next = new RegExp(opener.source, 'g');
-  // a tag of one case only: `<Script>` is a component and `<style-guide>` a custom element
-  const raw = /<(script|style|SCRIPT|STYLE)(?=[\s/>])[^>]*>/y;
+  const tag = /<template\b/y;
+  const langAttr = new RegExp(`^([\\s\\S]*)\\blang=["']${lang}["']([\\s\\S]*)$`);
+  // a tag of one case only: `<Script>` is a component and `<style-guide>` a custom element; one that
+  // is not finished (`<script` above a line) ends at the next `<`
+  const raw = /<(script|style|SCRIPT|STYLE)(?=[\s/>])[^<>]*>/y;
   const ends: Record<string, RegExp> = { '!--': /-->/g, script: /<\/script/gi, style: /<\/style/gi };
   // where a search for an end found none, so that it is not repeated from a later offset
   const none = new Map<RegExp, number>();
@@ -73,6 +74,23 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
     const at = re.exec(text)?.index ?? -1;
     if (at === -1) none.set(re, from);
     return at;
+  };
+  // the `>` that ends a `<template` tag. It is kept for the tags before it, so that a run of tags
+  // with no `>`, or with one far on, is read once and not for each tag
+  let gtFrom = Infinity;
+  let gt = -1;
+  /** a `<template lang="braceml">` tag at an offset: where it ends, and its other attributes */
+  const openerAt = (lt: number): { end: number; attributes: string } | null => {
+    tag.lastIndex = lt;
+    if (!tag.test(text)) return null;
+    if (lt < gtFrom || lt > gt) {
+      gtFrom = lt;
+      const at = text.indexOf('>', lt);
+      gt = at === -1 ? Infinity : at;
+    }
+    if (gt === Infinity) return null;
+    const m = langAttr.exec(text.slice(lt + 9, gt));
+    return m && { end: gt + 1, attributes: m[1] + m[2] };
   };
   const regions: TemplateRegion[] = [];
   let budget = 4 * text.length;
@@ -98,23 +116,26 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
       i = e === -1 ? raw.lastIndex : e;
       continue;
     }
-    opener.lastIndex = lt;
-    const m = opener.exec(text);
+    const m = openerAt(lt);
     if (!m) {
       i = lt + 1;
       continue;
     }
-    const start = opener.lastIndex;
+    const start = m.end;
     const first = text.indexOf(CLOSE, start);
     if (first === -1) {
       // an opener in the middle of a line is text, as in `{'<template lang="braceml">'}`
       const begins = /^[ \t]*$/.test(text.slice(text.lastIndexOf('\n', lt - 1) + 1, lt));
-      if (options.strict && begins) throw new BraceMLError(`Missing '${CLOSE}' for '${m[0]}'`, text, lt, options.filename);
+      if (options.strict && begins) {
+        const tagText = text.slice(lt, start).replace(/\s+/g, ' ');
+        throw new BraceMLError(`Missing '${CLOSE}' for '${tagText}'`, text, lt, options.filename);
+      }
       return regions;
     }
     // the body is parsed up to the next opener only, so a broken one isn't read to the end of the file
-    next.lastIndex = first;
-    const limit = next.exec(text)?.index ?? text.length;
+    let limit = text.indexOf('<template', first);
+    while (limit !== -1 && !openerAt(limit)) limit = text.indexOf('<template', limit + 1);
+    if (limit === -1) limit = text.length;
     let end = templateBodyEnd(text.slice(0, limit), start);
     // an opener inside the body, as in an html text, cut the parse short: read on, but only within a
     // budget, so that many broken blocks, each read to the end of the file, aren't quadratic
@@ -124,7 +145,7 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
     }
     // a body that doesn't parse up to a `</template>` ends at the first one, as it did before
     if (end === -1) end = first;
-    regions.push(region(start, end, text.slice(start, end), lt, end + CLOSE.length, m[1] + m[2]));
+    regions.push(region(start, end, text.slice(start, end), lt, end + CLOSE.length, m.attributes));
     i = end + CLOSE.length;
   }
 }
@@ -145,6 +166,8 @@ function jsxTemplates(text: string): TemplateRegion[] {
         end += 2;
       } else end++;
     }
+    // a backslash at the end of the file skips a character that isn't there
+    end = Math.min(end, text.length);
     const source = text.slice(start, end).replace(/\\([`$\\])/g, '$1');
     regions.push({
       start,

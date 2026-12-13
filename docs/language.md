@@ -1193,6 +1193,8 @@ This target produces Svelte 5 markup.
   reject, so write `&lt;/template>` in a text. A block inside an HTML comment, a `<script>` or
   a `<style>` is not compiled, and a block without `</template>` is an error when its
   opening tag begins a line; one in the middle of a line, such as `{'<template lang="braceml">'}`, is text.
+  The markup around the blocks is not read, so a `<script>` or `<!--` in an expression or an
+  attribute value, such as `{'<script>'}`, is taken for a script or a comment and hides the blocks after it.
 
 #### 5.3 react
 
