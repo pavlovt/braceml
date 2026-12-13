@@ -117,6 +117,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   A stray `]` in an attribute name, `div { p a]}`, no longer swallows the `}` after it ("Unclosed '{'").
   A filter after `->` reads regex literals in its value, `/'/.test(s) -> f`, and a dotted name is checked part by part:
   `x -> a.` and `x -> a..b` are errors instead of the call `a.(x)`.
+  A comma inside a regex literal or a comment no longer splits a list of arguments or props: `@props a = /,/, b` was
+  "'/' is not a valid prop name".
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

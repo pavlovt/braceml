@@ -84,29 +84,18 @@ function eachTopLevel(code: string, visit: (i: number) => void): boolean {
 
 /**
  * Splits a comma-separated list, such as call arguments or parameters, at the
- * commas outside brackets, strings and template literals. Items are trimmed and
+ * commas outside brackets, strings, template literals, comments and regex literals. Items are trimmed and
  * empty items dropped.
  */
 export function splitList(list: string): string[] {
   const items: string[] = [];
-  let depth = 0;
   let start = 0;
-  let i = 0;
-  while (i < list.length) {
-    const c = list[i];
-    if (c === "'" || c === '"') i = stringEnd(list, i);
-    else if (c === '`') i = templateEnd(list, i);
-    else {
-      if ('([{'.includes(c)) depth++;
-      else if (')]}'.includes(c)) depth--;
-      else if (c === ',' && depth === 0) {
-        items.push(list.slice(start, i));
-        start = i + 1;
-      }
-      i++;
+  walkCode(list, 0, (i, depth) => {
+    if (list[i] === ',' && depth === 0) {
+      items.push(list.slice(start, i));
+      start = i + 1;
     }
-    if (i === -1) break;
-  }
+  });
   items.push(list.slice(start));
   return items.map((s) => s.trim()).filter(Boolean);
 }
@@ -119,28 +108,4 @@ export function expressionEnd(s: string, from: number): number {
     else if (s[i] === '}') return depth-- === 0;
   });
   return r.unclosed || r.end >= s.length ? -1 : r.end;
-}
-
-/** index after the closing quote of a string starting at `at`, or -1 */
-function stringEnd(s: string, at: number): number {
-  const quote = s[at];
-  for (let i = at + 1; i < s.length; i++) {
-    if (s[i] === '\\') i++;
-    else if (s[i] === quote) return i + 1;
-  }
-  return -1;
-}
-
-/** index after the closing backtick of a template literal starting at `at`, or -1 */
-function templateEnd(s: string, at: number): number {
-  for (let i = at + 1; i < s.length; i++) {
-    if (s[i] === '\\') i++;
-    else if (s[i] === '`') return i + 1;
-    else if (s[i] === '$' && s[i + 1] === '{') {
-      const end = expressionEnd(s, i + 2);
-      if (end === -1) return -1;
-      i = end;
-    }
-  }
-  return -1;
 }

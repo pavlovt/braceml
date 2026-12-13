@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasInterpolation, parse, splitInterpolation } from '@braceml/core';
+import { hasInterpolation, parse, parseProps, splitInterpolation, splitList } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
 import { applyFilters } from '../packages/core/src/interpolation.js';
 
@@ -89,5 +89,16 @@ describe('applyFilters', () => {
     expect(() => parse("div {\n  p '{b -> 1}'\n}", { filename: 'x.braceml' })).toThrow(/x\.braceml:2:\d+/);
     // script and style text is raw
     expect(parse("script 'a({ b -> c })'").children[0]).toMatchObject({ children: [{ value: 'a({ b -> c })' }] });
+  });
+});
+
+describe('splitList', () => {
+  it('reads regex literals and comments, so a comma inside them does not split', () => {
+    expect(splitList('a, /,/.test(s), b /* , */')).toEqual(['a', '/,/.test(s)', 'b /* , */']);
+    expect(splitList("a, f('x,y'), `p${q, r},s`")).toEqual(['a', "f('x,y')", '`p${q, r},s`']);
+  });
+
+  it('gives a prop a regex default', () => {
+    expect(parseProps('a = /,/, b')).toEqual({ props: [{ name: 'a', local: 'a', default: '/,/' }, { name: 'b', local: 'b', default: null }], rest: null });
   });
 });
