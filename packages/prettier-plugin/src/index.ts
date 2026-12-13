@@ -1,4 +1,4 @@
-import { format, formatTemplates } from '@braceml/core';
+import { findTemplates, format, formatTemplates } from '@braceml/core';
 import type { FileKind, FormatOptions } from '@braceml/core';
 import { dirname } from 'node:path';
 import { doc, resolveConfigFile } from 'prettier';
@@ -134,7 +134,6 @@ function scriptParser(name: string, base: AnyParser): AnyParser {
   };
 }
 
-const TEMPLATE = /(<template\b[^>]*\blang=["']braceml["'][^>]*>)([\s\S]*?)(<\/template>)/g;
 const BRACEML_TEMPLATE = /^<template\b[^>]*\blang=["']braceml["']/;
 
 interface WithTemplates {
@@ -153,12 +152,15 @@ function markupParser(name: string, kind: FileKind, base: AnyParser): AnyParser 
     async preprocess(text, options) {
       const parser = await original(name, base, options);
       const formatted = formatTemplates(text, kind, await formatOptions(options));
-      const templates: string[] = [];
-      const emptied = formatted.replace(TEMPLATE, (_, open: string, body: string, close: string) => {
-        templates.push(body);
-        return open + close;
-      });
-      (options as WithTemplates).__bracemlTemplates = templates;
+      const found = findTemplates(formatted, kind);
+      let emptied = '';
+      let last = 0;
+      for (const t of found) {
+        emptied += formatted.slice(last, t.start);
+        last = t.end;
+      }
+      emptied += formatted.slice(last);
+      (options as WithTemplates).__bracemlTemplates = found.map((t) => t.source);
       return parser.preprocess ? parser.preprocess(emptied, options) : emptied;
     },
     async parse(text, options) {
@@ -168,7 +170,7 @@ function markupParser(name: string, kind: FileKind, base: AnyParser): AnyParser 
 }
 
 /** The printer for `astFormat`, printing emptied BraceML templates with their formatted text. */
-function markupPrinter(astFormat: string, base: AnyPrinter): AnyPrinter {
+function markupPrinter(astFormat: string, kind: FileKind, base: AnyPrinter): AnyPrinter {
   return {
     ...base,
     print(path: AstPath, options: ParserOptions, print, args) {
@@ -179,8 +181,8 @@ function markupPrinter(astFormat: string, base: AnyPrinter): AnyPrinter {
       if (!BRACEML_TEMPLATE.test(text)) return printer.print(path, options, print, args);
 
       // the nth template in the file
-      const before = options.originalText.slice(0, start).match(new RegExp(TEMPLATE.source, 'g'))?.length ?? 0;
-      const body = (options as WithTemplates).__bracemlTemplates?.[before];
+      const index = findTemplates(options.originalText, kind).findIndex((t) => t.open === start);
+      const body = (options as WithTemplates).__bracemlTemplates?.[index];
       if (body === undefined) return text;
       const open = text.slice(0, text.indexOf('>') + 1);
       const { join, literalline } = doc.builders;
@@ -241,11 +243,11 @@ export const printers: Record<string, AnyPrinter> = {
 
 if (svelte?.parsers?.svelte && svelte.printers?.['svelte-ast']) {
   parsers.svelte = markupParser('svelte', 'svelte', svelte.parsers.svelte);
-  printers['svelte-ast'] = markupPrinter('svelte-ast', svelte.printers['svelte-ast']);
+  printers['svelte-ast'] = markupPrinter('svelte-ast', 'svelte', svelte.printers['svelte-ast']);
 }
 if (astro?.parsers?.astro && astro.printers?.astro) {
   parsers.astro = markupParser('astro', 'astro', astro.parsers.astro);
-  printers.astro = markupPrinter('astro', astro.printers.astro);
+  printers.astro = markupPrinter('astro', 'astro', astro.printers.astro);
 }
 
 const plugin: Plugin = { languages, parsers, printers };

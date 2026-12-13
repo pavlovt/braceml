@@ -240,9 +240,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - svelte: an expression in a quoted `class` value, `class="a {on}"`, is mapped to its own column in the source map, as in other attributes.
   The columns after an `#id` or an attribute printed in a different length were off.
 - svelte: a backslash in a selector class, `p.a\b class={x}`, is escaped in the `class={['a\\b', x]}` array it prints, not read as `\b`.
-- core: a `</template>` in a text, an expression or a comment of a `<template lang="braceml">` block no longer ends
+- core, prettier-plugin: a `</template>` in a text, an expression or a comment of a `<template lang="braceml">` block no longer ends
   the block: it ends at the first `</template>` where a node could start. A block inside an HTML comment, a
-  `<script>`, a `<style>` or an Astro frontmatter is not found, so `braceml fmt` and the language server leave it alone.
+  `<script>`, a `<style>` or an Astro frontmatter is not found, so `braceml fmt` and the language server leave it alone,
+  and Prettier no longer empties a commented-out block in a `.svelte` or `.astro` file.
 - core: in a `.jsx` or `.tsx` file, a template error is reported at its file column after an escaped backtick, `${` or backslash, in `braceml fmt` and Prettier.
 
 ### Docs

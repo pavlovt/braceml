@@ -298,6 +298,19 @@ describe('prettier plugin', () => {
     expect(await prettier.format(two, options)).toBe(`${FORMATTED}\n\n<template lang="braceml">\n  p 'b'\n</template>\n`);
   });
 
+  it('leaves a block inside an HTML comment as written, and formats the ones after it', async () => {
+    const options = { parser: 'svelte', plugins: [sveltePlugin, plugin] };
+    const source = `<!-- <template lang="braceml">p 'old'</template> -->\n<template lang="braceml">\np 'b'\n</template>\n\n<template lang="braceml">\n    p 'c'\n</template>\n`;
+    expect(await prettier.format(source, options)).toBe(
+      `<!-- <template lang="braceml">p 'old'</template> -->\n<template lang="braceml">\n  p 'b'\n</template>\n\n<template lang="braceml">\n  p 'c'\n</template>\n`,
+    );
+  });
+
+  it('keeps a </template> inside a text', async () => {
+    const source = `<template lang="braceml">\n  p 'Close with </template>.'\n</template>\n`;
+    expect(await prettier.format(source, { parser: 'svelte', plugins: [sveltePlugin, plugin] })).toBe(source);
+  });
+
   it('formats templates in an .astro file with prettier-plugin-astro', async () => {
     const source = `---\nconst a = 1\n---\n\n${TEMPLATE}\n`;
     const output = await prettier.format(source, { parser: 'astro', plugins: [astroPlugin, plugin] });
