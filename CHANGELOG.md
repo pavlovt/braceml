@@ -81,7 +81,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli: `@braceml/cli/check`, `@braceml/cli/preview` and `@braceml/cli/preview-data` are public entry points, which the
   VS Code extension imports instead of reaching into the package's source. `Mirror` takes an `allowUnknownTags` option.
 - core: AST nodes record where their expressions are written (`expressionLoc`, `expressionLocs`, `testLoc`, `subjectLoc`,
-  `testsLoc`, `headerLoc`, `thenValueLoc`, `catchErrorLoc`, `signatureLoc`, `triggerLoc`, `paramsLoc`; all optional), so a
+  `testsLoc`, `testLocs`, `headerLoc`, `thenValueLoc`, `catchErrorLoc`, `signatureLoc`, `triggerLoc`, `paramsLoc`; all optional), so a
   tool can find an expression's own column. A test checks each span against its field in every fixture.
 - core: `copyAt` and `expressionCopier` mark an expression as a copy of the source at a span, for dialects; `switchToIf`
   takes an optional function that marks the subject and case values it copies.
@@ -111,6 +111,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, svelte, react, vue: a `switch` case with several values, such as `case x.a, a`, maps each value to its own column
+  in source maps; the second value was mapped to the first one that has the same text.
 - core, markdown: an expression in `md` text, such as `p md'Hi **{name}**'`, keeps its own column in source maps, in every
   target, with the inline Markdown of core and with `@braceml/markdown`.
 - svelte: a source map puts an expression at its own column when its text also appears earlier in the attribute, text or

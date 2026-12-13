@@ -97,7 +97,7 @@ export interface SwitchBlock {
   subject: string;
   subjectLoc?: Loc;
   /** `tests === null` is the `default` case, which comes last */
-  cases: { tests: string[] | null; children: Node[]; testsLoc?: Loc }[];
+  cases: { tests: string[] | null; children: Node[]; testsLoc?: Loc; testLocs?: Loc[] }[];
   loc: Loc;
 }
 

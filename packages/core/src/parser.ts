@@ -844,7 +844,15 @@ class Parser {
         const tests = splitTopLevel(header);
         if (!header || tests.some((t) => !t)) this.error("'case' requires one or more values, e.g. case 'a', 'b'", at);
         if (cases.at(-1)?.tests === null) this.error("'default' must be the last case", at);
-        cases.push({ tests, testsLoc: this.trimmedLoc(at, this.pos), children: this.parseBlockBody() });
+        const testsLoc = this.trimmedLoc(at, this.pos);
+        // each value is a trimmed piece of the header, in order
+        let from = 0;
+        const testLocs = tests.map((t) => {
+          const i = header.indexOf(t, from);
+          from = i + t.length;
+          return { start: testsLoc.start + i, end: testsLoc.start + from };
+        });
+        cases.push({ tests, testsLoc, testLocs, children: this.parseBlockBody() });
         continue;
       }
       if (this.lookaheadKeyword('default')) {

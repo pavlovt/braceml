@@ -7,7 +7,7 @@ import type { IfBlock, Loc, Node, SwitchBlock, Template } from './ast.js';
  */
 export function switchToIf(node: SwitchBlock, copy: (text: string, loc: Loc | undefined) => string = (text) => text): IfBlock {
   const branches = node.cases.map((c, i) => ({
-    test: c.tests === null ? (i === 0 ? 'true' : null) : c.tests.map((t) => `(${copy(node.subject, node.subjectLoc)}) === (${copy(t, c.testsLoc)})`).join(' || '),
+    test: c.tests === null ? (i === 0 ? 'true' : null) : c.tests.map((t, j) => `(${copy(node.subject, node.subjectLoc)}) === (${copy(t, c.testLocs?.[j])})`).join(' || '),
     children: c.children,
   }));
   return { type: 'If', branches, loc: node.loc };

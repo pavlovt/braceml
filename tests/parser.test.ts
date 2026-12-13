@@ -643,6 +643,7 @@ describe('source spans', () => {
     'await p then v {\n} catch e {\n}',
     'await p catch e {\n}',
     "switch s {\n  case 'a', 'b' { p 'x' }\n  default { }\n}",
+    "switch s {\n  case x.a, a { p 'x' }\n  case -1, 1, 0.5, 5 { }\n  case f(a, b), [1, 2] { }\n}",
     'defer on viewport {\n} placeholder minimum 1s {\n}',
     "pre > code js'''\n  a {b}\n'''",
     "p `\n  x {y}\n`",
@@ -680,10 +681,15 @@ describe('source spans', () => {
     else if (o.type === 'Switch') {
       expectLoc(source, o.subjectLoc, o.subject, what);
       for (const c of o.cases) {
-        if (c.tests === null) expect(c.testsLoc).toBeUndefined();
-        else {
+        if (c.tests === null) {
+          expect(c.testsLoc).toBeUndefined();
+          expect(c.testLocs).toBeUndefined();
+        } else {
           const header = slice(source, c.testsLoc, what);
           for (const test of c.tests) if (!test.includes('\n')) expect(header).toContain(test);
+          // one span per value, each the value itself
+          expect(c.testLocs, `testLocs of ${what}`).toHaveLength(c.tests.length);
+          c.tests.forEach((test: string, i: number) => expect(slice(source, c.testLocs[i], what)).toBe(test));
         }
       }
     } else if (o.type === 'Each') expectLoc(source, o.headerLoc, o.header, what);

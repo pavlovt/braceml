@@ -449,6 +449,7 @@ describe('a name written twice', () => {
     ["  if aa {\n    p '{b}'\n  } else if b {\n    p 'x'\n  }", (s) => s.indexOf('else if b') + 8, (s) => s.indexOf('else if b') + 8],
     ["  await load() {\n    p 'Loading {name}'\n  } then name {\n    p 'x'\n  }", (s) => s.lastIndexOf('name'), (s) => s.lastIndexOf('name')],
     ["  switch s {\n    case a { p '{b}' }\n    case b { p 'x' }\n  }", (s) => s.lastIndexOf('(b)') + 1, (s) => s.indexOf('case b') + 5],
+    ["  switch s {\n    case x.a, a { p 'x' }\n  }", (s) => s.lastIndexOf('(a)') + 1, (s) => s.lastIndexOf(', a') + 2],
   ];
 
   it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
@@ -471,6 +472,7 @@ describe('a name written twice in react and astro', () => {
     ["if aa {\n  p '{b}'\n} else if b {\n  p 'x'\n}", (s) => s.indexOf(') : b ?') + 4, (s) => s.indexOf('else if b') + 8],
     ["await load() {\n  p 'Loading {name}'\n} then name {\n  p 'x'\n}", (s) => s.lastIndexOf('name'), (s) => s.lastIndexOf('name')],
     ["switch s {\n  case a { p '{b}' }\n  case b { p 'x' }\n}", (s) => s.lastIndexOf('(b)') + 1, (s) => s.indexOf('case b') + 5],
+    ["switch s {\n  case x.a, a { p 'x' }\n}", (s) => s.lastIndexOf('(a)') + 1, (s) => s.lastIndexOf(', a') + 2],
   ];
   const compilers: [string, (source: string) => { code: string; segments: Parameters<typeof originalOffset>[0] }][] = [
     ['react', (s) => compileJsx(s, { track: true }) as never],
@@ -504,6 +506,7 @@ describe('a name written twice in vue', () => {
     ["  p 'item: {item}'", (s) => s.lastIndexOf('item'), (s) => s.indexOf('{item}') + 1],
     ["  if aa {\n    p '{b}'\n  } else if b {\n    p 'x'\n  }", (s) => s.indexOf('v-else-if="b"') + 11, (s) => s.indexOf('else if b') + 8],
     ["  switch s {\n    case a { p '{b}' }\n    case b { p 'x' }\n  }", (s) => s.lastIndexOf('(b)') + 1, (s) => s.indexOf('case b') + 5],
+    ["  switch s {\n    case x.a, a { p 'x' }\n  }", (s) => s.lastIndexOf('(a)') + 1, (s) => s.lastIndexOf(', a') + 2],
     ["  each xs as x, i (x) {\n    li 'a'\n  }", (s) => s.indexOf(':key="x"') + 6, (s) => s.lastIndexOf('(x)') + 1],
   ];
 
