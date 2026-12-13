@@ -1187,8 +1187,10 @@ This target produces Svelte 5 markup.
 - In `.svelte` files, put the markup in `<template lang="braceml">` and use the
   preprocessor from `@braceml/svelte`. Type-check them with `braceml check`, which runs
   `svelte-check` on compiled copies (see the [Svelte guide](svelte.md#type-checking)).
-  The block ends at the `</template>` where a node could start: one inside a text, an
-  expression or a comment doesn't end it. A block inside an HTML comment, a `<script>` or
+  The block ends at the `</template>` where a node could start: one inside an
+  expression, a comment or an `@html` string doesn't end it. A `</template>` in a text
+  doesn't end it either, but the page then holds a stray `</template>` that Svelte and Vue
+  reject, so write `&lt;/template>` in a text. A block inside an HTML comment, a `<script>` or
   a `<style>` is not compiled, and a block without `</template>` is an error when its
   opening tag begins a line; one in the middle of a line, such as `{'<template lang="braceml">'}`, is text.
 

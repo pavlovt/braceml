@@ -306,7 +306,8 @@ describe('prettier plugin', () => {
     );
   });
 
-  it('keeps a </template> inside a text', async () => {
+  // the scanner reads the text; Svelte and Vue reject the stray </template> it compiles to (write &lt;/template>)
+  it('formats the block around a </template> inside a text', async () => {
     const source = `<template lang="braceml">\n  p 'Close with </template>.'\n</template>\n`;
     expect(await prettier.format(source, { parser: 'svelte', plugins: [sveltePlugin, plugin] })).toBe(source);
   });

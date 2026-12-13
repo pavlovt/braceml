@@ -7,6 +7,7 @@ const T = '<template lang="braceml">';
 const sources = (text: string, kind: FileKind = 'svelte') => findTemplates(text, kind).map((r) => r.source);
 
 describe('findTemplates: where a block ends', () => {
+  // the scanner's result only: Svelte and Vue reject the stray </template> the compiled page holds in a text
   it('reads past a </template> inside a text', () => {
     const text = `${T}\n  p 'Close with </template>.'\n</template>\n<p>after</p>\n`;
     expect(sources(text)).toEqual(["\n  p 'Close with </template>.'\n"]);

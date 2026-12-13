@@ -45,7 +45,8 @@ describe('finding the templates', () => {
   const T = '<template lang="braceml">';
   const compile1 = (src: string) => compileSvelteFile(src, { filename: 'A.svelte' })?.code;
 
-  it('ends a block at the </template> where a node could start', () => {
+  // this is the scanner's result: Svelte rejects the stray </template> in the page, so write &lt;/template> in a text
+  it('ends a block at the </template> where a node could start, not at one in a text', () => {
     expect(compile1(`${T}\n  p 'Close with </template>.'\n</template>\n<p>after</p>\n`)).toBe(
       '<p>Close with </template>.</p>\n<p>after</p>\n',
     );
