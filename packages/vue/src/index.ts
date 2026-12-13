@@ -264,7 +264,9 @@ export function vueDialect(ast: Template): MarkupDialect {
           if (keyed !== null) extra.push(`:key=${quoteAttr(keyed)}`);
           const out = withDirective(ctx, node.children, depth, extra);
           if (node.fallback) {
-            const c = /^[\w$.]+$/.test(node.collection) ? node.collection : `(${node.collection})`;
+            // the collection starts the header
+            const marked = node.headerLoc ? ctx.copy(node.collection, node.headerLoc.start, node.headerLoc.end) : node.collection;
+            const c = /^[\w$.]+$/.test(node.collection) ? marked : `(${marked})`;
             // v-for also loops over numbers, iterables and objects, which have no length
             // Object() is typed any, so vue-tsc accepts reading both names from any kind of collection
             const size = `typeof ${c} === 'number' ? ${c} : Object(${c}).length ?? Object(${c}).size ?? Object.keys(Object(${c})).length`;
@@ -300,8 +302,11 @@ export function vueDialect(ast: Template): MarkupDialect {
           }
           const bad = params.find((p) => !IDENTIFIER.test(p));
           if (bad) ctx.fail(`Snippet parameter '${bad}' is not supported by the ${NAME} target. Use plain names`, node.loc.start);
-          const slot = name === 'children' ? 'default' : name;
-          const props = params.length ? `=${quoteAttr(`{ ${params.join(', ')} }`)}` : '';
+          // the name, then the parameters, so a parameter named like the snippet is not taken for it
+          const copy = node.signatureLoc ? sourceCursor(ctx, node.signatureLoc.start, node.signatureLoc.end) : (t: string) => t;
+          const copiedName = copy(name);
+          const slot = name === 'children' ? 'default' : copiedName;
+          const props = params.length ? `=${quoteAttr(`{ ${params.map(copy).join(', ')} }`)}` : '';
           return [`${pad}<template #${slot}${props}>`, ...ctx.printNodes(node.children, depth + 1), `${pad}</template>`];
         }
 
@@ -319,9 +324,12 @@ export function vueDialect(ast: Template): MarkupDialect {
                   node.loc.start,
                 );
               }
+              // the name, then the arguments, so an argument named like the snippet is not taken for it
+              const copy = node.expressionLoc ? sourceCursor(ctx, node.expressionLoc.start, node.expressionLoc.end) : (t: string) => t;
+              const copiedName = copy(name);
               const attrs = [];
-              if (name !== 'children') attrs.push(`name=${quoteAttr(name)}`);
-              if (args.length) attrs.push(`v-bind=${quoteAttr(`{ ${args.join(', ')} }`)}`);
+              if (name !== 'children') attrs.push(`name=${quoteAttr(copiedName)}`);
+              if (args.length) attrs.push(`v-bind=${quoteAttr(`{ ${args.map(copy).join(', ')} }`)}`);
               return [`${pad}<slot${attrs.map((a) => ' ' + a).join('')} />`];
             }
             case 'html':

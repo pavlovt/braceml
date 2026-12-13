@@ -586,6 +586,11 @@ describe('vue: @html, slots and each fallbacks', () => {
 
   const rows: [string, (s: string) => number, (s: string) => number][] = [
     ['  p.lead > @html body', (s) => s.indexOf('v-html="body"') + 8, (s) => s.lastIndexOf('body')],
+    ["  Card {\n    snippet row(item) {\n      p '{item}'\n    }\n  }", (s) => s.indexOf('#row') + 1, (s) => s.indexOf('row(item)')],
+    ["  Card {\n    snippet row(item) {\n      p '{item}'\n    }\n  }", (s) => s.indexOf('{ item }') + 2, (s) => s.indexOf('row(item)') + 4],
+    ['  div > @render row(item)', (s) => s.indexOf('name="row"') + 6, (s) => s.indexOf('row(item)')],
+    ['  div > @render row(item)', (s) => s.indexOf('{ item }') + 2, (s) => s.lastIndexOf('item')],
+    ["  each xs as x {\n    li 'a'\n  } else {\n    p 'none'\n  }", (s) => s.indexOf('typeof xs') + 7, (s) => s.indexOf('xs')],
   ];
   it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
     const file = `<template lang="braceml">\n${tpl}\n</template>\n`;
