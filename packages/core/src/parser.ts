@@ -749,7 +749,8 @@ class Parser {
     if (end === -1) this.error('Unterminated string', start);
     this.pos = end + 3;
     const raw = this.src.slice(bodyStart, end);
-    const unescape = (s: string) => s.replace(/\\([\\'"])/g, '$1');
+    const quote = delimiter[0];
+    const unescape = (s: string) => s.replace(/\\([\\'"])/g, (m, c) => (c === '\\' || c === quote ? c : m));
     if (!raw.includes('\n')) return { type: 'Text', value: unescape(raw), loc: { start, end: this.pos } };
 
     return { type: 'Text', value: unescape(this.dedent(raw, bodyStart, end, delimiter)), loc: { start, end: this.pos } };

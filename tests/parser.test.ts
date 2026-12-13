@@ -323,6 +323,13 @@ describe('triple-quoted text', () => {
     expect(text("p '''a \\''' b'''")).toBe("a ''' b");
   });
 
+  it('unescapes only the quote of its own delimiter', () => {
+    expect(text("pre js'''\n  a = \"x\\\"y\"\n  '''")).toBe('a = "x\\"y"');
+    expect(text('pre """\n  a = \'x\\\'y\'\n  """')).toBe("a = 'x\\'y'");
+    expect(text("pre '''\n  it\\'s \\\\ \\\"\n  '''")).toBe('it\'s \\ \\"');
+    expect(text('p """a \\" \\\' b"""')).toBe('a " \\\' b');
+  });
+
   it('reports misplaced lines', () => {
     expect(() => parse("p '''x\n  '''")).toThrow("Text after ''' must start on the next line");
     expect(() => parse("p '''\n  a'''")).toThrow("The closing ''' must be on its own line");
