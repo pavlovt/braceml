@@ -113,6 +113,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html: a render function is no longer async because `await` appears in a string, a comment or a property name of an expression.
 - core: `KNOWN_TAGS` has the MathML child elements (`mrow`, `mi`, `msup`, ...) and the SVG filter primitives (`feComponentTransfer`, `feTurbulence`, ...), which were unknown tags.
 - react: `onscrollend` prints `onScrollEnd`, and `fetchpriority`, `popovertarget` and `popovertargetaction` print `fetchPriority`, `popoverTarget` and `popoverTargetAction`.
 - html: in render functions, `style:x|important` keeps its modifier and prints `x: value !important`, as in Svelte, where it was dropped; a component with a selector class and no spread gets its props in the order written, with `class` last, as before.

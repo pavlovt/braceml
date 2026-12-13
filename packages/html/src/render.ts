@@ -192,7 +192,11 @@ function usesAwait(ast: Template): boolean {
   let found = false;
   walk(ast, (node) => {
     if (node.type === 'Await') found = true;
-    for (const e of expressionsOf(node)) if (/\bawait\b/.test(e)) found = true;
+    for (const e of expressionsOf(node)) {
+      const names = new Set<string>();
+      scanNames(e, names);
+      if (names.has('await')) found = true;
+    }
   });
   return found;
 }
