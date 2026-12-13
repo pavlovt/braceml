@@ -113,3 +113,35 @@ describe('formatTemplates with the scanner', () => {
     expect(formatTemplates(text, 'svelte')).toBe(text);
   });
 });
+
+describe('findTemplates: offsets in a .jsx file', () => {
+  const head = "import { braceml } from '@braceml/react';\n";
+
+  it('maps an offset across the escaped backticks before it', () => {
+    const text = `${head}const a = braceml\`\n  p title='\\\`\\\`' 'x'\n  input bind:value={v}\n\`;\n`;
+    const [r] = findTemplates(text, 'jsx');
+    expect(r.source).toContain("title='``'");
+    expect(r.fileOffset(r.source.indexOf('input'))).toBe(text.indexOf('input'));
+    expect(r.sourceOffset(text.indexOf('input'))).toBe(r.source.indexOf('input'));
+  });
+
+  it('round-trips every offset of a source with every escape', () => {
+    const text = `${head}const a = braceml\`\\\`\\$\{x}\\\\ p '\\\`' \\\\\\\`\n  \\\\ \\$\\\`\`;\n`;
+    const [r] = findTemplates(text, 'jsx');
+    expect(r.source).toBe("`${x}\\ p '`' \\`\n  \\ $`");
+    for (let o = 0; o <= r.source.length; o++) expect(r.sourceOffset(r.fileOffset(o))).toBe(o);
+    // an escaped character is at its backslash
+    expect(text[r.fileOffset(0)]).toBe('\\');
+    expect(text[r.fileOffset(r.source.indexOf('x'))]).toBe('x');
+    expect(r.fileOffset(r.source.length)).toBe(r.end);
+  });
+
+  it('gives an error in formatTemplates at its column in the file', () => {
+    const text = `${head}const a = braceml\`\n  p title='\\\`\\\`' 'x' 'y' {\n\`;\n`;
+    expect(() => formatTemplates(text, 'jsx')).toThrow(/\(3:26\)/);
+  });
+
+  it('keeps the error of other kinds as it is', () => {
+    expect(() => formatTemplates(`${T}\n  p 'x' 'y' {\n</template>\n`, 'svelte')).toThrow(/\(2:\d+\)/);
+  });
+});

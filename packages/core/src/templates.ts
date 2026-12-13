@@ -127,9 +127,32 @@ function jsxTemplates(text: string): TemplateRegion[] {
     if (line.includes('//')) continue;
     const start = match.index + match[0].length;
     let end = start;
-    while (end < text.length && text[end] !== '`') end += text[end] === '\\' ? 2 : 1;
+    // the offsets of the backslashes of the escapes
+    const escapes: number[] = [];
+    while (end < text.length && text[end] !== '`') {
+      if (text[end] === '\\') {
+        if (/[`$\\]/.test(text[end + 1] ?? '')) escapes.push(end);
+        end += 2;
+      } else end++;
+    }
     const source = text.slice(start, end).replace(/\\([`$\\])/g, '$1');
-    regions.push(region(start, end, source, match.index, Math.min(end + 1, text.length)));
+    regions.push({
+      start,
+      end,
+      source,
+      open: match.index,
+      close: Math.min(end + 1, text.length),
+      attributes: '',
+      fileOffset(o) {
+        let f = start + o;
+        for (const at of escapes) {
+          if (at < f) f++;
+          else break;
+        }
+        return f;
+      },
+      sourceOffset: (f) => f - start - escapes.filter((at) => at < f).length,
+    });
   }
   return regions;
 }
@@ -145,7 +168,8 @@ export function formatTemplates(text: string, kind: FileKind, options: FormatOpt
 
   let output = '';
   let last = 0;
-  for (const { start, end, source } of findTemplates(input, kind)) {
+  for (const t of findTemplates(input, kind)) {
+    const { start, end, source } = t;
     if (!source.trim()) continue;
     // the line as it is written out, where an earlier template on it has been indented already
     const before = output + input.slice(last, start);
@@ -153,7 +177,16 @@ export function formatTemplates(text: string, kind: FileKind, options: FormatOpt
     const unit = options.indent ?? '  ';
     // padding keeps error positions pointing at the file
     const padded = input.slice(0, start).replace(/[^\n]/g, ' ') + source;
-    const formatted = format(padded, { ...options, baseIndent: outer + unit });
+    let formatted: string;
+    try {
+      formatted = format(padded, { ...options, baseIndent: outer + unit });
+    } catch (err) {
+      // an error offset counts the characters of the source, and the file has escapes in it
+      if (kind === 'jsx' && err instanceof BraceMLError) {
+        throw new BraceMLError(err.reason, input, t.fileOffset(err.offset - start), err.filename);
+      }
+      throw err;
+    }
     // a template literal needs these escaped again
     const body = kind === 'jsx' ? formatted.replace(/[`\\]|\$\{/g, (m) => `\\${m}`) : formatted;
     output += `${input.slice(last, start)}\n${body}${outer}`;
