@@ -207,6 +207,13 @@ describe('expressions', () => {
     expect(input.type === 'Element' && input.attributes.map((a) => (a.kind === 'spread' ? a.expression : a.kind === 'static' ? a.name : ''))).toEqual(['a.b(/[)]/)', 'disabled']);
   });
 
+  it('reads a template literal or a regex literal inside the braces of a quoted text', () => {
+    const [nested] = parse("p '{`${`}'`}`}'").children;
+    expect(nested).toMatchObject({ children: [{ value: "{`${`}'`}`}" }] });
+    const [regex] = parse("p '{/'/.test(s)}'").children;
+    expect(regex).toMatchObject({ children: [{ value: "{/'/.test(s)}" }] });
+  });
+
   it('points an unterminated string at its quote', () => {
     try {
       parse("p title={'abc} 'x'\np 'y'");

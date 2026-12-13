@@ -667,19 +667,10 @@ class Parser {
 
   /** i on `{`; index after its matching `}`, skipping JS strings, or -1 if it isn't closed on this line */
   private braceEndOnLine(i: number): number {
-    let depth = 0;
-    let string = '';
-    for (; i < this.src.length; i++) {
-      const c = this.src[i];
-      if (c === '\n' || c === '\r') return -1;
-      if (c === '\\') i++;
-      else if (string) {
-        if (c === string) string = '';
-      } else if (c === '"' || c === "'" || c === '`') string = c;
-      else if (c === '{') depth++;
-      else if (c === '}' && --depth === 0) return i + 1;
-    }
-    return -1;
+    let to = i;
+    while (to < this.src.length && this.src[to] !== '\n' && this.src[to] !== '\r') to++;
+    const r = skipBalanced(this.src, i, to);
+    return r.unclosed ? -1 : r.end;
   }
 
   /**
