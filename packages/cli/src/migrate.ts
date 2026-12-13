@@ -73,14 +73,52 @@ export async function migrate(dir: string, options: MigrateOptions = {}): Promis
       result.skipped++;
       continue;
     }
-    const output = convert(readFileSync(file, 'utf8'), file, name);
+    const source = readFileSync(file, 'utf8');
+    const output = convert(source, file, name);
     if (output === null) continue;
     if (kind === 'angular') name = name.replace(/\.html$/, '.braceml');
     result.converted.push(name);
-    if (options.dryRun) log(`--- ${name}\n${output}`);
+    if (options.dryRun) log(unifiedDiff(source, output, kind === 'angular' ? name.replace(/\.braceml$/, '.html') : name, name));
     else writeFileSync(target, output);
   }
   return result;
+}
+
+/** A unified diff of two texts, with 3 lines of context: a plain longest-common-subsequence line diff. */
+export function unifiedDiff(before: string, after: string, from: string, to = from): string {
+  const a = before.split(/\r?\n/);
+  const b = after.split(/\r?\n/);
+  // lcs[i][j]: the common length of a[i..] and b[j..]
+  const lcs = Array.from({ length: a.length + 1 }, () => new Uint32Array(b.length + 1));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  }
+  const lines: { mark: ' ' | '-' | '+'; text: string }[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) lines.push({ mark: ' ', text: a[i++] }), j++;
+    else if (i < a.length && (j === b.length || lcs[i + 1][j] >= lcs[i][j + 1])) lines.push({ mark: '-', text: a[i++] });
+    else lines.push({ mark: '+', text: b[j++] });
+  }
+  const context = 3;
+  const changed = lines.flatMap((line, at) => (line.mark === ' ' ? [] : [at]));
+  const out = [`--- a/${from}`, `+++ b/${to}`];
+  for (let k = 0; k < changed.length; ) {
+    // a hunk runs on while the next change is within twice the context
+    let end = k;
+    while (end + 1 < changed.length && changed[end + 1] - changed[end] <= 2 * context) end++;
+    const start = Math.max(0, changed[k] - context);
+    const stop = Math.min(lines.length, changed[end] + context + 1);
+    const hunk = lines.slice(start, stop);
+    const before = lines.slice(0, start).filter((l) => l.mark !== '+').length;
+    const after = lines.slice(0, start).filter((l) => l.mark !== '-').length;
+    const oldCount = hunk.filter((l) => l.mark !== '+').length;
+    const newCount = hunk.filter((l) => l.mark !== '-').length;
+    out.push(`@@ -${before + 1},${oldCount} +${after + 1},${newCount} @@`, ...hunk.map((l) => l.mark + l.text));
+    k = end + 1;
+  }
+  return out.join('\n');
 }
 
 /** the new text of a file, or null when it stays; says why in `result` */

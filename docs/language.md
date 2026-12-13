@@ -325,7 +325,7 @@ Vue, Angular or React project, use `braceml migrate`.
 ### Migrating a Svelte project
 
 ```sh
-npx braceml migrate src --dry-run   # print the converted files, write nothing
+npx braceml migrate src --dry-run   # print a diff of each converted file, write nothing
 npx braceml migrate src             # convert every .svelte file under src, in place
 ```
 

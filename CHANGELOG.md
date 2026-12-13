@@ -91,6 +91,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- cli: `migrate --dry-run` prints a unified diff of each file it would convert, not the whole new text.
 - vscode: the preview runs in a child process with a memory limit, and is stopped, with the reason shown in the
   panel, when a render takes more than 10 seconds or the process runs out of memory. A template's JavaScript,
   including `@preview` data typed in the editor, no longer runs in VS Code's extension host, where an endless loop

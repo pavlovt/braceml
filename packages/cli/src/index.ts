@@ -62,7 +62,7 @@ Copy-jsx options:
   -o, --out <dir>                    Default: .braceml/extract
 
 Migrate options:
-  --dry-run                          Print the converted files and write nothing
+  --dry-run                          Print a diff of each converted file, write nothing
 
 Classes options:
   -o, --out <file>                   Default: .braceml/classes.txt

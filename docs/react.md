@@ -186,7 +186,7 @@ p {
 ## Moving a project to BraceML
 
 ```sh
-npx @braceml/cli migrate src --dry-run   # print the converted files and a report
+npx @braceml/cli migrate src --dry-run   # print a diff of each converted file and a report
 npx @braceml/cli migrate src             # convert in place
 ```
 

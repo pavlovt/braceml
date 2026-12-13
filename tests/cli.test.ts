@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { describe, expect, it } from 'vitest';
+import { unifiedDiff } from '../packages/cli/src/migrate.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (...args: string[]) =>
@@ -232,6 +233,13 @@ describe('braceml migrate', () => {
     expect(readFileSync(join(dir, 'src', 'Good.svelte'), 'utf8')).toBe(good);
   });
 
+  it('prints a diff of each file with --dry-run', () => {
+    const dir = project({ 'Good.svelte': good });
+    const { stdout } = run('migrate', dir, '--dry-run');
+    expect(stdout).toContain('--- a/src/Good.svelte\n+++ b/src/Good.svelte\n@@ -');
+    expect(stdout).toContain('\n </script>\n \n-<p class="a">Hello {name}</p>\n+<template lang="braceml">\n+  p class="a" \'Hello {name}\'\n+</template>\n');
+  });
+
   it('needs a Svelte project', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-migrate-'));
     const { status, stderr } = run('migrate', dir);
@@ -442,5 +450,15 @@ describe('braceml flags', () => {
     const blocked = run('copy-jsx', dir, '-o', join(other, 'file', 'sub'));
     expect(blocked.status).toBe(1);
     expect(blocked.stderr.trim().split('\n')).toHaveLength(1);
+  });
+});
+
+describe('unifiedDiff', () => {
+  it('splits distant changes into hunks with counts and context', () => {
+    const before = Array.from({ length: 20 }, (_, i) => `l${i}`).join('\n');
+    const after = before.replace('l2\n', 'two\n').replace('l17\n', 'x\ny\n');
+    expect(unifiedDiff(before, after, 'f.txt')).toBe(
+      ['--- a/f.txt', '+++ b/f.txt', '@@ -1,6 +1,6 @@', ' l0', ' l1', '-l2', '+two', ' l3', ' l4', ' l5', '@@ -15,6 +15,7 @@', ' l14', ' l15', ' l16', '-l17', '+x', '+y', ' l18', ' l19'].join('\n'),
+    );
   });
 });
