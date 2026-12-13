@@ -97,6 +97,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- cli: `braceml check` had several gaps. An invalid `tsconfig.json` stopped it with a bare JSON error; the message
+  names the file. A `paths` alias that leaves the project, as in a monorepo, was not followed when the config has
+  a `baseUrl`. An error in a file outside the project was reported one folder too high. When `ngc` failed with no
+  diagnostic to show, such as a bad `files` entry, it printed "0 errors" and exited 1; it prints what `ngc` said.
+  In `--watch`, a folder that appeared or moved in was ignored, and a file removed while it was read could stop the
+  check. The `.braceml` folder of `braceml copy-jsx` is no longer copied.
 - react: `svelte:element this={tag} onclick={go} for="x"` printed `onclick` and `for` as written, which React does
   not read, and `@html` in it was refused; it maps its attributes and events as an HTML element does. `bind:this={x}`
   next to `{@attach}` was written three times into the ref callback, so an expression such as `a ?? b` broke and

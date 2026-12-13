@@ -6,7 +6,9 @@ import { check, Mirror } from '../packages/cli/src/check.js';
 
 // inside the repo, so the project resolves svelte-check and svelte from its node_modules
 const base = fileURLToPath(new URL('./.check-tmp/', import.meta.url));
-afterAll(() => rmSync(base, { recursive: true, force: true }));
+// Windows holds a folder for a moment after a checker exits
+const remove = (dir: string) => rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+afterAll(() => remove(base));
 
 const tsconfig = JSON.stringify({
   compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', verbatimModuleSyntax: true, noEmit: true },
@@ -202,10 +204,45 @@ describe('the copy of the project', () => {
   });
 });
 
+describe('the copy of the project: watching and paths', () => {
+  it('copies the files of a folder that appears or moves in as a whole', () => {
+    const dir = project('watch-folder', { 'src/a.ts': 'export const a = 1;\n' });
+    const mirror = new Mirror(dir, 'svelte');
+    mirror.sync();
+    // a watcher can report only the folder, not the files in it
+    mkdirSync(join(dir, 'src', 'lib', 'deep'), { recursive: true });
+    writeFileSync(join(dir, 'src', 'lib', 'b.ts'), 'export const b = 1;\n');
+    writeFileSync(join(dir, 'src', 'lib', 'deep', 'c.ts'), 'export const c = 1;\n');
+    expect(mirror.update(join('src', 'lib'))).toBe(true);
+    expect(existsSync(join(dir, '.braceml-check', 'src', 'lib', 'b.ts'))).toBe(true);
+    expect(existsSync(join(dir, '.braceml-check', 'src', 'lib', 'deep', 'c.ts'))).toBe(true);
+    // and the files of a folder that goes away
+    rmSync(join(dir, 'src', 'lib'), { recursive: true, force: true });
+    expect(mirror.update(join('src', 'lib'))).toBe(true);
+    expect(existsSync(join(dir, '.braceml-check', 'src', 'lib'))).toBe(false);
+    expect(mirror.update(join('src', 'never-was.ts'))).toBe(true);
+  });
+
+  it('does not copy the output of braceml copy-jsx', () => {
+    const dir = project('skip-braceml', { '.braceml/extract/x.ts': 'export {};\n', 'src/a.ts': 'export {};\n' });
+    const changed = new Mirror(dir, 'svelte').sync();
+    expect(changed).toContain(join('src', 'a.ts'));
+    expect(changed).not.toContain(join('.braceml', 'extract', 'x.ts'));
+  });
+
+  it('names a file outside the copy by its own path', () => {
+    const dir = project('locate-outside', { 'src/a.ts': 'export {};\n' });
+    const mirror = new Mirror(dir, 'svelte');
+    expect(mirror.locate(join('..', 'src', 'a.ts'), 0, 0).rel).toBe(join(dir, 'src', 'a.ts'));
+    expect(mirror.locate(join(dir, '..', 'elsewhere', 'x.ts'), 4, 2)).toEqual({ rel: join(base, 'elsewhere', 'x.ts'), line: 5, column: 3 });
+    expect(mirror.locate(join('src', 'a.ts'), 0, 0).rel).toBe(join('src', 'a.ts'));
+  });
+});
+
 describe('braceml check in an Angular project', () => {
   // inside the Angular example, so the project resolves @angular/* from its node_modules
   const ngBase = fileURLToPath(new URL('../examples/todo-angular/.check-tmp/', import.meta.url));
-  afterAll(() => rmSync(ngBase, { recursive: true, force: true }));
+  afterAll(() => remove(ngBase));
 
   function ngProject(name: string, template: string): string {
     const dir = join(ngBase, name);
@@ -248,6 +285,14 @@ describe('braceml check in an Angular project', () => {
     expect(output).toContain(`${join(dir, 'src', 'app.component.braceml')}:3:13\nError: Type 'number' is not assignable to type 'string'`);
     expect(output).toContain('ngc found 2 errors and 0 warnings in 1 file');
     expect(existsSync(join(dir, 'src', 'app.component.html'))).toBe(true);
+  }, 60_000);
+
+  it('prints what ngc says when it fails without a diagnostic', async () => {
+    const dir = ngProject('no-diagnostic', "app-title text={'n: ' + count}\n");
+    writeFileSync(join(dir, 'tsconfig.json'), JSON.stringify({ compilerOptions: { target: 'ES2022' }, files: ['src/missing.ts'] }));
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain('TS6053');
   }, 60_000);
 
   it('exits with 0 for a clean project and reports BraceML syntax errors', async () => {
@@ -364,6 +409,34 @@ describe('braceml check in a React project', () => {
     const { code, output } = await run(dir);
     expect(output).not.toContain('Error');
     expect(code).toBe(0);
+  }, 60_000);
+
+  it('names a tsconfig.json that is not JSON', async () => {
+    const dir = react('react-bad-tsconfig', { 'tsconfig.json': '{ "compilerOptions": ', 'src/App.tsx': app("    h1 '{title}'") });
+    await expect(check(dir, { log: () => {} })).rejects.toThrow(/tsconfig\.json/);
+  }, 60_000);
+
+  it('follows a paths alias that leaves the project, with a baseUrl', async () => {
+    mkdirSync(join(base, 'shared-alias'), { recursive: true });
+    writeFileSync(join(base, 'shared-alias', 'size.ts'), 'export const size = 1;\n');
+    const dir = react('react-alias', {
+      'tsconfig.json': config({ baseUrl: '.', paths: { '@shared/*': ['../shared-alias/*'] } }),
+      'src/App.tsx': ["import { size } from '@shared/size';", app("    h1 '{title} {size}'")].join('\n'),
+    });
+    const { code, output } = await run(dir);
+    expect(output).not.toContain('Error');
+    expect(code).toBe(0);
+  }, 60_000);
+
+  it('reports an error in a file outside the project at that file', async () => {
+    mkdirSync(join(base, 'shared-broken'), { recursive: true });
+    writeFileSync(join(base, 'shared-broken', 'bad.ts'), 'export const bad: number = "x";\n');
+    const dir = react('react-outside-error', {
+      'src/App.tsx': ["import { bad } from '../../shared-broken/bad';", app("    h1 '{title} {bad}'")].join('\n'),
+    });
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain(`${join(base, 'shared-broken', 'bad.ts')}:1:14\nError: Type 'string' is not assignable to type 'number'`);
   }, 60_000);
 
   it('honours @ts-expect-error inside an attribute value', async () => {

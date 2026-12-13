@@ -25,8 +25,8 @@ import { transformVue } from '@braceml/vue/vite';
  */
 export const MIRROR = '.braceml-check';
 
-/** directories never copied: dependencies, VCS, build output and the mirror itself */
-const SKIP = new Set(['node_modules', '.git', 'build', 'dist', MIRROR]);
+/** directories never copied: dependencies, VCS, build output, `braceml copy-jsx`'s output and the mirror itself */
+const SKIP = new Set(['node_modules', '.git', 'build', 'dist', '.braceml', MIRROR]);
 const SKIP_PATHS = [join('.svelte-kit', 'output')];
 /** in the copy of a SvelteKit project, the project's own tsconfig.json, which the copy's extends */
 const KIT_TSCONFIG = 'tsconfig.project.json';
@@ -180,8 +180,19 @@ export class Mirror implements SourceMapper {
     return changed;
   }
 
-  /** brings one file up to date; returns true when the mirror changed */
+  /** brings a file, or the files of a folder, up to date; returns true when the mirror changed */
   update(rel: string): boolean {
+    try {
+      return this.refresh(rel);
+    } catch (err) {
+      // the file went away after it was seen, which a watcher can't avoid
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      this.remove(rel);
+      return true;
+    }
+  }
+
+  private refresh(rel: string): boolean {
     // the copy has its own .gitignore, which ignores all of it
     if (rel === '.gitignore') return false;
     const from = join(this.root, rel);
@@ -189,8 +200,14 @@ export class Mirror implements SourceMapper {
       this.remove(rel);
       return true;
     }
-    // a watcher also reports directories; their files are reported on their own
     const stat = statSync(from);
+    if (stat.isDirectory()) {
+      // a watcher reports a folder that appears or moves in, not the files in it
+      if (SKIP.has(rel) || SKIP_PATHS.includes(rel)) return false;
+      let changed = false;
+      for (const name of readdirSync(from)) if (this.update(join(rel, name))) changed = true;
+      return changed;
+    }
     if (!stat.isFile()) return false;
     // a file copied as is is up to date when its copy has its size and was written after it,
     // which saves reading every asset of the project again
@@ -276,7 +293,10 @@ export class Mirror implements SourceMapper {
   }
 
   locate(name: string, line: number, character: number): { rel: string; line: number; column: number } {
-    const rel = relative(this.dir, isAbsolute(name) ? name : join(this.dir, name));
+    const path = isAbsolute(name) ? name : join(this.dir, name);
+    const rel = relative(this.dir, path);
+    // a file outside the copy, such as one of a monorepo's, keeps its own path
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return { rel: path, line: line + 1, column: character + 1 };
     return { rel, ...this.position(rel, line, character) };
   }
 
@@ -331,7 +351,7 @@ class Report {
     if (type === 'Error') this.errors++;
     else this.warnings++;
     this.files.add(rel);
-    this.log(`${join(this.mirror.root, rel)}:${line}:${column}`);
+    this.log(`${isAbsolute(rel) ? rel : join(this.mirror.root, rel)}:${line}:${column}`);
     this.log(`${type}: ${message}\n`);
   }
 }
@@ -447,15 +467,28 @@ function copiedTsconfig(text: Buffer, root: string, folder: string, copy: string
     return text; // tsc says what is wrong with it
   }
   let changed = unused;
-  const repoint = (value: unknown): unknown => {
-    if (Array.isArray(value)) return value.map(repoint);
+  const repoint = (value: unknown, from: string): unknown => {
+    if (Array.isArray(value)) return value.map((item) => repoint(item, from));
     // a package name, as `extends` may have, is not a path
     if (typeof value !== 'string' || !/^\.\.?(\/|$)/.test(value)) return value;
-    if (!relative(root, resolve(folder, value)).startsWith('..')) return value;
+    if (!relative(root, resolve(from, value)).startsWith('..')) return value;
     changed = true;
     return `../${value}`;
   };
   const options = config.compilerOptions ?? {};
+  // `paths` are relative to `baseUrl`, or to the tsconfig without one. A baseUrl that leaves the
+  // project is repointed itself, and the paths follow it
+  const pathsFolder = join(folder, options.baseUrl ?? '.');
+  const fields: [any, string[], string][] = [
+    [config, ['extends', 'include', 'exclude', 'files'], folder],
+    [options, ['baseUrl', 'typeRoots', 'rootDirs'], folder],
+    ...(config.references ?? []).map((reference: object): [object, string[], string] => [reference, ['path'], folder]),
+    ...(relative(root, pathsFolder).startsWith('..') ? [] : [[options.paths, Object.keys(options.paths ?? {}), pathsFolder] as [any, string[], string]]),
+  ];
+  for (const [object, keys, from] of fields) {
+    for (const key of keys) if (object?.[key] !== undefined) object[key] = repoint(object[key], from);
+  }
+  // the paths written here are relative to the copy, so they come after the ones above
   const base: string = options.baseUrl ?? '.';
   const modules = join(folder, base, 'node_modules');
   if (!relative(root, modules).startsWith('..') && existsSync(modules)) {
@@ -470,25 +503,20 @@ function copiedTsconfig(text: Buffer, root: string, folder: string, copy: string
       changed = true;
     }
   }
-  const fields: [any, string[]][] = [
-    [config, ['extends', 'include', 'exclude', 'files']],
-    [options, ['baseUrl', 'typeRoots', 'rootDirs']],
-    ...(config.references ?? []).map((reference: object): [object, string[]] => [reference, ['path']]),
-    // without a baseUrl, `paths` are relative to the tsconfig
-    ...(options.baseUrl === undefined ? [[options.paths, Object.keys(options.paths ?? {})] as [any, string[]]] : []),
-  ];
-  for (const [object, keys] of fields) {
-    for (const key of keys) if (object?.[key] !== undefined) object[key] = repoint(object[key]);
-  }
   if (unused) config.compilerOptions = { ...options, noUnusedLocals: true };
   return changed ? JSON.stringify(config, null, 2) + '\n' : text;
 }
 
 /** runs vue-tsc, or tsc in a React project */
 async function checkTsc(mirror: Mirror, checker: string, report: Report, options: CheckOptions): Promise<number> {
-  const tsconfig = existsSync(join(mirror.dir, 'tsconfig.json'))
-    ? parseJsonc(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8'))
-    : null;
+  let tsconfig: any = null;
+  if (existsSync(join(mirror.dir, 'tsconfig.json'))) {
+    try {
+      tsconfig = parseJsonc(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8'));
+    } catch (err) {
+      throw new Error(`Can't read '${join(mirror.root, 'tsconfig.json')}': ${(err as Error).message}`);
+    }
+  }
   // create-vue and create-vite projects split the config into references and check them with
   // --build, which tsc wants as its first argument
   const mode = tsconfig?.references ? ['--build', '--force'] : ['--noEmit'];
@@ -590,10 +618,15 @@ async function checkAngular(templates: AngularTemplates, report: Report, options
   const once = async () => {
     templates.build();
     report.start();
+    const other: string[] = [];
     const code = await run(templates.root, args, (line) => {
-      const d = NGC_DIAGNOSTIC.exec(line.replace(ANSI, ''));
+      const text = line.replace(ANSI, '');
+      const d = NGC_DIAGNOSTIC.exec(text);
       if (d) report.add(d[4] === 'error', d[1], Number(d[2]) - 1, Number(d[3]) - 1, `${d[6]} (${d[5].toLowerCase()})`);
+      else if (text.trim()) other.push(text);
     }, true);
+    // ngc failed with nothing to point at, such as a tsconfig error: say what it said
+    if (code !== 0 && !report.failed) for (const line of other) (options.log ?? console.log)(line);
     report.summary();
     return code !== 0 || report.failed ? 1 : 0;
   };
