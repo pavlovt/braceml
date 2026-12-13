@@ -432,7 +432,7 @@ function visit(analysis: Analysis, nodes: Node[]): void {
             for (const part of a.value ? splitInterpolation(a.value) : []) if (part.kind === 'expression') analysis.expression(part.value);
           } else if (a.kind === 'expression') {
             // handlers and Vue's and Angular's events are left out of a preview
-            if (/^on[a-z]/i.test(a.name) || /^[@(]/.test(a.name) || /^(use|transition|in|out|animate):/.test(a.name)) continue;
+            if (/^on[a-z]/i.test(a.name) || /^[@(]/.test(a.name) || /^(on|use|transition|in|out|animate):/.test(a.name)) continue;
             const leaf = analysis.expression(a.expression, a.name.startsWith('class:') ? undefined : a.name.replace(/^(bind|style):/, ''));
             if (leaf && a.name.startsWith('class:')) leaf.truthy = true;
             if (leaf && a.name === 'bind:checked') leaf.kinds.add('boolean');
@@ -623,6 +623,18 @@ function valueFor(s: Shape | undefined, name: string, i: number, depth = 0): unk
 
 // ---- constants the script defines
 
+const ESCAPES: Record<string, string> = { n: '\n', t: '\t', r: '\r', b: '\b', f: '\f', v: '\v', '0': '\0' };
+
+/** the value of the inside of a JavaScript string literal: `\n`, `\x41`, `\u0041`, `\u{1F600}`, and `\q` as `q` */
+function unescapeString(text: string): string {
+  return text.replace(/\\(?:u\{([0-9a-fA-F]+)\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|([\s\S]))/g, (_all, braced, unicode, hex, char) => {
+    const code = braced ?? unicode ?? hex;
+    if (code === undefined) return ESCAPES[char] ?? char;
+    const point = parseInt(code, 16);
+    return point <= 0x10ffff ? String.fromCodePoint(point) : _all;
+  });
+}
+
 /** `const NAME = 'text'` or a number or boolean in the script part of a file */
 function scriptConstants(script: string): Record<string, string | number | boolean | null> {
   const out: Record<string, string | number | boolean | null> = {};
@@ -630,7 +642,7 @@ function scriptConstants(script: string): Record<string, string | number | boole
   const pattern = /^[ \t]*(?:export\s+)?(?:const|let|var)\s+([\p{ID_Start}_$][\p{ID_Continue}$]*)\s*(?::\s*[^=\n]+?)?=\s*(?:\$state(?:<[^>\n]*>)?\(\s*)?(?:(?<q>['"`])(?<s>(?:\\.|(?!\k<q>)[^\\\n])*)\k<q>|(?<n>-?\d+(?:\.\d+)?)|(?<b>true|false|null))\s*\)?\s*;?[ \t]*(?:\/\/.*)?$/gmu;
   for (const m of script.matchAll(pattern)) {
     const { s, n, b } = m.groups!;
-    out[m[1]] = s !== undefined ? s.replace(/\\(.)/g, '$1') : n !== undefined ? Number(n) : b === 'null' ? null : b === 'true';
+    out[m[1]] = s !== undefined ? unescapeString(s) : n !== undefined ? Number(n) : b === 'null' ? null : b === 'true';
   }
   return out;
 }

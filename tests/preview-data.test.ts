@@ -170,3 +170,18 @@ describe('the data written to a file', () => {
     expect(existsSync(join(dir, 'A.preview.json'))).toBe(false);
   });
 });
+
+describe('preview data edge cases', () => {
+  it('leaves out the expression of an on: handler', () => {
+    const { data } = infer("button on:click={save} 'Save'\np '{title}'");
+    expect(Object.keys(data)).toEqual(['title']);
+  });
+
+  it('decodes the escapes of a string constant of the script', () => {
+    const script = String.raw`const A = 'one\ntwo\tthree';
+const B = "q\"uote \\ \x41é\u{1F600}";`;
+    const { data } = infer("p '{A}'\np '{B}'", script);
+    expect(data.A).toBe('one\ntwo\tthree');
+    expect(data.B).toBe('q"uote \\ Aé😀');
+  });
+});
