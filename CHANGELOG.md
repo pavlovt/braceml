@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: `singleQuote`, a JavaScript string literal in single quotes.
 - core: `MarkupDialect.innerHtml` also receives the `@html` node and the printer context.
 - core: `walkCode` and `skipBalanced`, the JavaScript scanner the parser uses, for tools that read a template's expressions.
 - core: `typeArgumentsEnd`, which finds the end of a component's type arguments such as `List<Map<string, number>>`, for tools that read a template.
@@ -113,6 +114,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - html: in render functions, a `class` written after a spread wins over the spread's even with selector classes; `class:` and `style:` directives are added to a spread's `class` and `style`, as in Svelte; a component's `class` is passed where it is written, so a later spread replaces it.
+- react, astro: a static class over several lines in a CRLF file printed a raw carriage return inside a JavaScript string.
 - vue, angular: source maps put the `@html` expression, a snippet's name and parameters, `@render`'s name and
   arguments, and (vue) the collection in an `each` fallback at their own columns.
 - vue: with a spread, a `style` written after it and `style:` directives are printed after `v-bind`, so they win over the spread's style, as in Svelte.

@@ -6,7 +6,8 @@ import type { JsxOutput, JsxPrinterOptions } from './print.js';
 export type { JsxOutput };
 export type { JsxPrinterOptions } from './print.js';
 /** for targets that print JSX-like markup, such as astro */
-export { camelCase, interpolate, isDeclaration, JsxPrinter, keepsLineBreaks, printJsx, quoteAttr, singleQuote } from './print.js';
+export { camelCase, interpolate, isDeclaration, JsxPrinter, keepsLineBreaks, printJsx } from './print.js';
+export { quoteAttr, singleQuote } from '@braceml/core';
 
 export interface CompileReactOptions {
   filename?: string;

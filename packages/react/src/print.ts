@@ -1,4 +1,4 @@
-import { BraceMLError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, sourceCursor, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
+import { BraceMLError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, Node, Segment, SpecialTag, SnippetBlock, Template, TextNode } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -134,15 +134,6 @@ const UNSUPPORTED_DIRECTIVES: Record<string, string> = {
 };
 
 export const camelCase = (name: string) => name.replace(/-+([a-zA-Z0-9])/g, (_, c: string) => c.toUpperCase());
-
-export function singleQuote(value: string): string {
-  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`;
-}
-
-export function quoteAttr(value: string): string {
-  if (value.includes('"') && !value.includes("'")) return `'${value}'`;
-  return `"${value.replace(/"/g, '&quot;')}"`;
-}
 
 /** Turns a quoted value such as `/users/{id}` into a JavaScript expression. */
 export function interpolate(value: string): string {

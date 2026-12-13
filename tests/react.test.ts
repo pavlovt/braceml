@@ -346,3 +346,13 @@ describe('an interpolated attribute value', () => {
     expect(jsx("a href=\"/u/{ok ? '}' : 1}\" 'x'")).toContain("href={`/u/${ok ? '}' : 1}`}");
   });
 });
+
+describe('a static class over several lines', () => {
+  it('escapes a carriage return in the JavaScript string, in react and astro', () => {
+    const source = 'div class="a\r\nb" class:x={y}';
+    const jsx = compileJsx(source).code;
+    expect(jsx).toContain("cx('a\\r\\nb', y && 'x')");
+    expect(jsx).not.toContain('\r');
+    expect(compileAstro(source)).toContain("['a\\r\\nb', { x: y }]");
+  });
+});

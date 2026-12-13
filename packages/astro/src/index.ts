@@ -1,6 +1,6 @@
-import { doctype, extractLineOffsets, parse, splitList, splitSnippetSignature, TYPE_ARGUMENTS_ERROR, walk } from '@braceml/core';
+import { doctype, extractLineOffsets, parse, quoteAttr, singleQuote, splitList, splitSnippetSignature, TYPE_ARGUMENTS_ERROR, walk } from '@braceml/core';
 import type { Attribute, ElementNode, LineOffsets, MarkdownConverter, Node, SpecialTag, Template } from '@braceml/core';
-import { interpolate, JsxPrinter, quoteAttr, singleQuote } from '@braceml/react/compiler';
+import { interpolate, JsxPrinter } from '@braceml/react/compiler';
 import type { JsxPrinterOptions } from '@braceml/react/compiler';
 import { braceml as vitePlugin } from './vite.js';
 import type { BraceMLAstroOptions } from './vite.js';

@@ -449,6 +449,11 @@ function escapeOutsideExpressions(value: string): string {
     .join('');
 }
 
+/** a JavaScript string literal in single quotes: escapes backslashes, quotes and line breaks */
+export function singleQuote(value: string): string {
+  return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`;
+}
+
 /** a value in double quotes, or in single quotes when it contains only double ones */
 export function quoteAttr(value: string): string {
   if (value.includes('"') && !value.includes("'")) return `'${value}'`;
