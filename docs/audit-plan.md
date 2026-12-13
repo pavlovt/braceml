@@ -61,8 +61,8 @@ Open (not done, found along the way):
 - The stale `editors/vscode/braceml-vscode-0.1.0.vsix` is git-ignored and local only. Delete it by hand.
 - Markdown `{…}` inside a code span in `md` text is unmapped in source maps (decision D4 of WP17).
 - A quote inside `{…}` in a text is not read in `context.ts` (language server) the way the parser's `braceEndOnLine` reads it.
-- Open decisions with no recorded answer: whether `class=""` is kept, and whether `protectMarkdownCode` and
-  `unprotectMarkdownCode` (added to `@braceml/core` by WP11) stay public.
+- Decided by default: `class=""` stays dropped (an empty class attribute carries no information, so WP14 did not keep it), and
+  `protectMarkdownCode` and `unprotectMarkdownCode` (added to `@braceml/core` by WP11) stay public.
 - Release, as AGENTS.md describes: the Version Packages PR, then rename `## Unreleased`. Push only after `npm view`
   shows every package at the new version.
 
