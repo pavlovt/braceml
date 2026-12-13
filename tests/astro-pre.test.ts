@@ -24,3 +24,42 @@ describe('pre and textarea in the astro target', () => {
     expect(plain).not.toContain('\0');
   });
 });
+
+describe('blocks as the only child in the astro target', () => {
+  it('prints await in an if as a bare expression', () => {
+    const out = compileAstro("if a {\n  await p {\n    p 'w'\n  } then v {\n    p '{v}'\n  }\n}");
+    expect(out).toMatch(/^\{a \? \(\n\s*\(async \(\) => \{/);
+    expect(out).not.toContain('{(async');
+    expect(out).not.toMatch(/\(\s*\{\(/);
+  });
+
+  it('prints await between siblings in braces', () => {
+    const out = compileAstro("div {\n  await p {\n    p 'w'\n  } then v {\n    p '{v}'\n  }\n  p 'x'\n}");
+    expect(out).toContain('{(async () => {');
+  });
+
+  it('prints svelte:element in an if as a bare expression', () => {
+    const out = compileAstro("if a {\n  svelte:element this={tag} 'x'\n}");
+    expect(out).not.toMatch(/\(\s*\{\(\(\) =>/);
+    expect(out).toContain('const Tag$ = tag;');
+  });
+
+  it('prints svelte:element as a child in braces', () => {
+    const out = compileAstro("div {\n  svelte:element this={tag} 'x'\n  p 'y'\n}");
+    expect(out).toContain('{(() => {');
+  });
+});
+
+describe('snippets of a component in the astro target', () => {
+  it('renders a slot snippet name as a slot', () => {
+    const out = compileAstro("Card {\n  snippet header() {\n    h1 'x'\n  }\n}\n@render header()");
+    expect(out).toContain('<slot name="header" />');
+    expect(out).not.toContain('{header()}');
+  });
+
+  it('still calls a snippet declared outside a component', () => {
+    const out = compileAstro("snippet row() {\n  p 'x'\n}\n@render row()");
+    expect(out).toContain('const row = ');
+    expect(out).toMatch(/^\s+row\(\)$/m);
+  });
+});

@@ -97,6 +97,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- astro: `await` or `svelte:element` as the only child of `if`, `each` or a snippet printed its own `{ }` inside
+  another, which is not valid. They print as a bare expression there. `@render header()` after
+  `Card { snippet header() { … } }` printed `{header()}`, a `ReferenceError`; a component's own snippets are slots,
+  so it prints `<slot name="header" />`.
 - convert: `<pre><code>x</code></pre>` became `pre ''`, because `htmlToBraceml` kept only the text directly inside
   `pre` and `textarea`. It keeps the elements and the whitespace of the text in them. `braceml migrate` for Svelte, Vue
   and Angular collapsed whitespace inside `pre` and `textarea` when it compared the result with the source, so a

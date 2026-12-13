@@ -68,6 +68,11 @@ const UNSUPPORTED: Record<string, string> = {
 
 const NAME = 'astro';
 
+/** the lines of an expression as a JSX child */
+function braced(lines: string[], pad: string): string[] {
+  return [`${pad}{${lines[0].slice(pad.length)}`, ...lines.slice(1, -1), `${lines[lines.length - 1]}}`];
+}
+
 /**
  * Astro markup is JSX-like, so this is the react printer with Astro's attributes, slots and
  * directives, no keys, and `await` as an async expression, which Astro awaits.
@@ -105,12 +110,15 @@ class AstroPrinter extends JsxPrinter {
 
   constructor(ast: Template, options: JsxPrinterOptions) {
     super(options);
+    // a component's own snippets become its slots, so `@render` of their names renders a slot
+    const slots = new Set<Node>();
     walk(ast, (node) => {
+      if (node.type === 'Element' && node.component) for (const child of node.children ?? []) slots.add(child);
       if (node.type !== 'Snippet') return;
       const { name, generics } = splitSnippetSignature(node.signature);
       // Astro's compiler reads `<T,>` in markup as a tag
       if (generics !== null) this.fail(`A generic snippet is not supported by the '${NAME}' target. Remove '<…>' from '${name}'`, node.loc.start);
-      this.snippets.add(name);
+      if (!slots.has(node)) this.snippets.add(name);
     });
   }
 
@@ -128,32 +136,44 @@ class AstroPrinter extends JsxPrinter {
         return [`${pad}<!-- ${node.value} -->`];
       case 'Key':
         return this.fail(`'key' block is not supported by the '${NAME}' target. Astro renders once, on the server`, node.loc.start);
-      case 'Await': {
-        // Astro awaits a promise in an expression; like html render functions, the pending branch isn't shown
-        const copy = this.cursor(node);
-        const expression = copy(node.expression);
-        const value = node.thenValue !== null ? copy(node.thenValue) : '$value';
-        const error = node.catchError !== null ? copy(node.catchError) : '$error';
-        const then = node.then ? this.printValue(node.then, depth + 3) : [`${this.pad(depth + 3)}null`];
-        const body = [
-          `${pad}{(async () => {`,
-          `${this.pad(depth + 1)}try {`,
-          `${this.pad(depth + 2)}const ${value} = await ${expression};`,
-          `${this.pad(depth + 2)}return (`,
-          ...then,
-          `${this.pad(depth + 2)});`,
-        ];
-        if (node.catch) {
-          body.push(`${this.pad(depth + 1)}} catch (${error}) {`, `${this.pad(depth + 2)}return (`, ...this.printValue(node.catch, depth + 3), `${this.pad(depth + 2)});`);
-        } else {
-          body.push(`${this.pad(depth + 1)}} finally {`);
-        }
-        body.push(`${this.pad(depth + 1)}}`, `${pad}})()}`);
-        return body;
-      }
+      case 'Await':
+        return braced(this.printAwait(node, depth), pad);
+      case 'Element':
+        return node.name === 'svelte:element' ? braced(this.printElement(node, depth), pad) : super.printNodeLines(node, depth);
       default:
         return super.printNodeLines(node, depth);
     }
+  }
+
+  /** an `await` as an async expression: bare, for a place that takes an expression; a child needs braces */
+  private printAwait(node: Extract<Node, { type: 'Await' }>, depth: number): string[] {
+    const pad = this.pad(depth);
+    // Astro awaits a promise in an expression; like html render functions, the pending branch isn't shown
+    const copy = this.cursor(node);
+    const expression = copy(node.expression);
+    const value = node.thenValue !== null ? copy(node.thenValue) : '$value';
+    const error = node.catchError !== null ? copy(node.catchError) : '$error';
+    const then = node.then ? this.printValue(node.then, depth + 3) : [`${this.pad(depth + 3)}null`];
+    const body = [
+      `${pad}(async () => {`,
+      `${this.pad(depth + 1)}try {`,
+      `${this.pad(depth + 2)}const ${value} = await ${expression};`,
+      `${this.pad(depth + 2)}return (`,
+      ...then,
+      `${this.pad(depth + 2)});`,
+    ];
+    if (node.catch) {
+      body.push(`${this.pad(depth + 1)}} catch (${error}) {`, `${this.pad(depth + 2)}return (`, ...this.printValue(node.catch, depth + 3), `${this.pad(depth + 2)});`);
+    } else {
+      body.push(`${this.pad(depth + 1)}} finally {`);
+    }
+    body.push(`${this.pad(depth + 1)}}`, `${pad}})()`);
+    return body;
+  }
+
+  protected override printExpression(nodes: Node[], depth: number): string[] {
+    if (nodes.length === 1 && nodes[0].type === 'Await') return this.mark(this.printAwait(nodes[0], depth), nodes[0]);
+    return super.printExpression(nodes, depth);
   }
 
   protected override renderExpression(node: SpecialTag): string {
@@ -207,19 +227,19 @@ class AstroPrinter extends JsxPrinter {
     return [`${pad}${open}`, ...this.printSiblings(rest, depth + 1), ...slots, `${pad}</${el.name}>`];
   }
 
-  /** `svelte:element this={tag}` as a dynamic tag, which Astro needs in an upper-case variable */
+  /** `svelte:element this={tag}` as a dynamic tag, which Astro needs in an upper-case variable; bare, like `await` */
   private printDynamic(el: ElementNode, depth: number): string[] {
     const pad = this.pad(depth);
     const tag = el.attributes.find((a) => 'name' in a && a.name === 'this');
     if (!tag || tag.kind !== 'expression') return this.fail("'svelte:element' needs this={tag}", el.loc.start);
     const inner: ElementNode = { ...el, name: 'Tag$', attributes: el.attributes.filter((a) => a !== tag) };
     return [
-      `${pad}{(() => {`,
+      `${pad}(() => {`,
       `${this.pad(depth + 1)}const Tag$ = ${this.within(tag.expression, tag)};`,
       `${this.pad(depth + 1)}return (`,
       ...super.printElement(inner, depth + 2),
       `${this.pad(depth + 1)});`,
-      `${pad}})()}`,
+      `${pad}})()`,
     ];
   }
 
