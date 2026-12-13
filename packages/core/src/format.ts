@@ -40,7 +40,7 @@ export function format(input: string, options: FormatOptions = {}): string {
 
 function shape(ast: Template, sortedClasses: boolean): string {
   return JSON.stringify(ast, function (this: unknown, key, value) {
-    if (key === 'loc' || key === 'syntax') return undefined;
+    if (key === 'loc' || key === 'syntax' || /Locs?$/.test(key)) return undefined;
     if (!sortedClasses) return value;
     if (key === 'classes') return [...(value as string[])].sort();
     // `class="…"` and the strings in `class={…}`

@@ -1,5 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, parse, splitEachHeader, splitSnippetSignature, type ElementNode } from '@braceml/core';
+import { BraceMLError, parse, splitEachHeader, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
 import { compileSvelte } from '@braceml/svelte';
 
 describe('errors', () => {
@@ -619,5 +620,99 @@ describe('block comments in an attribute group', () => {
     }
     expect(error?.reason).toBe('Unterminated comment');
     expect([error?.line, error?.column]).toEqual([2, 3]);
+  });
+});
+
+describe('source spans', () => {
+  const root = new URL('../spec/fixtures/', import.meta.url);
+  const inputs = readdirSync(root).flatMap((dir) => {
+    const file = new URL(`${dir}/input.braceml`, root);
+    return existsSync(file) ? [readFileSync(file, 'utf8')] : [];
+  });
+  const extra = [
+    '@props a, b = 1\ninput(\n  {src}\n  value={ v }\n)',
+    'div {  ...rest} {@attach  tip(x) }',
+    'a ...{p} ...q.r',
+    '@debug\n@const x = 1 // c',
+    'await p then v {\n} catch e {\n}',
+    'await p catch e {\n}',
+    "switch s {\n  case 'a', 'b' { p 'x' }\n  default { }\n}",
+    'defer on viewport {\n} placeholder minimum 1s {\n}',
+    "pre > code js'''\n  a {b}\n'''",
+    "p `\n  x {y}\n`",
+  ];
+  const options = { keepComments: true, allowUnknownTags: true };
+  let checked = 0;
+
+  const slice = (source: string, loc: Loc | undefined, what: string) => {
+    expect(loc, `missing loc of ${what}`).toBeDefined();
+    checked++;
+    return source.slice(loc!.start, loc!.end);
+  };
+  const expectLoc = (source: string, loc: Loc | undefined, field: string | null | undefined, what: string) => {
+    if (!field) return expect(loc, `loc of an empty ${what}`).toBeUndefined();
+    expect(slice(source, loc, what)).toBe(field);
+  };
+  const expectLocs = (source: string, locs: Loc[] | undefined, value: string, what: string) => {
+    const expressions = splitInterpolation(value).filter((p) => p.kind === 'expression');
+    if (!expressions.length) return expect(locs, `locs of ${what} without expressions`).toBeUndefined();
+    expect(locs, `missing locs of ${what}`).toHaveLength(expressions.length);
+    locs!.forEach((loc, i) => {
+      const code = slice(source, loc, what);
+      if (!expressions[i].value.includes('\n')) expect(code).toBe(expressions[i].value);
+    });
+  };
+
+  const visit = (source: string, o: Record<string, any>): void => {
+    const what = `${o.type ?? o.kind ?? 'branch'} at ${o.loc?.start}`;
+    if (o.kind === 'static') expectLocs(source, o.expressionLocs, o.value ?? '', what);
+    else if (o.kind === 'expression' || o.kind === 'spread' || o.kind === 'attach') expectLoc(source, o.expressionLoc, o.expression, what);
+    else if (o.type === 'Text') {
+      if (o.raw) expect(o.expressionLocs).toBeUndefined();
+      else expectLocs(source, o.expressionLocs, o.value, what);
+    } else if (o.type === 'Special') expectLoc(source, o.expressionLoc, o.expression, what);
+    else if (o.type === 'Switch') {
+      expectLoc(source, o.subjectLoc, o.subject, what);
+      for (const c of o.cases) {
+        if (c.tests === null) expect(c.testsLoc).toBeUndefined();
+        else {
+          const header = slice(source, c.testsLoc, what);
+          for (const test of c.tests) if (!test.includes('\n')) expect(header).toContain(test);
+        }
+      }
+    } else if (o.type === 'Each') expectLoc(source, o.headerLoc, o.header, what);
+    else if (o.type === 'Await') {
+      expectLoc(source, o.expressionLoc, o.expression, what);
+      expectLoc(source, o.thenValueLoc, o.thenValue, what);
+      expectLoc(source, o.catchErrorLoc, o.catchError, what);
+    } else if (o.type === 'Key') expectLoc(source, o.expressionLoc, o.expression, what);
+    else if (o.type === 'Snippet') expectLoc(source, o.signatureLoc, o.signature, what);
+    else if (o.type === 'Defer') expectLoc(source, o.triggerLoc, o.trigger, what);
+    else if ('test' in o && 'children' in o) expectLoc(source, o.testLoc, o.test, what);
+    else if ('params' in o && 'children' in o) expectLoc(source, o.paramsLoc, o.params, what);
+    for (const [key, value] of Object.entries(o)) {
+      if (key === 'loc' || key === 'syntax' || !value || typeof value !== 'object') continue;
+      for (const child of Array.isArray(value) ? value : [value]) {
+        if (child && typeof child === 'object' && !('start' in child && 'end' in child && Object.keys(child).length === 2)) visit(source, child);
+      }
+    }
+  };
+
+  const check = (source: string) => {
+    let ast;
+    try {
+      ast = parse(source, options);
+    } catch {
+      return;
+    }
+    visit(source, ast as any);
+  };
+
+  it('records where each expression is written, in the fixtures and with CRLF', () => {
+    for (const source of [...inputs, ...extra]) {
+      check(source);
+      check(source.replace(/\n/g, '\r\n'));
+    }
+    expect(checked).toBeGreaterThan(300);
   });
 });

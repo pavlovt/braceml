@@ -20,7 +20,7 @@ import type {
   TextNode,
 } from './ast.js';
 import { BraceMLError } from './errors.js';
-import { applyFilters, splitInterpolation } from './interpolation.js';
+import { applyFilters, expressionRanges, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
 import { skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 import { isKnownTag } from './tags.js';
@@ -125,6 +125,20 @@ class Parser {
 
   private peek(offset = 0): string {
     return this.src[this.pos + offset] ?? '';
+  }
+
+  /** `start` to `end` without the whitespace at either end */
+  private trimmedLoc(start: number, end: number): Loc {
+    while (start < end && /\s/.test(this.src[start])) start++;
+    while (end > start && /\s/.test(this.src[end - 1])) end--;
+    return { start, end };
+  }
+
+  /** the code of each `{…}` between `from` and `to`, as splitInterpolation finds them; undefined if none or raw */
+  private expressionLocs(from: number, to: number): Loc[] | undefined {
+    if (this.rawText) return undefined;
+    const locs = expressionRanges(this.src.slice(from, to)).map((r) => ({ start: from + r.start, end: from + r.end }));
+    return locs.length ? locs : undefined;
   }
 
   private eof(): boolean {
@@ -576,6 +590,7 @@ class Parser {
       return this.parseBacktickBlock(start);
     }
     if (quote !== '`' && this.startsWith(quote.repeat(3))) return this.parseTripleText(start);
+    const open = this.pos;
     this.pos++;
     let value = '';
     while (!this.eof()) {
@@ -594,7 +609,8 @@ class Parser {
       if (c === quote) {
         this.pos++;
         if (quote === '`') this.checkDollarBrace(value, start);
-        return { type: 'Text', value, loc: { start, end: this.pos } };
+        const expressionLocs = this.expressionLocs(open + 1, this.pos - 1);
+        return { type: 'Text', value, loc: { start, end: this.pos }, ...(expressionLocs && { expressionLocs }) };
       }
       // quotes inside a balanced `{…}` on this line are JavaScript's, so they don't end the text
       const braceEnd = c === '{' ? this.braceEndOnLine(this.pos) : -1;
@@ -641,9 +657,10 @@ class Parser {
     const raw = this.src.slice(bodyStart, end);
     const quote = delimiter[0];
     const unescape = (s: string) => s.replace(/\\([\\'"])/g, (m, c) => (c === '\\' || c === quote ? c : m));
-    if (!raw.includes('\n')) return { type: 'Text', value: unescape(raw), loc: { start, end: this.pos } };
+    const expressionLocs = this.expressionLocs(bodyStart, end);
+    if (!raw.includes('\n')) return { type: 'Text', value: unescape(raw), loc: { start, end: this.pos }, ...(expressionLocs && { expressionLocs }) };
 
-    return { type: 'Text', value: unescape(this.dedent(raw, bodyStart, end, delimiter)), loc: { start, end: this.pos } };
+    return { type: 'Text', value: unescape(this.dedent(raw, bodyStart, end, delimiter)), loc: { start, end: this.pos }, ...(expressionLocs && { expressionLocs }) };
   }
 
   /** The lines of a multi-line text without the indentation of the closing delimiter, which is on its own line. */
@@ -688,7 +705,8 @@ class Parser {
     this.pos = end + 1;
     const value = this.dedent(this.src.slice(bodyStart, end), bodyStart, end, '`').replace(/\\([\\`])/g, '$1');
     this.checkDollarBrace(value, start);
-    return { type: 'Text', value, loc: { start, end: this.pos } };
+    const expressionLocs = this.expressionLocs(bodyStart, end);
+    return { type: 'Text', value, loc: { start, end: this.pos }, ...(expressionLocs && { expressionLocs }) };
   }
 
   /** `${x}` in a backtick text is a habit from JavaScript: it would print a `$` and then the value */
@@ -725,7 +743,9 @@ class Parser {
       this.error(`Unknown special tag '@${kind}'. Expected @render, @html, @const, @debug, @props or @preview`, start);
     }
     this.skipInlineSpace();
+    const at = this.pos;
     const expression = kind === 'preview' ? this.readPreviewValue(start) : this.readLineExpression();
+    const expressionLoc = this.trimmedLoc(at, this.pos);
     if (!expression && kind !== 'debug') this.error(`'@${kind}' requires an expression`, start);
     if (kind === 'preview' && !/^[{[]/.test(expression)) {
       this.error("'@preview' takes an object or an array, such as @preview { title: 'Laptop' }", start);
@@ -737,7 +757,7 @@ class Parser {
         this.error((err as Error).message, start);
       }
     }
-    return { type: 'Special', kind: kind as SpecialTag['kind'], expression, loc: { start, end: this.pos } };
+    return { type: 'Special', kind: kind as SpecialTag['kind'], expression, ...(expression && { expressionLoc }), loc: { start, end: this.pos } };
   }
 
   // ---------------------------------------------------------------- blocks
@@ -771,18 +791,22 @@ class Parser {
     const start = this.pos;
     this.pos += 2;
     const branches: IfBlock['branches'] = [];
+    let at = this.pos;
     let test = this.readHeader('if');
     if (!test) this.error("'if' requires a condition", start);
-    branches.push({ test, children: this.parseBlockBody() });
+    let testLoc = this.trimmedLoc(at, this.pos);
+    branches.push({ test, testLoc, children: this.parseBlockBody() });
 
     while (this.lookaheadKeyword('else')) {
       this.skipSpace();
       if (this.atKeyword('if')) {
-        const at = this.pos;
+        const kw = this.pos;
         this.pos += 2;
+        at = this.pos;
         test = this.readHeader('else if');
-        if (!test) this.error("'else if' requires a condition", at);
-        branches.push({ test, children: this.parseBlockBody() });
+        if (!test) this.error("'else if' requires a condition", kw);
+        testLoc = this.trimmedLoc(at, this.pos);
+        branches.push({ test, testLoc, children: this.parseBlockBody() });
         continue;
       }
       branches.push({ test: null, children: this.parseBlockBody() });
@@ -794,7 +818,9 @@ class Parser {
   private parseSwitch(): SwitchBlock {
     const start = this.pos;
     this.pos += 'switch'.length;
+    const subjectAt = this.pos;
     const subject = this.readHeader('switch');
+    const subjectLoc = this.trimmedLoc(subjectAt, this.pos);
     const open = this.pos;
     this.expect('{');
     const cases: SwitchBlock['cases'] = [];
@@ -805,7 +831,7 @@ class Parser {
         const tests = splitTopLevel(header);
         if (!header || tests.some((t) => !t)) this.error("'case' requires one or more values, e.g. case 'a', 'b'", at);
         if (cases.at(-1)?.tests === null) this.error("'default' must be the last case", at);
-        cases.push({ tests, children: this.parseBlockBody() });
+        cases.push({ tests, testsLoc: this.trimmedLoc(at, this.pos), children: this.parseBlockBody() });
         continue;
       }
       if (this.lookaheadKeyword('default')) {
@@ -827,14 +853,16 @@ class Parser {
       break;
     }
     if (cases.length === 0) this.error("A 'switch' needs at least one 'case' or 'default'", start);
-    return { type: 'Switch', subject, cases, loc: { start, end: this.pos } };
+    return { type: 'Switch', subject, subjectLoc, cases, loc: { start, end: this.pos } };
   }
 
   private parseEach(): EachBlock {
     const start = this.pos;
     this.pos += 4;
+    const headerAt = this.pos;
     const header = this.readHeader('each');
     if (!header) this.error("'each' requires an expression", start);
+    const headerLoc = this.trimmedLoc(headerAt, this.pos);
     const parts = splitEachHeader(header);
     const children = this.parseBlockBody();
     let fallback: Node[] | null = null;
@@ -842,13 +870,15 @@ class Parser {
       this.skipSpace();
       fallback = this.parseBlockBody();
     }
-    return { type: 'Each', header, ...parts, children, fallback, loc: { start, end: this.pos } };
+    return { type: 'Each', header, headerLoc, ...parts, children, fallback, loc: { start, end: this.pos } };
   }
 
   private parseAwait(): AwaitBlock {
     const start = this.pos;
     this.pos += 5;
+    const headerAt = this.pos;
     const header = this.readHeader('await');
+    const h = this.trimmedLoc(headerAt, this.pos);
     const node: AwaitBlock = {
       type: 'Await',
       expression: header,
@@ -864,25 +894,34 @@ class Parser {
     const catchAt = findTopLevelWord(header, 'catch');
     if (thenAt !== -1) {
       node.expression = header.slice(0, thenAt).trim();
+      node.expressionLoc = this.trimmedLoc(h.start, h.start + thenAt);
       node.thenValue = header.slice(thenAt + 4).trim() || null;
+      if (node.thenValue) node.thenValueLoc = this.trimmedLoc(h.start + thenAt + 4, h.end);
       node.then = this.parseBlockBody();
     } else if (catchAt !== -1) {
       node.expression = header.slice(0, catchAt).trim();
+      node.expressionLoc = this.trimmedLoc(h.start, h.start + catchAt);
       node.catchError = header.slice(catchAt + 5).trim() || null;
+      if (node.catchError) node.catchErrorLoc = this.trimmedLoc(h.start + catchAt + 5, h.end);
       node.catch = this.parseBlockBody();
     } else {
+      node.expressionLoc = h;
       node.pending = this.parseBlockBody();
     }
     if (!node.expression) this.error("'await' requires an expression", start);
 
     if (node.then === null && node.catch === null && this.lookaheadKeyword('then')) {
       this.skipInlineSpace();
+      const at = this.pos;
       node.thenValue = this.readHeader('then') || null;
+      if (node.thenValue) node.thenValueLoc = this.trimmedLoc(at, this.pos);
       node.then = this.parseBlockBody();
     }
     if (node.catch === null && this.lookaheadKeyword('catch')) {
       this.skipInlineSpace();
+      const at = this.pos;
       node.catchError = this.readHeader('catch') || null;
+      if (node.catchError) node.catchErrorLoc = this.trimmedLoc(at, this.pos);
       node.catch = this.parseBlockBody();
     }
     node.loc.end = this.pos;
@@ -892,15 +931,18 @@ class Parser {
   private parseKey(): KeyBlock {
     const start = this.pos;
     this.pos += 3;
+    const at = this.pos;
     const expression = this.readHeader('key');
     if (!expression) this.error("'key' requires an expression", start);
-    return { type: 'Key', expression, children: this.parseBlockBody(), loc: { start, end: this.pos } };
+    return { type: 'Key', expression, expressionLoc: this.trimmedLoc(at, this.pos), children: this.parseBlockBody(), loc: { start, end: this.pos } };
   }
 
   private parseSnippet(): SnippetBlock {
     const start = this.pos;
     this.pos += 7;
+    const at = this.pos;
     const signature = this.readHeader('snippet');
+    const signatureLoc = this.trimmedLoc(at, this.pos);
     const name = /^[A-Za-z_$][\w$]*\s*/.exec(signature);
     let after = name ? name[0].length : -1;
     if (name && signature[after] === '<') after = typeArgumentsEnd(signature, after);
@@ -908,16 +950,19 @@ class Parser {
     if (after === -1 || signature[after] !== '(') {
       this.error("'snippet' requires a signature like name(args) or name<T>(args)", start);
     }
-    return { type: 'Snippet', signature, children: this.parseBlockBody(), loc: { start, end: this.pos } };
+    return { type: 'Snippet', signature, signatureLoc, children: this.parseBlockBody(), loc: { start, end: this.pos } };
   }
 
   private parseDefer(): DeferBlock {
     const start = this.pos;
     this.pos += 'defer'.length;
+    const triggerAt = this.pos;
     const trigger = this.readHeader('defer') || null;
+    const triggerLoc = this.trimmedLoc(triggerAt, this.pos);
     const node: DeferBlock = {
       type: 'Defer',
       trigger,
+      ...(trigger && { triggerLoc }),
       children: this.parseBlockBody(),
       placeholder: null,
       loading: null,
@@ -931,9 +976,11 @@ class Parser {
       const at = this.pos - word.length;
       if (node[word]) this.error(`A 'defer' block can have one '${word}' branch`, at);
       this.skipInlineSpace();
+      const paramsAt = this.pos;
       const params = this.readHeader(word) || null;
       if (word === 'error' && params) this.error("'error' takes no parameters", at);
-      node[word] = { params, children: this.parseBlockBody() };
+      const paramsLoc = this.trimmedLoc(paramsAt, this.pos);
+      node[word] = { params, ...(params && { paramsLoc }), children: this.parseBlockBody() };
     }
     node.loc.end = this.pos;
     return node;
@@ -1047,17 +1094,19 @@ class Parser {
       if (c === '{' && this.looking(/\{[ \t]*\.\.\./)) {
         // Svelte-style spread `{...props}`: `...` on the `{` line can't start a children block
         const start = this.pos;
+        const dots = start + this.looking(/\{[ \t]*\.\.\./)![0].length;
         const inner = this.readBracedExpression().replace(/^\.\.\./, '').trim();
         if (!inner) this.error("Expected an expression after '...'", start);
-        el.attributes.push({ kind: 'spread', expression: inner, loc: { start, end: this.pos } });
+        el.attributes.push({ kind: 'spread', expression: inner, expressionLoc: this.trimmedLoc(dots, this.pos - 1), loc: { start, end: this.pos } });
         continue;
       }
       if (c === '{' && this.looking(/\{\s*@attach(?![\w$])/)) {
         // Svelte attachment `{@attach fn}`: a children block can never start with `@attach`
         const start = this.pos;
+        const keyword = start + this.looking(/\{\s*@attach/)![0].length;
         const expression = this.readBracedExpression().replace(/^@attach/, '').trim();
         if (!expression) this.error("Expected an expression after '@attach'", start);
-        el.attributes.push({ kind: 'attach', expression, loc: { start, end: this.pos } });
+        el.attributes.push({ kind: 'attach', expression, expressionLoc: this.trimmedLoc(keyword, this.pos - 1), loc: { start, end: this.pos } });
         continue;
       }
       if (c === '{' && grouped) {
@@ -1068,7 +1117,8 @@ class Parser {
         }
         const start = this.pos;
         this.pos += m[0].length;
-        el.attributes.push({ kind: 'expression', name: m[1], expression: m[1], shorthand: true, loc: { start, end: this.pos } });
+        const expressionLoc = this.trimmedLoc(start + 1, this.pos - 1);
+        el.attributes.push({ kind: 'expression', name: m[1], expression: m[1], shorthand: true, expressionLoc, loc: { start, end: this.pos } });
         continue;
       }
       if (c === '{') {
@@ -1142,6 +1192,7 @@ class Parser {
     if (this.startsWith('...')) {
       this.pos += 3;
       let expression: string;
+      const at = this.pos;
       if (this.peek() === '{') {
         expression = this.readBracedExpression();
       } else {
@@ -1156,7 +1207,8 @@ class Parser {
         expression = this.src.slice(s, this.pos);
         if (!expression) this.error("Expected an expression after '...'", start);
       }
-      return { kind: 'spread', expression, loc: { start, end: this.pos } };
+      const braced = this.src[at] === '{';
+      return { kind: 'spread', expression, expressionLoc: this.trimmedLoc(braced ? at + 1 : at, braced ? this.pos - 1 : this.pos), loc: { start, end: this.pos } };
     }
 
     const name = this.readAttributeName();
@@ -1168,12 +1220,13 @@ class Parser {
     this.pos++; // =
     const c = this.peek();
     if (c === '{') {
+      const open = this.pos;
       const expression = this.readBracedExpression();
-      return { kind: 'expression', name, expression, loc: { start, end: this.pos } };
+      return { kind: 'expression', name, expression, expressionLoc: this.trimmedLoc(open + 1, this.pos - 1), loc: { start, end: this.pos } };
     }
     if (c === '"' || c === "'") {
       const text = this.parseText();
-      return { kind: 'static', name, value: text.value, loc: { start, end: this.pos } };
+      return { kind: 'static', name, value: text.value, ...(text.expressionLocs && { expressionLocs: text.expressionLocs }), loc: { start, end: this.pos } };
     }
     const s = this.pos;
     while (!this.eof() && !VALUE_STOP.test(this.peek())) this.pos++;

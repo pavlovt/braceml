@@ -80,6 +80,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   JavaScript. Tests cover both. ([f339c20])
 - cli: `@braceml/cli/check`, `@braceml/cli/preview` and `@braceml/cli/preview-data` are public entry points, which the
   VS Code extension imports instead of reaching into the package's source. `Mirror` takes an `allowUnknownTags` option.
+- core: AST nodes record where their expressions are written (`expressionLoc`, `expressionLocs`, `testLoc`, `subjectLoc`,
+  `testsLoc`, `headerLoc`, `thenValueLoc`, `catchErrorLoc`, `signatureLoc`, `triggerLoc`, `paramsLoc`; all optional), so a
+  tool can find an expression's own column. A test checks each span against its field in every fixture.
 
 ### Changed
 

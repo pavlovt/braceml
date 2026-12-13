@@ -19,12 +19,12 @@ export type Node =
   | SpecialTag;
 
 export type Attribute =
-  | { kind: 'static'; name: string; value: string | null; loc: Loc }
+  | { kind: 'static'; name: string; value: string | null; loc: Loc; expressionLocs?: Loc[] }
   /** `shorthand` marks `{src}` inside `tag(` … `)`, which is `src={src}` */
-  | { kind: 'expression'; name: string; expression: string; shorthand?: true; loc: Loc }
-  | { kind: 'spread'; expression: string; loc: Loc }
+  | { kind: 'expression'; name: string; expression: string; shorthand?: true; loc: Loc; expressionLoc?: Loc }
+  | { kind: 'spread'; expression: string; loc: Loc; expressionLoc?: Loc }
   /** Svelte attachment `{@attach expression}` */
-  | { kind: 'attach'; expression: string; loc: Loc };
+  | { kind: 'attach'; expression: string; loc: Loc; expressionLoc?: Loc };
 
 export interface ElementNode {
   type: 'Element';
@@ -62,6 +62,7 @@ export interface TextNode {
   /** the text is inside `script` or `style`: `{` in it is an ordinary character, and it is printed as it is */
   raw?: true;
   loc: Loc;
+  expressionLocs?: Loc[];
 }
 
 export interface CommentNode {
@@ -87,15 +88,16 @@ export interface DoctypeNode {
 export interface IfBlock {
   type: 'If';
   /** last branch may have test === null (else) */
-  branches: { test: string | null; children: Node[] }[];
+  branches: { test: string | null; children: Node[]; testLoc?: Loc }[];
   loc: Loc;
 }
 
 export interface SwitchBlock {
   type: 'Switch';
   subject: string;
+  subjectLoc?: Loc;
   /** `tests === null` is the `default` case, which comes last */
-  cases: { tests: string[] | null; children: Node[] }[];
+  cases: { tests: string[] | null; children: Node[]; testsLoc?: Loc }[];
   loc: Loc;
 }
 
@@ -103,6 +105,7 @@ export interface EachBlock {
   type: 'Each';
   /** raw header, e.g. `users as user, i (user.id)` */
   header: string;
+  headerLoc?: Loc;
   collection: string;
   pattern: string;
   index: string | null;
@@ -120,12 +123,16 @@ export interface AwaitBlock {
   then: Node[] | null;
   catchError: string | null;
   catch: Node[] | null;
+  expressionLoc?: Loc;
+  thenValueLoc?: Loc;
+  catchErrorLoc?: Loc;
   loc: Loc;
 }
 
 export interface KeyBlock {
   type: 'Key';
   expression: string;
+  expressionLoc?: Loc;
   children: Node[];
   loc: Loc;
 }
@@ -134,6 +141,7 @@ export interface SnippetBlock {
   type: 'Snippet';
   /** e.g. `row(user)` */
   signature: string;
+  signatureLoc?: Loc;
   children: Node[];
   loc: Loc;
 }
@@ -142,6 +150,7 @@ export interface SnippetBlock {
 export interface DeferBranch {
   /** what is written between the keyword and its `{`, such as `minimum 500ms` */
   params: string | null;
+  paramsLoc?: Loc;
   children: Node[];
 }
 
@@ -150,6 +159,7 @@ export interface DeferBlock {
   type: 'Defer';
   /** the triggers as written, such as `on viewport; prefetch on idle` */
   trigger: string | null;
+  triggerLoc?: Loc;
   children: Node[];
   placeholder: DeferBranch | null;
   loading: DeferBranch | null;
@@ -162,6 +172,7 @@ export interface SpecialTag {
   /** `preview` is only a node with the keepComments option: see `Template.preview` */
   kind: 'render' | 'html' | 'const' | 'debug' | 'props' | 'preview';
   expression: string;
+  expressionLoc?: Loc;
   loc: Loc;
 }
 

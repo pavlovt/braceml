@@ -12,25 +12,26 @@ export type InterpolationPart =
  */
 export function splitInterpolation(value: string): InterpolationPart[] {
   const parts: InterpolationPart[] = [];
-  let text = '';
-  let i = 0;
-  while (i < value.length) {
-    if (value[i] !== '{') {
-      text += value[i++];
-      continue;
-    }
+  let last = 0;
+  for (const r of expressionRanges(value)) {
+    if (r.start - 1 > last) parts.push({ kind: 'text', value: value.slice(last, r.start - 1) });
+    parts.push({ kind: 'expression', value: value.slice(r.start, r.end) });
+    last = r.end + 1;
+  }
+  if (last < value.length) parts.push({ kind: 'text', value: value.slice(last) });
+  return parts;
+}
+
+/** where splitInterpolation finds each `{…}` of `value`: the offsets of the code between the braces */
+export function expressionRanges(value: string): { start: number; end: number }[] {
+  const ranges: { start: number; end: number }[] = [];
+  for (let i = value.indexOf('{'); i !== -1; i = value.indexOf('{', i)) {
     const end = expressionEnd(value, i + 1);
-    if (end === -1) {
-      text += value.slice(i);
-      break;
-    }
-    if (text) parts.push({ kind: 'text', value: text });
-    text = '';
-    parts.push({ kind: 'expression', value: value.slice(i + 1, end) });
+    if (end === -1) break;
+    ranges.push({ start: i + 1, end });
     i = end + 1;
   }
-  if (text) parts.push({ kind: 'text', value: text });
-  return parts;
+  return ranges;
 }
 
 /** true if the value contains at least one `{expr}` */
