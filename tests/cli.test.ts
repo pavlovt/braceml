@@ -144,6 +144,20 @@ describe('braceml copy-jsx', () => {
     expect(readFileSync(join(src, 'ui', 'Hi.jsx'), 'utf8')).toBe(component);
   });
 
+  it('skips .git, dist, build and node_modules, but copies a folder that is itself called build', () => {
+    const { src, out } = folder({ 'keys.js': 'x' });
+    for (const name of ['.git', 'dist', 'build', 'node_modules']) {
+      mkdirSync(join(src, name));
+      writeFileSync(join(src, name, 'big.js'), 'x');
+    }
+    expect(run('copy-jsx', src, '-o', out).status).toBe(0);
+    expect(existsSync(join(out, 'keys.js'))).toBe(true);
+    for (const name of ['.git', 'dist', 'build', 'node_modules']) expect(existsSync(join(out, name))).toBe(false);
+    const inner = join(src, 'build');
+    expect(run('copy-jsx', inner, '-o', out).status).toBe(0);
+    expect(existsSync(join(out, 'big.js'))).toBe(true);
+  });
+
   it('exits 1 on a template that does not compile', () => {
     const { src, out } = folder({ 'ui/Hi.jsx': component.replace("h1 '{t(\"greeting\")}'", 'p {oops}') });
     const { status, stderr } = run('copy-jsx', src, '-o', out);

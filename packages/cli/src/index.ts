@@ -339,6 +339,9 @@ function build(dir: string, markdown?: MarkdownConverter): number {
 /** the .gitignore of a copy, which also marks it as ours to replace */
 const COPY_MARK = '# written by braceml copy-jsx';
 
+/** folders `copy-jsx` leaves out: version control, build output and dependencies */
+const COPY_SKIP = ['.git', 'dist', 'build', 'node_modules'];
+
 /** true when `path` is `dir` or under it */
 const within = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 
@@ -355,7 +358,7 @@ function copyJsx(dir: string, markdown?: MarkdownConverter): number {
   }
   try {
     rmSync(to, { recursive: true, force: true });
-    cpSync(from, to, { recursive: true, filter: (path) => basename(path) !== 'node_modules' });
+    cpSync(from, to, { recursive: true, filter: (path) => path === from || !COPY_SKIP.includes(basename(path)) });
     writeFileSync(mark, `${COPY_MARK}\n*\n`);
   } catch (err) {
     const { code, message } = err as NodeJS.ErrnoException;

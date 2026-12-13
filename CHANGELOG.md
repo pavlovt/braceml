@@ -116,6 +116,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli: an unknown flag or a flag with a wrong value prints one line and exits 2, with no stack trace. A flag that belongs to another
   command (`braceml migrate --watch`) is refused by name. `check`, `migrate`, `classes`, `copy-jsx` and `build` say so when the
   folder is missing or is a file, and `copy-jsx` when it can't write its folder.
+- cli: `copy-jsx` leaves out `.git`, `dist` and `build` folders, as it did `node_modules`.
 - html: a render function is no longer async because `await` appears in a string, a comment or a property name of an expression.
 - core: `KNOWN_TAGS` has the MathML child elements (`mrow`, `mi`, `msup`, ...) and the SVG filter primitives (`feComponentTransfer`, `feTurbulence`, ...), which were unknown tags.
 - react: `onscrollend` prints `onScrollEnd`, and `fetchpriority`, `popovertarget` and `popovertargetaction` print `fetchPriority`, `popoverTarget` and `popoverTargetAction`.
