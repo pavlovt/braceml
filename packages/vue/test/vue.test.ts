@@ -36,6 +36,29 @@ describe('compileVue', () => {
     );
   });
 
+  it('prints a style written after a spread, and style directives, after v-bind', async () => {
+    const data = { o: { class: 'y', style: { color: 'blue' } }, s: { margin: '0' } };
+    const run = (tpl: string) => {
+      const template = compileVue(tpl).trim();
+      return renderToString(createSSRApp({ template, data: () => data })).then((html) => ({
+        template,
+        html: html.replace(/<!--[^]*?-->/g, ''),
+      }));
+    };
+    let r = await run('div {...o} style="color: red"');
+    expect(r.template).toBe('<div v-bind="o" style="color: red"></div>');
+    expect(r.html).toBe('<div class="y" style="color:red;"></div>');
+    r = await run('div style:color="red" {...o}');
+    expect(r.template).toBe('<div v-bind="o" :style="{ color: \'red\' }"></div>');
+    expect(r.html).toContain('color:red;');
+    expect(r.html).not.toContain('blue');
+    r = await run('div style="margin: 0" {...o} style:color="red"');
+    expect(r.template).toBe('<div style="margin: 0" v-bind="o" :style="{ color: \'red\' }"></div>');
+    expect(r.html).toContain('margin:0;color:red;');
+    expect((await run('div {...o} style={s}')).template).toBe('<div v-bind="o" :style="s"></div>');
+    expect((await run('div style="color: red" {...o}')).template).toBe('<div style="color: red" v-bind="o"></div>');
+  });
+
   it('merges class and style directives into bindings', () => {
     expect(vue('p.a class={c} class:is-on={on} style:--gap="{g}px"')).toBe(
       `<p class="a" :class="[c, { 'is-on': on }]" :style="{ '--gap': \`\${g}px\` }"></p>`,

@@ -1281,7 +1281,9 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
 - `'Hi {name}'` becomes `Hi {{ name }}`.
 - `x={e}` becomes `:x="e"`, `x="a {e}"` a template literal, `onclick={fn}` `@click="fn"`
   and `{...props}` `v-bind="props"`. `class`, `class:x`, `style` and `style:x` merge into
-  `class`, `:class`, `style` and `:style`. `bind:value`, `bind:checked` and `bind:group`
+  `class`, `:class`, `style` and `:style`. With a spread, a `style` written after it and `style:` directives are
+  printed after `v-bind`, so they win over the spread's, as in Svelte. Vue merges a spread's `class` with the element's.
+  `bind:value`, `bind:checked` and `bind:group`
   become `v-model`, `bind:x` on a component `v-model:x`, and `bind:this` `ref`.
 - Vue's own `@event`, `:prop`, `v-*` and `#slot` attributes pass through.
 - `await`, `@const`, `@debug`, `{@attach}`, `use:`, `transition:`, other `svelte:`

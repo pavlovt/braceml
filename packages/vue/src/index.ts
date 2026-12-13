@@ -213,13 +213,24 @@ export function vueDialect(ast: Template): MarkupDialect {
       if (classes.length) parts.push(`class=${quoteAttr(classes.join(' '))}`);
       const classBinding = binding(classExpressions, classEntries);
       if (classBinding) parts.push(`:class=${quoteAttr(classBinding)}`);
-      if (styles.length) parts.push(`style=${quoteAttr(styles.join('; '))}`);
+      // Vue merges a spread's style with the element's, the later one winning. As in Svelte, a style written
+      // after a spread wins over it, and style: directives always do: those are printed after the spread
+      const firstSpread = el.attributes.findIndex((a) => a.kind === 'spread');
+      const lastSpread = el.attributes.reduce((last, a, i) => (a.kind === 'spread' ? i : last), -1);
+      const styleAt = el.attributes.findIndex((a) => 'name' in a && a.name === 'style');
+      const later = new Map<number, string[]>();
+      const put = (index: number, part: string) => void (index === -1 ? parts.push(part) : later.set(index, [...(later.get(index) ?? []), part]));
+      const afterSpread = firstSpread !== -1 && styleAt > firstSpread;
+      if (styles.length) put(afterSpread ? styleAt : -1, `style=${quoteAttr(styles.join('; '))}`);
       const styleBinding = binding(styleExpressions, styleEntries);
-      if (styleBinding) parts.push(`:style=${quoteAttr(styleBinding)}`);
+      if (styleBinding) put(firstSpread !== -1 && (afterSpread || styleEntries.length > 0) ? Math.max(styleAt, lastSpread) : -1, `:style=${quoteAttr(styleBinding)}`);
 
-      for (const a of rest) {
-        const printed = attribute(ctx, el, a);
-        if (printed) parts.push(printed);
+      for (const [i, a] of el.attributes.entries()) {
+        if (rest.includes(a)) {
+          const printed = attribute(ctx, el, a);
+          if (printed) parts.push(printed);
+        }
+        parts.push(...(later.get(i) ?? []));
       }
       return parts;
     },
