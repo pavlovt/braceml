@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, parse, splitEachHeader, splitSnippetSignature } from '@braceml/core';
+import { BraceMLError, parse, splitEachHeader, splitSnippetSignature, type ElementNode } from '@braceml/core';
 import { compileSvelte } from '@braceml/svelte';
 
 describe('errors', () => {
@@ -574,5 +574,30 @@ describe('@preview', () => {
     expect(() => parse("@preview { a: 1\np 'x'")).toThrow("Unclosed bracket in '@preview'");
     expect(() => parse("div {\n  @preview { a: 1 }\n}")).toThrow("'@preview' is only allowed at the top level");
     expect(() => parse("@preview {}\n@props a")).toThrow("'@props' must be the first node");
+  });
+});
+
+describe('block comments in an attribute group', () => {
+  const attributes = (source: string) => (parse(source).children[0] as ElementNode).attributes;
+
+  it('drops a /* */ comment', () => {
+    const [only, ...rest] = attributes('img(\n  /* the source */\n  src=x\n)');
+    expect(rest).toEqual([]);
+    expect(only).toMatchObject({ kind: 'static', name: 'src', value: 'x' });
+  });
+
+  it('does not read a quote in the comment', () => {
+    expect(attributes("img(\n  /* it's */\n  src=x\n)")).toHaveLength(1);
+  });
+
+  it('reports an unterminated comment at its opener', () => {
+    let error: BraceMLError | undefined;
+    try {
+      parse('img(\n  /* x\n  src=x\n)');
+    } catch (err) {
+      error = err as BraceMLError;
+    }
+    expect(error?.reason).toBe('Unterminated comment');
+    expect([error?.line, error?.column]).toEqual([2, 3]);
   });
 });

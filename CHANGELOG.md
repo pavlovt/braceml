@@ -111,6 +111,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `@preview { re: /}/ }` reads the regex literal as well.
   An `each` header with a quote or bracket in its key, `(item['a)'])`, a comma inside a string, `'a,b'`, or `as` inside a
   comment, `items /* as */ as item`, is split correctly.
+  A `/* */` comment inside a `tag(` … `)` group, such as `img(` `/* the source */` `src=x` `)`, was read as the attributes `/*`,
+  `the`, `source` and `*/`, and a quote in it threw "Missing ')'"; it is a dropped comment now, as `//` is, the formatter keeps
+  it where it was, and an unterminated one is reported at its opener.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

@@ -256,14 +256,14 @@ class Formatter {
     return line.length <= this.width ? line : null;
   }
 
-  /** the lines of `tag(` … `)`, with each `//` comment where it was */
+  /** the lines of `tag(` … `)`, with each comment where it was */
   private groupLines(el: ElementNode, attributes: string[]): string[] {
     const lines: string[] = [];
     let found = 0;
     for (let i = 0; i <= attributes.length; i++) {
       const from = i ? el.attributes[i - 1].loc.end : el.syntax!.selectorEnd;
-      const between = /^(?:[\s(]|\/\/.*)*/.exec(this.src.slice(from))![0];
-      for (const comment of between.matchAll(/\/\/.*/g)) {
+      const between = /^(?:[\s(]|\/\/.*|\/\*[\s\S]*?\*\/)*/.exec(this.src.slice(from))![0];
+      for (const comment of between.matchAll(/\/\/.*|\/\*[\s\S]*?\*\//g)) {
         // one written after an attribute stays on its line
         if (i && !between.slice(0, comment.index).includes('\n')) lines[lines.length - 1] += ` ${comment[0].trimEnd()}`;
         else lines.push(comment[0].trimEnd());

@@ -589,6 +589,8 @@ input.form-control(
 `button (click)="go()"`, with a space before `(`, is an Angular attribute and not a
 group.
 
+Comments inside a group, `//` or `/* */`, are dropped, and the formatter keeps each where it was.
+
 Inside a group, `{name}` is the shorthand for `name={name}`, as in Svelte. Outside a group
 the `{` would open the children, so the shorthand is an error there that suggests the
 group. The formatter keeps a group that holds a shorthand, on one line if it fits:

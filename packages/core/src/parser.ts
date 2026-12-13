@@ -981,6 +981,13 @@ class Parser {
       if (grouped) {
         this.skipped = groupComments;
         this.skipSpaceAndLineComments();
+        while (this.startsWith('/*')) {
+          const end = this.src.indexOf('*/', this.pos + 2);
+          if (end < 0) this.error('Unterminated comment', this.pos);
+          groupComments.push({ start: this.pos, end: end + 2 });
+          this.pos = end + 2;
+          this.skipSpaceAndLineComments();
+        }
         this.skipped = null;
       } else {
         this.skipInlineSpace();

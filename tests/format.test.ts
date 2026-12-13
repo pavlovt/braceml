@@ -425,3 +425,15 @@ describe('format keeps comments in attribute groups', () => {
     expect(format(out)).toBe(out);
   });
 });
+
+describe('format keeps block comments in a group where they were', () => {
+  it('keeps /* */ and // comments in place', () => {
+    const source = 'img(\n  /* the source */\n  src=x\n  alt=y // the alt\n)\n';
+    expect(format(source)).toBe(source);
+  });
+
+  it('gives the same result when formatted twice', () => {
+    const out = format('img(\n  /* the source */\n  src=x\n  alt=y /* the alt */\n)\n');
+    expect(format(out)).toBe(out);
+  });
+});
