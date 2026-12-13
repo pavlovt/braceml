@@ -295,3 +295,25 @@ describe('html components from files', () => {
     expect(bad.stderr.trim()).toBe('--components works only with --module.');
   });
 });
+
+describe('html render compile checks', () => {
+  it('emits an expression with the line break it was checked with', () => {
+    expect(render("p '{a // c\n}'", { a: 'x' })).toBe('<p>\n  x\n</p>\n');
+    expect(render("p class={a // c\n}", { a: 'k' })).toBe('<p class="k"></p>\n');
+  });
+
+  it('reports an each name used twice as a BraceML error', () => {
+    expect(() => compileHtmlFunction("each xs as i, i { p '{i}' }")).toThrow(/Invalid JavaScript.*already been declared/);
+    expect(() => compileHtmlFunction("each xs as { a }, a { p '{a}' }")).toThrow(/Invalid JavaScript.*already been declared/);
+  });
+
+  it('reads the names in a snippet default', () => {
+    const src = "snippet row(a = b) { p '{a}' }\n@render row()";
+    expect(render(src, { b: 'dflt' })).toBe('<p>dflt</p>\n');
+  });
+
+  it('checks @const as the const it emits', () => {
+    expect(() => compileHtmlFunction('@const x')).toThrow(/Invalid JavaScript/);
+    expect(render("each xs as x {\n  @const y = x\n  p '{y}'\n}", { xs: [1, 2] })).toBe('<p>1</p>\n<p>2</p>\n');
+  });
+});

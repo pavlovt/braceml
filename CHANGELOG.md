@@ -97,6 +97,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html: `p '{a // note` + a line break + `}'` compiled to invalid JavaScript, because an expression was checked with a
+  line break after it and emitted without. A name used twice in `each` (`each xs as i, i`) is a BraceML error at the
+  template, not a JavaScript `SyntaxError`; `snippet row(a = b)` reads `b` from the data instead of throwing a
+  `ReferenceError`; `@const x` with no value is reported at the template.
 - core: inside `'''…'''` and `"""…"""` only the delimiter's own quote and `\\` are unescaped. `\"` in
   `js'''…'''` lost its backslash, which broke the JavaScript it held.
 - core: `switch   x {` with extra spaces, and `{     ...props}` or `{@attach …}` with a long indentation, were

@@ -445,7 +445,8 @@ class RenderCompiler {
   private expr(expression: string, offset: number): string {
     this.check(`return (${expression}\n);`, offset, `'${expression}'`);
     scanNames(expression, this.names);
-    return `(${expression})`;
+    // with the line break it was checked with, so a `//` comment doesn't swallow the `)`
+    return `(${expression}\n)`;
   }
 
   private emit(line: string): void {
@@ -544,7 +545,7 @@ class RenderCompiler {
           case 'html':
             return this.line([...pad, { code: `$$str(${this.expr(node.expression, node.loc.start)})` }]);
           case 'const':
-            this.check(`let ${node.expression};`, node.loc.start, `'@const ${node.expression}'`);
+            this.check(`const ${node.expression};`, node.loc.start, `'@const ${node.expression}'`);
             scanNames(node.expression, this.names);
             return this.emit(`const ${node.expression};`);
           case 'debug':
@@ -572,6 +573,7 @@ class RenderCompiler {
         const i = `$$i${n}`;
         if (node.pattern) this.check(`let ${node.pattern} = 0;`, node.loc.start, `'${node.pattern}'`);
         if (node.index) this.check(`let ${node.index} = 0;`, node.loc.start, `'${node.index}'`);
+        if (node.pattern && node.index) this.check(`let ${node.pattern} = 0, ${node.index} = 0;`, node.loc.start, `'${node.pattern}, ${node.index}'`);
         return this.block('{', () => {
           this.emit(`const ${list} = $$each(${this.expr(node.collection, node.loc.start)});`);
           this.block(`for (let ${i} = 0; ${i} < ${list}.length; ${i}++) {`, () => {
@@ -618,6 +620,7 @@ class RenderCompiler {
       case 'Snippet':
         const signature = jsSignature(node.signature);
         this.check(`function ${signature} {}`, node.loc.start, `'snippet ${node.signature}'`);
+        scanNames(signature, this.names);
         return this.block(`${this.async ? 'async ' : ''}function ${signature} {`, () => {
           this.emit("let $$out = '';");
           this.printNodes(node.children, 0);
