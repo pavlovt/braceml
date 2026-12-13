@@ -2,6 +2,19 @@
 
 The plan for the findings in [audit.md](audit.md), checked against the code on 2026-12-13 (main at `2262f04`).
 
+## Status (2026-12-13)
+
+Phase 1 (WP1–WP12) and Phase 2 (WP13–WP16) are committed on main: 66 commits since the audit, `pnpm test` 1,608 of
+1,608, `pnpm typecheck` clean. The WP7, WP13 and WP15 work was reviewed by Opus and the review findings were fixed.
+Detailed plans for the two scanners are WP13 (`packages/core/src/scan.ts`) and WP15 (`findTemplates` in
+`packages/core/src/templates.ts`).
+
+Not done yet: Phase 3 (WP17, WP18; both change core's API and need approval), Phase 4 (editors and language server),
+Phase 5 (CI, tests and config), Phase 6 (polish), and the release. Open decisions: D1 (what components see in
+Express; `{typeof process}` is readable from any template), D2 (URL scheme sanitization), D3 (`parse5` and
+`fast-check`), D4 (Windows and Node 24 in CI), whether `class=""` is kept, and whether the two functions
+`protectMarkdownCode` and `unprotectMarkdownCode` (added to `@braceml/core` by WP11) stay public.
+
 ## What the check found
 
 `pnpm test` passes: 1,337 of 1,337 tests, 40 of 40 files. The three `tests/check.test.ts` failures and the `EPERM` the
