@@ -303,8 +303,8 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
       if (el.id !== null) parts.push(`id="${escapeAttr(el.id)}"`);
       const copy = (text: string, a: Attribute) => ctx.copy(text, a.loc.start, a.loc.end);
 
-      // merge selector classes with a `class` attribute; `"` is escaped only outside `{…}`,
-      // where Svelte reads JavaScript
+      // merge selector classes with a `class` attribute; in Svelte `"` is escaped only outside
+      // `{…}`, where Svelte reads JavaScript. The html target has no expressions: it escapes all
       const classIdx = attrs.findIndex((a) => 'name' in a && a.name === 'class');
       const afterId = parts.length;
       if (el.classes.length || classIdx !== -1) {
@@ -312,7 +312,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         if (classIdx !== -1) {
           const attr = attrs[classIdx];
           attrs.splice(classIdx, 1);
-          if (attr.kind === 'static' && attr.value) merged.push(escapeOutsideExpressions(attr.value));
+          if (attr.kind === 'static' && attr.value) merged.push(target === 'svelte' ? escapeOutsideExpressions(attr.value) : escapeAttr(attr.value));
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
             const expression = copy(attr.expression, attr);

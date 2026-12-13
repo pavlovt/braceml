@@ -233,6 +233,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   ([c489df6])
 - tree-sitter: a bare attribute before the closing parenthesis of a group, as in `button(disabled)` or
   `input(type=checkbox checked)`, no longer turns the rest of the file into an error. ([67ed089])
+- html: a double quote inside the `{…}` of a quoted `class` value, `p class="a {on ? "b" : "c"}"`, ended the attribute in the output.
+  The html target has no expressions, so it escapes the quote as `&quot;` there. Svelte still reads `{…}` as JavaScript.
 
 ### Docs
 
