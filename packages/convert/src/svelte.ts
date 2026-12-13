@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { elementLines, losesWhitespace, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, sortBetween, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -333,21 +333,7 @@ function unwrapClass(expression: N): N {
 }
 
 function sortAttributes(list: N[]): N[] {
-  const out: N[] = [];
-  let run: N[] = [];
-  const flush = () => {
-    run.sort((a, b) => String(a.name ?? '@attach').localeCompare(String(b.name ?? '@attach')));
-    out.push(...run);
-    run = [];
-  };
-  for (const a of list) {
-    if (a.type === 'SpreadAttribute') {
-      flush();
-      out.push(a);
-    } else run.push(a);
-  }
-  flush();
-  return out;
+  return sortBetween(list, (a) => a.type === 'SpreadAttribute', (a) => String(a.name ?? '@attach'));
 }
 
 /** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */

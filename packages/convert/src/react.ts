@@ -1,6 +1,6 @@
 import { parse as parseJs } from '@babel/parser';
 import { formatTemplates, parse as parseBraceml } from '@braceml/core';
-import { quoteText, UnsupportedError } from './shared.js';
+import { quoteText, sortBetween, UnsupportedError } from './shared.js';
 
 export interface ReactConvertOptions {
   /** `.tsx` files are read as TypeScript */
@@ -636,24 +636,13 @@ function jsxName(node: N): string {
 }
 
 function normalizeAttributes(attributes: N[]): unknown[] {
-  const out: unknown[] = [];
-  let run: { name: string; value: unknown }[] = [];
-  const flush = () => {
-    out.push(...run.sort((a, b) => a.name.localeCompare(b.name)));
-    run = [];
-  };
-  for (const a of attributes) {
-    if (a.type === 'JSXSpreadAttribute') {
-      flush();
-      out.push({ spread: normalize(a.argument) });
-      continue;
-    }
+  const items = attributes.map((a) => {
+    if (a.type === 'JSXSpreadAttribute') return { spread: normalize(a.argument) };
     let value = a.value;
     if (value?.type === 'JSXExpressionContainer') value = value.expression;
-    run.push({ name: jsxName(a.name), value: value === null ? true : value.type === 'StringLiteral' ? value.value : normalize(value) });
-  }
-  flush();
-  return out;
+    return { name: jsxName(a.name), value: value === null ? true : value.type === 'StringLiteral' ? value.value : normalize(value) };
+  });
+  return sortBetween(items, (item) => 'spread' in item, (item) => ('name' in item ? (item.name as string) : ''));
 }
 
 /** the `<T>` of `<List<T>>`, which Babel versions name differently */

@@ -32,6 +32,27 @@ export function oneLine(expression: string, fail: (message: string) => never): s
   return expression.replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * The items with each run between two barriers (a spread) sorted by `key`. A converter and its target may print
+ * attributes in different orders, but never across a spread, which a later attribute overrides.
+ */
+export function sortBetween<T>(items: T[], isBarrier: (item: T) => boolean, key: (item: T) => string): T[] {
+  const out: T[] = [];
+  let run: T[] = [];
+  const flush = () => {
+    out.push(...run.sort((a, b) => key(a).localeCompare(key(b))));
+    run = [];
+  };
+  for (const item of items) {
+    if (isBarrier(item)) {
+      flush();
+      out.push(item);
+    } else run.push(item);
+  }
+  flush();
+  return out;
+}
+
 const MAX_ONE_LINE = 80;
 
 /** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */

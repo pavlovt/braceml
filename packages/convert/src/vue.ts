@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'vue/compiler-sfc';
-import { elementLines, losesWhitespace, oneLine, quoteText, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, oneLine, quoteText, sortBetween, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -285,24 +285,8 @@ function prop(p: N): unknown {
 
 /** attributes are compared in order of name, between spreads; the target prints `class` before `id` */
 function sortedProps(props: N[]): unknown[] {
-  const out: unknown[] = [];
-  let run: { sort: string; value: unknown }[] = [];
-  const flush = () => {
-    run.sort((x, y) => x.sort.localeCompare(y.sort));
-    out.push(...run.map((r) => r.value));
-    run = [];
-  };
-  for (const p of props) {
-    if (p.type === DIRECTIVE && p.name === 'bind' && !p.arg) {
-      flush();
-      out.push(prop(p));
-    } else {
-      const value = prop(p);
-      run.push({ sort: JSON.stringify(value), value });
-    }
-  }
-  flush();
-  return out;
+  const items = props.map((p) => ({ barrier: p.type === DIRECTIVE && p.name === 'bind' && !p.arg, value: prop(p) }));
+  return sortBetween(items, (item) => item.barrier, (item) => JSON.stringify(item.value)).map((item) => item.value);
 }
 
 /** `keep` is true inside `pre` and `textarea`, where whitespace is content */
