@@ -62,6 +62,14 @@ describe('errors', () => {
     expect(splitSnippetSignature('row(a)')).toEqual({ name: 'row', generics: null, params: 'a' });
   });
 
+  it('accepts a function type in the generics of a snippet', () => {
+    expect((parse('snippet row<T extends () => void>(a: T) {\n}').children[0] as any).signature).toBe('row<T extends () => void>(a: T)');
+  });
+
+  it('splits a snippet signature whose generics hold a function type', () => {
+    expect(splitSnippetSignature('row<T extends () => void>(a: T)')).toEqual({ name: 'row', generics: 'T extends () => void', params: 'a: T' });
+  });
+
   it('reads {name} inside a group as name={name}', () => {
     const el = parse("img({src} alt=x) 'y'").children[0] as any;
     expect(el.attributes[0]).toMatchObject({ kind: 'expression', name: 'src', expression: 'src', shorthand: true });

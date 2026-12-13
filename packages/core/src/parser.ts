@@ -22,7 +22,7 @@ import type {
 import { BraceMLError } from './errors.js';
 import { applyFilters, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
-import { skipBalanced, walkCode } from './scan.js';
+import { skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -153,39 +153,6 @@ class Parser {
 
   // ------------------------------------------------------- JS-aware scanning
 
-  /** cursor on an opening quote; returns index after the closing quote */
-  private skipJsString(i: number): number {
-    const quote = this.src[i];
-    i++;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '\\') {
-        i += 2;
-        continue;
-      }
-      if (quote === '`' && c === '$' && this.src[i + 1] === '{') {
-        i = this.balanced(i + 1);
-        continue;
-      }
-      if (c === quote) return i + 1;
-      i++;
-    }
-    this.error('Unterminated string in expression', i);
-  }
-
-  /** i on a slash; returns the index after a line or block comment starting there, or i when it is not one */
-  private skipJsComment(i: number): number {
-    if (this.src[i + 1] === '/') {
-      const end = this.src.indexOf(String.fromCharCode(10), i);
-      return end === -1 ? this.src.length : end;
-    }
-    if (this.src[i + 1] === '*') {
-      const end = this.src.indexOf('*/', i + 2);
-      return end === -1 ? i : end + 2;
-    }
-    return i;
-  }
-
   /** i on `{`, `(` or `[`; returns the index after the matching closer */
   private balanced(i: number): number {
     const r = skipBalanced(this.src, i);
@@ -196,35 +163,11 @@ class Parser {
   /** cursor on the `<` after a component name: reads to the matching `>`, and returns both with it */
   private readTypeArguments(): string {
     const start = this.pos;
-    let depth = 0;
-    let i = start;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '"' || c === "'" || c === '`') {
-        i = this.skipJsString(i);
-        continue;
-      }
-      if (c === '/') {
-        const after = this.skipJsComment(i);
-        if (after !== i) {
-          i = after;
-          continue;
-        }
-      }
-      // the `>` of a function type closes nothing
-      if (c === '=' && this.src[i + 1] === '>') {
-        i += 2;
-        continue;
-      }
-      if (c === '<') depth++;
-      else if (c === '>' && --depth === 0) {
-        this.pos = i + 1;
-        if (!this.src.slice(start + 1, i).trim()) this.error('Empty type arguments', start);
-        return this.src.slice(start, this.pos);
-      }
-      i++;
-    }
-    this.error("Unclosed '<' in type arguments", start);
+    const end = typeArgumentsEnd(this.src, start);
+    if (end === -1) this.error("Unclosed '<' in type arguments", start);
+    this.pos = end;
+    if (!this.src.slice(start + 1, end - 1).trim()) this.error('Empty type arguments', start);
+    return this.src.slice(start, end);
   }
 
   /** cursor on `{`: reads a balanced JS expression and returns its inner text */
@@ -924,7 +867,11 @@ class Parser {
     const start = this.pos;
     this.pos += 7;
     const signature = this.readHeader('snippet');
-    if (!/^[A-Za-z_$][\w$]*\s*(<[^(]*>\s*)?\(/.test(signature)) {
+    const name = /^[A-Za-z_$][\w$]*\s*/.exec(signature);
+    let after = name ? name[0].length : -1;
+    if (name && signature[after] === '<') after = typeArgumentsEnd(signature, after);
+    while (after !== -1 && /\s/.test(signature[after] ?? '')) after++;
+    if (after === -1 || signature[after] !== '(') {
       this.error("'snippet' requires a signature like name(args) or name<T>(args)", start);
     }
     return { type: 'Snippet', signature, children: this.parseBlockBody(), loc: { start, end: this.pos } };
@@ -1329,12 +1276,13 @@ export function splitEachHeader(header: string): Pick<EachBlock, 'collection' | 
 
 /** `row<T>(item: T)` → name `row`, generics `T` (or null), params `item: T` */
 export function splitSnippetSignature(signature: string): { name: string; generics: string | null; params: string } {
-  const open = signature.indexOf('(');
+  const lt = signature.search(/[<(]/);
+  const gt = signature[lt] === '<' ? typeArgumentsEnd(signature, lt) : -1;
+  const open = signature.indexOf('(', gt === -1 ? 0 : gt);
   const head = signature.slice(0, open);
-  const lt = head.indexOf('<');
   return {
     name: (lt === -1 ? head : head.slice(0, lt)).trim(),
-    generics: lt === -1 ? null : head.slice(lt + 1, head.lastIndexOf('>')).trim(),
+    generics: lt === -1 || signature[lt] === '(' ? null : head.slice(lt + 1, gt === -1 ? head.lastIndexOf('>') : gt - 1).trim(),
     params: signature.slice(open + 1, signature.lastIndexOf(')')).trim(),
   };
 }
