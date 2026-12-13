@@ -1187,6 +1187,9 @@ This target produces Svelte 5 markup.
 - In `.svelte` files, put the markup in `<template lang="braceml">` and use the
   preprocessor from `@braceml/svelte`. Type-check them with `braceml check`, which runs
   `svelte-check` on compiled copies (see the [Svelte guide](svelte.md#type-checking)).
+  The block ends at the `</template>` where a node could start: one inside a text, an
+  expression or a comment doesn't end it. A block inside an HTML comment, a `<script>` or
+  a `<style>` is not compiled, and a block without `</template>` is an error.
 
 #### 5.3 react
 
@@ -1279,7 +1282,8 @@ This target produces a Vue 3 template. See the [Vue guide](vue.md).
 - `await`, `@const`, `@debug`, `{@attach}`, `use:`, `transition:`, other `svelte:`
   elements and `doctype` are errors.
 - In `.vue` files, put the markup in `<template lang="braceml">` and use the Vite plugin
-  from `@braceml/vue/vite`. `braceml check` type-checks them with `vue-tsc`.
+  from `@braceml/vue/vite`. The block is found as in `.svelte` files. `braceml check`
+  type-checks them with `vue-tsc`.
 
 #### 5.6 astro
 
@@ -1305,7 +1309,8 @@ See the [Astro guide](astro.md).
   `ref` are errors, because the markup is never hydrated; on a component, an island, event
   props pass through.
 - In `.astro` files, put the markup in `<template lang="braceml">` and add the integration
-  from `@braceml/astro`.
+  from `@braceml/astro`. The block is found as in `.svelte` files, and a block in the
+  frontmatter is not compiled either.
 
 
 ### 6. Errors
