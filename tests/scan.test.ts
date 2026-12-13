@@ -149,6 +149,22 @@ describe('walkCode unclosed', () => {
   });
 });
 
+describe('walkCode unclosed comment', () => {
+  it('accepts a */ that ends exactly at the limit, and rejects one that passes it', () => {
+    expect(walkCode('a /* c */', 0, () => {}, { to: 9 }).unclosed).toBeUndefined();
+    expect(walkCode('a /* c */ b', 0, () => {}, { to: 8 }).unclosed).toEqual({ offset: 2, reason: 'Unterminated comment' });
+    expect(walkCode('a /* c */ b', 0, () => {}, { to: 7 }).unclosed).toEqual({ offset: 2, reason: 'Unterminated comment' });
+  });
+
+  it('does not read past the limit to look for the */', () => {
+    // 300 line-bounded scans of a file with a /* and no */: reading to the end of the file each time takes seconds
+    const code = '/*' + '*'.repeat(4_000_000);
+    const start = performance.now();
+    for (let n = 0; n < 300; n++) expect(walkCode(code, 0, () => {}, { to: 10 }).unclosed?.reason).toBe('Unterminated comment');
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});
+
 describe('typeArgumentsEnd', () => {
   it.each([
     ['<T extends () => void>(a: T)', 22],

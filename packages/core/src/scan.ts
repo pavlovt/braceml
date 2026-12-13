@@ -148,8 +148,10 @@ export function walkCode(
       while (end < to && code[end] !== '\n') end++;
     } else if (c === '/' && next === '*') {
       kind = 'comment';
-      const close = code.indexOf('*/', i + 2);
-      if (close === -1 || close + 2 > to) return { end: i, depth, unclosed: { offset: i, reason: 'Unterminated comment' } };
+      // looks only up to `to`: a line-bounded scan of a file with a `/*` must not read to the end of the file
+      let close = i + 2;
+      while (close + 1 < to && !(code[close] === '*' && code[close + 1] === '/')) close++;
+      if (close + 1 >= to) return { end: i, depth, unclosed: { offset: i, reason: 'Unterminated comment' } };
       end = close + 2;
     } else if (c === '/' && regexAllowed(code, from, prev, afterLiteral)) {
       end = regexEnd(code, i, to);
