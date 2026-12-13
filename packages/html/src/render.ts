@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, mixedContent, parse, parseProps, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import { BraceMLError, doctype, escapeAttr, mixedContent, parse, parseProps, quoteAttr, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -152,15 +152,6 @@ function scanNames(code: string, names: Set<string>): void {
       },
     },
   );
-}
-
-function escapeAttr(value: string): string {
-  return value.replace(/"/g, '&quot;');
-}
-
-function quoteAttr(value: string): string {
-  if (value.includes('"') && !value.includes("'")) return `'${value}'`;
-  return `"${escapeAttr(value)}"`;
 }
 
 /** The expressions a node itself holds, without its children. */

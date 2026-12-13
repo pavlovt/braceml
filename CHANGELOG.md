@@ -336,6 +336,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - convert: the Svelte, Vue, Angular and React converters share one `quoteText`, `textLine`, `elementLines`, `oneLine`,
   `sortBetween` and `UnsupportedError` in `shared.ts`, in place of their own copies. No output changes.
+- vue, angular, html: one copy of `quoteAttr` and `singleQuote`, in core; `@braceml/react/compiler` still exports both.
 - tsconfig.json: `pnpm typecheck` also covers `packages/*/test` and `scripts`. express: the engine from `braceml()` takes `options: object`, so it type-checks as an argument of `app.engine()`.
 - ci.yml, release.yml: CI builds the VS Code extension, fails the preview-host test instead of skipping it, and also runs on Node 24 and Windows, building the Eleventy and Nest examples; the release workflow reads contents only by default, and tests, type-checks and checks formatting before packing.
 

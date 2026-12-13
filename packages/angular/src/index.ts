@@ -1,4 +1,4 @@
-import { copyAt, expressionCopier, joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import { copyAt, expressionCopier, joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, MarkupContext, MarkdownConverter, MarkupDialect, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
@@ -127,7 +127,7 @@ export function angularDialect(ast: Template): MarkupDialect {
         if (value === null) return `[${prefix}.${rest}]=${quoteAttr(rest)}`;
         if (prefix === 'style') {
           if (hasExpression(value)) return `style.${rest}=${quoteAttr(quoted(value))}`;
-          return `[style.${rest}]=${quoteAttr(`'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`)}`;
+          return `[style.${rest}]=${quoteAttr(singleQuote(value))}`;
         }
         return unsupported(ctx, `A quoted '${name}' value`, a.loc.start, `Write ${name}={condition}`);
       }
