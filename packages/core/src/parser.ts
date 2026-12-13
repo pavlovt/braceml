@@ -1160,7 +1160,9 @@ class Parser {
     while (!this.eof()) {
       const c = this.peek();
       if (c === '[') bracket++;
-      else if (c === ']') bracket--;
+      else if (c === ']') {
+        if (bracket > 0) bracket--;
+      }
       else if (c === '(') {
         if (this.pos === start || bracket > 0 || paren > 0) paren++;
         else break;

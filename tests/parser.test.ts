@@ -577,6 +577,12 @@ describe('@preview', () => {
   });
 });
 
+describe('a stray ] in an attribute name', () => {
+  it('does not swallow the closing brace', () => {
+    expect(parse("div { p a]}\np 'y'").children).toHaveLength(2);
+  });
+});
+
 describe('block comments in an attribute group', () => {
   const attributes = (source: string) => (parse(source).children[0] as ElementNode).attributes;
 
