@@ -456,3 +456,37 @@ describe('a name written twice', () => {
     expect(back(code, segments, outputAt(code))).toBe(sourceAt(file));
   });
 });
+
+describe('a name written twice in react and astro', () => {
+  const back = (code: string, segments: Parameters<typeof originalOffset>[0], at: number) =>
+    originalOffset(segments, code.slice(0, at).split('\n').length - 1, at - code.lastIndexOf('\n', at - 1) - 1);
+
+  // [template, where the output finds the expression, where the source writes it]
+  const rows: [string, (s: string) => number, (s: string) => number][] = [
+    ['input value={value}', (s) => s.lastIndexOf('value'), (s) => s.indexOf('={value}') + 2],
+    ["a href=\"/users/{users}\" 'x'", (s) => s.lastIndexOf('users'), (s) => s.indexOf('{users}') + 1],
+    ["p 'item: {item}'", (s) => s.lastIndexOf('item'), (s) => s.indexOf('{item}') + 1],
+    ['div > @html html', (s) => s.lastIndexOf('html'), (s) => s.lastIndexOf('html')],
+    ["if aa {\n  p '{b}'\n} else if b {\n  p 'x'\n}", (s) => s.indexOf(') : b ?') + 4, (s) => s.indexOf('else if b') + 8],
+    ["await load() {\n  p 'Loading {name}'\n} then name {\n  p 'x'\n}", (s) => s.lastIndexOf('name'), (s) => s.lastIndexOf('name')],
+    ["switch s {\n  case a { p '{b}' }\n  case b { p 'x' }\n}", (s) => s.lastIndexOf('(b)') + 1, (s) => s.indexOf('case b') + 5],
+  ];
+  const compilers: [string, (source: string) => { code: string; segments: Parameters<typeof originalOffset>[0] }][] = [
+    ['react', (s) => compileJsx(s, { track: true }) as never],
+    ['astro', (s) => printAstro(parse(s), { source: s, track: true }) as never],
+  ];
+
+  describe.each(compilers)('%s', (_name, compile) => {
+    it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
+      const source = `${tpl}\n`;
+      const { code, segments } = compile(source);
+      expect(back(code, segments, outputAt(code))).toBe(sourceAt(source));
+    });
+  });
+
+  it('maps the parameter of a snippet, not its name, in astro', () => {
+    const source = "Card {\n  snippet row(row) {\n    p '{row}'\n  }\n}\n";
+    const { code, segments } = printAstro(parse(source), { source, track: true });
+    expect(back(code, segments!, code.indexOf('(row) =>') + 1)).toBe(source.indexOf('(row)') + 1);
+  });
+});

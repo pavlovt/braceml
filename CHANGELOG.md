@@ -105,12 +105,16 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   removes an import of `Fragment` that nothing reads any more, and says what keeps each expression as JSX. ([e34fbba])
 - zed: the extension uses the grammar that reads `@preview`, and is 0.2.0.
 - zed: the extension uses the grammar that reads `defer` blocks and `@props`. ([317188d])
+- react: `JsxPrinter`'s protected `within`, `cursor` and `marked` take a span (`Loc`) instead of a node: `within(text, loc)`,
+  `cursor(loc)` and `marked(value, locs)`.
 
 ### Fixed
 
 - svelte: a source map puts an expression at its own column when its text also appears earlier in the attribute, text or
   block: `value={value}`, `bind:value={value}`, `href="/users/{users}"`, `p 'item: {item}'`, `@html html`, an `else if`
   test or `then` value that a child also uses, and a `switch` case.
+- react, astro: a source map puts an expression at its own column in the same cases, and an astro snippet's parameters
+  at their own column when the snippet has the same name as a parameter, `snippet row(row)`.
 - core, svelte, react, astro, vue, angular: source maps map each line of a multi-line expression to its own line, such as the
   second line of `title={aa +
     bb}`; before, the later lines pointed at the element.

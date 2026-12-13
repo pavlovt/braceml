@@ -149,10 +149,9 @@ class AstroPrinter extends JsxPrinter {
   private printAwait(node: Extract<Node, { type: 'Await' }>, depth: number): string[] {
     const pad = this.pad(depth);
     // Astro awaits a promise in an expression; like html render functions, the pending branch isn't shown
-    const copy = this.cursor(node);
-    const expression = copy(node.expression);
-    const value = node.thenValue !== null ? copy(node.thenValue) : '$value';
-    const error = node.catchError !== null ? copy(node.catchError) : '$error';
+    const expression = this.within(node.expression, node.expressionLoc);
+    const value = node.thenValue !== null ? this.within(node.thenValue, node.thenValueLoc) : '$value';
+    const error = node.catchError !== null ? this.within(node.catchError, node.catchErrorLoc) : '$error';
     const then = node.then ? this.printValue(node.then, depth + 3) : [`${this.pad(depth + 3)}null`];
     const body = [
       `${pad}(async () => {`,
@@ -178,9 +177,9 @@ class AstroPrinter extends JsxPrinter {
 
   protected override renderExpression(node: SpecialTag): string {
     const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
-    if (!call || this.snippets.has(call[1])) return this.within(node.expression, node);
+    if (!call || this.snippets.has(call[1])) return this.within(node.expression, node.expressionLoc);
     const [, name, , list] = call;
-    const args = splitList(list).map(this.cursor(node));
+    const args = splitList(list).map(this.cursor(node.expressionLoc));
     const slot = name === 'children' ? 'default' : name;
     if (args.length) return `<Fragment set:html={Astro.slots.render(${singleQuote(slot)}, [${args.join(', ')}])} />`;
     return slot === 'default' ? '<slot />' : `<slot name=${quoteAttr(slot)} />`;
@@ -193,7 +192,7 @@ class AstroPrinter extends JsxPrinter {
         return printed.startsWith('<') ? printed : `{${printed}}`;
       }
       case 'html':
-        return `<Fragment set:html={${this.within(node.expression, node)}} />`;
+        return `<Fragment set:html={${this.within(node.expression, node.expressionLoc)}} />`;
       case 'debug':
         return this.fail(`'@debug' is not supported by the '${NAME}' target`, node.loc.start);
       default:
@@ -215,7 +214,9 @@ class AstroPrinter extends JsxPrinter {
     const rest = (el.children ?? []).filter((n) => n.type !== 'Snippet');
     const slots = snippets.flatMap((s) => {
       const { name, params: list } = splitSnippetSignature(s.signature);
-      const params = this.within(list, s);
+      const copy = this.cursor(s.signatureLoc);
+      copy(name);
+      const params = copy(list);
       if (!params) {
         if (name === 'children') return this.printSiblings(s.children, depth + 1);
         return [`${inner}<Fragment slot=${quoteAttr(name)}>`, ...this.printSiblings(s.children, depth + 2), `${inner}</Fragment>`];
@@ -235,7 +236,7 @@ class AstroPrinter extends JsxPrinter {
     const inner: ElementNode = { ...el, name: 'Tag$', attributes: el.attributes.filter((a) => a !== tag) };
     return [
       `${pad}(() => {`,
-      `${this.pad(depth + 1)}const Tag$ = ${this.within(tag.expression, tag)};`,
+      `${this.pad(depth + 1)}const Tag$ = ${this.within(tag.expression, tag.expressionLoc)};`,
       `${this.pad(depth + 1)}return (`,
       ...super.printElement(inner, depth + 2),
       `${this.pad(depth + 1)});`,
@@ -257,7 +258,7 @@ class AstroPrinter extends JsxPrinter {
       if (classes && a === classAt) parts.push(classes);
       if (style && a === styleAt) parts.push(style);
       if (a.kind === 'spread') {
-        parts.push(`{...${this.within(a.expression, a)}}`);
+        parts.push(`{...${this.within(a.expression, a.expressionLoc)}}`);
         continue;
       }
       if (a.kind === 'attach') {
@@ -284,9 +285,9 @@ class AstroPrinter extends JsxPrinter {
         this.fail(`'${name}={…}' is not supported by the '${NAME}' target. Astro markup is rendered on the server only. Use a <script> or an island`, a.loc.start);
       }
     }
-    if (a.kind === 'expression') return `${name}={${this.within(a.expression, a)}}`;
+    if (a.kind === 'expression') return `${name}={${this.within(a.expression, a.expressionLoc)}}`;
     if (a.value === null) return name;
-    if (a.value.includes('{')) return `${name}={${interpolate(this.marked(a.value, a))}}`;
+    if (a.value.includes('{')) return `${name}={${interpolate(this.marked(a.value, a.expressionLocs))}}`;
     return `${name}=${quoteAttr(a.value)}`;
   }
 
@@ -298,12 +299,12 @@ class AstroPrinter extends JsxPrinter {
     for (const a of el.attributes) {
       if (!('name' in a)) continue;
       if (a.name === 'class') {
-        if (a.kind === 'expression') items.push(this.within(a.expression, a));
-        else if (a.value?.includes('{')) items.push(interpolate(this.marked(a.value, a)));
+        if (a.kind === 'expression') items.push(this.within(a.expression, a.expressionLoc));
+        else if (a.value?.includes('{')) items.push(interpolate(this.marked(a.value, a.expressionLocs)));
         else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
       } else if (a.name.startsWith('class:') && a.name !== 'class:list') {
         const name = a.name.slice('class:'.length);
-        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${a.kind === 'expression' ? this.within(a.expression, a) : name}`);
+        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : name}`);
       }
     }
     if (!items.length && !entries.length) return statics ? `class=${quoteAttr(statics)}` : null;
