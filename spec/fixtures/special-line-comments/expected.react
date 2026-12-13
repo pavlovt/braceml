@@ -1,0 +1,9 @@
+<>
+  {[...(items ?? [])].map((item, $index) => {
+    const label = item.name;
+    return (
+      <p key={$index}>{label}</p>
+    );
+  })}
+  <p dangerouslySetInnerHTML={{ __html: raw }} />
+</>

@@ -1,0 +1,7 @@
+{Array.from(items ?? [], (item) => {
+  const label = item.name;
+  return (
+    <p>{label}</p>
+  );
+})}
+<p set:html={raw} />

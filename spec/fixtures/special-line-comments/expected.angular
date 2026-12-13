@@ -1,0 +1,5 @@
+@for (item of items; track $index) {
+  @let label = item.name;
+  <p>{{ label }}</p>
+}
+<p [innerHTML]="raw"></p>

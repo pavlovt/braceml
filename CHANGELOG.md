@@ -105,6 +105,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   A block header, such as `if /'/.test(s) {`, reads regex literals and comments too. A `{` hidden in a `//` comment of a
   header no longer swallows the blocks after it: the next `}` reports "Unexpected '}' in 'if' header". `if a] {` hands
   `a]` on to the target, which reports it, instead of "Expected '{'".
+  A special tag or `doctype` that ends with a `//` comment, as in `@const y = f(1) // it's fine`, threw on the apostrophe or
+  sent the comment into the output (`{@html raw // note}`); the comment is a comment now, and a `/* */` comment stays in the
+  expression. A stray `)` no longer keeps a `}` after it from closing the block.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

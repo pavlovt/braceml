@@ -281,28 +281,20 @@ class Parser {
     return this.src[j] === '{';
   }
 
-  /** reads an expression up to end of line or an unbalanced `}` */
+  /** reads an expression up to end of line, a `//` comment or an unbalanced `}` */
   private readLineExpression(): string {
     const start = this.pos;
-    let depth = 0;
-    let i = this.pos;
-    while (i < this.src.length) {
-      const c = this.src[i];
-      if (c === '\n') break;
-      if (c === '"' || c === "'" || c === '`') {
-        i = this.skipJsString(i);
-        continue;
-      }
-      if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']') depth--;
-      else if (c === '}') {
-        if (depth === 0) break;
-        depth--;
-      }
-      i++;
-    }
-    this.pos = i;
-    return this.src.slice(start, i).trim();
+    const src = this.src;
+    let comment = false;
+    const r = walkCode(src, start, (i, depth) => src[i] === '\n' || (src[i] === '}' && depth === 0), {
+      literal: (kind, s) => (comment = kind === 'comment' && src[s + 1] === '/'),
+    });
+    if (r.unclosed) this.error(r.unclosed.reason, r.unclosed.offset);
+    let end = r.end;
+    // before a `//`, step back over the spaces, so that the formatter keeps the comment on this line
+    if (comment) while (end > start && (src[end - 1] === ' ' || src[end - 1] === '\t')) end--;
+    this.pos = end;
+    return src.slice(start, end).trim();
   }
 
   /** `@preview`'s value: it ends at the end of a line, but not while a bracket is open */

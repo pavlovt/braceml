@@ -32,6 +32,11 @@ describe('format', () => {
     );
   });
 
+  it('keeps a // comment after a special tag on its line', () => {
+    expect(format("@const y = 1 // c\np 'x'\n")).toBe("@const y = 1 // c\np 'x'\n");
+    expect(format('li > @render row(x) // c\n')).toBe('li > @render row(x) // c\n');
+  });
+
   it('keeps type arguments, also when it sorts the classes of the selector', () => {
     const source = 'Tabs.Root<Row<string>>.b.a#id items={x}\n';
     expect(format(source)).toBe(source);

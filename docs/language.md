@@ -921,7 +921,7 @@ can't contain `{`, because it would open the body; name the type instead.
 #### 4.6 Special tags
 
 A special tag starts with `@` and runs to the end of the line, or to the `}` that closes
-the block it is in.
+the block it is in. A `//` comment after it is a comment, as after an element.
 
 | Source                 | Svelte output            | React output                |
 |------------------------|--------------------------|-----------------------------|

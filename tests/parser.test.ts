@@ -250,6 +250,43 @@ describe('block headers', () => {
   });
 });
 
+describe('special tags', () => {
+  const special = (source: string, options = {}) => parse(source, options).children[0];
+  const where = (source: string) => {
+    try {
+      parse(source);
+    } catch (e) {
+      const err = e as BraceMLError;
+      return `${err.line}:${err.column} ${err.reason.split('. ')[0]}`;
+    }
+    return 'no error';
+  };
+
+  it('ends before a // comment on its line, as after an element', () => {
+    expect(special("@const y = f(1) // it's fine")).toMatchObject({ kind: 'const', expression: 'y = f(1)' });
+    expect(compileSvelte('@html raw // note')).toBe('{@html raw}\n');
+    expect(special('@props a, b // the props')).toMatchObject({ kind: 'props', expression: 'a, b' });
+    expect(special('doctype html // x')).toMatchObject({ type: 'Doctype', value: 'html' });
+  });
+
+  it('keeps a /* */ comment inside the expression, with the apostrophe in it', () => {
+    expect(special("@const y = 1 /* it's */")).toMatchObject({ expression: "y = 1 /* it's */" });
+  });
+
+  it('keeps the comment as a node with keepComments', () => {
+    expect(parse('@html raw // note', { keepComments: true }).children).toMatchObject([{ type: 'Special', expression: 'raw' }, { type: 'Comment' }]);
+  });
+
+  it('ends at a closing brace that no bracket on the line opened', () => {
+    const ast = parse("div { @const y = f(a)) }\np 'after'");
+    expect(ast.children).toHaveLength(2);
+  });
+
+  it('reports an unterminated string at its quote', () => {
+    expect(where("@const y = 'abc\np 'x'")).toBe('1:12 Unterminated string in expression');
+  });
+});
+
 describe('each header', () => {
   it.each([
     ['items as item', { collection: 'items', pattern: 'item', index: null, key: null }],
