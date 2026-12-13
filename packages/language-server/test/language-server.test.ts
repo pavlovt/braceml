@@ -76,6 +76,13 @@ describe('diagnostics', () => {
     expect(d.range).toEqual({ start: { line: 0, character: 9 }, end: { line: 0, character: 13 } });
   });
 
+  it("marks the whole code of an error that knows where it ends", () => {
+    const range = (source: string) => getDiagnostics(braceml(source))[0].range;
+    expect(range("p '{name -> 1}'")).toEqual({ start: { line: 0, character: 4 }, end: { line: 0, character: 13 } });
+    expect(range("@props a, a\np '{a}'")).toEqual({ start: { line: 0, character: 7 }, end: { line: 0, character: 11 } });
+    expect(range("a [href]=x [href]=y 'Home'")).toEqual({ start: { line: 0, character: 11 }, end: { line: 0, character: 17 } });
+  });
+
   it('reports every parser error, not only the first', () => {
     const ds = getDiagnostics(braceml(`ul {
   foo 'a'

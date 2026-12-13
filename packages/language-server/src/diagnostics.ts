@@ -71,7 +71,9 @@ function startsWithProps(ast: Template): boolean {
 }
 
 function toProblem(source: string, err: BraceMLError): Problem {
-  const { start, end } = wordRange(source, err.offset);
+  const word = wordRange(source, err.offset);
+  const { start } = word;
+  const end = err.endOffset !== undefined && err.endOffset > start ? Math.min(err.endOffset, source.length) : word.end;
   return { message: err.reason, start, end, severity: DiagnosticSeverity.Error };
 }
 

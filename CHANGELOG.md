@@ -126,6 +126,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
     bb}`; before, the later lines pointed at the element.
 - core: a filter error, such as `{b -> 1}`, points at its expression and an `@props` error at the list, and a repeated
   attribute's error covers its name, where they pointed at the attribute, the text or the `@`.
+- language-server: errors that know where their code ends (a filter, `@props`, a repeated attribute) underline all of it.
 - language-server: references and rename find a name used as an `each` collection or `await` promise when the same header
   declares that name, and in `{@attach x}`, and skip the text of `script` and `style`.
 - core: a regex literal in an expression, such as `title={/'/.test(s)}`, `{/}/.test(s)}` or `...a.b(/[)]/)`, was read as code: its
