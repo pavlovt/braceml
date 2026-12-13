@@ -164,7 +164,7 @@ export function walkCode(
       i = end;
       continue;
     }
-    if (c === '\\') {
+    if (c === '\\' && next !== '\n' && next !== '\r') {
       i += 2;
       continue;
     }

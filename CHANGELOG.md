@@ -125,6 +125,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `braceml classes` and the Tailwind class list read the same way: a comment or a regex literal in a `class={…}` gives no
   words, and a template literal gives its text without the `${…}` holes, whose own strings are read. A static `class='p-4 btn-{size} {on ? "a b" : "c"}'` gives its text and the strings of its expressions.
   A property named like a keyword before a division, `a.in / 2 / b` or `stats.new / total`, is read as a division, not as the start of a regex.
+  A `\` at the end of a line in a special tag, `@const r = x \`, no longer joins the next line into it, with LF or CRLF.
 - react: a quoted attribute value with a template literal in its expression, `href="/u/{ok ? '}' : `x`}"`, printed invalid JSX
   (the backticks were escaped inside the `${…}`), and `href="a {b"` printed `` `a ${b` ``. The value is split with the
   same scanner as the parser, so the expressions are kept as written and an unclosed brace stays text.

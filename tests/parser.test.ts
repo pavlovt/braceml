@@ -274,6 +274,16 @@ describe('special tags', () => {
     return 'no error';
   };
 
+  it('ends at the line break after a backslash, with LF', () => {
+    const ast = parse("@const r = x \\\np 'y'");
+    expect(ast.children.map((n) => n.type)).toEqual(['Special', 'Element']);
+  });
+
+  it('ends at the line break after a backslash, with CRLF', () => {
+    const ast = parse("@const r = x \\\r\np 'y'");
+    expect(ast.children.map((n) => n.type)).toEqual(['Special', 'Element']);
+  });
+
   it('ends before a // comment on its line, as after an element', () => {
     expect(special("@const y = f(1) // it's fine")).toMatchObject({ kind: 'const', expression: 'y = f(1)' });
     expect(compileSvelte('@html raw // note')).toBe('{@html raw}\n');
