@@ -1,3 +1,4 @@
+import { splitInterpolation } from './interpolation.js';
 import { parse } from './parser.js';
 import { walkCode } from './scan.js';
 import { findTemplates } from './templates.js';
@@ -54,7 +55,17 @@ export function classNames(text: string, kind: FileKind): string[] {
         if (a.name.startsWith('class:')) found.add(a.name.slice(6));
         else if (a.name === 'class') {
           if (a.kind === 'expression') literals(a.expression, found);
-          else if (a.value) words(a.value, found);
+          else if (a.value) {
+            let text = '';
+            for (const part of splitInterpolation(a.value)) {
+              if (part.kind === 'text') text += part.value;
+              else {
+                text += '{}';
+                literals(part.value, found);
+              }
+            }
+            words(text, found);
+          }
         }
       }
     });

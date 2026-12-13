@@ -32,6 +32,10 @@ describe('classNames', () => {
     const source = "p class={[\n  // it's active\n  'p-4',\n  on && 'flex',\n]} 'x'";
     expect(classNames(source, 'braceml')).toEqual(['flex', 'p-4']);
   });
+
+  it('reads the text and the expressions of a static class value', () => {
+    expect(classNames(`p class='p-4 btn-{size} {on ? "a b" : "c"}' 'x'`, 'braceml')).toEqual(['a', 'b', 'c', 'p-4']);
+  });
 });
 
 describe('the classes option of the Vite plugins', () => {
