@@ -29,7 +29,10 @@ export interface ParseOptions {
   filename?: string;
   /** accept any lower-case tag name (default false: unknown tags are errors) */
   allowUnknownTags?: boolean;
-  /** keep `//` comments in the AST, for tools that reprint the source */
+  /**
+   * keep `//` comments, `/-` dropped nodes and `@preview` nodes in the AST, and leave filters (`x -> f`) and `md`
+   * text as written: for tools that reprint the source. Without it, filters become calls and `md` text becomes nodes.
+   */
   keepComments?: boolean;
   /**
    * collect errors here instead of throwing the first one: the parser skips the broken node
@@ -93,6 +96,11 @@ class Parser {
     private readonly errors?: BraceMLError[],
     private readonly markdown?: MarkdownConverter,
   ) {}
+
+  /** a parse for the compiler: filters and md text are rewritten, sample data is dropped (see `keepComments`) */
+  private get lower(): boolean {
+    return !this.keepComments;
+  }
 
   // ---------------------------------------------------------------- helpers
 
@@ -319,12 +327,12 @@ class Parser {
       }
     });
     // tools that reprint the source keep `->` as written
-    if (!this.keepComments && this.src.includes('->')) this.rewriteFilters(children);
+    if (this.lower && this.src.includes('->')) this.rewriteFilters(children);
     // an element's own errors, such as a repeated attribute, are found after its children's
     this.errors?.sort((a, b) => a.offset - b.offset);
     // sample data is not output: tools that reprint the source keep the nodes
     const sample = (node: Node): node is SpecialTag => node.type === 'Special' && node.kind === 'preview';
-    const preview = this.keepComments ? [] : children.filter(sample);
+    const preview = this.lower ? children.filter(sample) : [];
     if (!preview.length) return { type: 'Template', children };
     return { type: 'Template', children: children.filter((node) => !sample(node)), preview: preview.map((node) => node.expression) };
   }
@@ -544,7 +552,7 @@ class Parser {
    * else inline Markdown only. Tools that print the source again keep the text as written.
    */
   private expand(node: Node): Node[] {
-    if (node.type !== 'Text' || node.lang !== 'md' || node.raw || this.keepComments) return [node];
+    if (node.type !== 'Text' || node.lang !== 'md' || node.raw || !this.lower) return [node];
     if (!this.markdown) return markdownInline(node);
     const block = /^md(?:'''|"""|`)[ \t]*\r?\n/.test(this.src.slice(node.loc.start, node.loc.end));
     try {

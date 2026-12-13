@@ -306,6 +306,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- core: `keepComments` says that it also keeps filters, `md` text and `@preview` as written.
 - `docs/roadmap.md` and `docs/comparison.md` no longer call released features "the next release", the comparison's
   order list matches its headings, and the playground's README says its `check` script runs `braceml check`.
 - The README's roadmap lists the online playground as done.
