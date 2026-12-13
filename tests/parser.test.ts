@@ -710,21 +710,28 @@ describe('source spans', () => {
     }
   };
 
-  const check = (source: string) => {
+  /** whether `source` parses; if it does, every span in it is checked */
+  const check = (source: string): boolean => {
     let ast;
     try {
       ast = parse(source, options);
     } catch {
-      return;
+      return false;
     }
     visit(source, ast as any);
+    return true;
   };
 
   it('records where each expression is written, in the fixtures and with CRLF', () => {
-    for (const source of [...inputs, ...extra]) {
-      check(source);
-      check(source.replace(/\n/g, '\r\n'));
-    }
+    const skipped: number[] = [];
+    [...inputs, ...extra].forEach((source, i) => {
+      const lf = check(source);
+      // the CRLF variant of a source that parses must parse too
+      expect(check(source.replace(/\n/g, '\r\n')), `the CRLF variant of source ${i}`).toBe(lf);
+      if (!lf) skipped.push(i);
+    });
+    // the sources a target rejects are skipped; the rest are checked
+    expect(skipped.length, `skipped sources ${skipped}`).toBeLessThan((inputs.length + extra.length) / 5);
     expect(checked).toBeGreaterThan(300);
   });
 });
