@@ -438,3 +438,25 @@ describe('class and style next to a spread', () => {
     expect(render('div.a#x title=t {...o}', data)).toBe('<div id="x" class="y" title="t" style="color: blue"></div>\n');
   });
 });
+
+describe('style:x|important', () => {
+  const o = { style: 'margin: 0' };
+  it('appends !important to the value, as Svelte does', () => {
+    expect(render('div style:color|important="red" style:top=1px', {})).toBe('<div style="color: red !important; top: 1px"></div>\n');
+  });
+  it('keeps it next to a spread', () => {
+    expect(render('div style:color|important="red" {...o}', { o })).toBe('<div style="margin: 0; color: red !important"></div>\n');
+  });
+});
+
+describe('the order of a component\'s props', () => {
+  const keys = (p: Record<string, unknown>) => Object.keys(p).join(',');
+  const data = { Card: keys, t: 'x', o: { a: 1 } };
+  it('puts class last when there is no spread, as before', () => {
+    expect(render('Card.sel title=t', data)).toBe(`title,class`);
+    expect(render('Card#i.sel title=t', data)).toBe(`id,title,class`);
+  });
+  it('puts class before a spread so that a later spread replaces it', () => {
+    expect(render('Card.sel title=t {...o}', data)).toBe(`class,title,a`);
+  });
+});

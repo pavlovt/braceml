@@ -113,6 +113,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html: in render functions, `style:x|important` keeps its modifier and prints `x: value !important`, as in Svelte, where it was dropped; a component with a selector class and no spread gets its props in the order written, with `class` last, as before.
 - core, react, astro, vue, angular, html: a hyphenated `class:is-active` or `style:font-size` shorthand is an error, where it printed `is - active` as JavaScript; `style:x|important` is an error outside the svelte target, where it printed an invalid property.
 - core: a second body on an element (`p 'a' { }`) says an element has one body, where it said text must be quoted; `codeFrame` keeps tabs so the caret lines up and underlines up to a `BraceMLError`'s `endOffset`.
 - html: in render functions, a `class` written after a spread wins over the spread's even with selector classes; `class:` and `style:` directives are added to a spread's `class` and `style`, as in Svelte; a component's `class` is passed where it is written, so a later spread replaces it.

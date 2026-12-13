@@ -28,7 +28,7 @@ function $$cls(v) {
   return '';
 }
 function $$style(parts) {
-  return parts.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v]) => (k === null ? v : k + ': ' + v)).join('; ');
+  return parts.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v, i]) => (k === null ? v : k + ': ' + v + (i ? ' !important' : ''))).join('; ');
 }
 const $$g = globalThis;
 ${GET_HELPER}
@@ -680,8 +680,8 @@ class RenderCompiler {
         dynamicClass = true;
       } else if (a.name.startsWith('style:')) {
         if (!spread) place(styleItem);
-        const name = a.name.slice(6).split('|')[0];
-        styles.push(`[${JSON.stringify(name)}, ${this.directiveValue(a, name)}]`);
+        const [name, ...modifiers] = a.name.slice(6).split('|');
+        styles.push(`[${JSON.stringify(name)}, ${this.directiveValue(a, name)}${modifiers.includes('important') ? ', 1' : ''}]`);
       } else if (a.name === 'style' && (a.kind === 'expression' || a.value !== null)) {
         place(styleItem);
         styleAttr = a;
@@ -795,7 +795,8 @@ class RenderCompiler {
       }
     }
     // where the class attribute is, or else before the spreads, so that a later spread's class replaces it, as in Svelte
-    if (classes.length) props.splice(classAt, 0, `class: $$cls([${classes.join(', ')}])`);
+    // without a spread nothing can replace it, and it stays after the other props
+    if (classes.length) props.splice(attributes.some((a) => a.kind === 'spread') ? classAt : props.length, 0, `class: $$cls([${classes.join(', ')}])`);
 
     // a component that wasn't resolved to a source is read from the data like any other name
     const resolved = this.components.get(el.name);
