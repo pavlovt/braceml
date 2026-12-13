@@ -115,6 +115,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   `the`, `source` and `*/`, and a quote in it threw "Missing ')'"; it is a dropped comment now, as `//` is, the formatter keeps
   it where it was, and an unterminated one is reported at its opener.
   A stray `]` in an attribute name, `div { p a]}`, no longer swallows the `}` after it ("Unclosed '{'").
+  A filter after `->` reads regex literals in its value, `/'/.test(s) -> f`, and a dotted name is checked part by part:
+  `x -> a.` and `x -> a..b` are errors instead of the call `a.(x)`.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

@@ -57,7 +57,7 @@ export function applyFilters(expression: string): string {
 
   let value = stages[0].trim();
   for (const stage of stages.slice(1)) {
-    const call = /^\s*([\p{ID_Start}_$][\p{ID_Continue}$.]*)\s*(?:\(([\s\S]*)\))?\s*$/u.exec(stage);
+    const call = /^\s*([\p{ID_Start}_$][\p{ID_Continue}$]*(?:\.[\p{ID_Start}_$][\p{ID_Continue}$]*)*)\s*(?:\(([\s\S]*)\))?\s*$/u.exec(stage);
     // `f(a) + g(b)` matches too: what is between the outer parentheses must close what it opens
     if (!value || !call || (call[2] !== undefined && !eachTopLevel(call[2], () => {}))) {
       throw new Error("A filter after '->' must be a name or a call, as in 'x -> upper' or 'x -> truncate(20)'");
@@ -73,28 +73,13 @@ export function applyFilters(expression: string): string {
  * brackets. False when a bracket closes that wasn't opened, or something is left open.
  */
 function eachTopLevel(code: string, visit: (i: number) => void): boolean {
-  let depth = 0;
-  let i = 0;
-  while (i < code.length) {
-    const c = code[i];
-    if (c === "'" || c === '"') i = stringEnd(code, i);
-    else if (c === '`') i = templateEnd(code, i);
-    else if (c === '/' && code[i + 1] === '*') {
-      const end = code.indexOf('*/', i + 2);
-      i = end === -1 ? -1 : end + 2;
-    } else if (c === '/' && code[i + 1] === '/') {
-      const end = code.indexOf('\n', i);
-      i = end === -1 ? code.length : end;
-    } else {
-      if ('([{'.includes(c)) depth++;
-      else if (')]}'.includes(c)) {
-        if (--depth < 0) return false;
-      } else if (depth === 0) visit(i);
-      i++;
-    }
-    if (i === -1) return false;
-  }
-  return depth === 0;
+  let stray = false;
+  const r = walkCode(code, 0, (i, depth) => {
+    if ('([{'.includes(code[i])) return;
+    if (')]}'.includes(code[i])) return (stray = depth === 0);
+    if (depth === 0) visit(i);
+  });
+  return !stray && !r.unclosed && r.depth === 0;
 }
 
 /**

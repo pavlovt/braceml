@@ -58,6 +58,18 @@ describe('applyFilters', () => {
     }
   });
 
+  it('reads regex literals and comments in the value, and dotted names', () => {
+    expect(applyFilters("/'/.test(s) -> f")).toBe("f(/'/.test(s))");
+    expect(applyFilters('/[)]/.test(s) -> f')).toBe('f(/[)]/.test(s))');
+    expect(applyFilters('x -> a.b')).toBe('a.b(x)');
+  });
+
+  it('rejects a filter name that ends in a dot or has an empty part', () => {
+    for (const code of ['x -> a.', 'x -> a..b']) {
+      expect(() => applyFilters(code)).toThrow("A filter after '->' must be a name or a call");
+    }
+  });
+
   it('rejects what is not a name or a call', () => {
     for (const code of ['x -> ', '-> f', 'x -> 1', 'x -> f(a) + g(b)', 'x -> y => y', 'c ? x -> f : y']) {
       expect(() => applyFilters(code)).toThrow("A filter after '->' must be a name or a call");
