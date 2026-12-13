@@ -416,3 +416,25 @@ describe('html render ignores a polluted Object.prototype', () => {
     expect(compileHtmlFunction("p '{constructor}'", { preview: true })({})).toBe('<p>constructor</p>\n');
   });
 });
+
+describe('class and style next to a spread', () => {
+  const data = { o: { class: 'y', style: 'color: blue' }, b: true, Card: (p: Record<string, unknown>) => `<card class="${p.class}">` };
+  const rows: [string, string][] = [
+    ['.sel {...o} class="x"', '<div class="sel x" style="color: blue"></div>\n'],
+    ['div class="x" {...o} class:on={b}', '<div class="y on" style="color: blue"></div>\n'],
+    ['div class:on={b} {...o}', '<div class="y on" style="color: blue"></div>\n'],
+    ['div style:color="red" {...o}', '<div class="y" style="color: blue; color: red"></div>\n'],
+    ['div style="margin: 0" {...o} style:color="red"', '<div style="color: blue; color: red" class="y"></div>\n'],
+    ['Card class="x" {...o}', '<card class="y">'],
+    ['Card.sel {...o}', '<card class="y">'],
+  ];
+
+  it.each(rows)('renders %s as Svelte does', (src, expected) => {
+    expect(render(src, data)).toBe(expected);
+  });
+
+  it('keeps a later class and the order of the other attributes', () => {
+    expect(render('Card {...o} class="x"', data)).toBe('<card class="x">');
+    expect(render('div.a#x title=t {...o}', data)).toBe('<div id="x" class="y" title="t" style="color: blue"></div>\n');
+  });
+});

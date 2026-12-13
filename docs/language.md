@@ -1072,7 +1072,7 @@ render({ users: [{ name: 'Ada' }] });
   `null` or `undefined`, and `attr="x"` otherwise. `class` accepts strings, arrays and
   objects, and merges with selector classes and `class:` directives. `style:` directives
   are added to `style`. A spread prints each property the same way, and as in Svelte, an
-  attribute replaces one with the same name before it. It skips functions, `on*` event
+  attribute replaces one with the same name before it. `class:` and `style:` directives are added to whichever `class` and `style` win. It skips functions, `on*` event
   handlers and keys that aren't attribute names.
 - **Blocks.** `if`, `each` (also over iterables and array-likes) with `else`, `key`,
   `snippet`, `@render`, `@const` and `@debug` work as in Svelte. `key` only renders its

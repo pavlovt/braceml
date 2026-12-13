@@ -111,6 +111,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html: in render functions, a `class` written after a spread wins over the spread's even with selector classes; `class:` and `style:` directives are added to a spread's `class` and `style`, as in Svelte; a component's `class` is passed where it is written, so a later spread replaces it.
 - astro: in `@render row(row)`, a source map puts the argument at its own column, not at the slot's name.
 - core, svelte, react, vue: a `switch` case with several values, such as `case x.a, a`, maps each value to its own column
   in source maps; the second value was mapped to the first one that has the same text.
@@ -312,6 +313,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- `docs/language.md`: how `class` and `style` meet a spread in the html target (the vue target follows in a later change).
 - core: `keepComments` says that it also keeps filters, `md` text and `@preview` as written.
 - `docs/roadmap.md` and `docs/comparison.md` no longer call released features "the next release", the comparison's
   order list matches its headings, and the playground's README says its `check` script runs `braceml check`.

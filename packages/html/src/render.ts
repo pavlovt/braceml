@@ -32,19 +32,29 @@ function $$style(parts) {
 }
 const $$g = globalThis;
 ${GET_HELPER}
-function $$attrs(list) {
-  // [name, printed] or [props]; a later attribute replaces an earlier one, as in Svelte
+function $$attrs(list, cls, sty) {
+  // [name, printed], [name, '', value] or [props]; a later attribute replaces an earlier one, as in Svelte.
+  // class: and style: directives (cls, sty) are added to the class and style that win, which [name, '', value] gives
   const out = new Map();
+  let rc, rs;
   for (const e of list) {
-    if (e.length === 2) { out.set(e[0], e[1]); continue; }
+    if (e.length !== 1) {
+      out.set(e[0], e[1]);
+      if (e.length === 3) e[0] === 'class' ? (rc = e[2]) : (rs = e[2]);
+      continue;
+    }
     const props = e[0];
     for (const k in props) {
       if (!Object.hasOwn(props, k)) continue;
       const v = props[k];
       if (typeof v === 'function' || k.startsWith('$$') || /^on[a-z]/i.test(k) || !/^[^\\s"'<>\\/=\\u0000-\\u001f\\u007f]+$/.test(k)) continue;
       out.set(k, $$attr(k, k === 'class' ? $$cls(v) || null : v));
+      if (k === 'class') rc = v;
+      else if (k === 'style') rs = v;
     }
   }
+  if (cls) out.set('class', $$attr('class', $$cls([rc, cls]) || null));
+  if (sty) out.set('style', $$attr('style', $$style([[null, rs], ...sty]) || null));
   return [...out.values()].join('');
 }
 function $$tag(v) {
@@ -637,12 +647,15 @@ class RenderCompiler {
 
   private attributes(el: ElementNode): Part[] {
     // each attribute's output in source order; class and style are filled in after the loop
-    type Item = { name: string; parts: Part[] } | { spread: string };
+    // with a spread, class and style are where their attribute is, and their directives are added at run time
+    type Named = { name: string; parts: Part[]; value?: string };
+    type Item = Named | { spread: string };
     const items: Item[] = [];
     const idItem = el.id === null ? null : { name: 'id', parts: [{ lit: ` id="${escapeAttr(el.id)}"` }] };
-    const classItem = { name: 'class', parts: [] as Part[] };
-    const styleItem = { name: 'style', parts: [] as Part[] };
+    const classItem: Named = { name: 'class', parts: [] };
+    const styleItem: Named = { name: 'style', parts: [] };
     const classes: string[] = el.classes.map((c) => JSON.stringify(c));
+    const classDirectives: string[] = [];
     let dynamicClass = false;
     let style: string | null = null;
     let styleAttr: Attribute | null = null;
@@ -652,9 +665,9 @@ class RenderCompiler {
     const place = (item: Item) => {
       if (!items.includes(item)) items.push(item);
     };
-    if (classes.length) place(classItem);
-
     const attributes = this.opts.preview ? el.attributes.map(previewAttribute).filter((a) => a !== null) : el.attributes;
+    const spread = attributes.some((a) => a.kind === 'spread');
+    if (classes.length && !attributes.some((a) => 'name' in a && a.name === 'class')) place(classItem);
     for (const a of attributes) {
       if (a.kind === 'spread') {
         items.push({ spread: this.expr(a.expression, a.loc.start) });
@@ -670,12 +683,12 @@ class RenderCompiler {
           if (a.value.includes('{')) dynamicClass = true;
         }
       } else if (a.name.startsWith('class:')) {
-        place(classItem);
+        if (!spread) place(classItem);
         const name = a.name.slice(6);
-        classes.push(`{ ${JSON.stringify(name)}: ${this.directiveValue(a, name)} }`);
+        (spread ? classDirectives : classes).push(`{ ${JSON.stringify(name)}: ${this.directiveValue(a, name)} }`);
         dynamicClass = true;
       } else if (a.name.startsWith('style:')) {
-        place(styleItem);
+        if (!spread) place(styleItem);
         const name = a.name.slice(6).split('|')[0];
         styles.push(`[${JSON.stringify(name)}, ${this.directiveValue(a, name)}]`);
       } else if (a.name === 'style' && (a.kind === 'expression' || a.value !== null)) {
@@ -700,10 +713,15 @@ class RenderCompiler {
       styleItem.parts.push(...this.plainAttribute(styleAttr));
     }
 
-    if (items.some((i) => 'spread' in i)) {
+    if (spread) {
       // merged at runtime, where a later attribute replaces an earlier one, as in Svelte
-      const list = items.map((i) => ('spread' in i ? `[${i.spread}]` : `[${JSON.stringify(i.name)}, ${joinParts(i.parts)}]`));
-      return [{ code: `$$attrs([${list.join(', ')}])` }];
+      if (classDirectives.length) classItem.value = `[${classes.join(', ')}]`;
+      if (styles.length && style !== null) styleItem.value = style;
+      const list = items.map((i) =>
+        'spread' in i ? `[${i.spread}]` : i.value !== undefined ? `[${JSON.stringify(i.name)}, '', ${i.value}]` : `[${JSON.stringify(i.name)}, ${joinParts(i.parts)}]`,
+      );
+      const directives = classDirectives.length || styles.length ? `, ${classDirectives.length ? `[${classDirectives.join(', ')}]` : 'null'}, ${styles.length ? `[${styles.join(', ')}]` : 'null'}` : '';
+      return [{ code: `$$attrs([${list.join(', ')}]${directives})` }];
     }
     // without one: the id, the class, then the rest as written, with style directives alone last
     const order = [idItem, classItem, ...items.filter((i) => i !== idItem && i !== classItem && (styleAttr || i !== styleItem))];
@@ -767,6 +785,7 @@ class RenderCompiler {
     const props: string[] = [];
     if (el.id !== null) props.push(`id: ${JSON.stringify(el.id)}`);
     const classes = el.classes.map((c) => JSON.stringify(c));
+    let classAt = props.length;
 
     const attributes = this.opts.preview ? el.attributes.map(previewAttribute).filter((a) => a !== null) : el.attributes;
     for (const a of attributes) {
@@ -775,6 +794,7 @@ class RenderCompiler {
       } else if (a.kind === 'attach' || a.name.includes(':')) {
         this.fail(`'${a.kind === 'attach' ? '{@attach}' : a.name}' is not supported on a component in the html target`, a.loc.start);
       } else if (a.name === 'class') {
+        classAt = props.length;
         if (a.kind === 'expression') classes.push(`$$cls(${this.expr(a.expression, a.loc.start)})`);
         else if (a.value) classes.push(this.stringValue(a.value, a.loc.start));
       } else if (a.kind === 'expression') {
@@ -783,7 +803,8 @@ class RenderCompiler {
         props.push(`${JSON.stringify(a.name)}: ${a.value === null ? 'true' : this.stringValue(a.value, a.loc.start)}`);
       }
     }
-    if (classes.length) props.push(`class: $$cls([${classes.join(', ')}])`);
+    // where the class attribute is, or else before the spreads, so that a later spread's class replaces it, as in Svelte
+    if (classes.length) props.splice(classAt, 0, `class: $$cls([${classes.join(', ')}])`);
 
     // a component that wasn't resolved to a source is read from the data like any other name
     const resolved = this.components.get(el.name);
