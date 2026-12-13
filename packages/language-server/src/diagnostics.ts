@@ -1,6 +1,8 @@
 import { BraceMLError, parse, printMarkup, walk } from '@braceml/core';
 import { printJsx } from '@braceml/react/compiler';
 import { printAstro } from '@braceml/astro';
+import { angularDialect } from '@braceml/angular';
+import { compileHtmlModule } from '@braceml/html';
 import { vueDialect } from '@braceml/vue';
 import type { Template } from '@braceml/core';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
@@ -47,7 +49,11 @@ function checkRegion({ source, target }: Region, options: DiagnosticOptions): Pr
     if (target === 'react') printJsx(ast, { source });
     else if (target === 'astro') printAstro(ast, { source });
     else if (target === 'vue') printMarkup(ast, { target: vueDialect(ast), source });
-    else {
+    else if (target === 'angular') printMarkup(ast, { target: angularDialect(ast), source });
+    else if (target === 'braceml' && startsWithProps(ast)) {
+      // a component or view for the html target: it declares its names with @props
+      compileHtmlModule(source, { allowUnknownTags: options.allowUnknownTags });
+    } else {
       // a .braceml file is checked as svelte, but may also be an html page that starts with a doctype
       const children = target === 'braceml' ? ast.children.filter((n) => n.type !== 'Doctype') : ast.children;
       printMarkup({ ...ast, children }, { target: 'svelte', source });
@@ -57,6 +63,11 @@ function checkRegion({ source, target }: Region, options: DiagnosticOptions): Pr
     if (!(err instanceof BraceMLError)) throw err;
     return [toProblem(source, err)];
   }
+}
+
+function startsWithProps(ast: Template): boolean {
+  const first = ast.children.find((n) => n.type !== 'Comment');
+  return first?.type === 'Special' && first.kind === 'props';
 }
 
 function toProblem(source: string, err: BraceMLError): Problem {

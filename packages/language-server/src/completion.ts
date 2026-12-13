@@ -109,12 +109,18 @@ function attributeItems(tag: string): Item[] {
   return items;
 }
 
-/** components imported by the file's `<script>` block */
+/** components imported by the file's `<script>` block, by their local names */
 function importedComponents(document: TextDocument): string[] {
   const names = new Set<string>();
-  for (const m of document.getText().matchAll(/^\s*import\s+(?:type\s+)?([\w$\s,{}]+?)\s+from\s/gm)) {
+  for (const m of document.getText().matchAll(/^\s*import\s+(?:type\s+)?([\w$\s,{}*]+?)\s+from\s/gm)) {
     if (/^\s*import\s+type\b/.test(m[0])) continue;
-    for (const name of m[1].split(/[\s,{}]+/)) if (/^[A-Z]/.test(name)) names.add(name);
+    const named = /\{([^}]*)\}/.exec(m[1])?.[1] ?? '';
+    const locals = [
+      ...m[1].replace(/\{[^}]*\}/, '').split(','),
+      // `type Props` is a type, and `Modal as Dialog` is called Dialog here
+      ...named.split(',').filter((specifier) => !/^\s*type\s/.test(specifier)),
+    ].map((part) => part.trim().split(/\s+as\s+/).pop()!);
+    for (const name of locals) if (/^[A-Z]/.test(name)) names.add(name);
   }
   return [...names];
 }

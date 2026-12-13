@@ -7,7 +7,7 @@ export { format } from './format.js';
 export type { FormatOptions } from './format.js';
 export { doctype, escapeAttr, markCopy, mixedContent, printMarkup, printMarkupTracked, quoteAttr, sourceCursor, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS } from './printer.js';
 export type { BlockNode, MarkupContext, MarkupDialect, MarkupPrinterOptions } from './printer.js';
-export { skipBalanced, walkCode } from './scan.js';
+export { skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 export type { CodeScan, LiteralKind, WalkOptions } from './scan.js';
 export { hasInterpolation, splitInterpolation, splitList } from './interpolation.js';
 export type { InterpolationPart } from './interpolation.js';

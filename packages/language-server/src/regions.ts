@@ -4,8 +4,8 @@ import type { TextDocument } from 'vscode-languageserver-textdocument';
 
 /** A stretch of a document that holds BraceML source. */
 export interface Region extends TemplateRegion {
-  /** the target its code compiles for; a .braceml file may be for svelte or for html */
-  target: 'svelte' | 'vue' | 'react' | 'astro' | 'braceml';
+  /** the target its code compiles for; a .braceml file may be for svelte or for html, and x.component.braceml is for angular */
+  target: 'svelte' | 'vue' | 'react' | 'astro' | 'angular' | 'braceml';
 }
 
 export function documentKind(document: TextDocument): FileKind {
@@ -19,7 +19,14 @@ export function documentKind(document: TextDocument): FileKind {
 /** .braceml files are one region; other files have one per template. */
 export function findRegions(document: TextDocument): Region[] {
   const kind = documentKind(document);
-  const target = kind === 'jsx' ? 'react' : kind === 'vue' || kind === 'astro' || kind === 'braceml' ? kind : 'svelte';
+  const target =
+    kind === 'jsx'
+      ? 'react'
+      : kind === 'braceml' && /\.component\.braceml$/.test(document.uri.split(/[?#]/)[0])
+        ? 'angular'
+        : kind === 'vue' || kind === 'astro' || kind === 'braceml'
+          ? kind
+          : 'svelte';
   return findTemplates(document.getText(), kind).map((region) => ({ ...region, target }));
 }
 

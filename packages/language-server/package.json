@@ -41,8 +41,10 @@
     }
   },
   "dependencies": {
+    "@braceml/angular": "workspace:^",
     "@braceml/astro": "workspace:^",
     "@braceml/core": "workspace:^",
+    "@braceml/html": "workspace:^",
     "@braceml/react": "workspace:^",
     "@braceml/vue": "workspace:^",
     "vscode-languageserver": "^11.0.0",

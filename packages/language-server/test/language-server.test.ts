@@ -226,6 +226,14 @@ describe('completion', () => {
     expect(items).not.toContain('helper');
   });
 
+  it('offers the local names of imports, and not inline type imports', () => {
+    const text =
+      `<script lang="ts">\n  import Base, { type Props, Modal as Dialog, type Options as Opts } from './ui';\n</script>\n<template lang="braceml">\n  |\n</template>`;
+    const items = labels(text, svelte);
+    expect(items).toEqual(expect.arrayContaining(['Base', 'Dialog']));
+    for (const name of ['Props', 'Modal', 'Options', 'Opts', 'type', 'as']) expect(items).not.toContain(name);
+  });
+
   it('offers attributes for the element', () => {
     const items = labels('input |');
     expect(items).toEqual(expect.arrayContaining(['type', 'class', 'onclick', 'bind:value', '{@attach}']));
@@ -373,5 +381,59 @@ describe('a component with @props', () => {
     expect(items.map((i) => [i.label, i.detail])).toEqual([['title', undefined], ['count', '= 1']]);
     expect(JSON.stringify(getHover(doc('Card title="x"'), { line: 0, character: 1 })?.contents)).toContain('@props title, count = 1');
     expect(getDefinition(doc('Card'), { line: 0, character: 1 })?.range.start).toEqual({ line: 1, character: 0 });
+  });
+});
+
+describe('cursor context mirrors the parser', () => {
+  it('reads type arguments and member components as part of the tag', () => {
+    expect(kind('List<User> |')).toMatchObject({ kind: 'attribute', tag: 'List' });
+    expect(kind('List<Map<string, number>> items=|')).toMatchObject({ kind: 'value', tag: 'List', attribute: 'items' });
+    expect(kind('List<User>.wide |')).toMatchObject({ kind: 'attribute', tag: 'List' });
+    expect(kind('List<User> items={xs}\n|').kind).toBe('node');
+    expect(kind('List<Us|').kind).toBe('none');
+    expect(kind('Tabs.Root |')).toMatchObject({ kind: 'attribute', tag: 'Tabs.Root' });
+    expect(kind('Tabs.Root.Item class=|')).toMatchObject({ kind: 'value', tag: 'Tabs.Root.Item', attribute: 'class' });
+  });
+
+  it('keeps an @preview value open over lines while a bracket is open', () => {
+    expect(kind("@preview {\n  title: 'x',\n  items: [1, 2]\n}\n|").kind).toBe('node');
+    expect(kind("@preview {\n  title: 'x',\n|").kind).toBe('none');
+    expect(kind("@preview { title: 'x' }\np |")).toMatchObject({ kind: 'attribute', tag: 'p' });
+  });
+
+  it('reads the node after /- as an ordinary node', () => {
+    expect(kind('/- |').kind).toBe('node');
+    expect(kind('/-p |')).toMatchObject({ kind: 'attribute', tag: 'p' });
+    expect(kind('/- Card title=|')).toMatchObject({ kind: 'value', tag: 'Card', attribute: 'title' });
+    expect(kind("/- div {\n  p 'x'\n}\n|").kind).toBe('node');
+  });
+
+  it('ends a backtick block at a backtick alone on its line', () => {
+    expect(kind("p `\n  use `it's` here\n`\n|").kind).toBe('node');
+    expect(kind("p `\n  a ` b\n`\n.row |")).toMatchObject({ kind: 'attribute', tag: 'div' });
+    expect(kind("p `\n  a ` b\n  |").kind).toBe('none');
+    // a one-line backtick text can hold either quote and ends at the line
+    expect(kind('p `Don\'t say "no"`\n|').kind).toBe('node');
+    expect(kind('p `unclosed\n|').kind).toBe('node');
+  });
+});
+
+describe('diagnostics by file', () => {
+  const at = (uri: string, text: string) => TextDocument.create(uri, 'braceml', 1, text);
+  const messages = (uri: string, text: string) => getDiagnostics(at(uri, text)).map((d) => d.message);
+
+  it('checks x.component.braceml against the angular target', () => {
+    const defer = "defer on viewport {\n  p 'x'\n} placeholder {\n  p 'wait'\n}\n";
+    expect(messages('file:///app/card.component.braceml', defer)).toEqual([]);
+    // a plain .braceml file is still checked as svelte, which has no defer
+    expect(messages('file:///app/card.braceml', defer)[0]).toContain("'defer' block is not supported by the 'svelte' target");
+    expect(messages('file:///app/card.component.braceml', 'button onclick={go} \'Go\'\n')[0]).toContain("'angular' target");
+  });
+
+  it('checks a file that starts with @props against the html rules', () => {
+    const card = "@props title, items = []\nh1 '{title}'\ndiv { @render children() }\n";
+    expect(messages('file:///views/Card.braceml', card)).toEqual([]);
+    // the html target has no event handlers
+    expect(messages('file:///views/Card.braceml', "@props title\nbutton onclick={go} 'Go'\n")[0]).toContain("Event handlers can't be rendered to HTML");
   });
 });

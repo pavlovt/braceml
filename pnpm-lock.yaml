@@ -486,12 +486,18 @@ importers:
 
   packages/language-server:
     dependencies:
+      '@braceml/angular':
+        specifier: workspace:^
+        version: link:../angular
       '@braceml/astro':
         specifier: workspace:^
         version: link:../astro
       '@braceml/core':
         specifier: workspace:^
         version: link:../core
+      '@braceml/html':
+        specifier: workspace:^
+        version: link:../html
       '@braceml/react':
         specifier: workspace:^
         version: link:../react

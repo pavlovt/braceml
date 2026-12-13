@@ -1,3 +1,5 @@
+import { typeArgumentsEnd, walkCode } from '@braceml/core';
+
 /** What the text before the cursor means. Works on incomplete source, so it can't use the parser. */
 export type Context =
   /** a new node is expected; `chained` means it follows `>`, where blocks aren't allowed */
@@ -11,7 +13,10 @@ export type Context =
 
 const NONE: Context = { kind: 'none' };
 const HEADER_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'switch', 'case', 'else', 'then', 'catch', 'defer', 'placeholder', 'loading', 'error']);
-const SELECTOR = /[A-Za-z0-9:_-]*(?:[.#][^\s.#{}'"()=>]*)*/y;
+const TAG = /[A-Za-z0-9:_-]*/y;
+/** a member component, `Tabs.Root.Item`, after an upper-case tag */
+const MEMBERS = /(?:\.[A-Z][A-Za-z0-9:_-]*)*/y;
+const CLASSES = /(?:[.#][^\s.#{}'"()=>]*)*/y;
 const VALUE_STOP = /[\s{}'"()>]/;
 
 export function contextAt(source: string, offset: number): Context {
@@ -45,6 +50,47 @@ class Scanner {
       } else this.i++;
     }
     return false;
+  }
+
+  /**
+   * i on the backtick that opens a text; false when the text doesn't end before the cursor. As in the parser,
+   * a backtick that ends its line opens a block, which only a backtick alone on its line closes; any other
+   * backtick text ends at the backtick or, when that is missing, at the end of the line.
+   */
+  private skipBacktickText(): boolean {
+    const { s } = this;
+    const open = this.i;
+    const eol = s.indexOf('\n', open);
+    const block = eol !== -1 && s.slice(open + 1, eol).trim() === '';
+    // in Markdown a line can start with a code fence or a code span, so the closing backtick of an `md` text
+    // has nothing after it but a `}` or a comment
+    const md = s.startsWith('md', open - 2);
+    for (let j = open + 1; j < s.length; j++) {
+      const c = s[j];
+      if (c === '\\') {
+        if (block || s[j + 1] === '`' || s[j + 1] === '\\') j++;
+      } else if (c === '`') {
+        const alone = /^[ \t]*$/.test(s.slice(s.lastIndexOf('\n', j - 1) + 1, j));
+        if (!block || (alone && (!md || /^[ \t]*(?:\r?\n|\}|\/[/*-]|$)/.test(s.slice(j + 1))))) {
+          this.i = j + 1;
+          return true;
+        }
+      } else if (c === '\n' && !block) {
+        this.i = j;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** the end of a special tag that starts at i: -1 when it runs to the end of the text, null when the cursor is inside it */
+  private specialEnd(): number | null {
+    const { s } = this;
+    if (!/^@preview(?![\w$])/.test(s.slice(this.i, this.i + 9))) return s.indexOf('\n', this.i);
+    // `@preview` goes over lines while a bracket is open
+    const r = walkCode(s, this.i, (j, depth) => depth === 0 && (s[j] === '\n' || s[j] === ')' || s[j] === ']' || s[j] === '}'));
+    if (r.unclosed || r.depth > 0) return null;
+    return r.end >= s.length ? -1 : r.end;
   }
 
   /** i on `//` or a block comment: moves past it; false when it doesn't end before the cursor, null when it is no comment */
@@ -122,11 +168,17 @@ class Scanner {
         if (end === -1) return NONE;
         this.i = end + 2;
       } else if (c === "'" || c === '"' || c === '`') {
-        if (!this.skipString()) return NONE;
+        if (!(c === '`' ? this.skipBacktickText() : this.skipString())) return NONE;
+      } else if (s.startsWith('/-', this.i)) {
+        // `/-` drops the node after it, which is read like any other node
+        this.i += 2;
+        this.skipSpace(true);
+        continue;
       } else if (c === '{' || c === '}') {
         this.i++;
       } else if (c === '@') {
-        const end = s.indexOf('\n', this.i);
+        const end = this.specialEnd();
+        if (end === null) return NONE;
         if (end === -1) return special(s.slice(this.i));
         this.i = end;
       } else {
@@ -148,15 +200,28 @@ class Scanner {
   /** Reads one element head. Returns a context when the cursor is inside it. */
   private scanElement(chained: boolean): Context | null {
     const { s } = this;
-    SELECTOR.lastIndex = this.i;
-    const selector = SELECTOR.exec(s)?.[0] ?? '';
-    if (!selector) {
+    const start = this.i;
+    TAG.lastIndex = start;
+    let tag = TAG.exec(s)?.[0] ?? '';
+    if (/^[A-Z]/.test(tag)) {
+      MEMBERS.lastIndex = start + tag.length;
+      tag += MEMBERS.exec(s)?.[0] ?? '';
+    }
+    this.i = start + tag.length;
+    // a component's type arguments go right after its name: `List<User> items={users}`
+    if (/^[A-Z]/.test(tag) && s[this.i] === '<') {
+      const end = typeArgumentsEnd(s, this.i);
+      if (end === -1) return NONE;
+      this.i = end;
+    }
+    CLASSES.lastIndex = this.i;
+    this.i += CLASSES.exec(s)?.[0].length ?? 0;
+    if (this.i === start) {
       this.i++; // not an element: the parser reports it, so step over it
       return null;
     }
-    this.i += selector.length;
-    if (this.done) return /[.#]/.test(selector) ? NONE : { kind: 'node', prefix: selector, chained };
-    const tag = /^[A-Za-z0-9:_-]+/.exec(selector)?.[0] ?? 'div';
+    if (this.done) return this.i > start + tag.length ? NONE : { kind: 'node', prefix: tag, chained };
+    tag ||= 'div';
 
     let grouped = s[this.i] === '(';
     if (grouped) this.i++;
@@ -177,7 +242,7 @@ class Scanner {
         }
         if (!this.skipBraces()) return NONE;
       } else if (c === "'" || c === '"' || c === '`') {
-        return this.skipString() ? null : NONE;
+        return (c === '`' ? this.skipBacktickText() : this.skipString()) ? null : NONE;
       } else if (c === '>') {
         this.i++;
         this.skipSpace(true);

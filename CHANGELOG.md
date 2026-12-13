@@ -16,6 +16,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Added
 
 - core: `walkCode` and `skipBalanced`, the JavaScript scanner the parser uses, for tools that read a template's expressions.
+- core: `typeArgumentsEnd`, which finds the end of a component's type arguments such as `List<Map<string, number>>`, for tools that read a template.
 - core: `findTemplates` takes `{ lang, strict, filename }`, and each region gives the whole block's `open`/`close`, the
   tag's other `attributes`, and `fileOffset`/`sourceOffset` between the file and a `.jsx`/`.tsx` template's source.
 - cli, html, vscode: `braceml preview` makes up sample data for the names a template reads that no data gives.
@@ -262,6 +263,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   grammar and its `package.json` are 0.2.0, as the extensions are.
 - zed: `highlights.scm` marks type arguments, and there are `indents.scm` and `folds.scm`. `injections.scm` reads `js`,
   `html` and `md` texts. The extension needs a new `rev` for the changed grammar.
+- language-server: a file named `x.component.braceml` is checked against the angular target, so `defer` and Angular
+  bindings are no longer errors, and a file that starts with `@props` against the html rules. Completion and hover read
+  `List<User> items=`, `Tabs.Root`, a multi-line `@preview {…}`, `/- node` and a backtick block that holds a backtick
+  as the parser does; the cursor was taken for a chained node, a tag named `items`, an attribute of `-`, or code.
+  Completion offers an import by the name it has in the file (`Modal as Dialog`) and no longer a `type` import
+  (`import { type Props }`). A plain error in the formatter is logged and answers with no edits, instead of failing
+  the request, and a change of settings keeps the options the client passed at the start.
 
 ### Docs
 

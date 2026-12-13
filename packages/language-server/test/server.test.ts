@@ -98,3 +98,35 @@ describe.skipIf(!existsSync(bin))('built server over stdio', () => {
     expect(definition.range.start).toEqual({ line: 0, character: 8 });
   });
 });
+
+describe.skipIf(!existsSync(bin))('built server: settings and formatting', () => {
+  const client = connect();
+  afterAll(() => client.server.kill());
+
+  it('keeps the initialization options when the settings change, and lets the settings win', async () => {
+    await client.request('initialize', { processId: null, rootUri: null, capabilities: {}, initializationOptions: { allowUnknownTags: true } });
+    client.notify('initialized', {});
+    const uri = 'file:///o.braceml';
+    client.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'braceml', version: 1, text: "foo 'x'\n" } });
+    const hover = { textDocument: { uri }, position: { line: 0, character: 0 } };
+    await client.request('textDocument/hover', hover);
+    expect(await client.diagnostics(uri)).toEqual([]);
+
+    // a client that sends no braceml settings must not lose what it passed at the start
+    client.notify('workspace/didChangeConfiguration', { settings: {} });
+    await client.request('textDocument/hover', hover);
+    expect(await client.diagnostics(uri)).toEqual([]);
+
+    client.notify('workspace/didChangeConfiguration', { settings: { braceml: { allowUnknownTags: false } } });
+    await client.request('textDocument/hover', hover);
+    expect((await client.diagnostics(uri))[0].message).toContain("Unknown element 'foo'");
+  });
+
+  it('answers a formatting request with no edits when the formatter fails with a plain error', async () => {
+    const uri = 'file:///f.braceml';
+    client.notify('textDocument/didOpen', { textDocument: { uri, languageId: 'braceml', version: 1, text: "p 'x'\n" } });
+    // a negative tab size makes `' '.repeat(tabSize)` throw a RangeError, not a BraceMLError
+    const edits = await client.request('textDocument/formatting', { textDocument: { uri }, options: { tabSize: -1, insertSpaces: true } });
+    expect(edits).toEqual([]);
+  });
+});

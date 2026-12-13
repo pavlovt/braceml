@@ -19,6 +19,8 @@ import { documentKind } from './regions.js';
 
 const connection = createConnection(ProposedFeatures.all);
 const documents = new TextDocuments(TextDocument);
+/** what the client passed at the start; the settings it sends later are laid over it */
+let initial: DiagnosticOptions = {};
 let options: DiagnosticOptions = {};
 
 function validate(document: TextDocument): void {
@@ -26,7 +28,8 @@ function validate(document: TextDocument): void {
 }
 
 connection.onInitialize(({ initializationOptions }) => {
-  options = initializationOptions ?? {};
+  initial = initializationOptions ?? {};
+  options = initial;
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -45,7 +48,7 @@ connection.onInitialize(({ initializationOptions }) => {
 });
 
 connection.onDidChangeConfiguration(({ settings }) => {
-  options = settings?.braceml ?? {};
+  options = { ...initial, ...settings?.braceml };
   documents.all().forEach(validate);
 });
 
@@ -108,7 +111,9 @@ connection.onDocumentFormatting(({ textDocument, options: { tabSize, insertSpace
   } catch (err) {
     // the file doesn't parse, and diagnostics already say why
     if (err instanceof BraceMLError) return [];
-    throw err;
+    // a failed request shows the user an error pop-up: log the bug and leave the file as it is
+    connection.console.error(`Formatting failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
+    return [];
   }
 });
 
