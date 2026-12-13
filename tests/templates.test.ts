@@ -34,10 +34,27 @@ describe('findTemplates: where a block ends', () => {
     expect(sources(`${T}${body}</template>\n${T}\n  p 'y'\n</template>\n`)).toEqual([body, "\n  p 'y'\n"]);
   });
 
+  it('reads past a </template> inside a text, before an opener inside the text', () => {
+    const body = `\n  p 'close </template> open ${T}'\n`;
+    expect(sources(`${T}${body}</template>\n<p>after</p>\n`)).toEqual([body]);
+  });
+
+  it('reads past an opener inside an html text, with a </template> before it', () => {
+    const body = `\n  pre > code html'''\n    ${T}p 'a'</template>\n    ${T}p 'b'</template>\n  '''\n`;
+    expect(sources(`${T}${body}</template>\n<p>after</p>\n`)).toEqual([body]);
+  });
+
   it('ends a broken body at the first </template> where a node could start, at any depth', () => {
     const text = `${T}\n  // see </template>\n  p {\n</template>\n<p>after</p>\n`;
     expect(sources(text)).toEqual(['\n  // see </template>\n  p {\n']);
   });
+
+  it('reads many broken blocks in a file in linear time', () => {
+    // each unclosed expression is read to the end of the file when the retry has no budget: 20 s for these
+    const found = findTemplates(`${T}\n  p a={\n</template>\n`.repeat(8000), 'svelte');
+    expect(found).toHaveLength(8000);
+    expect(found[7999].source).toBe('\n  p a={\n');
+  }, 3000);
 
   it("falls back to the first </template> when the body doesn't parse up to one", () => {
     const text = `${T}\n  p 'it</template>\n<p>after</p>\n`;

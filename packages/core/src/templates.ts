@@ -75,6 +75,7 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
     return at;
   };
   const regions: TemplateRegion[] = [];
+  let budget = 4 * text.length;
   let i = 0;
   // an Astro file's frontmatter is JavaScript
   if (kind === 'astro' && /^---[ \t]*\r?\n/.test(text)) {
@@ -115,6 +116,12 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
     next.lastIndex = first;
     const limit = next.exec(text)?.index ?? text.length;
     let end = templateBodyEnd(text.slice(0, limit), start);
+    // an opener inside the body, as in an html text, cut the parse short: read on, but only within a
+    // budget, so that many broken blocks, each read to the end of the file, aren't quadratic
+    if (end === -1 && limit < text.length && budget > 0) {
+      budget -= text.length - start;
+      end = templateBodyEnd(text, start);
+    }
     // a body that doesn't parse up to a `</template>` ends at the first one, as it did before
     if (end === -1) end = first;
     regions.push(region(start, end, text.slice(start, end), lt, end + CLOSE.length, m[1] + m[2]));
