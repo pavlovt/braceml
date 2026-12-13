@@ -317,4 +317,61 @@ describe('TextMate grammar', () => {
     expect(scopeOf('then')).toBe('keyword.control.flow.braceml');
     expect(scopeOf('catch')).toBe('keyword.control.flow.braceml');
   });
+  it('ends an interpolation at the end of the line', async () => {
+    const tokens = await tokenize(["p 'Use { to open'", "p 'next'", 'section {', '}']);
+    expect(tokens.filter(([t]) => t === 'p').map(([, s]) => s)).toEqual(['entity.name.tag.braceml', 'entity.name.tag.braceml']);
+    expect(tokens.find(([t]) => t === 'section')?.[1]).toBe('entity.name.tag.braceml');
+  });
+
+  it('ends a backtick block only on a backtick alone on its line', async () => {
+    const tokens = await tokenize(['pre > code js`', '  run(`code`)', '  x = null', '  `', 'p']);
+    expect(tokens.find(([t]) => t === 'null')?.[1]).toBe('constant.language.null.js');
+    expect(tokens[tokens.length - 1]).toEqual(['p', 'entity.name.tag.braceml']);
+    const md = await tokenize(['p md`', 'Press `x` now', '`', 'em']);
+    expect(md.find(([t]) => t.includes('Press'))?.[1]).toBe('meta.embedded.block.markdown');
+    expect(md.find(([t]) => t === 'now' || t.includes('now'))?.[1]).toBe('meta.embedded.block.markdown');
+    expect(md[md.length - 1]).toEqual(['em', 'entity.name.tag.braceml']);
+    const plain = await tokenize(['p `', 'a `b` c', '`', 'em']);
+    expect(plain.find(([t]) => t.includes('c'))?.[1]).toBe('string.quoted.backtick.braceml');
+    expect(plain[plain.length - 1]).toEqual(['em', 'entity.name.tag.braceml']);
+  });
+
+  it('keeps an escaped backtick inside a braceml template in JSX', async () => {
+    const tokens = await tokenizeTsx(['return braceml`', "  p \\`a b\\`", "  p 'Hi'", '`;', 'return x;']);
+    const scopesOf = (text: string) => tokens.filter(([t]) => t === text).map(([, s]) => s);
+    expect(scopesOf('return')).toEqual(['keyword.control.tsx', 'keyword.control.tsx']);
+    expect(scopesOf('p')).toEqual(['entity.name.tag.braceml', 'entity.name.tag.braceml']);
+  });
+
+  it('highlights a placeholder, loading or error branch on its own line', async () => {
+    const tokens = await tokenize(['defer on viewport {', '  x', '}', 'placeholder minimum 500ms {', '}', 'loading {', '}', 'error {', '}']);
+    for (const w of ['placeholder', 'loading', 'error']) {
+      expect(tokens.find(([t]) => t === w)?.[1]).toBe('keyword.control.flow.braceml');
+    }
+  });
+
+  it('highlights Angular (click) and [x] attributes', async () => {
+    const tokens = await tokenize(['button (click)="save()" [disabled]="busy" \'Save\'', 'p']);
+    expect(tokens).toContainEqual(['(click)', 'entity.other.attribute-name.braceml']);
+    expect(tokens).toContainEqual(['[disabled]', 'entity.other.attribute-name.braceml']);
+    expect(tokens[tokens.length - 1]).toEqual(['p', 'entity.name.tag.braceml']);
+  });
+
+  it('highlights a class after type arguments', async () => {
+    const tokens = await tokenize(["List<User>.wide items={us} 'x'"]);
+    expect(tokens).toContainEqual(['wide', 'entity.other.attribute-name.class.braceml']);
+  });
+
+  it('highlights the tag after /-', async () => {
+    const tokens = await tokenize(["/-p 'x'", '/-Card a=1']);
+    expect(tokens).toContainEqual(['p', 'entity.name.tag.braceml']);
+    expect(tokens).toContainEqual(['Card', 'support.class.component.braceml']);
+  });
+
+  it('keeps braces in a special tag expression', async () => {
+    const tokens = await tokenize(['@const o = { a: null }', "p 'x'", 'li { @render row(x) }']);
+    expect(tokens.find(([t]) => t === 'null')?.[1]).toBe('constant.language.null.js');
+    expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
+    expect(tokens.filter(([, s]) => s === 'punctuation.section.block.end.braceml').length).toBe(1);
+  });
 });

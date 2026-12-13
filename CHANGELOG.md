@@ -254,6 +254,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core, react: in a `.jsx` or `.tsx` file, a template error is reported at its file column after an escaped backtick, `${` or backslash, in `braceml fmt`, Prettier, the Vite plugin and the Jest transform.
 - language-server: in `.jsx`/`.tsx` files, diagnostics, definition, references, rename, hover, symbols and folding no longer point
   one character early per `` \` ``, `\\` or `\${` before them, and completion and hover work at the end of a template.
+- vscode: the TextMate grammar ends `{` in a text at the end of the line, ends a backtick text on a backtick alone on its line
+  (an inline code span no longer ends it), reads an escaped backtick in a JSX template, a `placeholder`, `loading` or `error`
+  branch on its own line, Angular `(click)` and `[x]` attributes, `List<User>.wide`, `/-p` and braces in `@const`.
 
 ### Docs
 

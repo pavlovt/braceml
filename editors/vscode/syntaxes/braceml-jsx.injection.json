@@ -26,6 +26,10 @@
       "contentName": "source.braceml",
       "patterns": [
         {
+          "name": "constant.character.escape.js",
+          "match": "\\\\."
+        },
+        {
           "include": "source.braceml"
         }
       ]
