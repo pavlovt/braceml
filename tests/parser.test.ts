@@ -384,6 +384,11 @@ describe('switch', () => {
     });
   });
 
+  it('does not split a case value at a comma in a comment', () => {
+    const [node] = parse("switch x {\n  case 'a' /* b, c */ { p 'x' }\n}").children;
+    expect(node).toMatchObject({ cases: [{ tests: ["'a' /* b, c */"] }] });
+  });
+
   it('leaves the SVG element alone', () => {
     expect(parse('svg > switch { g }').children[0]).toMatchObject({ children: [{ type: 'Element', name: 'switch' }] });
     expect(parse('svg > switch(\n  id=a\n)').children[0]).toMatchObject({ children: [{ type: 'Element', name: 'switch' }] });

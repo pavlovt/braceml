@@ -1187,19 +1187,13 @@ function findTopLevelWord(text: string, word: string): number {
 /** splits on commas that are not inside brackets or strings */
 function splitTopLevel(text: string): string[] {
   const parts: string[] = [];
-  let depth = 0;
   let from = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"' || c === "'" || c === '`') {
-      for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++;
-    } else if (c === '(' || c === '[' || c === '{') depth++;
-    else if (c === ')' || c === ']' || c === '}') depth--;
-    else if (c === ',' && depth === 0) {
+  walkCode(text, 0, (i, depth) => {
+    if (text[i] === ',' && depth === 0) {
       parts.push(text.slice(from, i).trim());
       from = i + 1;
     }
-  }
+  });
   parts.push(text.slice(from).trim());
   return parts;
 }
