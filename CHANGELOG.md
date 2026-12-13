@@ -257,6 +257,11 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - vscode: the TextMate grammar ends `{` in a text at the end of the line, ends a backtick text on a backtick alone on its line
   (an inline code span no longer ends it), reads an escaped backtick in a JSX template, a `placeholder`, `loading` or `error`
   branch on its own line, Angular `(click)` and `[x]` attributes, `List<User>.wide`, `/-p` and braces in `@const`.
+- tree-sitter: a class or id name in a selector takes any character the parser takes (`md:flex`, `w-1/2`, `-mt-2`,
+  `p-[3px]`); Tailwind classes gave ERROR nodes. A text after `js`, `html` or `md` is injected as that language. The
+  grammar and its `package.json` are 0.2.0, as the extensions are.
+- zed: `highlights.scm` marks type arguments, and there are `indents.scm` and `folds.scm`. `injections.scm` reads `js`,
+  `html` and `md` texts. The extension needs a new `rev` for the changed grammar.
 
 ### Docs
 

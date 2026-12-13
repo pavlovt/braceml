@@ -278,3 +278,34 @@ p 'x'
       (string_start)
       (string_content)
       (string_end))))
+
+==================
+Tailwind classes and ids
+==================
+
+div.md:flex.w-1/2.-mt-2.p-[3px]#a:b 'x'
+.hover:bg-red-500.2xl:p-4 'y'
+
+---
+
+(source_file
+  (element
+    (selector
+      (tag_name)
+      (class_name)
+      (class_name)
+      (class_name)
+      (class_name)
+      (id_name))
+    (text
+      (string_start)
+      (string_content)
+      (string_end)))
+  (element
+    (selector
+      (class_name)
+      (class_name))
+    (text
+      (string_start)
+      (string_content)
+      (string_end))))

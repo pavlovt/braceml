@@ -8,6 +8,9 @@
 
 const LANG = '(html|js|md)?';
 
+// a class or id name: any character but whitespace and `. # { } ' " ( ) = >`, as in the parser's SELECTOR_STOP
+const SELECTOR_NAME = /[^\s.#{}'"()=>]+/;
+
 /**
  * A quoted text: an opening token that may start with a language name (`js'`), content, escapes,
  * `{…}` expressions, and the closing quote.
@@ -96,10 +99,10 @@ module.exports = grammar({
     _type_part: ($) => choice($._type_nested, $.js_string, $.js_template, token(prec(-1, /([^<>='"`\/]|=>|=)+/)), $._js_slash),
     _type_nested: ($) => seq('<', repeat($._type_part), '>'),
 
-    class_name: (_) => token(seq('.', /[A-Za-z_][\w-]*/)),
-    id_name: (_) => token(seq('#', /[A-Za-z_][\w-]*/)),
-    _class_imm: ($) => alias(token.immediate(prec(1, seq('.', /[A-Za-z_][\w-]*/))), $.class_name),
-    _id_imm: ($) => alias(token.immediate(prec(1, seq('#', /[A-Za-z_][\w-]*/))), $.id_name),
+    class_name: (_) => token(seq('.', SELECTOR_NAME)),
+    id_name: (_) => token(seq('#', SELECTOR_NAME)),
+    _class_imm: ($) => alias(token.immediate(prec(1, seq('.', SELECTOR_NAME))), $.class_name),
+    _id_imm: ($) => alias(token.immediate(prec(1, seq('#', SELECTOR_NAME))), $.id_name),
 
     // `tag(` … `)`: newlines inside are plain whitespace, and `{name}` is `name={name}`
     attribute_group: ($) =>
