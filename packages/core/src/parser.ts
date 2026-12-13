@@ -1169,6 +1169,14 @@ class Parser {
       el.attributes.push(this.parseAttribute());
     }
 
+    if (syntax.body !== null) {
+      let i = this.pos;
+      while (this.src[i] === ' ' || this.src[i] === '\t') i++;
+      if (this.src[i] === '{') {
+        this.error("An element has one body: a '{ }' block, a quoted text or '> element'. Put the second body in the block, e.g. p { 'a' em 'b' }", i);
+      }
+    }
+
     // as in XML, a name appears once; Svelte runs every on: and use: directive, so those may repeat
     const seen = new Set(el.id === null ? [] : ['id']);
     for (const a of el.attributes) {

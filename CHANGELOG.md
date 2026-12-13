@@ -113,6 +113,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: a second body on an element (`p 'a' { }`) says an element has one body, where it said text must be quoted; `codeFrame` keeps tabs so the caret lines up and underlines up to a `BraceMLError`'s `endOffset`.
 - html: in render functions, a `class` written after a spread wins over the spread's even with selector classes; `class:` and `style:` directives are added to a spread's `class` and `style`, as in Svelte; a component's `class` is passed where it is written, so a later spread replaces it.
 - react, astro: a static class over several lines in a CRLF file printed a raw carriage return inside a JavaScript string.
 - vue, angular: source maps put the `@html` expression, a snippet's name and parameters, `@render`'s name and

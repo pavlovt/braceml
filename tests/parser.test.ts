@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, parse, splitEachHeader, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
+import { BraceMLError, codeFrame, parse, splitEachHeader, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
 import { compileSvelte } from '@braceml/svelte';
 
 describe('errors', () => {
@@ -733,5 +733,34 @@ describe('source spans', () => {
     // the sources a target rejects are skipped; the rest are checked
     expect(skipped.length, `skipped sources ${skipped}`).toBeLessThan((inputs.length + extra.length) / 5);
     expect(checked).toBeGreaterThan(300);
+  });
+});
+
+describe('a second element body', () => {
+  it.each(["p 'a' { }", "p 'a' { p 'b' }", 'p { } { }', 'a > b > i { } { }'])('names what is expected in %s', (src) => {
+    try {
+      parse(src);
+      expect.unreachable();
+    } catch (e) {
+      expect((e as BraceMLError).reason).toMatch(/^An element has one body/);
+    }
+  });
+});
+
+describe('codeFrame', () => {
+  it('keeps tabs so the caret lines up', () => {
+    const src = "div {\n\tp 'a' {\n}";
+    const off = src.indexOf('{', 8);
+    const frame = codeFrame(src, off);
+    const lines = frame.split('\n');
+    const text = lines.find((l) => l.startsWith('>'))!;
+    const caret = lines[lines.indexOf(text) + 1];
+    expect(caret.indexOf('^')).toBe(text.indexOf('{', 8));
+    expect(caret.slice(0, caret.indexOf('^'))).toContain('\t');
+  });
+
+  it('underlines up to the end offset', () => {
+    const frame = codeFrame("p 'abc'", 2, 7);
+    expect(frame).toContain('| ' + '  ' + '^^^^^');
   });
 });
