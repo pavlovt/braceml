@@ -31,6 +31,11 @@ describe('splitInterpolation', () => {
     expect(splitInterpolation('{`a}${ {b: 1}.b }`} c')).toEqual([expr('`a}${ {b: 1}.b }`'), text(' c')]);
   });
 
+  it('skips regex literals and comments', () => {
+    expect(splitInterpolation('a {/}/.test(s)} b')).toEqual([text('a '), expr('/}/.test(s)'), text(' b')]);
+    expect(splitInterpolation('{a /* } */}')).toEqual([expr('a /* } */')]);
+  });
+
   it('treats an unclosed brace as text', () => {
     expect(splitInterpolation('a {b')).toEqual([text('a {b')]);
     expect(hasInterpolation('a {b')).toBe(false);

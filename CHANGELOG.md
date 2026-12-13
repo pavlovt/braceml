@@ -101,6 +101,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   quote or bracket started a string or was counted. One scanner now reads strings, template literals, comments and
   regex literals. An unterminated string in an attribute expression is reported at its quote, not at the end of the file.
   The braces of a quoted text, `'{`${`}'`}`}'` or `'{/'/.test(s)}'`, are found the same way.
+  The same goes for `{expr}` in a text or a quoted value, where `{/}/.test(s)}` and `{a /* } */}` were cut at the inner `}`.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.

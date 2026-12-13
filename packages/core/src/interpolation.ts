@@ -1,3 +1,5 @@
+import { walkCode } from './scan.js';
+
 export type InterpolationPart =
   | { kind: 'text'; value: string }
   /** `value` is the code between the braces, as written */
@@ -127,22 +129,11 @@ export function splitList(list: string): string[] {
 /** Index of the `}` that closes an expression starting at `from`, or -1. */
 export function expressionEnd(s: string, from: number): number {
   let depth = 0;
-  let i = from;
-  while (i < s.length) {
-    const c = s[i];
-    if (c === "'" || c === '"') i = stringEnd(s, i);
-    else if (c === '`') i = templateEnd(s, i);
-    else if (c === '{') {
-      depth++;
-      i++;
-    } else if (c === '}') {
-      if (depth === 0) return i;
-      depth--;
-      i++;
-    } else i++;
-    if (i === -1) return -1;
-  }
-  return -1;
+  const r = walkCode(s, from, (i) => {
+    if (s[i] === '{') depth++;
+    else if (s[i] === '}') return depth-- === 0;
+  });
+  return r.unclosed || r.end >= s.length ? -1 : r.end;
 }
 
 /** index after the closing quote of a string starting at `at`, or -1 */
