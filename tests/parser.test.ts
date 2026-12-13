@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, codeFrame, parse, splitEachHeader, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
+import { BraceMLError, codeFrame, parse, positionAt, splitEachHeader, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
 import { compileSvelte } from '@braceml/svelte';
 
 describe('errors', () => {
@@ -762,6 +762,32 @@ describe('codeFrame', () => {
   it('underlines up to the end offset', () => {
     const frame = codeFrame("p 'abc'", 2, 7);
     expect(frame).toContain('| ' + '  ' + '^^^^^');
+  });
+
+  it('reads CRLF, a lone CR and offsets outside the source', () => {
+    const crlf = 'a\r\nbc\r\n\td\r\n';
+    expect(positionAt(crlf, 4)).toEqual({ line: 2, column: 2 });
+    expect(codeFrame(crlf, 8)).toBe('  1 | a\n  2 | bc\n> 3 | \td\n    | \t^\n  4 | ');
+    expect(codeFrame('x\ry\nz', 4)).toBe('  1 | x\ry\n> 2 | z\n    | ^');
+    expect(positionAt('ab\ncd', 9)).toEqual({ line: 2, column: 7 });
+    expect(positionAt('ab\ncd', -1)).toEqual({ line: 1, column: 0 });
+    expect(codeFrame('p\n', 2)).toBe('  1 | p\n> 2 | \n    | ^');
+    expect(codeFrame('a\nb\r', 2)).toBe('  1 | a\n> 2 | b\r\n    | ^');
+  });
+});
+
+describe('collecting errors', () => {
+  it('takes time in proportion to the file, not to the file times the errors', () => {
+    // 4,000 errors took a second when each one counted the lines from the start
+    const broken = (n: number) => Array.from({ length: n }, (_, i) => `p 'ok ${i}'\np {x}`).join('\n');
+    parse(broken(100), { errors: [] });
+    const errors: BraceMLError[] = [];
+    const start = performance.now();
+    parse(broken(4000), { errors });
+    const ms = performance.now() - start;
+    expect(errors).toHaveLength(4000);
+    expect(errors[3999].line).toBe(8000);
+    expect(ms).toBeLessThan(400);
   });
 });
 
