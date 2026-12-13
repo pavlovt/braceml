@@ -38,10 +38,12 @@ export class BraceMLError extends Error {
   readonly line: number;
   readonly column: number;
   readonly offset: number;
+  /** where the code the error is about ends, when the parser knows; the error covers `offset` up to it */
+  readonly endOffset?: number;
   readonly frame: string;
   readonly filename?: string;
 
-  constructor(message: string, source: string, offset: number, filename?: string) {
+  constructor(message: string, source: string, offset: number, filename?: string, endOffset?: number) {
     const pos = positionAt(source, offset);
     const frame = codeFrame(source, offset);
     const where = `${filename ? filename + ':' : ''}${pos.line}:${pos.column}`;
@@ -51,6 +53,7 @@ export class BraceMLError extends Error {
     this.line = pos.line;
     this.column = pos.column;
     this.offset = offset;
+    if (endOffset !== undefined && endOffset > offset) this.endOffset = endOffset;
     this.frame = frame;
     this.filename = filename;
   }

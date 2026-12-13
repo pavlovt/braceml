@@ -350,6 +350,12 @@ describe('unique attributes', () => {
     expect(at('Card title="a" title={b}')?.message).toContain("'title'");
   });
 
+  it('ends the error at the end of the name', () => {
+    const errors: BraceMLError[] = [];
+    parse('a [x]=1 [x]=2', { allowUnknownTags: true, errors });
+    expect(errors.map((e) => [e.offset, e.endOffset])).toEqual([[8, 11]]);
+  });
+
   it('counts #id as an id attribute', () => {
     expect(at("a#home id=start 'x'")).toEqual({
       message: "Duplicate attribute 'id': the element already has #home.",

@@ -85,6 +85,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   tool can find an expression's own column. A test checks each span against its field in every fixture.
 - core: `copyAt` and `expressionCopier` mark an expression as a copy of the source at a span, for dialects; `switchToIf`
   takes an optional function that marks the subject and case values it copies.
+- core: `BraceMLError.endOffset`, where the code an error is about ends, when the parser knows it.
 
 ### Changed
 
@@ -123,6 +124,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core, svelte, react, astro, vue, angular: source maps map each line of a multi-line expression to its own line, such as the
   second line of `title={aa +
     bb}`; before, the later lines pointed at the element.
+- core: a filter error, such as `{b -> 1}`, points at its expression and an `@props` error at the list, and a repeated
+  attribute's error covers its name, where they pointed at the attribute, the text or the `@`.
 - language-server: references and rename find a name used as an `each` collection or `await` promise when the same header
   declares that name, and in `{@attach x}`, and skip the text of `script` and `style`.
 - core: a regex literal in an expression, such as `title={/'/.test(s)}`, `{/}/.test(s)}` or `...a.b(/[)]/)`, was read as code: its

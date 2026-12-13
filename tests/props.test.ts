@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { compileHtml, compileHtmlFunction } from '@braceml/html';
-import { format, parse, parseProps } from '@braceml/core';
+import { BraceMLError, format, parse, parseProps } from '@braceml/core';
 import { targets } from './targets.js';
 
 const card = "@props title, subtitle = 'No subtitle', class: className = '', ...rest\narticle {...rest} class={className} {\n  h2 '{title}'\n  p '{subtitle}'\n  @render children?.()\n}\n";
@@ -52,6 +52,12 @@ describe('@props', () => {
     ['@props', "'@props' requires an expression"],
   ])('rejects %j', (source, message) => {
     expect(() => parse(source)).toThrow(message);
+  });
+
+  it('reports the whole list', () => {
+    const errors: BraceMLError[] = [];
+    parse('@props a, a', { errors });
+    expect(errors.map((e) => [e.offset, e.endOffset])).toEqual([[7, 11]]);
   });
 
   it('parses names, renames and defaults', () => {

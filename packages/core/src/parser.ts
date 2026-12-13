@@ -96,10 +96,10 @@ class Parser {
 
   // ---------------------------------------------------------------- helpers
 
-  private error(message: string, offset = this.pos): never {
+  private error(message: string, offset = this.pos, end?: number): never {
     // bodyEnd needs no message, and a BraceMLError counts the lines up to its offset
     if (this.closer !== null) throw new BodyEnd(-1);
-    throw new BraceMLError(message, this.src, offset, this.filename);
+    throw new BraceMLError(message, this.src, offset, this.filename, end);
   }
 
   /** collects `//` comments passed over by skipSpaceAndLineComments */
@@ -331,25 +331,30 @@ class Parser {
 
   /** writes the filters in texts and attribute values as the calls they stand for */
   private rewriteFilters(nodes: Node[]): void {
-    const rewrite = (expression: string, offset: number): string =>
+    // an error covers the expression when its span is known, else it points at `fallback`
+    const rewrite = (expression: string, loc: Loc | undefined, fallback: number): string =>
       this.recoverable(() => {
         try {
           return applyFilters(expression);
         } catch (err) {
-          this.error((err as Error).message, offset);
+          const at = loc && this.trimmedLoc(loc.start, loc.end);
+          this.error((err as Error).message, at?.start ?? fallback, at?.end);
         }
       }) ?? expression;
-    const interpolated = (value: string, offset: number): string =>
-      splitInterpolation(value)
-        .map((part) => (part.kind === 'text' ? part.value : `{${rewrite(part.value, offset)}}`))
-        .join('');
+    const interpolated = (value: string, locs: Loc[] | undefined, fallback: number): string => {
+      const parts = splitInterpolation(value);
+      // the spans pair with the expressions by index, when there are as many
+      const paired = locs?.length === parts.filter((part) => part.kind !== 'text').length ? locs : undefined;
+      let n = 0;
+      return parts.map((part) => (part.kind === 'text' ? part.value : `{${rewrite(part.value, paired?.[n++], fallback)}}`)).join('');
+    };
 
     walk(nodes, (node) => {
-      if (node.type === 'Text' && !node.raw) node.value = interpolated(node.value, node.loc.start);
+      if (node.type === 'Text' && !node.raw) node.value = interpolated(node.value, node.expressionLocs, node.loc.start);
       if (node.type !== 'Element') return;
       for (const a of node.attributes) {
-        if (a.kind === 'expression') a.expression = rewrite(a.expression, a.loc.start);
-        else if (a.kind === 'static' && a.value !== null) a.value = interpolated(a.value, a.loc.start);
+        if (a.kind === 'expression') a.expression = rewrite(a.expression, a.expressionLoc, a.loc.start);
+        else if (a.kind === 'static' && a.value !== null) a.value = interpolated(a.value, a.expressionLocs, a.loc.start);
       }
     });
   }
@@ -754,7 +759,7 @@ class Parser {
       try {
         parseProps(expression);
       } catch (err) {
-        this.error((err as Error).message, start);
+        this.error((err as Error).message, expressionLoc.start, expressionLoc.end);
       }
     }
     return { type: 'Special', kind: kind as SpecialTag['kind'], expression, ...(expression && { expressionLoc }), loc: { start, end: this.pos } };
@@ -1158,6 +1163,7 @@ class Parser {
             ? `Duplicate attribute 'id': the element already has #${el.id}.`
             : `Duplicate attribute '${a.name}'. An element can have each attribute only once.`,
           a.loc.start,
+          a.kind === 'expression' && a.shorthand ? a.loc.end : a.loc.start + a.name.length,
         );
       }
       seen.add(a.name);

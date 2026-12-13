@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasInterpolation, parse, parseProps, splitInterpolation, splitList } from '@braceml/core';
+import { BraceMLError, hasInterpolation, parse, parseProps, splitInterpolation, splitList } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
 import { applyFilters } from '../packages/core/src/interpolation.js';
 
@@ -95,6 +95,10 @@ describe('applyFilters', () => {
     expect(parse(source).children[0]).toMatchObject({ attributes: [{ expression: 'f(a)' }], children: [{ value: '{g(b)}' }] });
     expect(parse(source, { keepComments: true }).children[0]).toMatchObject({ children: [{ value: '{b -> g}' }] });
     expect(() => parse("div {\n  p '{b -> 1}'\n}", { filename: 'x.braceml' })).toThrow(/x\.braceml:2:\d+/);
+    // the error covers the expression, not the attribute or the text
+    const errors: BraceMLError[] = [];
+    parse("p title={a -> 1} '{ b -> 2 }'", { errors });
+    expect(errors.map((e) => [e.offset, e.endOffset])).toEqual([[9, 15], [20, 26]]);
     // script and style text is raw
     expect(parse("script 'a({ b -> c })'").children[0]).toMatchObject({ children: [{ value: 'a({ b -> c })' }] });
   });
