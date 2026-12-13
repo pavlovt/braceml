@@ -259,8 +259,10 @@ write the path, `<rootDir>/node_modules/@braceml/react/dist/jest.js`.
 
 `transformer` is the name of your own, such as `babel-jest` or `ts-jest`, and `transformerOptions`
 holds its options. The transform also takes `suspense`, `allowUnknownTags` and `indent`, as the Vite
-plugin does, but not `markdown`. In stack traces and coverage reports, the lines of a file with
-templates are those of the compiled code.
+plugin does, and `markdown`, which is `markdown()` from `@braceml/markdown` or, where the config is
+JSON, the module's name, `markdown: '@braceml/markdown'`, loaded from your project. The source map of the
+templates is passed on, unless your transformer returns a map of its own: then stack traces and coverage
+reports use the lines of the compiled code.
 
 ## Compiling without the plugin
 

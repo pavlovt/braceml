@@ -6,12 +6,19 @@ import { createElement, Fragment } from 'react';
 import type { ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { markdown } from '@braceml/markdown';
 import { Await, braceml, cx } from '@braceml/react';
 import { compileAstro } from '../packages/astro/src/index.js';
 import { compileJsx } from '@braceml/react/compiler';
 import { createTransformer } from '../packages/react/src/jest.js';
 import { transformBraceML } from '@braceml/react/vite';
+
+// the real compiler, with its calls counted by the Jest transform tests
+vi.mock('../packages/react/src/compiler.js', async (original) => {
+  const compiler = await original<typeof import('../packages/react/src/compiler.js')>();
+  return { ...compiler, compileJsx: vi.fn(compiler.compileJsx) };
+});
 
 // checked by `pnpm typecheck`: a template has the type of JSX, which props and return types ask for
 export const typed = (): ReactElement => braceml`p 'x'`;
@@ -289,6 +296,61 @@ describe('the Jest transform', () => {
     const code = ["import { braceml } from '@braceml/react';", 'const a = braceml`', "  p title='\\`\\`' 'x' 'y' {", '`;', ''].join('\n');
     const transformer = createTransformer({ transformer: 'fake' });
     expect(() => transformer.process(code, join(root, 'a.jsx'), { config: { rootDir: root }, configString: '{}' })).toThrow('a.jsx:3:26');
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('forwards the source map of the compiled code', () => {
+    const root = project();
+    const options = { config: { rootDir: root }, configString: '{}' };
+    const out = createTransformer({ transformer: 'fake' }).process(source, join(root, 'a.jsx'), options) as { map?: { sources: string[] } };
+    expect(out.map?.sources).toHaveLength(1);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const mdSource = "import { braceml } from '@braceml/react';\nexport const A = () => braceml`\n  div {\n    md'''\n    # Title\n    '''\n  }\n`;\n";
+
+  it('reads md texts as Markdown with the markdown option, given or loaded by its module name', () => {
+    const root = project();
+    const options = { config: { rootDir: root }, configString: '{}' };
+    const code = (t: ReturnType<typeof createTransformer>) => (t.process(mdSource, join(root, 'a.jsx'), options) as { code: string }).code;
+    expect(code(createTransformer({ transformer: 'fake', markdown: markdown() }))).toContain('<h1');
+    // a module in the project, so that a JSON config can name it
+    mkdirSync(join(root, 'node_modules', '@braceml', 'markdown'), { recursive: true });
+    writeFileSync(join(root, 'node_modules', '@braceml', 'markdown', 'index.js'), 'exports.markdown = () => globalThis.__converter;');
+    (globalThis as { __converter?: unknown }).__converter = markdown();
+    expect(code(createTransformer({ transformer: 'fake', markdown: '@braceml/markdown' }))).toContain('<h1');
+    expect(() => createTransformer({ transformer: 'fake', markdown: 'no-such-markdown' }).process(mdSource, join(root, 'a.jsx'), options)).toThrow(
+      'needs no-such-markdown',
+    );
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('compiles a file once for its cache key and its transform', () => {
+    const root = project();
+    const options = { config: { rootDir: root }, configString: '{}' };
+    const transformer = createTransformer({ transformer: 'fake' });
+    const file = join(root, 'a.jsx');
+    transformer.getCacheKey(source, file, options);
+    // Jest asks for the key of each file and then transforms it
+    transformer.getCacheKey(source, file, options);
+    vi.mocked(compileJsx).mockClear();
+    transformer.getCacheKey(source, file, options);
+    expect(compileJsx).toHaveBeenCalledTimes(0);
+    vi.mocked(compileJsx).mockClear();
+    const other = join(root, 'b.jsx');
+    transformer.getCacheKey(source, other, options);
+    transformer.process(source, other, options);
+    expect(compileJsx).toHaveBeenCalledTimes(1);
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('has a different key for another option or version of BraceML', () => {
+    const root = project();
+    const options = { config: { rootDir: root }, configString: '{}' };
+    const file = join(root, 'a.jsx');
+    const key = (o: object) => createTransformer({ transformer: 'fake', ...o }).getCacheKey(mdSource, file, options);
+    expect(key({ markdown: '@braceml/markdown' })).not.toBe(key({}));
+    expect(key({ indent: '    ' })).not.toBe(key({}));
     rmSync(root, { recursive: true, force: true });
   });
 

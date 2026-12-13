@@ -90,6 +90,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   takes an optional function that marks the subject and case values it copies.
 - core: `BraceMLError.endOffset`, where the code an error is about ends, when the parser knows it.
 
+- react: the Jest transform takes a `markdown` option, `markdown()` from `@braceml/markdown` or the module's name, as the Vite plugin does.
+
 ### Changed
 
 - cli: `migrate --dry-run` prints a unified diff of each file it would convert, not the whole new text.
@@ -115,6 +117,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- react: the Jest transform forwards the source map of the compiled templates, and compiles a file once for its cache key and its transform; the key also follows the options and the version.
 - cli: an unknown flag or a flag with a wrong value prints one line and exits 2, with no stack trace. A flag that belongs to another
   command (`braceml migrate --watch`) is refused by name. `check`, `migrate`, `classes`, `copy-jsx` and `build` say so when the
   folder is missing or is a file, and `copy-jsx` when it can't write its folder.
