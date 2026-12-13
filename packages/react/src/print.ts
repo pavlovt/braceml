@@ -148,26 +148,12 @@ export function quoteAttr(value: string): string {
 export function interpolate(value: string): string {
   const whole = /^\{([^{}]*)\}$/.exec(value);
   if (whole) return whole[1].trim();
-  let out = '';
-  let i = 0;
-  while (i < value.length) {
-    if (value[i] !== '{') {
-      const c = value[i++];
-      if (c === '\\' || c === '`') out += '\\' + c;
-      else if (c === '$' && value[i] === '{') out += '\\$';
-      else out += c;
-      continue;
-    }
-    const open = i;
-    let depth = 0;
-    do {
-      if (value[i] === '{') depth++;
-      else if (value[i] === '}') depth--;
-      i++;
-    } while (depth > 0 && i < value.length);
-    out += '$' + value.slice(open, i);
-  }
-  return '`' + out + '`';
+  const parts = splitInterpolation(value);
+  return '`' + parts.map((p, n) => {
+    if (p.kind === 'expression') return '${' + p.value + '}';
+    const escaped = p.value.replace(/[\\`]|\$(?=\{)/g, '\\$&');
+    return parts[n + 1] ? escaped.replace(/\$$/, '\\$') : escaped;
+  }).join('') + '`';
 }
 
 /**

@@ -307,3 +307,25 @@ describe('the children array', () => {
     expect(children(`p {\n  br\n  ' &amp; more '\n  br\n}`)).toEqual([br, ' & more ', br]);
   });
 });
+
+describe('an interpolated attribute value', () => {
+  const jsx = (source: string) => compileJsx(source, { names: { Await: 'Await', cx: 'cx' } }).code;
+
+  it('keeps a template literal in its expression', () => {
+    const code = jsx("a href=\"/u/{ok ? '}' : `x`}\" 'x'");
+    expect(code).toContain('href={`/u/${ok ? \'}\' : `x`}`}');
+  });
+
+  it('is valid JSX with a template literal in its expression', () => {
+    const code = jsx("a href=\"/u/{ok ? '}' : `x`}\" 'x'");
+    expect(() => transformSync(`const output = (${code});`, { loader: 'jsx' })).not.toThrow();
+  });
+
+  it('keeps an unclosed brace as text', () => {
+    expect(jsx('a href="a {b" \'x\'')).toContain('href={`a {b`}');
+  });
+
+  it('keeps a quoted brace in its expression', () => {
+    expect(jsx("a href=\"/u/{ok ? '}' : 1}\" 'x'")).toContain("href={`/u/${ok ? '}' : 1}`}");
+  });
+});

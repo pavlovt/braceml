@@ -123,6 +123,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   start of a string and mixed up the comment and the code; comments and regex literals are skipped now.
   `braceml classes` and the Tailwind class list read the same way: a comment or a regex literal in a `class={…}` gives no
   words, and a template literal gives its text without the `${…}` holes, whose own strings are read. A static `class='p-4 btn-{size} {on ? "a b" : "c"}'` gives its text and the strings of its expressions.
+- react: a quoted attribute value with a template literal in its expression, `href="/u/{ok ? '}' : `x`}"`, printed invalid JSX
+  (the backticks were escaped inside the `${…}`), and `href="a {b"` printed `` `a ${b` ``. The value is split with the
+  same scanner as the parser, so the expressions are kept as written and an unclosed brace stays text.
 - core: the formatter dropped the comments of an attribute group that holds only comments, such as `input(` `// note` `)`.
 - vue, angular: a quoted `class:` or `style:` value over several lines printed an unterminated JS string; its
   line breaks are escaped now.
