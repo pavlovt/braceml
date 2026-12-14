@@ -352,6 +352,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - playground: the site has a `sitemap.xml`, a canonical link on each page and its own description for the language guide, so search engines index it. The packages' `homepage` is the site.
 - `docs/language.md` says where a `<template lang="braceml">` block ends and which blocks are not compiled, in the
   `.svelte`, `.vue` and `.astro` bullets.
+- `docs/roadmap.md` section 26 plans what keeps the audit's bugs from coming back: a truncation test, a corpus of awkward
+  JavaScript for every scanner, the same data through every target, a tested table of what each target supports,
+  security tests and a threat model for the server renderer, CRLF fixtures, no silent skips in CI, scanner ownership
+  rules, a TextMate check against the fixtures and rules for running an audit.
 
 ### Infrastructure
 

@@ -15,6 +15,7 @@ classes with Tailwind, and source maps from the CLI and inside an element. Secti
 backticks as a quote form for text, and section 23 is a bug in the parser. Section 24 is
 support for SvelteKit 3 next to SvelteKit 2, and three trial migrations of real apps.
 Section 25 is two trial migrations of React apps, and what has to be solved before them.
+Section 26 is what stops the bugs of the audit in `audit.md` from coming back: tests, CI rules and how an audit is run.
 
 Each item follows AGENTS.md: spec in `docs/language.md`, a fixture in `spec/fixtures/`, then
 the parser, with `docs/llms.txt` kept in sync.
@@ -1221,6 +1222,184 @@ how most of the earlier 237 render props and 92 `.map` trees now convert.
 Decided: `each` spreads; the trees with a lint comment convert (53 in Actual); and a converted piece has no
 minimum size, although a quarter of them are one element that now takes three lines.
 
+## 26. Keeping the audit's bugs from coming back
+
+`docs/audit.md` found about forty bugs, and [audit-plan.md](audit-plan.md) fixed them. They came from five
+causes: JavaScript scanning written five times, target printers that drifted apart, a server renderer that
+trusted plain objects, error recovery and template regexes copied between packages, and CI that skipped
+platforms and tests. The fixes close the bugs; this section is what stops the causes from producing new ones.
+
+Checked against the repo on 2026-12-14, some of the first ideas were already in place, so they are not here:
+`tests/targets.ts` already runs the real Svelte, Vue, Angular, Astro and esbuild compilers on every fixture;
+`editors/tree-sitter-braceml/test/fixtures.mjs` already parses every fixture; `windows-latest` and Node 24 are in
+`ci.yml`; the VS Code preview-host test already fails in CI instead of skipping; `tests/html-robustness.test.ts`
+already covers `__proto__`, `valueOf` and `hasOwnProperty`. Each item below says what is still missing.
+
+Order: 26.1 and 26.2 first (they need no dependency and would have found the most), then 26.3, 26.4 and 26.5.
+26.6 to 26.10 are small and can go in any release. None of this changes the language or an API, so each is a
+test, a CI change or a rule in AGENTS.md, and needs no changeset.
+
+### 26.1 Truncation test for the parser and the language server
+
+The audit's first finding, an unclosed `/*` or `/-` crashing diagnostics, was a parser that threw while someone
+was typing. Nothing in the tests cuts a template off in the middle.
+
+A test takes every fixture in `spec/fixtures/`, cuts it at every offset (or every few, for the large ones) and
+checks that:
+
+- `parse(source, { errors: [] })` returns or throws only a `BraceMLError`;
+- the language server's diagnostics for the same text never throw, and every range they return is inside the text;
+- `format` of an input that parses with no errors is idempotent, and `shape()` (the formatter's own check that the
+  AST is unchanged) passes.
+
+No dependency: a loop over offsets, and a seeded random cut for the large files. This is what `fast-check` was
+meant for (D3), without adding it. If a case needs shrinking later, that is the time to ask again.
+
+Done when: the test passes on every fixture, and it fails when `parseBlockComment` is moved back outside
+`recoverable()` (try it once, then revert).
+
+### 26.2 One corpus of awkward JavaScript for every scanner
+
+The scanner is shared now (WP13), but the consumers still call it differently: the parser, `format`,
+`classes`, `interpolation`, the React `interpolate`, and the language server's `navigation.ts` and `context.ts`.
+Each of them has its own tests, written when its bug was found, and a new consumer would start from nothing.
+
+Add `tests/js-corpus.ts`, a list of expressions, each with the position of every string, comment and bracket
+it holds: an apostrophe in a `//` comment, a `}` in a string, a nested `` `${`}`}` ``, a regex that holds a quote,
+a stray `)` and `]`, a line comment that ends the expression, CRLF. One test per consumer runs the whole list.
+A fix for a new case then adds one line to the corpus and every consumer is tested at once.
+
+Done when: each consumer named above runs the corpus. The cases of audit P0.2, P0.3, P0.5 and P1 (navigation)
+are in it.
+
+### 26.3 The same data through every target
+
+`tests/targets.ts` checks that each target's output is accepted by its compiler. That finds syntax errors, but
+not output that compiles and means something else. The Vue `each … else` over a `Set` (12.1) and the React
+version (14.1) both compiled, and both were found by rendering them.
+
+Render the fixtures that have data and compare. A fixture may hold `data.json`, and the test renders it with the
+html target, `vue/server-renderer`, `react-dom/server` and Svelte's server output, parses each result with
+parse5 (already a dependency of `@braceml/convert`) and compares the trees, whitespace and framework markers
+aside. Angular and Astro are left out unless a server render turns out to be simple. Start with the fixtures
+for `each`, `else`, `if`, `class` and `style` values, and spreads, where the targets differ most.
+
+Differences that are on purpose go in a short list in the test, with the reason (for example `class` after a
+spread in React, which is listed as open in `audit-plan.md`). Done when: at least ten fixtures have data, a deliberate change to
+the Vue `each` printer makes the test fail, and the list of known differences is empty or explained.
+
+### 26.4 A table of what each target supports, tested
+
+The audit found constructs that one target printed wrongly and another rejected: `class:is-active`,
+`style:x|important`, `await`, `@const`. `docs/language.md` has prose for some of them and the roadmap has the
+rest.
+
+Write the table once, as a file in `tests/`, with a row per construct and a cell per target: `ok`, or `error`
+with the message. A test compiles one snippet per cell. A cell may not be a third thing: a construct that
+compiles is `ok` and is checked in 26.3, and one that doesn't gives a BraceML error, not a message from the
+framework's own compiler. `docs/language.md` takes its table from the file (a script, as `agents:update` does),
+so the docs and the code say the same.
+
+Done when: every construct in section 4 of the language reference has a row, and a target that gets a new
+error or stops reporting one fails the test until the row changes.
+
+### 26.5 Security tests and a threat model for the server renderer
+
+`tests/html-robustness.test.ts` covers prototype names. What the audit found beyond it was a path (symlink out
+of the views folder), names given by an attacker (`{constructor}`), and the Express locals decision (D1).
+
+- Extend the tests with a view folder that holds a symlink to outside, a `..` in a component name, an
+  attribute name read from data (`{...o}` with `__proto__`), and a component that reads a global it was
+  not given (D1 documents that it can).
+- Add a "What the renderer trusts" section to `docs/server.md`: templates are trusted code (they run as
+  JavaScript); data is not; every `{expr}` is escaped, `@html` is raw; component and view names are
+  resolved inside the views folder after `realpathSync`; no URL scheme check (D2). A reader can then tell
+  a bug from a decision.
+- A rule for the code, in AGENTS.md: names from data are looked up with `Object.hasOwn`, never `in` or a
+  plain `[]` on an object a user can fill.
+
+Done when: each audit finding in P0.12 has a test that fails without its fix, and the section is in
+`docs/server.md`.
+
+### 26.6 The same fixtures with CRLF
+
+Most Windows bugs of the audit were CRLF or paths: the React Vite plugin's offsets, the `check` mirror, the
+VS Code drive letter, `rmSync`. Windows CI finds the paths; for CRLF it only helps where a test happens to use it.
+
+In `tests/fixtures.test.ts`, compile each `input.braceml` a second time with `\n` replaced by `\r\n` and compare
+the result with the same `expected.<target>` file after the same replacement of line ends in the output. A
+fixture that has a multi-line text, or a text that ends a line on purpose, may differ, and the test lists
+those in one place. Source map columns are compared the same way in `tests/sourcemap.test.ts`.
+
+Done when: every fixture runs in both forms, in Linux CI too, so a CRLF bug doesn't wait for the Windows job.
+
+### 26.7 A skipped test in CI is a failure
+
+`describe.skipIf(!existsSync(bin))` in `packages/language-server/test/server.test.ts` (two places) skips
+silently when the build is missing. The preview-host test already uses `!process.env.CI`. Do the same in those
+two: in CI a missing build is an error. `tests/check-kit3.test.ts` skips only on a Node older than 22.17, which
+Kit 3 doesn't support, and stays as it is.
+
+Also keep `packages/*/test` and `scripts` in the root `tsconfig.json` `include` (WP24); `pnpm typecheck` in CI
+covers it, so no new check is needed.
+
+Done when: removing `pnpm build` from a local CI run fails those tests instead of skipping them.
+
+### 26.8 One owner for each kind of scanning (a rule in AGENTS.md)
+
+The first cause of the audit was the same job written five times. WP13 and WP15 made one scanner for JavaScript
+and one for `<template lang="braceml">` blocks. AGENTS.md gets two lines so the next contributor, human or
+AI, uses them:
+
+- JavaScript in an expression (strings, comments, brackets, regexes) is read with `walkCode` and `skipBalanced`
+  from `@braceml/core`; no new quote loop, no `indexOf('}')`.
+- A `<template lang="braceml">` block, or a `braceml` tagged template, is found with `findTemplates`; no regex on
+  `</template>` in a package.
+
+Then a test that greps `packages/*/src` outside core for a regex that looks for `<template` and `lang=`, and
+fails on a match. It is a few lines, with a list of allowed files, each with a reason.
+
+Done when: the two rules are in AGENTS.md (and `pnpm agents:update` has copied what it should) and the grep test
+passes on today's code.
+
+### 26.9 TextMate grammar against the fixtures
+
+Tree-sitter already parses every fixture (`test/fixtures.mjs`). The TextMate grammar has only the hand-written
+cases of `tests/grammar.test.ts`, and the audit found it broken for `p 'Use { to open'`, backtick blocks and
+`\`` in a JSX injection, none of which a fixture-wide check would have missed.
+
+For each fixture, tokenize `input.braceml` with `vscode-textmate` and check three things that can be checked
+without a reference: no line ends inside a string scope that started on an earlier line unless the text is
+multi-line; the scope stack is empty at the end of the file; and every line that starts an element at column 0
+starts with the same scope. A fixture that breaks one is a grammar bug or a fixture that needs a note.
+
+Done when: the test runs over every fixture and the known exceptions, if any, are listed with a reason.
+
+### 26.10 How an audit is run
+
+The audit's weak spots were its method, not only its code. Part of it ran on smaller models, and the plan found
+that some claims did not hold: Angular's `attr.aria-label="{{ }}"` is valid, the React `interpolate()` and html
+`@const` problems did not reproduce, the `.gitignore` files were not needed, and the Windows `check.test.ts`
+failures did not happen here. Checking them took longer than some of the fixes.
+
+For the next one, in a short "Running an audit" section of `docs/audit-plan.md` (or AGENTS.md):
+
+- A finding has a minimal reproducing template or call and the output it gets. No snippet, no finding.
+- A claim about a target is checked with that target's own compiler before it is written down, as section 9 does and as the
+  Angular case shows.
+- A finding that doesn't reproduce stays in the report as "not reproduced", with its snippet, and becomes a
+  regression test, as the plan did. It is the cheapest test there is.
+- The report keeps the commit it was run against, and the plan says which findings were re-run.
+- Claims about a machine (Windows failures, flaky tests) say which machine and how often.
+
+Done when: the section exists and the next audit's report follows it.
+
+### Still open from the audit
+
+The items under "Open" in [audit-plan.md](audit-plan.md) are not repeated here. The ones that need their own
+work package are React and Astro's `afterSpread` for `class:` and `style:` (a runtime merge in JSX), Vue's duplicate
+`:style` and `v-bind` with spreads, and `braceml check` flags for `--allow-unknown-tags` and `--markdown`.
+
 ## Not planned
 
 - `@const` directly inside an element: Svelte only allows it inside blocks, snippets and
@@ -1257,3 +1436,4 @@ minimum size, although a quarter of them are one element that now takes three li
     24.4 after them. 24.5 after 6 for Svelte, one app at a time, svelte.dev first.
 19. 25.1 before the React converter of section 6; then 25.2, one app at a time, Actual Budget
     first.
+20. 26.1 and 26.2, then 26.3 to 26.5; 26.6 to 26.10 in any release. They change no language or API.
