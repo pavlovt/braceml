@@ -31,6 +31,6 @@ export const load: PageLoad = () => {
 	});
 	const html = marked.parse(source, { async: false });
 	const description =
-		'The BraceML language guide: elements, attributes, text, components, control flow and how it compiles to HTML, Svelte 5 and React.';
+		'The BraceML language guide: elements, attributes, text, components, control flow and how it compiles to HTML, Svelte 5, React, Angular, Vue and Astro.';
 	return { html, toc, description };
 };

@@ -356,6 +356,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   JavaScript for every scanner, the same data through every target, a tested table of what each target supports,
   security tests and a threat model for the server renderer, CRLF fixtures, no silent skips in CI, scanner ownership
   rules, a TextMate check against the fixtures and rules for running an audit.
+- playground: the language guide's description names all six targets: HTML, Svelte 5, React, Angular, Vue and Astro.
 
 ### Infrastructure
 
