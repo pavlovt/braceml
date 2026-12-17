@@ -1324,7 +1324,7 @@ Done in `tests/support.ts` (37 rows, seven columns: `html` is `compileHtml`, `re
 language reference has a row. Every error cell was a BraceML error already, so no message needed fixing. The first table was taken from what the
 targets print and read through; each error is one the docs already describe.
 
-### 26.5 Security tests and a threat model for the server renderer
+### 26.5 Security tests and a threat model for the server renderer. Done
 
 `tests/html-robustness.test.ts` covers prototype names. What the audit found beyond it was a path (symlink out
 of the views folder), names given by an attacker (`{constructor}`), and the Express locals decision (D1).
@@ -1341,6 +1341,11 @@ of the views folder), names given by an attacker (`{constructor}`), and the Expr
 
 Done when: each audit finding in P0.12 has a test that fails without its fix, and the section is in
 `docs/server.md`.
+
+Done: `tests/html-security.test.ts`, the section in `docs/server.md` and the rule in AGENTS.md. Most of P0.12 already had tests
+(`tests/html-render.test.ts`, `html-robustness.test.ts`, `html-renderer.test.ts`, the Express test); the new file adds the spread's attribute names, inherited
+keys, `renderFile` and links, component names with path pieces, what a component can read, and the D1 and D2 decisions. Removing the own-property check
+or the attribute-name check of a spread in `render.ts` each makes one test fail.
 
 ### 26.6 The same fixtures with CRLF
 

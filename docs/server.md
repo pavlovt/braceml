@@ -337,6 +337,28 @@ doesn't use `await`. Write `await x() { … } then value { … }`.
 **Where did an error happen?** Errors name the view or component file and the line, and
 show the code around it.
 
+## What the renderer trusts
+
+A template is code: it is compiled to JavaScript and runs in your process, so only write views you trust, as with
+any template engine. The data is not trusted. It may hold text a visitor typed, and the renderer treats it that way:
+
+- Every `{expr}`, in text and in an attribute, is HTML-escaped. `@html` is printed as it is, so pass it only
+  markup you made safe.
+- A spread `{...o}` prints the own keys of `o`. A key that is not a valid attribute name (a space, a quote, `<`,
+  `>`, `/`, `=`, a control character), a function and an `on…` event handler are dropped, so data can't open a tag or
+  add a handler.
+- A name in a template is looked up as an own property of the data or the globals, never of `Object.prototype`:
+  `{constructor}` and `{__proto__}` print nothing unless the data has them.
+- A view or a component is read from inside the views directory, after links are resolved with `realpathSync`.
+  A view name with `../`, an absolute path, and a file reached through a link that leads out are refused. A
+  component name is a tag name, which can't hold a path.
+- A component reads its attributes and the renderer's `globals`, not the page's data. In Express, it also reads the
+  app and response locals (`res.locals`) by design.
+- A template can read any global of the process, such as `{typeof process}`, because it is code.
+- No check is made of a URL: `href={url}` prints `javascript:…` as it is. Check a URL that a visitor gave before you pass it.
+
+`tests/html-security.test.ts` has a test for each of these, so that a change that breaks one is a bug, not a decision.
+
 ## Limitations
 
 - Templates are trusted code: expressions run as JavaScript. Don't render templates that
