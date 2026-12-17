@@ -1,0 +1,9 @@
+import { cx } from '@braceml/react';
+
+<>
+  <div className={cx('w-1/2', x && 'w-1/2', y && 'md:flex', z && 'on', q && 'is-active')}>Selector class</div>
+  <p className={cx(x && 'w-1/2', z && 'on')}>No static class</p>
+  <p className={cx(`card ${kind}`, x && 'w-1/2')}>Static class with an expression</p>
+  <p className={cx(['a', { b: y }], x && 'w-1/2', y && 'hover:bg-red-500/50')}>A class expression</p>
+  <p className={cx('card', y && 'b', x && 'w-1/2')}>Selector class and a class expression</p>
+</>

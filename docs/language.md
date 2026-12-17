@@ -556,6 +556,8 @@ any depth. Falsy values are dropped. The value merges with the selector classes 
 button.btn class={[size, { active: on }, busy && 'busy']} class:wide={full} 'Save'
 ```
 
+In the svelte target, a `class:` directive whose name Svelte can't read (one with a `/`, a quote or `=`, such as `class:w-1/2={x}`) is printed in the `class={[…]}` array, as `{ 'w-1/2': x }`.
+
 To merge Tailwind classes with [tailwind-merge](https://github.com/dcastil/tailwind-merge),
 call it in the expression: `class={cn('p-4', props.class)}`. Selector classes are joined
 outside the call, so `.p-4 class={cn('p-2')}` keeps both; put every class inside `cn` when

@@ -309,21 +309,33 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
 
       // merge selector classes with a `class` attribute; in Svelte `"` is escaped only outside
       // `{…}`, where Svelte reads JavaScript. The html target has no expressions: it escapes all
+      // Svelte reads `class:w-1/2` as `class:w-1` and fails, so such a directive goes into a `class={[…]}` array
+      const rejected: Extract<Attribute, { kind: 'expression' }>[] = [];
+      if (target === 'svelte') {
+        for (const a of attrs.splice(0)) {
+          if (a.kind === 'expression' && /^class:.*[\s"'=/>]/.test(a.name)) rejected.push(a);
+          else attrs.push(a);
+        }
+      }
       const classIdx = attrs.findIndex((a) => 'name' in a && a.name === 'class');
       const afterId = parts.length;
-      if (el.classes.length || classIdx !== -1) {
+      if (el.classes.length || classIdx !== -1 || rejected.length) {
         const merged = el.classes.map(escapeAttr);
+        const directives = rejected.map((a) => `${singleQuote(a.name.slice(6))}: ${copy(a.expression, a)}`).join(', ');
+        let staticValue = '';
+        let arrayPrinted = false;
         if (classIdx !== -1) {
           const attr = attrs[classIdx];
           attrs.splice(classIdx, 1);
           if (attr.kind === 'static' && attr.value) {
             const value = interpolate(attr.value, ctx, attr.expressionLocs);
             merged.push(target === 'svelte' ? escapeOutsideExpressions(value) : escapeAttr(value));
+            staticValue = value;
           }
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
             const expression = copy(attr.expression, attr);
-            if (el.component) {
+            if (el.component && !directives) {
               // a prop: the component decides what its class may be
               if (!merged.length) parts.push(`class={${expression}}`);
               else merged.push(`{${expression}}`);
@@ -331,12 +343,16 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
               // always in an array: Svelte applies clsx to arrays and objects, but prints a
               // bare `false` as the class "false"
               const statics = el.classes.length ? `'${el.classes.join(' ').replace(/[\\']/g, '\\$&')}', ` : '';
-              parts.push(`class={[${statics}${expression}]}`);
+              parts.push(`class={[${statics}${expression}${directives ? `, { ${directives} }` : ''}]}`);
               merged.length = 0;
+              arrayPrinted = true;
             }
           }
         }
-        if (merged.length) parts.push(`class="${merged.join(' ')}"`);
+        if (directives && !arrayPrinted) {
+          const text = [...el.classes, staticValue].filter(Boolean).join(' ');
+          parts.push(`class={[${text ? classLiteral(text) + ', ' : ''}{ ${directives} }]}`);
+        } else if (merged.length) parts.push(`class="${merged.join(' ')}"`);
       }
       // a `class` written after a spread stays after it, where it overrides the spread's own
       const classParts = parts.splice(afterId);
@@ -457,6 +473,15 @@ function escapeOutsideExpressions(value: string): string {
 /** a JavaScript string literal in single quotes: escapes backslashes, quotes and line breaks */
 export function singleQuote(value: string): string {
   return `'${value.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r')}'`;
+}
+
+/** a JavaScript string for the class names in `text`: a template literal when it holds a `{expr}` */
+function classLiteral(text: string): string {
+  if (!text.includes('{')) return singleQuote(text);
+  const body = splitInterpolation(text)
+    .map((p) => (p.kind === 'expression' ? `\${${p.value}}` : p.value.replace(/[\\`]|\$(?=\{)/g, '\\$&')))
+    .join('');
+  return `\`${body}\``;
 }
 
 /** a value in double quotes, or in single quotes when it contains only double ones */
