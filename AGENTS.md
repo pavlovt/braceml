@@ -12,6 +12,10 @@
   are added for earlier commits, since a commit can't name its own hash. When the Version Packages PR is merged,
   rename `## Unreleased` to `## [x.y.z] - YYYY-MM-DD` and add its compare link at the bottom. Push that commit only after `npm view` shows every
   package at the new version.
+- JavaScript in an expression (strings, comments, brackets, regexes) is read with `walkCode` and `skipBalanced` from
+  `@braceml/core`: no new quote loop, no `indexOf('}')`.
+- A `<template lang="braceml">` block, or a `braceml` tagged template, is found with `findTemplates`: no regex or search for
+  `<template` in a package. tests/scanning-rules.test.ts fails on one, and lists the few files that may.
 - A name that comes from data (a view, a prop, a key of a spread) is looked up with `Object.hasOwn`, never `in` or a plain
   `[]` on an object a visitor can fill. docs/server.md says what the renderer trusts; tests/html-security.test.ts tests it.
 - Keep docs/llms.txt in sync with the spec, then run `pnpm agents:update` to copy it below.

@@ -1379,7 +1379,7 @@ Done: both use `!existsSync(bin) && !process.env.CI`. With the build hidden, `CI
 fails 3 tests, and without `CI` it skips them. The `include` of the root `tsconfig.json` already has `packages/*/test` and `scripts`. The only other skip,
 `describe.skipIf(process.platform !== 'win32')` in `tests/vscode-forward.test.ts`, is for Windows paths, which can't run elsewhere, and stays.
 
-### 26.8 One owner for each kind of scanning (a rule in AGENTS.md)
+### 26.8 One owner for each kind of scanning (a rule in AGENTS.md). Done
 
 The first cause of the audit was the same job written five times. WP13 and WP15 made one scanner for JavaScript
 and one for `<template lang="braceml">` blocks. AGENTS.md gets two lines so the next contributor, human or
@@ -1395,6 +1395,10 @@ fails on a match. It is a few lines, with a list of allowed files, each with a r
 
 Done when: the two rules are in AGENTS.md (and `pnpm agents:update` has copied what it should) and the grep test
 passes on today's code.
+
+Done: the rules are in AGENTS.md, above the part that `pnpm agents:update` writes, so it copies nothing. `tests/scanning-rules.test.ts` allows six files, each
+with its reason: three that only test whether a file already has a block (`convert` twice, the Prettier plugin) and three that
+skip a file with no `<template` before they call `findTemplates`. It also fails when an allowed file stops matching.
 
 ### 26.9 TextMate grammar against the fixtures
 
