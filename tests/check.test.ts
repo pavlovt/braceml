@@ -92,6 +92,19 @@ describe('braceml check', () => {
     expect(output).toMatch(/Bad\.svelte:6:5\nError: Unclosed '\{' \(braceml\)/);
     expect(output).toContain(`Bad.svelte:2:7\nError: Type 'string' is not assignable to type 'number'`);
   }, 60_000);
+
+  it('--allow-unknown-tags accepts a custom tag with no hyphen', async () => {
+    const dir = project('unknown-tag', {
+      'src/App.svelte': ['<template lang="braceml">', "  foo 'x'", '</template>', ''].join('\n'),
+    });
+    const without = await run(dir);
+    expect(without.code).toBe(1);
+    expect(without.output).toContain("Unknown element 'foo'");
+    const lines: string[] = [];
+    const code = await check(dir, { log: (line) => lines.push(line), allowUnknownTags: true });
+    expect(lines.join('\n')).not.toContain('Unknown tag');
+    expect(code).toBe(0);
+  }, 60_000);
 });
 
 describe('braceml check in a Vue project', () => {

@@ -30,6 +30,8 @@ export interface CheckOptions {
   markdown?: MarkdownConverter;
   /** React projects: also report unused names, which the project's own tsc can't judge */
   unused?: boolean;
+  /** accepts any lower-case tag name, as the project's compiler does */
+  allowUnknownTags?: boolean;
 }
 
 function dependencies(dir: string): Record<string, string> | null {
@@ -327,7 +329,7 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);
-  const mirror = new Mirror(root, kind, options.markdown, options.unused);
+  const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags);
   mirror.sync();
   if (options.watch) mirror.watch();
   const tool = kind === 'svelte' ? 'svelte-check' : kind === 'vue' ? 'vue-tsc' : 'tsc';

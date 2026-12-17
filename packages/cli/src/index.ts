@@ -57,6 +57,7 @@ Check options:
   --threshold <error|warning>        Passed to svelte-check, like --fail-on-warnings
                                      (Svelte projects only)
   --unused                           React: also report unused names (noUnusedLocals)
+  --allow-unknown-tags               Accept any lower-case tag name, as a project that sets allowUnknownTags does
 
 Copy-jsx options:
   -o, --out <dir>                    Default: .braceml/extract
@@ -116,6 +117,7 @@ const OPTIONS = {
   watch: { type: 'boolean' },
   'source-map': { type: 'boolean' },
   markdown: { type: 'boolean' },
+  'allow-unknown-tags': { type: 'boolean' },
   data: { type: 'string' },
   'write-data': { type: 'boolean' },
   css: { type: 'string' },
@@ -135,7 +137,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   '<file>': ['target', 'out', 'module', 'components', 'markdown'],
   fmt: ['check', 'sort-classes', 'tailwind-stylesheet', 'tailwind-config'],
   build: ['target', 'watch', 'source-map', 'markdown'],
-  check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown'],
+  check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown', 'allow-unknown-tags'],
   'copy-jsx': ['out', 'markdown'],
   migrate: ['dry-run'],
   classes: ['out', 'watch'],
@@ -491,7 +493,7 @@ async function checkProject(dir = '.'): Promise<number> {
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
   ];
   const markdown = await markdownConverter(join(root, 'package.json'));
-  return check(root, { watch: values.watch, args, markdown, unused: values.unused }).catch((err: Error) => {
+  return check(root, { watch: values.watch, args, markdown, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'] }).catch((err: Error) => {
     throw new CliError(err.message);
   });
 }

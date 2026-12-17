@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml check --allow-unknown-tags` accepts any lower-case tag name, for a project whose compiler is set up with `allowUnknownTags`.
 - html: `probedComponentFiles` (from `@braceml/html/node`), the component files a resolver looked at, up to the one it found.
 - core: `singleQuote`, a JavaScript string literal in single quotes.
 - core: `MarkupDialect.innerHtml` also receives the `@html` node and the printer context.
