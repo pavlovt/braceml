@@ -34,7 +34,7 @@ jobs:
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
       - id: select-mode
-        uses: changesets/action/select-mode@v2
+        uses: changesets/action/select-mode@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
 
   version:
     if: needs.select-mode.outputs.mode == 'version'
@@ -53,7 +53,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
-      - uses: changesets/action/version@v2
+      - uses: changesets/action/version@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
 
   pack:
     if: needs.select-mode.outputs.mode == 'publish'
@@ -80,7 +80,7 @@ jobs:
         run: pnpm exec prettier --check .github
       # changeset packs with `pnpm pack`, which turns workspace:^ dependencies into real versions
       - id: pack
-        uses: changesets/action/pack@v2
+        uses: changesets/action/pack@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           publish-plan-artifact-id: ${{ needs.select-mode.outputs.publish-plan-artifact-id }}
 
@@ -102,7 +102,7 @@ jobs:
       # pnpm publish hands the upload to npm, and trusted publishing needs npm 11.5.1 or later
       - run: npm install -g npm@11.21.3 && npm --version
       - run: pnpm install --frozen-lockfile
-      - uses: changesets/action/publish@v2
+      - uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}
           create-github-releases: true
