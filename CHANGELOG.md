@@ -119,6 +119,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- cli: `braceml copy-jsx` sees an output folder inside the source when the paths differ only in case or separators on Windows.
 - language-server: a `<template lang="braceml">` block with no `</template>` in a `.svelte`, `.vue` or `.astro` file is an error at its opening tag.
 - core (svelte target): `class:w-1/2={x}`, a `class:` directive with a name that has a `/`, a quote or `=`, printed markup that Svelte rejects ("Expected token >"). It is printed as `class={['w-1/2', { 'w-1/2': x }]}`, merged with the selector classes and the `class` value; names Svelte accepts, such as `class:md:flex`, stay directives (audit B4).
 - core, html, astro: a comment holding `-->` or `--!>` ended early in html, svelte, vue, angular and astro, so the rest became text or a live `<script>`. Both are printed as `--&gt;` and `--!&gt;`. `commentText` is exported from core (audit B3).

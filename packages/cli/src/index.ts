@@ -370,7 +370,14 @@ const COPY_MARK = '# written by braceml copy-jsx';
 const COPY_SKIP = ['.git', 'dist', 'build', 'node_modules'];
 
 /** true when `path` is `dir` or under it */
-const within = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+const within = (path: string, dir: string) => {
+  // Windows paths ignore case and take both separators
+  if (process.platform === 'win32') {
+    path = path.toLowerCase().replaceAll('/', sep);
+    dir = dir.toLowerCase().replaceAll('/', sep);
+  }
+  return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+};
 
 /** copies `dir` with every braceml`…` template compiled, for extractors and other source readers */
 function copyJsx(dir: string, markdown?: MarkdownConverter): number {

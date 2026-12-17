@@ -172,6 +172,15 @@ describe('braceml copy-jsx', () => {
     expect(readFileSync(join(src, 'ui', 'Hi.jsx'), 'utf8')).toBe(component);
   });
 
+  it.runIf(process.platform === 'win32')('sees an output folder inside the source whatever the case', () => {
+    const { src } = folder({ 'ui/Hi.jsx': component });
+    const inside = join(src, '..', 'SRC', 'x');
+    const refused = run('copy-jsx', src, '-o', inside);
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain("can't be inside");
+    expect(existsSync(inside)).toBe(false);
+  });
+
   it('skips .git, dist, build and node_modules, but copies a folder that is itself called build', () => {
     const { src, out } = folder({ 'keys.js': 'x' });
     for (const name of ['.git', 'dist', 'build', 'node_modules']) {
