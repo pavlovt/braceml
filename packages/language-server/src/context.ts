@@ -1,4 +1,4 @@
-import { typeArgumentsEnd, walkCode } from '@braceml/core';
+import { skipBalanced, typeArgumentsEnd, walkCode } from '@braceml/core';
 
 /** What the text before the cursor means. Works on incomplete source, so it can't use the parser. */
 export type Context =
@@ -93,63 +93,21 @@ class Scanner {
     return r.end >= s.length ? -1 : r.end;
   }
 
-  /** i on `//` or a block comment: moves past it; false when it doesn't end before the cursor, null when it is no comment */
-  private skipComment(): boolean | null {
-    const line = this.s.startsWith('//', this.i);
-    if (!line && !this.s.startsWith('/*', this.i)) return null;
-    const end = this.s.indexOf(line ? String.fromCharCode(10) : '*/', this.i + 2);
-    if (end === -1) return false;
-    this.i = end + (line ? 0 : 2);
-    return true;
-  }
-
   /** i on `{`; false when the braces don't close before the cursor */
   private skipBraces(): boolean {
-    let depth = 0;
-    while (!this.done) {
-      const c = this.s[this.i];
-      if (c === '"' || c === "'" || c === '`') {
-        if (!this.skipString()) return false;
-        continue;
-      }
-      const comment = c === '/' ? this.skipComment() : null;
-      if (comment === false) return false;
-      if (comment) continue;
-      if (c === '{') depth++;
-      else if (c === '}' && --depth === 0) {
-        this.i++;
-        return true;
-      }
-      this.i++;
-    }
-    return false;
+    const r = skipBalanced(this.s, this.i);
+    if (r.unclosed) return false;
+    this.i = r.end;
+    return true;
   }
 
   /** moves past the `{` that ends a block header; false when the cursor is in the header */
   private skipHeader(): boolean {
-    let depth = 0;
-    while (!this.done) {
-      const c = this.s[this.i];
-      if (c === '"' || c === "'" || c === '`') {
-        if (!this.skipString()) return false;
-        continue;
-      }
-      const comment = c === '/' ? this.skipComment() : null;
-      if (comment === false) return false;
-      if (comment) continue;
-      if (c === '(' || c === '[') depth++;
-      else if (c === ')' || c === ']') depth--;
-      else if (c === '{') {
-        if (depth === 0) {
-          this.i++;
-          return true;
-        }
-        if (!this.skipBraces()) return false;
-        continue;
-      }
-      this.i++;
-    }
-    return false;
+    const { s } = this;
+    const r = walkCode(s, this.i, (j, depth) => s[j] === '{' && depth === 0);
+    if (r.unclosed || r.end >= s.length) return false;
+    this.i = r.end + 1;
+    return true;
   }
 
   scan(chained = false): Context {

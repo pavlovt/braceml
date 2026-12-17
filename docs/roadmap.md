@@ -1262,7 +1262,7 @@ Done in `packages/language-server/test/truncation.test.ts` (it needs `vscode-lan
 have). The parse check is stricter than first written: with an `errors` list `parse` must return, because "throws only a
 `BraceMLError`" also passed with `parseBlockComment` outside `recoverable()`. Every fixture is under a kilobyte, so each is cut at every offset.
 
-### 26.2 One corpus of awkward JavaScript for every scanner
+### 26.2 One corpus of awkward JavaScript for every scanner. Done
 
 The scanner is shared now (WP13), but the consumers still call it differently: the parser, `format`,
 `classes`, `interpolation`, the React `interpolate`, and the language server's `navigation.ts` and `context.ts`.
@@ -1275,6 +1275,11 @@ A fix for a new case then adds one line to the corpus and every consumer is test
 
 Done when: each consumer named above runs the corpus. The cases of audit P0.2, P0.3, P0.5 and P1 (navigation)
 are in it.
+
+Done in `tests/js-corpus.ts` (the cases) and `tests/js-corpus.test.ts` (the consumers: `walkCode`, `skipBalanced`, the parser, `format`,
+`classNames`, `splitInterpolation`, the React `interpolate`, and the language server's `matchingClose` and `contextAt`). It found
+two copies of the scanning in `context.ts`, which read neither a regex literal nor a template literal inside a `${…}` hole; they now use
+`skipBalanced` and `walkCode`.
 
 ### 26.3 The same data through every target
 

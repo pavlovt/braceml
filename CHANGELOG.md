@@ -117,6 +117,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- language-server: the completion context reads the code in `{…}` and in a block header with core's JavaScript scanner. A regex literal such as `/x}/` and a template literal inside a `${…}` hole no longer end the expression early, which offered node completions inside an attribute value. Found by the corpus of awkward JavaScript in `tests/js-corpus.ts` (roadmap 26.2).
 - core: collecting errors with `parse(source, { errors })`, as the language server does, slowed down with the number of errors times the length of the file: 4,000 errors in an 8,000-line file took a second. A `BraceMLError`'s line, column and code frame now come from an index of the source's lines, built once for all the errors of a parse.
 - react: the Jest transform forwards the source map of the compiled templates, and compiles a file once for its cache key and its transform; the key also follows the options and the version.
 - cli: an unknown flag or a flag with a wrong value prints one line and exits 2, with no stack trace. A flag that belongs to another
