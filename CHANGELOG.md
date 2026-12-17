@@ -117,6 +117,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: a text with many `{` that never close, and an `md` text with many `*`, `_` or `~` openers that never close, are read in linear time (audit S4). Each unclosed one read to the end of the text again: 8,000 of them took 0.7 seconds and 20,000 took five. The two scans now remember where a search failed, and give the same result as before.
 - core, language-server: elements and blocks nested deeper than 200 levels are a BraceML error, "Nesting is deeper than 200 levels", at the node that goes past the limit (audit S4, B8). A few thousand levels overflowed the stack: `parse`, `format` and every target threw a RangeError, and the language server's diagnostics threw instead of reporting it.
 - express: render data can't choose the component directories (audit S1). `settings` in the data, such as a visitor's `req.body`, is never read; the directories come from Express's View (the app's `views` setting), and the renderer cache is keyed by them. A direct call of the engine, or a wrapper that loses `this`, no longer reads `settings: { views }`: pass `components` to `braceml()`.
 - language-server: the completion context reads the code in `{…}` and in a block header with core's JavaScript scanner. A regex literal such as `/x}/` and a template literal inside a `${…}` hole no longer end the expression early, which offered node completions inside an attribute value. Found by the corpus of awkward JavaScript in `tests/js-corpus.ts` (roadmap 26.2).

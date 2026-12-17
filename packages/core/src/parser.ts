@@ -23,7 +23,7 @@ import { BraceMLError } from './errors.js';
 import { findTopLevelWord, splitEachHeader, splitTopLevel } from './headers.js';
 import { applyFilters, expressionRanges, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
-import { skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
+import { braceClose, skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -91,6 +91,8 @@ export function parse(source: string, options: ParseOptions = {}): Template {
 
 class Parser {
   private pos = 0;
+  /** where each `{` of the source closes on its line, see braceEndOnLine */
+  private readonly braceCloses = new Map<number, number>();
 
   constructor(
     private readonly src: string,
@@ -663,10 +665,13 @@ class Parser {
 
   /** i on `{`; index after its matching `}`, skipping JS strings, or -1 if it isn't closed on this line */
   private braceEndOnLine(i: number): number {
-    let to = i;
-    while (to < this.src.length && this.src[to] !== '\n' && this.src[to] !== '\r') to++;
-    const r = skipBalanced(this.src, i, to);
-    return r.unclosed ? -1 : r.end;
+    let close = this.braceCloses.get(i);
+    if (close === undefined) {
+      let to = i;
+      while (to < this.src.length && this.src[to] !== '\n' && this.src[to] !== '\r') to++;
+      close = braceClose(this.src, i, this.braceCloses, to);
+    }
+    return close === -1 ? -1 : close + 1;
   }
 
   /**

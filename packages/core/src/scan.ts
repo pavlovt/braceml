@@ -227,3 +227,30 @@ export function typeArgumentsEnd(code: string, open: number, to = code.length): 
   );
   return r.unclosed || r.end >= Math.min(to, code.length) ? -1 : r.end + 1;
 }
+
+/**
+ * The index of the `}` that closes the `{` at `open`, or -1 if it isn't closed before `to` (or a literal
+ * inside it isn't). The walk that finds it also settles every `{` it passes, which is kept in `memo` (`{`
+ * index to `}` index or -1), so that a text with many unclosed braces is read once, not once per brace.
+ * Use one `memo` for one `code` and `to`.
+ */
+export function braceClose(code: string, open: number, memo: Map<number, number>, to = code.length): number {
+  const known = memo.get(open);
+  if (known !== undefined) return known;
+  const opened: number[] = [];
+  walkCode(
+    code,
+    open,
+    (i) => {
+      if (code[i] === '{') opened.push(i);
+      else if (code[i] === '}') {
+        memo.set(opened.pop()!, i);
+        return opened.length === 0;
+      }
+    },
+    { to },
+  );
+  // the walk ended, or hit a literal that doesn't end, with these still open: a walk from any of them would too
+  for (const i of opened) memo.set(i, -1);
+  return memo.get(open)!;
+}

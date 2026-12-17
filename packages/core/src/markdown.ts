@@ -1,5 +1,6 @@
 import type { Attribute, ElementNode, Loc, Node, TextNode } from './ast.js';
-import { expressionEnd, splitInterpolation } from './interpolation.js';
+import { splitInterpolation } from './interpolation.js';
+import { braceClose } from './scan.js';
 
 /** A piece of inline Markdown: text, or an element with its children. */
 type Inline = string | { code: string } | { tag: string; attrs: [string, string][]; kids: Inline[] };
@@ -39,12 +40,13 @@ function codeSpan(s: string, i: number): [number, number, number] | null {
 export function protectMarkdownCode(value: string, full = false): string {
   const hide = (s: string) => s.replace(/\{/g, CODE_OPEN).replace(/\}/g, CODE_CLOSE);
   const prose = (s: string): string => {
+    const closes = new Map<number, number>();
     let out = '';
     let from = 0;
     for (let i = 0; i < s.length; ) {
       if (s[i] === '\\' && i + 1 < s.length && ESCAPABLE.includes(s[i + 1])) i += 2;
       else if (s[i] === '{') {
-        const end = expressionEnd(s, i + 1);
+        const end = braceClose(s, i, closes);
         i = end === -1 ? i + 1 : end + 1;
       } else if (s[i] === '`') {
         const span = codeSpan(s, i);
@@ -82,9 +84,23 @@ export function unprotectMarkdownCode(value: string): string {
   return value.replace(new RegExp(CODE_OPEN, 'g'), '&#123;').replace(new RegExp(CODE_CLOSE, 'g'), '&#125;');
 }
 
-/** The index of the marker that closes the one opened before `from`, or -1. */
-function findClose(s: string, marker: string, from: number): number {
+/**
+ * The index of the marker that closes the one opened before `from`, or -1. `known` holds the answer for
+ * each position this search or an earlier one passed (after `from`, which is judged differently), so that
+ * many openers that never close don't each read to the end.
+ */
+function findClose(s: string, marker: string, from: number, known: Map<number, number>): number {
+  const passed: number[] = [];
+  let found = -1;
   for (let j = from; j < s.length; ) {
+    if (j > from) {
+      const answer = known.get(j);
+      if (answer !== undefined) {
+        found = answer;
+        break;
+      }
+      passed.push(j);
+    }
     if (s[j] === '\\') j += 2;
     else if (s[j] === '`') j = codeSpan(s, j)?.[2] ?? j + 1;
     else if (s[j] === '<') j += TAG.exec(s.slice(j))?.[0].length ?? 1;
@@ -92,15 +108,25 @@ function findClose(s: string, marker: string, from: number): number {
       const single = marker.length === 1;
       const doubled = single && marker === '*' && (s[j + 1] === '*' || s[j - 1] === '*');
       const insideWord = marker === '_' && isWord(s[j + marker.length]);
-      if (!doubled && !insideWord) return j;
+      if (!doubled && !insideWord) {
+        found = j;
+        break;
+      }
       j += marker.length;
     } else j++;
   }
-  return -1;
+  for (const j of passed) known.set(j, found);
+  return found;
 }
 
 function parseInline(s: string): Inline[] {
   const out: Inline[] = [];
+  /** what findClose knows, for each marker */
+  const searched = new Map<string, Map<number, number>>();
+  const close = (marker: string, from: number): number => {
+    if (!searched.has(marker)) searched.set(marker, new Map());
+    return findClose(s, marker, from, searched.get(marker)!);
+  };
   let text = '';
   const flush = () => {
     if (text) out.push(text);
@@ -145,23 +171,23 @@ function parseInline(s: string): Inline[] {
       out.push({ tag: 'a', attrs, kids: parseInline(m[1]) });
       i += m[0].length;
     } else if ((c === '*' || c === '_' || c === '~') && s[i + 1] === c && !isSpace(s[i + 2]) && (c !== '_' || !isWord(s[i - 1]))) {
-      const close = findClose(s, c + c, i + 2);
-      if (close === -1) {
+      const end = close(c + c, i + 2);
+      if (end === -1) {
         text += c + c;
         i += 2;
         continue;
       }
-      wrap(c === '~' ? 'del' : 'strong', s.slice(i + 2, close));
-      i = close + 2;
+      wrap(c === '~' ? 'del' : 'strong', s.slice(i + 2, end));
+      i = end + 2;
     } else if ((c === '*' || c === '_') && !isSpace(s[i + 1]) && (c !== '_' || !isWord(s[i - 1]))) {
-      const close = findClose(s, c, i + 1);
-      if (close === -1) {
+      const end = close(c, i + 1);
+      if (end === -1) {
         text += c;
         i++;
         continue;
       }
-      wrap('em', s.slice(i + 1, close));
-      i = close + 1;
+      wrap('em', s.slice(i + 1, end));
+      i = end + 1;
     } else {
       text += c;
       i++;
