@@ -126,12 +126,15 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
     const inferred = inferFilePreviewData(file, text, options.markdown);
     const complete = (entry: Record<string, unknown>): Record<string, unknown> => {
       const out = { ...entry };
+      // defineProperty, since `out.__proto__ = x` would set the prototype
+      const put = (name: string, value: unknown) =>
+        Object.defineProperty(out, name, { value, enumerable: true, writable: true, configurable: true });
       for (const [name, value] of Object.entries(inferred.data)) {
-        if (name in out) continue;
-        out[name] = value;
+        if (Object.hasOwn(out, name)) continue;
+        put(name, value);
         generated.add(name);
       }
-      for (const name of inferred.functions) if (!(name in out)) out[name] = stub;
+      for (const name of inferred.functions) if (!Object.hasOwn(out, name)) put(name, stub);
       return out;
     };
 

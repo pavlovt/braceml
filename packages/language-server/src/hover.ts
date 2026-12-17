@@ -40,7 +40,7 @@ export function getHover(document: TextDocument, position: Position): Hover | nu
   const context = contextAt(source, end);
   let doc: string | undefined;
   if (context.kind === 'special') doc = SPECIAL_DOCS.get(word);
-  else if (context.kind === 'node' && !context.chained) doc = BLOCK_DOCS.get(word) ?? CONTINUATIONS[word];
+  else if (context.kind === 'node' && !context.chained) doc = BLOCK_DOCS.get(word) ?? (Object.hasOwn(CONTINUATIONS, word) ? CONTINUATIONS[word] : undefined);
   if (!doc) return null;
 
   return {

@@ -62,7 +62,9 @@ class Analysis {
       const found = this.scopes[i].get(name);
       if (found) return found;
     }
-    if (KEYWORDS.has(name) || this.reserved.has(name) || name.startsWith('$') || name in globalThis) return null;
+    if (KEYWORDS.has(name) || this.reserved.has(name) || name.startsWith('$')) return null;
+    // a global is `Math` or `JSON`; `toString` and `constructor` are on every object, and a template means its own
+    if (name in globalThis && !Object.hasOwn(Object.prototype, name)) return null;
     let root = this.roots.get(name);
     if (!root) this.roots.set(name, (root = shape()));
     return root;
@@ -493,8 +495,11 @@ export function inferPreviewData(templates: string[], script = '', options: { fi
     for (const [name, s] of analysis.roots) {
       // a callback prop, such as `onselect`, is a function too
       if (s.kinds.has('function') || analysis.functions.has(name) || /^on[a-z]/.test(name)) functions.push(name);
-      else if (name in constants) data[name] = constants[name];
-      else data[name] = valueFor(s, name, 0);
+      else {
+        // defineProperty, since `data.__proto__ = x` would set the prototype
+        const value = Object.hasOwn(constants, name) ? constants[name] : valueFor(s, name, 0);
+        Object.defineProperty(data, name, { value, enumerable: true, writable: true, configurable: true });
+      }
     }
     return { data, functions };
   } catch {

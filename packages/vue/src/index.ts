@@ -140,7 +140,7 @@ export function vueDialect(ast: Template): MarkupDialect {
         if (el.component) return `v-model:${rest}=${quoteAttr(value)}`;
         return unsupported(ctx, `'${name}'`, a.loc.start, `Write :${rest}="${raw}" and an event handler`);
       }
-      if (DIRECTIVE_HINTS[prefix]) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
+      if (Object.hasOwn(DIRECTIVE_HINTS, prefix)) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
     }
 
     if (expression !== null) {

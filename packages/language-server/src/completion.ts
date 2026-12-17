@@ -55,11 +55,13 @@ function itemsFor(context: Exclude<Context, { kind: 'none' }>, document: TextDoc
       return snippetNames(source).map((label) => ({ label, kind: CompletionItemKind.Function, insert: `${label}($1)` }));
     case 'attribute':
       return /^[A-Z]/.test(context.tag) ? propItems(document, context.tag) : attributeItems(context.tag);
-    case 'value':
-      return (ATTRIBUTE_VALUES[`${context.tag}.${context.attribute}`] ?? []).map((label) => ({
+    case 'value': {
+      const key = `${context.tag}.${context.attribute}`;
+      return (Object.hasOwn(ATTRIBUTE_VALUES, key) ? ATTRIBUTE_VALUES[key] : []).map((label) => ({
         label,
         kind: CompletionItemKind.Value,
       }));
+    }
   }
 }
 
@@ -93,10 +95,10 @@ function propItems(document: TextDocument, tag: string): Item[] {
 }
 
 function attributeItems(tag: string): Item[] {
-  const names = [...(TAG_ATTRIBUTES[tag] ?? []), ...GLOBAL_ATTRIBUTES];
+  const names = [...(Object.hasOwn(TAG_ATTRIBUTES, tag) ? TAG_ATTRIBUTES[tag] : []), ...GLOBAL_ATTRIBUTES];
   const items: Item[] = [...new Set(names)].map((label) => {
     if (BOOLEAN_ATTRIBUTES.has(label)) return { label, kind: CompletionItemKind.Property };
-    const enumerated = `${tag}.${label}` in ATTRIBUTE_VALUES;
+    const enumerated = Object.hasOwn(ATTRIBUTE_VALUES, `${tag}.${label}`);
     return {
       label,
       kind: CompletionItemKind.Property,

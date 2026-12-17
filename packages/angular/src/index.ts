@@ -141,7 +141,7 @@ export function angularDialect(ast: Template): MarkupDialect {
               : `Write [(${rest})]="${bound}"`;
         return unsupported(ctx, `'${name}'`, a.loc.start, hint);
       }
-      if (DIRECTIVE_HINTS[prefix]) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
+      if (Object.hasOwn(DIRECTIVE_HINTS, prefix)) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
     }
 
     // aria-*, data-* and SVG attributes are attributes, not properties

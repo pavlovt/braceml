@@ -64,6 +64,13 @@ describe('made-up preview data', () => {
     expect(functions.sort()).toEqual(['format', 'label']);
   });
 
+  it('gives a name that is an Object.prototype member a value of its own', () => {
+    const { data, functions } = infer("p '{toString} {constructor} {hasOwnProperty(1)}'\nspan '{__proto__}'");
+    expect(Object.getOwnPropertyNames(data).sort()).toEqual(['__proto__', 'constructor', 'toString']);
+    expect(Object.hasOwn(data, 'toString')).toBe(true);
+    expect(functions).toEqual(['hasOwnProperty']);
+  });
+
   it('uses constants of the script, and what a $state starts as', () => {
     const script = "const GAP = 'kv:flex kv:gap-2';\nlet open = $state(true);\nlet note = $state<string | null>(null);\nlet size = $state(4);";
     const { data } = infer("div class={GAP} { if open { p '{note}' } }\np '{size}'", script);

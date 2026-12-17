@@ -563,13 +563,17 @@ export class JsxPrinter {
   protected attributeName(el: ElementNode, a: Extract<Attribute, { name: string }>): string {
     const { name } = a;
     const colon = name.indexOf(':');
-    if (colon !== -1 && !(name in ATTRIBUTE_NAMES)) {
-      const hint = UNSUPPORTED_DIRECTIVES[name.slice(0, colon)];
+    const known = Object.hasOwn(ATTRIBUTE_NAMES, name);
+    if (colon !== -1 && !known) {
+      const prefix = name.slice(0, colon);
+      const hint = Object.hasOwn(UNSUPPORTED_DIRECTIVES, prefix) ? UNSUPPORTED_DIRECTIVES[prefix] : undefined;
       if (hint) this.fail(`'${name}' is not supported by the '${this.target}' target. ${hint}`, a.loc.start);
     }
     if (el.component) return name;
-    if (name in ATTRIBUTE_NAMES) return ATTRIBUTE_NAMES[name];
-    if (/^on[a-z]+$/.test(name)) return EVENT_NAMES[name] ?? `on${name[2].toUpperCase()}${name.slice(3)}`;
+    if (known) return ATTRIBUTE_NAMES[name];
+    if (/^on[a-z]+$/.test(name)) {
+      return Object.hasOwn(EVENT_NAMES, name) ? EVENT_NAMES[name] : `on${name[2].toUpperCase()}${name.slice(3)}`;
+    }
     // custom elements keep their attribute names
     if (name.includes('-') && !el.name.includes('-') && !/^(data|aria)-/.test(name)) return camelCase(name);
     return name;

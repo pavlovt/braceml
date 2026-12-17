@@ -278,7 +278,7 @@ class AstroPrinter extends JsxPrinter {
     const { name } = a;
     const colon = name.indexOf(':');
     if (!ASTRO_ATTRIBUTE.test(name)) {
-      if (colon !== -1 && UNSUPPORTED[name.slice(0, colon)]) {
+      if (colon !== -1 && Object.hasOwn(UNSUPPORTED, name.slice(0, colon))) {
         this.fail(`'${name}' is not supported by the '${NAME}' target. ${UNSUPPORTED[name.slice(0, colon)]}`, a.loc.start);
       }
       if (name === 'ref') this.fail(`'ref' is not supported by the '${NAME}' target. Astro markup is rendered on the server only`, a.loc.start);
