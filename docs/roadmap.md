@@ -1304,7 +1304,7 @@ rendered; Angular and Astro are left out, as planned. Changing the Vue `each` pr
 known differences are in the test: Vue merges a `class` from a `v-bind` object with the element's own, and React's spread takes `className`.
 No bug was found.
 
-### 26.4 A table of what each target supports, tested
+### 26.4 A table of what each target supports, tested. Done
 
 The audit found constructs that one target printed wrongly and another rejected: `class:is-active`,
 `style:x|important`, `await`, `@const`. `docs/language.md` has prose for some of them and the roadmap has the
@@ -1318,6 +1318,11 @@ so the docs and the code say the same.
 
 Done when: every construct in section 4 of the language reference has a row, and a target that gets a new
 error or stops reporting one fails the test until the row changes.
+
+Done in `tests/support.ts` (37 rows, seven columns: `html` is `compileHtml`, `render` is `compileHtmlFunction`), `tests/support.test.ts`, and
+`pnpm support:update`, which writes the table into section 5.7 of `docs/language.md`. The test also checks that every `4.n` heading of the
+language reference has a row. Every error cell was a BraceML error already, so no message needed fixing. The first table was taken from what the
+targets print and read through; each error is one the docs already describe.
 
 ### 26.5 Security tests and a threat model for the server renderer
 

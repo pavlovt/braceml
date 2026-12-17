@@ -1321,6 +1321,54 @@ See the [Astro guide](astro.md).
   frontmatter is not compiled either.
 
 
+#### 5.7 What each target supports
+
+`ok` compiles; `error` is a BraceML error that says what to write instead. `html` is `compileHtml`, a static page that reads no
+data; `render` is a render function, such as `compileHtmlFunction` and the server renderers. The messages are in
+`tests/support.ts`, which a test runs for every cell, and this table is written from it with `pnpm support:update`.
+
+<!-- support:start -->
+| Construct | Section | html | render | svelte | react | angular | vue | astro |
+|---|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| `if, else if, else` | 4.1 | error | ok | ok | ok | ok | ok | ok |
+| `each` | 4.2 | error | ok | ok | ok | ok | ok | ok |
+| `each with index and key` | 4.2 | error | ok | ok | ok | ok | ok | ok |
+| `each with else` | 4.2 | error | ok | ok | ok | ok | ok | ok |
+| `each with an object pattern` | 4.2 | error | ok | ok | ok | error | ok | ok |
+| `each with an array pattern` | 4.2 | error | ok | ok | ok | error | ok | ok |
+| `each without as` | 4.2 | error | ok | ok | ok | ok | ok | ok |
+| `each over an array-like` | 4.2 | error | ok | ok | ok | error | ok | ok |
+| `await with then and catch` | 4.3 | error | ok | ok | ok | error | error | ok |
+| `await then` | 4.3 | error | ok | ok | ok | error | error | ok |
+| `key` | 4.4 | error | ok | ok | ok | ok | ok | error |
+| `snippet` | 4.5 | error | ok | ok | ok | ok | error | ok |
+| `snippet in a component` | 4.5 | error | ok | ok | ok | error | ok | ok |
+| `generic snippet` | 4.5 | error | ok | ok | ok | error | error | error |
+| `@render` | 4.6 | error | ok | ok | ok | error | ok | ok |
+| `@html` | 4.6 | error | ok | ok | ok | ok | ok | ok |
+| `@const` | 4.6 | error | ok | ok | ok | ok | error | ok |
+| `@debug` | 4.6 | error | ok | ok | ok | error | error | error |
+| `switch` | 4.7 | error | ok | ok | ok | ok | ok | ok |
+| `defer` | 4.8 | error | error | error | error | ok | error | error |
+| `@props` | 4.9 | error | ok | error | error | error | error | error |
+| `@preview` | 4.10 | ok | ok | ok | ok | ok | ok | ok |
+| `class: directive` | 2.2 | error | ok | ok | ok | ok | ok | ok |
+| `style: directive` | 2.2 | error | ok | ok | ok | ok | ok | ok |
+| `style: directive with |important` | 2.2 | error | ok | ok | error | error | error | error |
+| `bind:value` | 2.2 | error | error | ok | error | error | ok | error |
+| `onclick={fn}` | 2.2 | error | error | ok | ok | error | ok | error |
+| `use: action` | 2.2 | ok | error | ok | error | error | error | error |
+| `transition:` | 2.2 | ok | error | ok | error | error | error | ok |
+| `{@attach fn}` | 2.2 | error | error | ok | ok | error | error | error |
+| `a spread` | 2.2 | error | ok | ok | ok | error | ok | ok |
+| `an attribute shorthand` | 2.2 | error | ok | ok | ok | ok | ok | ok |
+| `a filter` | 3.5 | ok | ok | ok | ok | ok | ok | ok |
+| `a component` | 2.1 | ok | ok | ok | ok | error | ok | ok |
+| `a member component` | 2.1 | ok | ok | ok | ok | error | ok | ok |
+| `svelte:element` | 2.1 | error | ok | ok | ok | error | ok | ok |
+| `doctype` | 2.5 | ok | ok | error | error | error | error | ok |
+<!-- support:end -->
+
 ### 6. Errors
 
 Every error reports the line and column, and shows a code frame. Examples:
