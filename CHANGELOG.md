@@ -376,6 +376,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - ci.yml, release.yml: CI builds the VS Code extension, fails the preview-host test instead of skipping it, and also runs on Node 24 and Windows, building the Eleventy and Nest examples; the release workflow reads contents only by default, and tests, type-checks and checks formatting before packing.
 - astro, html: unit tests for `@braceml/astro` (compile, Vite plugin, integration, source maps in a CRLF file) and for CRLF views and the names of `Object.prototype` in the html renderer.
 - core: `splitEachHeader`, `splitSnippetSignature` and the parser's other header helpers are in `headers.ts`; the package exports are unchanged.
+- CI: actions are pinned to commit SHAs, ci.yml has read-only permissions, the pages permissions are on the deploy job only, and npm is installed at an exact version (audit S2).
 
 ## [0.7.0] - 2026-12-05
 
