@@ -1347,7 +1347,7 @@ Done: `tests/html-security.test.ts`, the section in `docs/server.md` and the rul
 keys, `renderFile` and links, component names with path pieces, what a component can read, and the D1 and D2 decisions. Removing the own-property check
 or the attribute-name check of a spread in `render.ts` each makes one test fail.
 
-### 26.6 The same fixtures with CRLF
+### 26.6 The same fixtures with CRLF. Done
 
 Most Windows bugs of the audit were CRLF or paths: the React Vite plugin's offsets, the `check` mirror, the
 VS Code drive letter, `rmSync`. Windows CI finds the paths; for CRLF it only helps where a test happens to use it.
@@ -1358,6 +1358,10 @@ fixture that has a multi-line text, or a text that ends a line on purpose, may d
 those in one place. Source map columns are compared the same way in `tests/sourcemap.test.ts`.
 
 Done when: every fixture runs in both forms, in Linux CI too, so a CRLF bug doesn't wait for the Windows job.
+
+Done in `tests/fixtures.test.ts` (each expected output and each error, with CRLF input) and `tests/sourcemap.test.ts` (the column tests of
+svelte, vue, angular, react and astro). Every fixture gives the same output and the same error with CRLF, so the list of differences,
+`crlfDifferences`, is empty. No bug was found.
 
 ### 26.7 A skipped test in CI is a failure
 

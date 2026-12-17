@@ -102,6 +102,12 @@ describe('svelte source map columns', () => {
     expect(originalOffset(segments, line, column)).toBe(file.search(word));
   });
 
+  it('maps each expression to its own column with CRLF line ends', () => {
+    const crlf = file.replace(/\n/g, '\r\n');
+    const { code, segments } = compileSvelteFile(crlf, { filename: 'App.svelte', allowUnknownTags: true })!;
+    sameColumns(mapped(code, segments, crlf, names(22)));
+  });
+
   it('maps each expression in the source to its place in the output', () => {
     const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte', allowUnknownTags: true })!;
     const lines = code.split('\n');
@@ -165,6 +171,12 @@ describe('vue source map columns', () => {
     const { code, segments } = transformVue(file, 'App.vue')!;
     sameColumns(mapped(code, segments, file, names(17)));
   });
+
+  it('maps each expression to its own column with CRLF line ends', () => {
+    const crlf = file.replace(/\n/g, '\r\n');
+    const { code, segments } = transformVue(crlf, 'App.vue')!;
+    sameColumns(mapped(code, segments, crlf, names(17)));
+  });
 });
 
 describe('angular source map columns', () => {
@@ -195,6 +207,12 @@ describe('angular source map columns', () => {
   it('maps each expression to its own column', () => {
     const { code, segments } = compileAngularWithMap(source, { filename: 'app.component.braceml' });
     sameColumns(mapped(code, segments, source, names(15)));
+  });
+
+  it('maps each expression to its own column with CRLF line ends', () => {
+    const crlf = source.replace(/\n/g, '\r\n');
+    const { code, segments } = compileAngularWithMap(crlf, { filename: 'app.component.braceml' });
+    sameColumns(mapped(code, segments, crlf, names(15)));
   });
 });
 
@@ -309,6 +327,12 @@ describe('react source map columns', () => {
     expect(trace(map, code, 'e4')).toMatchObject({ line: line + 1, column: file.split('\n')[line].indexOf('e4') });
   });
 
+  it('maps each expression to its own column with CRLF line ends', () => {
+    const crlf = file.replace(/\n/g, '\r\n');
+    const { code, segments } = transformBraceML(crlf, '/App.tsx')!;
+    sameColumns(mapped(code, segments, crlf, names(29)));
+  });
+
   it('counts the columns in the file, where a backtick is escaped', () => {
     const escaped = [`import { braceml } from '@braceml/react';`, 'export const A = () => braceml`', "  p title='\\`\\`' data-x={e1} 'x'", '`;', ''].join('\n');
     const { code, segments } = transformBraceML(escaped, '/App.jsx')!;
@@ -337,6 +361,12 @@ describe('astro source map columns', () => {
   it('maps each expression to its own column', () => {
     const { code, segments } = transformAstro(file, 'Page.astro')!;
     sameColumns(mapped(code, segments, file, names(14)));
+  });
+
+  it('maps each expression to its own column with CRLF line ends', () => {
+    const crlf = file.replace(/\n/g, '\r\n');
+    const { code, segments } = transformAstro(crlf, 'Page.astro')!;
+    sameColumns(mapped(code, segments, crlf, names(14)));
   });
 });
 
