@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, escapeAttr, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import { BraceMLError, commentText, doctype, escapeAttr, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -474,7 +474,7 @@ class RenderCompiler {
       case 'Text':
         return this.line([...pad, ...this.textParts(node)]);
       case 'Comment':
-        return this.line([...pad, { lit: `<!-- ${node.value} -->` }]);
+        return this.line([...pad, { lit: `<!-- ${commentText(node.value)} -->` }]);
       case 'Doctype':
         return this.line([...pad, { lit: doctype(node.value) }]);
       case 'Element':

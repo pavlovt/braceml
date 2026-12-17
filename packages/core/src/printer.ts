@@ -153,7 +153,7 @@ class MarkupPrinter implements MarkupContext {
       case 'Text':
         return [pad + this.text(node)];
       case 'Comment':
-        return [`${pad}<!-- ${node.value} -->`];
+        return [`${pad}<!-- ${commentText(node.value)} -->`];
       case 'Element':
         return this.printElement(node, depth);
       default:
@@ -463,4 +463,9 @@ export function singleQuote(value: string): string {
 export function quoteAttr(value: string): string {
   if (value.includes('"') && !value.includes("'")) return `'${value}'`;
   return `"${escapeAttr(value)}"`;
+}
+
+/** A comment's text for `<!-- -->`: `-->` and `--!>` would end the comment early. The space after `<!--` keeps a leading `>` or `->` harmless. */
+export function commentText(value: string): string {
+  return value.replace(/--(!?)>/g, '--$1&gt;');
 }

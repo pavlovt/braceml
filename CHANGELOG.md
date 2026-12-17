@@ -118,6 +118,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, html, astro: a comment holding `-->` or `--!>` ended early in html, svelte, vue, angular and astro, so the rest became text or a live `<script>`. Both are printed as `--&gt;` and `--!&gt;`. `commentText` is exported from core (audit B3).
 - vue: Vue's own `:style` or `:class` next to a `style:` or `class:` directive, a `class` or a `style`, joins the one binding BraceML prints, and two or more spreads print one `v-bind="{ ...a, ...b }"`; the output had two of the same attribute, which `@vue/compiler-sfc` rejects (audit B9).
 - convert: a literal brace in HTML text or in a quoted attribute value is written as `&#123;` or `&#125;`, so it stays text in BraceML instead of becoming an expression (audit B6).
 - core: a component tag with a colon (`A:B`) is a BraceML error, "A component name can't contain ':'", at its line and column, in every target (audit B5). The svelte target printed `<A:B />`, which Svelte rejects, `compileHtmlFunction` threw a raw `SyntaxError` with no position, and `compileHtml` printed `<A:B></A:B>`. Lower-case `svelte:element`, `svelte:head` and the like still work.

@@ -6,7 +6,7 @@ export { parse } from './parser.js';
 export type { MarkdownConverter, ParseOptions } from './parser.js';
 export { format } from './format.js';
 export type { FormatOptions } from './format.js';
-export { copyAt, doctype, escapeAttr, expressionCopier, markCopy, mixedContent, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS } from './printer.js';
+export { commentText, copyAt, doctype, escapeAttr, expressionCopier, markCopy, mixedContent, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS } from './printer.js';
 export type { BlockNode, MarkupContext, MarkupDialect, MarkupPrinterOptions } from './printer.js';
 export { skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 export type { CodeScan, LiteralKind, WalkOptions } from './scan.js';

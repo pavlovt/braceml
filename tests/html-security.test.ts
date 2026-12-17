@@ -190,3 +190,10 @@ describe('values that are trusted (docs/server.md)', () => {
     expect(html).toContain('href="javascript:alert(1)"');
   });
 });
+
+describe('a comment cannot end early', () => {
+  it('a --!> in a comment does not print a live script', () => {
+    const html = render('/* a --!> <script>alert(1)</script> */') as string;
+    expect(html).toBe('<!-- a --!&gt; <script>alert(1)</script> -->\n');
+  });
+});

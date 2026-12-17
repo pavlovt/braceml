@@ -1,4 +1,4 @@
-import { doctype, extractLineOffsets, parse, quoteAttr, singleQuote, splitList, splitSnippetSignature, TYPE_ARGUMENTS_ERROR, walk } from '@braceml/core';
+import { commentText, doctype, extractLineOffsets, parse, quoteAttr, singleQuote, splitList, splitSnippetSignature, TYPE_ARGUMENTS_ERROR, walk } from '@braceml/core';
 import type { Attribute, ElementNode, LineOffsets, MarkdownConverter, Node, SpecialTag, Template } from '@braceml/core';
 import { interpolate, JsxPrinter } from '@braceml/react/compiler';
 import type { JsxPrinterOptions } from '@braceml/react/compiler';
@@ -133,7 +133,7 @@ class AstroPrinter extends JsxPrinter {
       case 'Doctype':
         return [pad + doctype(node.value)];
       case 'Comment':
-        return [`${pad}<!-- ${node.value} -->`];
+        return [`${pad}<!-- ${commentText(node.value)} -->`];
       case 'Key':
         return this.fail(`'key' block is not supported by the '${NAME}' target. Astro renders once, on the server`, node.loc.start);
       case 'Await':
