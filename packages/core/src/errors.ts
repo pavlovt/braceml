@@ -3,16 +3,17 @@ export interface Position {
   column: number; // 1-based
 }
 
-/** the offsets where the lines of the last source start: the errors of one parse share it */
-let lineIndex: { source: string; starts: number[] } | null = null;
+/** the offsets where the lines of the last two sources start: the errors of one parse share it, and two files can alternate */
+const lineIndexes: { source: string; starts: number[] }[] = [];
 
 function lineStarts(source: string): number[] {
-  if (lineIndex?.source !== source) {
-    const starts = [0];
-    for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) starts.push(i + 1);
-    lineIndex = { source, starts };
-  }
-  return lineIndex.starts;
+  const at = lineIndexes.findIndex((index) => index.source === source);
+  if (at !== -1) return lineIndexes[at].starts;
+  const starts = [0];
+  for (let i = source.indexOf('\n'); i !== -1; i = source.indexOf('\n', i + 1)) starts.push(i + 1);
+  lineIndexes.unshift({ source, starts });
+  lineIndexes.length = Math.min(lineIndexes.length, 2);
+  return starts;
 }
 
 export function positionAt(source: string, offset: number): Position {

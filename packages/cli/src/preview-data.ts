@@ -5,7 +5,7 @@
  */
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, parse as parsePath, resolve } from 'node:path';
-import { findTemplates, fileKind, parse, parseProps, splitEachHeader, splitInterpolation, splitList, splitSnippetSignature, walk } from '@braceml/core';
+import { findTemplates, fileKind, parse, parseProps, splitInterpolation, splitList, splitSnippetSignature, walk } from '@braceml/core';
 import type { MarkdownConverter, Node } from '@braceml/core';
 import { closing, isOp, splitArguments, tokenize, type Token } from './preview-tokens.js';
 import { shape, valueFor, type Shape } from './preview-values.js';

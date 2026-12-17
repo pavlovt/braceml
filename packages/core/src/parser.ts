@@ -421,6 +421,8 @@ class Parser {
   }
 
   /** runs `fn`; when collecting errors, records a parse error and returns undefined instead of throwing */
+  private readonly recorded = new Set<string>();
+
   private recoverable<T>(fn: () => T): T | undefined {
     if (!this.errors) return fn();
     try {
@@ -428,7 +430,11 @@ class Parser {
     } catch (err) {
       if (!(err instanceof BraceMLError)) throw err;
       // an error inside a nested block is already recorded, and reaches here only when it ends the file
-      if (!this.errors.some((e) => e.offset === err.offset && e.reason === err.reason)) this.errors.push(err);
+      const key = `${err.offset}:${err.reason}`;
+      if (!this.recorded.has(key)) {
+        this.recorded.add(key);
+        this.errors.push(err);
+      }
       this.skipped = null;
       this.carried = [];
       return undefined;

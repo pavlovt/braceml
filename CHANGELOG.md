@@ -119,6 +119,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: the parser's check for an error it already recorded is a set lookup, not a scan: 20,000 errors took 780 ms, now 120 ms (audit WP18).
+- core: `positionAt` keeps the line index of two sources, not one, so diagnostics in two alternating 1 MB sources don't rebuild it (5,000 lookups took 1.5 s, now under 1 ms) (audit WP18).
+- cli: an unused import is removed (audit WP18).
 - cli: `braceml copy-jsx` sees an output folder inside the source when the paths differ only in case or separators on Windows.
 - language-server: a `<template lang="braceml">` block with no `</template>` in a `.svelte`, `.vue` or `.astro` file is an error at its opening tag.
 - core (svelte target): `class:w-1/2={x}`, a `class:` directive with a name that has a `/`, a quote or `=`, printed markup that Svelte rejects ("Expected token >"). It is printed as `class={['w-1/2', { 'w-1/2': x }]}`, merged with the selector classes and the `class` value; names Svelte accepts, such as `class:md:flex`, stay directives (audit B4).

@@ -50,12 +50,12 @@ Open (not done, found along the way):
   Fixing it needs a runtime merge in JSX; that is its own work package.
 - Vue: `div {...o} :style="s" style:color="red"` prints two `:style`, and two spreads print two `v-bind` (pre-existing).
 - `compileHtml` (markup printer) prints `class:on` and `style:x` as Svelte syntax.
-- The `recoverable()` dedupe in `parser.ts` is O(k²). It is small.
-- `errors.ts` rebuilds its line index when two large sources alternate (`Mirror.position`). It only matters with thousands of diagnostics.
-- Unused import `splitEachHeader` at `packages/cli/src/preview-data.ts:8`.
+- The `recoverable()` dedupe in `parser.ts` is O(k²). Measured: 20,000 errors took 780 ms (10,000 took 180 ms). Fixed with a Set: 118 ms (WP18).
+- `errors.ts` rebuilds its line index when two large sources alternate (`Mirror.position`). It only matters with thousands of diagnostics. Measured: 5,000 alternating lookups in two 1.2 MB sources took 1.5 s. Fixed by keeping two indexes: under 1 ms (WP18).
+- Unused import `splitEachHeader` at `packages/cli/src/preview-data.ts:8`. Removed (WP18).
 - A BOM or a leading blank line before Astro frontmatter.
 - A language-server diagnostic for an unclosed template block.
-- The `Mirror.sync` test failed once in a full run and then passed twice. Possible flake in the tests for `packages/cli` or `tests/vscode-forward.test.ts`.
+- The `Mirror.sync` test failed once in a full run and then passed twice. Possible flake in the tests for `packages/cli` or `tests/vscode-forward.test.ts`. Measured (WP18): 50 runs of the `Mirror` tests in `tests/check.test.ts` alone and 50 more in parallel with `tests/vscode-forward.test.ts`, 0 failures; not reproduced, no change.
 - `braceml check` has no `--allow-unknown-tags` or `--markdown` flags, though `Mirror` accepts both.
 - `editors/zed/extension.toml` still pins an old grammar `rev`. Bump it to the commit after `b3358d8` once pushed.
 - The stale `editors/vscode/braceml-vscode-0.1.0.vsix` is git-ignored and local only. Delete it by hand.

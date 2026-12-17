@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parse } from '../packages/core/src/index.js';
+import { parse, positionAt } from '../packages/core/src/index.js';
+import type { BraceMLError } from '../packages/core/src/index.js';
 import { markdownInline, protectMarkdownCode } from '../packages/core/src/markdown.js';
 import type { Node, TextNode } from '../packages/core/src/index.js';
 
@@ -99,5 +100,17 @@ describe('the result of the search is unchanged', () => {
 
   it.each(texts)('reads %s as before', (source, expected) => {
     expect(show(source)).toBe(expected);
+  });
+  it('collects many recoverable errors', () => {
+    const src = Array.from({ length: 40000 }, () => "p 'a' { }}").join('\n');
+    const errors: BraceMLError[] = [];
+    expect(time(() => parse(src, { errors }))).toBeLessThan(2500);
+    expect(errors.length).toBe(80000);
+  });
+
+  it('finds positions in two large sources that alternate', () => {
+    const make = (c: string) => Array.from({ length: 30000 }, (_, i) => `line ${c} ${i} xxxxxxxxxxxxxxxxxxxxxxxxxxxx`).join('\n');
+    const [a, b] = [make('a'), make('b')];
+    expect(time(() => { for (let i = 0; i < 20000; i++) positionAt(i % 2 ? a : b, i * 7); })).toBeLessThan(LIMIT_MS);
   });
 });
