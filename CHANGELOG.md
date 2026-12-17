@@ -342,6 +342,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- docs: `SECURITY.md`: how to report a vulnerability, what is in scope and which versions are supported (audit S3).
 - docs: `server.md` says that a `style:` value and a URL from data are trusted, with what to do (audit S5, S6).
 - docs: `language.md` section 5.7 is a table of what each target supports, written from `tests/support.ts` with `pnpm support:update` and tested for every cell. `server.md` has a section, "What the renderer trusts". `audit-plan.md` has the rules for running an audit.
 - docs: `audit-2026-12-17.md`, a second audit with a security review: what it found, each with the template that shows it, and what the first audit left open. `audit-2026-12-17-plan.md` plans the fix for each, with the model and effort to use.
@@ -365,6 +366,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Infrastructure
 
+- repo: Dependabot for npm and GitHub Actions, weekly; CI runs `pnpm audit --prod --audit-level high`; the SvelteKit, React and Svelte examples and `ws` are updated for the audit (audit S3).
 - tests: every fixture is cut at every offset for the parser, the language server's diagnostics and the formatter; read through one corpus of awkward JavaScript by every consumer of `walkCode`; rendered with data by the html, Svelte, Vue and React targets and compared; compiled again with CRLF line ends; and tokenized with the TextMate grammar. There are security tests for the server renderer, and a test that only core looks for a `<template>` block. The language server's built-server tests fail in CI when the build is missing instead of skipping (roadmap section 26).
 - cli: the copy of a project that `braceml check` checks (`Mirror`, the compilers, the tsconfig rewrite) is in `mirror.ts`; `@braceml/cli/check` exports the same names.
 - cli: the preview-data tokenizer is in `preview-tokens.ts`, and the sample values in `preview-values.ts`.
