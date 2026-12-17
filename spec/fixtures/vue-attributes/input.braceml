@@ -1,0 +1,7 @@
+div {...o} :style="s" style:color="red"
+div :class="c" class:on={x}
+div :class="c" class="a" class:on={x}
+div :style="s" style="color: red" style:top="0"
+div {...a} {...b}
+div {...a} title="x" {...b} :id="y"
+div {...a} {...b} class="k" :class="c" style="color: red" :style="s" style:top="0"

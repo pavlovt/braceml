@@ -76,6 +76,18 @@ function binding(expressions: string[], entries: string[]): string | null {
   return items.length === 1 ? items[0] : `[${items.join(', ')}]`;
 }
 
+/** `name: value` for an attribute that is a plain prop in Vue, to put in the object a `v-bind` takes; null for any other */
+function plainEntry(ctx: MarkupContext, a: Attribute): string | null {
+  if (!('name' in a)) return null;
+  const name = a.name.startsWith(':') ? a.name.slice(1) : a.name;
+  if (!/^[A-Za-z][\w-]*$/.test(name) || /^(on[a-z]+|key|ref|is)$/.test(name)) return null;
+  if (a.kind === 'expression') return `${key(name)}: ${copyAt(ctx, a.expression, a.expressionLoc)}`;
+  if (a.kind !== 'static') return null;
+  if (a.value === null) return a.name === name ? `${key(name)}: ''` : null;
+  if (a.name !== name) return `${key(name)}: ${a.value}`;
+  return `${key(name)}: ${literal(a.value, expressionCopier(ctx, a.value, a.expressionLocs))}`;
+}
+
 /** The Vue dialect for one template; it needs the template to know which snippets are component children. */
 export function vueDialect(ast: Template): MarkupDialect {
   const slots = new Set<SnippetBlock>();
@@ -193,7 +205,11 @@ export function vueDialect(ast: Template): MarkupDialect {
         const value = a.kind === 'expression' ? a.expression : a.value;
         const copy = (expression: string) => copyAt(ctx, expression, a.kind === 'static' ? undefined : a.expressionLoc);
         const quoted = (v: string) => literal(v, expressionCopier(ctx, v, a.kind === 'static' ? a.expressionLocs : undefined));
-        if (a.name === 'class') {
+        // Vue's own :class and :style join the same binding, as Vue rejects two of them on one element
+        const own = /^(?:v-bind)?:(class|style)$/.exec(a.name)?.[1];
+        if (own && (a.kind === 'expression' || a.value)) {
+          (own === 'class' ? classExpressions : styleExpressions).push(a.kind === 'expression' ? copy(a.expression) : a.value!);
+        } else if (a.name === 'class') {
           if (a.kind === 'expression') classExpressions.push(copy(a.expression));
           else if (a.value && hasExpression(a.value)) classExpressions.push(quoted(a.value));
           else if (a.value) classes.push(a.value);
@@ -217,7 +233,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       // after a spread wins over it, and style: directives always do: those are printed after the spread
       const firstSpread = el.attributes.findIndex((a) => a.kind === 'spread');
       const lastSpread = el.attributes.reduce((last, a, i) => (a.kind === 'spread' ? i : last), -1);
-      const styleAt = el.attributes.findIndex((a) => 'name' in a && a.name === 'style');
+      const styleAt = el.attributes.findIndex((a) => 'name' in a && /^(?:style|(?:v-bind)?:style)$/.test(a.name) && rest.every((r) => r !== a));
       const later = new Map<number, string[]>();
       const put = (index: number, part: string) => void (index === -1 ? parts.push(part) : later.set(index, [...(later.get(index) ?? []), part]));
       const afterSpread = firstSpread !== -1 && styleAt > firstSpread;
@@ -225,8 +241,29 @@ export function vueDialect(ast: Template): MarkupDialect {
       const styleBinding = binding(styleExpressions, styleEntries);
       if (styleBinding) put(firstSpread !== -1 && (afterSpread || styleEntries.length > 0) ? Math.max(styleAt, lastSpread) : -1, `:style=${quoteAttr(styleBinding)}`);
 
+      // Vue rejects two v-bind on one element: the spreads print as one object, with the plain attributes between
+      // them inside it, so that the later one still wins
+      const spreads = el.attributes.filter((a) => a.kind === 'spread');
+      const merged = new Set<Attribute>();
+      let mergedSpread = '';
+      if (spreads.length > 1) {
+        const entries: string[] = [];
+        for (const a of el.attributes.slice(el.attributes.indexOf(spreads[0]), el.attributes.indexOf(spreads[spreads.length - 1]) + 1)) {
+          if (a.kind === 'spread') entries.push(`...${copyAt(ctx, a.expression, a.expressionLoc)}`);
+          else if (rest.includes(a)) {
+            const entry = plainEntry(ctx, a);
+            if (!entry) continue;
+            entries.push(entry);
+          } else continue;
+          merged.add(a);
+        }
+        mergedSpread = ctx.mark(spreads[0].loc.start) + `v-bind=${quoteAttr(`{ ${entries.join(', ')} }`)}`;
+      }
+
       for (const [i, a] of el.attributes.entries()) {
-        if (rest.includes(a)) {
+        if (merged.has(a)) {
+          if (a === spreads[0]) parts.push(mergedSpread);
+        } else if (rest.includes(a)) {
           const printed = attribute(ctx, el, a);
           if (printed) parts.push(printed);
         }
