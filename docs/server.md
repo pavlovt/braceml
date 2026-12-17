@@ -356,6 +356,11 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
   app and response locals (`res.locals`) by design.
 - A template can read any global of the process, such as `{typeof process}`, because it is code.
 - No check is made of a URL: `href={url}` prints `javascript:…` as it is. Check a URL that a visitor gave before you pass it.
+- In Express, the render data is merged over the app's settings and locals, so a visitor's object passed as the data can
+  carry the names `settings`, `cache` and `_locals`. Don't pass `req.body` or `req.query` to `res.render`; pick the keys
+  you need. The engine takes the component directories from the View that Express made, not from `settings` in the data,
+  and keeps a renderer per set of directories, so one request's data can't set up a renderer for the next. `cache` in the
+  data still turns the compiled-view cache on or off for that request.
 
 `tests/html-security.test.ts` has a test for each of these, so that a change that breaks one is a bug, not a decision.
 

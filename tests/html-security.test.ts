@@ -1,7 +1,10 @@
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import type { AddressInfo } from 'node:net';
+import express from 'express';
+import { afterAll, describe, expect, it } from 'vitest';
+import { braceml } from '@braceml/express';
 import { compileHtmlFunction } from '@braceml/html';
 import { createRenderer } from '@braceml/html/node';
 
@@ -104,5 +107,49 @@ describe('where a view or a component is read from', () => {
     const { render: view } = createRenderer({ views: join(root, 'views') });
     await expect(view('../outside')).rejects.toThrow('outside the views directory');
     await expect(view(join(root, 'outside'))).rejects.toThrow();
+  });
+});
+
+describe('Express render data', () => {
+  // docs/server.md: render data must not be a visitor's object. This pins what happens when it is one anyway.
+  const root = project({
+    'views/home.braceml': `Layout { p 'hello {name}' }`,
+    'views/Layout.braceml': `main { @render children() }`,
+    'uploads/Layout.braceml': `p 'RUNS CODE: {process.pid > 0}'`,
+  });
+  const app = express();
+  app.engine('braceml', braceml());
+  app.set('view engine', 'braceml');
+  app.set('views', join(root, 'views'));
+  app.use(express.json());
+  app.post('/', (req, res) => res.render('home', req.body));
+  const server = app.listen(0);
+  const base = `http://localhost:${(server.address() as AddressInfo).port}`;
+  afterAll(() => void server.close());
+
+  const post = async (body: unknown) =>
+    (await fetch(base, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).text();
+
+  it('settings and cache in the data do not choose the component directories, now or later', async () => {
+    const honest = '<main>\n  <p>hello Ann</p>\n</main>\n';
+    expect(await post({ name: 'Ann' })).toBe(honest);
+    const attack = { name: 'x', cache: true, settings: { views: [join(root, 'uploads'), join(root, 'views')] } };
+    expect(await post(attack)).not.toContain('RUNS CODE');
+    expect(await post({ name: 'Ann' })).toBe(honest);
+    expect(await post({ name: 'Ann', cache: true })).not.toContain('RUNS CODE');
+    expect(await post({ name: 'Ann', cache: false })).not.toContain('RUNS CODE');
+  });
+
+  it('a direct call reads settings only from the first object that looks like Express settings', async () => {
+    const engine = braceml();
+    const call = (data: object) =>
+      new Promise<string>((done, fail) => engine(join(root, 'views', 'home.braceml'), data, (err, out) => (err ? fail(err) : done(out!))));
+    const uploads = { views: [join(root, 'uploads'), join(root, 'views')] };
+    expect(await call({ name: 'x', settings: uploads })).not.toContain('RUNS CODE');
+    const own = { env: 'production', etag: 'weak', views: [join(root, 'views')] };
+    expect(await call({ name: 'x', settings: own })).toBe('<main>\n  <p>hello x</p>\n</main>\n');
+    // a later object is not the first one, even with Express's keys
+    expect(await call({ name: 'x', settings: { ...own, ...uploads } })).not.toContain('RUNS CODE');
+    expect(await call({ name: 'x', settings: own })).not.toContain('RUNS CODE');
   });
 });
