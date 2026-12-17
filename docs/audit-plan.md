@@ -98,6 +98,21 @@ Each claim below was run through the compilers, or read in the code:
 Most of the P1–P3 items were not run. Since the repo's rule is to write a failing test first, every fix below starts
 by reproducing its finding. A finding that doesn't reproduce gets a regression test and is closed.
 
+## Running an audit
+
+What the first audit got wrong was its method more than its code. Part of it ran on smaller models, and the check above found
+that some claims did not hold: Angular's `attr.aria-label="{{ }}"` is valid, the React `interpolate()` and html `@const` problems did
+not reproduce, the `.gitignore` files were not needed, and the Windows `check.test.ts` failures did not happen on this machine. Checking
+them took longer than some of the fixes. The next audit follows these rules:
+
+- **A finding has a minimal template or call that reproduces it, and the output it gives.** No snippet, no finding.
+- **A claim about a target is checked with that target's own compiler** before it is written down, as roadmap section 9 does and
+  as the Angular case shows.
+- **A finding that does not reproduce stays in the report as "not reproduced", with its snippet**, and becomes a regression test, as the
+  plan above did. It is the cheapest test there is.
+- **The report names the commit it was run against**, and the plan says which findings were run again.
+- **A claim about a machine** (a Windows failure, a flaky test) says which machine, which Node version and how often it happened.
+
 ## How the work is ordered
 
 The audit fixes the scanning bugs one by one in Phase 1, then replaces that code with a shared scanner in Phase 2,

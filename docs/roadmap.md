@@ -1419,7 +1419,7 @@ strings and comments, which the new test has. Without it the `preview-block` fix
 The checks find no grammar bug. Removing the end-of-line stop from the grammar's seven `|$` rules makes five tests fail. The third check uses the parser to
 find the elements that start a line, then compares the scope of their first token for each kind (tag, component, class, id).
 
-### 26.10 How an audit is run
+### 26.10 How an audit is run. Done
 
 The audit's weak spots were its method, not only its code. Part of it ran on smaller models, and the plan found
 that some claims did not hold: Angular's `attr.aria-label="{{ }}"` is valid, the React `interpolate()` and html
@@ -1437,6 +1437,8 @@ For the next one, in a short "Running an audit" section of `docs/audit-plan.md` 
 - Claims about a machine (Windows failures, flaky tests) say which machine and how often.
 
 Done when: the section exists and the next audit's report follows it.
+
+The section is "Running an audit" in `docs/audit-plan.md`. The second half of "done when" waits for the next audit.
 
 ### Still open from the audit
 
@@ -1480,4 +1482,4 @@ work package are React and Astro's `afterSpread` for `class:` and `style:` (a ru
     24.4 after them. 24.5 after 6 for Svelte, one app at a time, svelte.dev first.
 19. 25.1 before the React converter of section 6; then 25.2, one app at a time, Actual Budget
     first.
-20. 26.1 and 26.2, then 26.3 to 26.5; 26.6 to 26.10 in any release. They change no language or API.
+20. 26.1 and 26.2, then 26.3 to 26.5; 26.6 to 26.10 in any release. They change no language or API. (done, except that the next audit has to follow 26.10)

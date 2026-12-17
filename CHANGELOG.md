@@ -341,6 +341,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- docs: `language.md` section 5.7 is a table of what each target supports, written from `tests/support.ts` with `pnpm support:update` and tested for every cell. `server.md` has a section, "What the renderer trusts". `audit-plan.md` has the rules for running an audit.
 - `docs/language.md`: how `class` and `style` meet a spread in the html and vue targets.
 - core: `keepComments` says that it also keeps filters, `md` text and `@preview` as written.
 - `docs/roadmap.md` and `docs/comparison.md` no longer call released features "the next release", the comparison's
@@ -361,6 +362,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Infrastructure
 
+- tests: every fixture is cut at every offset for the parser, the language server's diagnostics and the formatter; read through one corpus of awkward JavaScript by every consumer of `walkCode`; rendered with data by the html, Svelte, Vue and React targets and compared; compiled again with CRLF line ends; and tokenized with the TextMate grammar. There are security tests for the server renderer, and a test that only core looks for a `<template>` block. The language server's built-server tests fail in CI when the build is missing instead of skipping (roadmap section 26).
 - cli: the copy of a project that `braceml check` checks (`Mirror`, the compilers, the tsconfig rewrite) is in `mirror.ts`; `@braceml/cli/check` exports the same names.
 - cli: the preview-data tokenizer is in `preview-tokens.ts`, and the sample values in `preview-values.ts`.
 - convert: the React converter's shared JSX helpers are in `react-jsx.ts`, and `sameReactCode` in `react-same.ts`; `@braceml/convert/react` exports the same names.
