@@ -329,6 +329,10 @@ global.
 **`'x' returned a promise`.** A function in the template is async, but the template
 doesn't use `await`. Write `await x() { … } then value { … }`.
 
+**`each needs a list, got number`.** `each` loops over a list, a string, a `Map`, a `Set` or an
+array-like; `null` and `undefined` count as empty. A number, a plain object, a boolean or a
+function is an error at the `each`, not an empty loop. Loop over `Object.entries(x)` for an object.
+
 **`View not found`.** The name is relative to the views directory, without
 `.braceml`. Check the `views` option or `app.set('views', …)`.
 

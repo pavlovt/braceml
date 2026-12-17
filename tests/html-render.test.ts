@@ -170,6 +170,27 @@ describe('html render functions', () => {
   it('reports invalid expressions at their position', () => {
     expect(() => render(`p 'ok'\np '{a +}'`)).toThrow(/Invalid JavaScript in 'a \+'.*\(2:3\)/s);  });
 
+  it('rejects an each over a value that is not a list, at the template position', () => {
+    const src = `p 'a'\neach xs as x { b '{x}' } else { i 'none' }`;
+    expect(() => render(src, { xs: 3 })).toThrow(/each needs a list, got number \(2:1\)/);
+    expect(() => render(src, { xs: { a: 1 } })).toThrow(/each needs a list, got object \(2:1\)/);
+    expect(() => render(src, { xs: true })).toThrow('each needs a list, got boolean');
+    expect(() => render(src, { xs: () => [] })).toThrow('each needs a list, got function');
+  });
+
+  it('keeps looping over lists, strings, Map, Set, typed arrays and array-likes', () => {
+    const src = `each xs as x { b '{x}' } else { i 'none' }`;
+    expect(render(src, { xs: null })).toBe('<i>none</i>\n');
+    expect(render(src, { xs: undefined })).toBe('<i>none</i>\n');
+    expect(render(src, { xs: [] })).toBe('<i>none</i>\n');
+    expect(render(src, { xs: ['a', 'b'] })).toBe('<b>a</b>\n<b>b</b>\n');
+    expect(render(src, { xs: 'hi' })).toBe('<b>h</b>\n<b>i</b>\n');
+    expect(render(src, { xs: new Set(['a']) })).toBe('<b>a</b>\n');
+    expect(render(src, { xs: new Map([['k', 'v']]) })).toBe('<b>k,v</b>\n');
+    expect(render(src, { xs: new Uint8Array([1, 2]) })).toBe('<b>1</b>\n<b>2</b>\n');
+    expect(render(src, { xs: { length: 2, 0: 'a', 1: 'b' } })).toBe('<b>a</b>\n<b>b</b>\n');
+  });
+
   it('rejects what HTML cannot hold', () => {
     expect(() => render(`button onclick={save} 'x'`)).toThrow("Event handlers can't be rendered to HTML");
     expect(() => render(`input bind:value={v}`)).toThrow("'bind:' directives can't be rendered to HTML");

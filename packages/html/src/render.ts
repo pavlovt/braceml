@@ -1,4 +1,4 @@
-import { BraceMLError, doctype, escapeAttr, mixedContent, parse, parseProps, quoteAttr, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import { BraceMLError, doctype, escapeAttr, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -62,7 +62,12 @@ function $$tag(v) {
   return v;
 }
 function $$void(t) { return /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i.test(t); }
-function $$each(v) { return v == null ? [] : Array.isArray(v) ? v : Array.from(v); }
+function $$each(v, at) {
+  if (v == null) return [];
+  if (Array.isArray(v)) return v;
+  if (typeof v === 'string' || ((typeof v === 'object' || typeof v === 'function') && typeof v[Symbol.iterator] === 'function') || (typeof v === 'object' && typeof v.length === 'number')) return Array.from(v);
+  throw new Error('each needs a list, got ' + typeof v + ' (' + at + ')');
+}
 function $$component(c, name) {
   if (typeof c !== 'function') throw new Error("Component '" + name + "' is not defined. Pass it in the data.");
   return c;
@@ -373,6 +378,12 @@ class RenderCompiler {
     return { declared, destructure: `  const { ${entries.join(', ')} } = Object.assign(Object.create(null), $$data);` };
   }
 
+  /** `file:line:column` of an offset, for errors thrown while rendering */
+  private where(offset: number): string {
+    const { line, column } = positionAt(this.opts.source, offset);
+    return `${this.opts.filename ? this.opts.filename + ':' : ''}${line}:${column}`;
+  }
+
   private fail(message: string, offset: number): never {
     throw new BraceMLError(message, this.opts.source, offset, this.opts.filename);
   }
@@ -520,7 +531,7 @@ class RenderCompiler {
         if (node.index) this.check(`let ${node.index} = 0;`, node.loc.start, `'${node.index}'`);
         if (node.pattern && node.index) this.check(`let ${node.pattern} = 0, ${node.index} = 0;`, node.loc.start, `'${node.pattern}, ${node.index}'`);
         return this.block('{', () => {
-          this.emit(`const ${list} = $$each(${this.expr(node.collection, node.loc.start)});`);
+          this.emit(`const ${list} = $$each(${this.expr(node.collection, node.loc.start)}, ${JSON.stringify(this.where(node.loc.start))});`);
           this.block(`for (let ${i} = 0; ${i} < ${list}.length; ${i}++) {`, () => {
             if (node.pattern) this.emit(`const ${node.pattern} = ${list}[${i}];`);
             if (node.index) this.emit(`const ${node.index} = ${i};`);

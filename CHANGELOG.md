@@ -94,6 +94,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- html: `each` over a value that is not a list (a number, a plain object, a boolean or a function) throws an error with the template line and column; it printed the `else` part before. `null`, `undefined`, strings, `Map`, `Set`, typed arrays and array-likes are unchanged.
 - cli: `migrate --dry-run` prints a unified diff of each file it would convert, not the whole new text.
 - vscode: the preview runs in a child process with a memory limit, and is stopped, with the reason shown in the
   panel, when a render takes more than 10 seconds or the process runs out of memory. A template's JavaScript,
