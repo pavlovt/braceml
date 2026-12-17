@@ -47,6 +47,17 @@ describe('regions', () => {
 });
 
 describe('diagnostics', () => {
+  it('reports a template block that is never closed', () => {
+    for (const [name, id] of [['a.svelte', 'svelte'], ['a.vue', 'vue'], ['a.astro', 'astro']]) {
+      const doc = TextDocument.create(`file:///${name}`, id, 1, `<p>x</p>\n<template lang="braceml">\n  p 'x'\n`);
+      const ds = getDiagnostics(doc);
+      expect(ds).toHaveLength(1);
+      expect(ds[0].message).toBe('The <template lang="braceml"> block is never closed');
+      expect(ds[0].severity).toBe(1);
+      expect(ds[0].range.start).toEqual({ line: 1, character: 0 });
+    }
+  });
+
   it('reports nothing for valid code', () => {
     expect(getDiagnostics(braceml("if a {\n  p 'x'\n} else {\n  Card title={t}\n}"))).toEqual([]);
     // a .braceml file may be a page or layout for the html target

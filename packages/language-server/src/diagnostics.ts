@@ -1,4 +1,4 @@
-import { BraceMLError, parse, printMarkup, walk } from '@braceml/core';
+import { BraceMLError, findTemplates, parse, printMarkup, walk } from '@braceml/core';
 import { printJsx } from '@braceml/react/compiler';
 import { printAstro } from '@braceml/astro';
 import { angularDialect } from '@braceml/angular';
@@ -8,7 +8,7 @@ import type { Template } from '@braceml/core';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { DiagnosticSeverity } from 'vscode-languageserver';
 import type { Diagnostic } from 'vscode-languageserver';
-import { findRegions } from './regions.js';
+import { documentKind, findRegions } from './regions.js';
 import type { Region } from './regions.js';
 
 export interface DiagnosticOptions {
@@ -23,7 +23,7 @@ interface Problem {
 }
 
 export function getDiagnostics(document: TextDocument, options: DiagnosticOptions = {}): Diagnostic[] {
-  return findRegions(document).flatMap((region) =>
+  const diagnostics = findRegions(document).flatMap((region) =>
     checkRegion(region, options).map((p) => ({
       range: { start: document.positionAt(region.fileOffset(p.start)), end: document.positionAt(region.fileOffset(p.end)) },
       severity: p.severity,
@@ -31,6 +31,20 @@ export function getDiagnostics(document: TextDocument, options: DiagnosticOption
       message: p.message,
     })),
   );
+  // findRegions skips a block with no end tag; strict reading says where it opens
+  try {
+    findTemplates(document.getText(), documentKind(document), { strict: true });
+  } catch (err) {
+    if (!(err instanceof BraceMLError)) throw err;
+    const end = document.getText().indexOf('>', err.offset) + 1;
+    diagnostics.push({
+      range: { start: document.positionAt(err.offset), end: document.positionAt(end || err.offset + 9) },
+      severity: DiagnosticSeverity.Error,
+      source: 'braceml',
+      message: 'The <template lang="braceml"> block is never closed',
+    });
+  }
+  return diagnostics;
 }
 
 function checkRegion({ source, target }: Region, options: DiagnosticOptions): Problem[] {

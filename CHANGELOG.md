@@ -118,6 +118,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- language-server: a `<template lang="braceml">` block with no `</template>` in a `.svelte`, `.vue` or `.astro` file is an error at its opening tag.
 - core (svelte target): `class:w-1/2={x}`, a `class:` directive with a name that has a `/`, a quote or `=`, printed markup that Svelte rejects ("Expected token >"). It is printed as `class={['w-1/2', { 'w-1/2': x }]}`, merged with the selector classes and the `class` value; names Svelte accepts, such as `class:md:flex`, stay directives (audit B4).
 - core, html, astro: a comment holding `-->` or `--!>` ended early in html, svelte, vue, angular and astro, so the rest became text or a live `<script>`. Both are printed as `--&gt;` and `--!&gt;`. `commentText` is exported from core (audit B3).
 - vue: Vue's own `:style` or `:class` next to a `style:` or `class:` directive, a `class` or a `style`, joins the one binding BraceML prints, and two or more spreads print one `v-bind="{ ...a, ...b }"`; the output had two of the same attribute, which `@vue/compiler-sfc` rejects (audit B9).
