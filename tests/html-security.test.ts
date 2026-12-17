@@ -140,16 +140,36 @@ describe('Express render data', () => {
     expect(await post({ name: 'Ann', cache: false })).not.toContain('RUNS CODE');
   });
 
-  it('a direct call reads settings only from the first object that looks like Express settings', async () => {
+  it('a direct call never reads settings from the data, whichever object comes first', async () => {
     const engine = braceml();
     const call = (data: object) =>
       new Promise<string>((done, fail) => engine(join(root, 'views', 'home.braceml'), data, (err, out) => (err ? fail(err) : done(out!))));
-    const uploads = { views: [join(root, 'uploads'), join(root, 'views')] };
-    expect(await call({ name: 'x', settings: uploads })).not.toContain('RUNS CODE');
-    const own = { env: 'production', etag: 'weak', views: [join(root, 'views')] };
-    expect(await call({ name: 'x', settings: own })).toBe('<main>\n  <p>hello x</p>\n</main>\n');
-    // a later object is not the first one, even with Express's keys
-    expect(await call({ name: 'x', settings: { ...own, ...uploads } })).not.toContain('RUNS CODE');
-    expect(await call({ name: 'x', settings: own })).not.toContain('RUNS CODE');
+    const forged = { env: 'production', etag: 'weak', views: [join(root, 'uploads'), join(root, 'views')] };
+    expect(await call({ name: 'x', settings: forged })).not.toContain('RUNS CODE');
+    expect(await call({ name: 'x', settings: { views: [join(root, 'uploads')] } })).not.toContain('RUNS CODE');
+    expect(await call({ name: 'Ann' })).toBe('<main>\n  <p>hello Ann</p>\n</main>\n');
+  });
+
+  it('components resolve from the app views for a view in a subfolder and for several views directories', async () => {
+    const dirs = project({
+      'a/pages/home.braceml': `Layout { p 'hello {name}' }`,
+      'a/Layout.braceml': `main { @render children() }`,
+      'b/Card.braceml': `p 'card {name}'`,
+      'a/showcard.braceml': `Card name="Bo"`,
+    });
+    const sub = express();
+    sub.engine('braceml', braceml());
+    sub.set('view engine', 'braceml');
+    sub.set('views', [join(dirs, 'a'), join(dirs, 'b')]);
+    sub.get('/page', (_q, r) => r.render('pages/home', { name: 'Ann' }));
+    sub.get('/card', (_q, r) => r.render('showcard'));
+    const srv = sub.listen(0);
+    try {
+      const url = `http://localhost:${(srv.address() as AddressInfo).port}`;
+      expect(await (await fetch(`${url}/page`)).text()).toBe('<main>\n  <p>hello Ann</p>\n</main>\n');
+      expect(await (await fetch(`${url}/card`)).text()).toBe('<p>card Bo</p>\n');
+    } finally {
+      srv.close();
+    }
   });
 });

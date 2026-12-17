@@ -30,7 +30,9 @@ type Callback = (err: Error | null, html?: string) => void;
  * app.get('/', (req, res) => res.render('home', { title: 'Hi' }));
  * ```
  *
- * Components are found in the views directories, unless `components` says otherwise.
+ * Components are found in the views directories, unless `components` says otherwise. A wrapper around the engine
+ * must keep `this`, which is how the engine gets the app's views directories:
+ * `function (file, data, cb) { return engine.call(this, file, data, cb); }`.
  */
 export function braceml(options: BraceMLEngineOptions = {}) {
   const renderers = new Map<string, Renderer>();
@@ -52,24 +54,19 @@ export function braceml(options: BraceMLEngineOptions = {}) {
     return renderer;
   };
 
-  // Express merges the data over the app's settings, so `settings` in the data may be a visitor's object. Only an
-  // object that Express made is read: when Express calls the engine, `this` is its View, whose `root` is the app's
-  // `views` setting. A direct call has no View, so it reads the first `settings` object that looks like Express's
-  // own (`env` and `etag` are always set) and ignores any other object.
-  let ownSettings: { views?: unknown } | undefined;
-  const viewsOf = (view: unknown, settings: unknown): string[] => {
+  // Express merges the data over the app's settings, so `settings` in the data may be a visitor's object and is never
+  // read. When Express calls the engine, `this` is its View, whose `root` is the app's `views` setting. Without a View
+  // (a direct call, or a wrapper that lost `this`) the components come from `options.components`, or from the
+  // directory of the view.
+  const viewsOf = (view: unknown): string[] => {
     const root = isRecord(view) && typeof view.path === 'string' ? view.root : undefined;
-    if (root !== undefined) return [root].flat().filter((dir): dir is string => typeof dir === 'string');
-    if (isRecord(view)) return [];
-    if (!ownSettings && isRecord(settings) && Object.hasOwn(settings, 'env') && Object.hasOwn(settings, 'etag')) ownSettings = settings;
-    const views = settings !== undefined && settings === ownSettings ? ownSettings.views : undefined;
-    return [views].flat().filter((dir): dir is string => typeof dir === 'string');
+    return [root].flat().filter((dir): dir is string => typeof dir === 'string');
   };
 
   // `object` is what Express's engine type passes, so the engine can be given to app.engine()
   return function (this: unknown, file: string, renderData: object, callback: Callback): void {
     const { settings, _locals, cache, ...locals } = renderData as RenderData;
-    rendererFor(file, viewsOf(this, settings), options.cache ?? cache === true)
+    rendererFor(file, viewsOf(this), options.cache ?? cache === true)
       // Express merges app.locals, res.locals and the render data, so components see all of them
       .renderFile(file, locals, locals)
       .then((html) => callback(null, html), (err: Error) => callback(err));

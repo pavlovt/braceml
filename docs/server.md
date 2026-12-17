@@ -358,9 +358,12 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
 - No check is made of a URL: `href={url}` prints `javascript:…` as it is. Check a URL that a visitor gave before you pass it.
 - In Express, the render data is merged over the app's settings and locals, so a visitor's object passed as the data can
   carry the names `settings`, `cache` and `_locals`. Don't pass `req.body` or `req.query` to `res.render`; pick the keys
-  you need. The engine takes the component directories from the View that Express made, not from `settings` in the data,
-  and keeps a renderer per set of directories, so one request's data can't set up a renderer for the next. `cache` in the
-  data still turns the compiled-view cache on or off for that request.
+  you need. The engine takes the component directories from the View that Express made (the app's `views` setting),
+  and never reads `settings` in the data. It keeps a renderer per set of directories, so one request's data can't set
+  up a renderer for the next. `cache` in the data still turns the compiled-view cache on or off for that request.
+  A call without a View, such as calling the engine directly or through a wrapper that lost `this`, finds components
+  in `components`, or next to the view: give `components` there. A wrapper must pass `this` on:
+  `function (file, data, cb) { return engine.call(this, file, data, cb); }`.
 
 `tests/html-security.test.ts` has a test for each of these, so that a change that breaks one is a bug, not a decision.
 

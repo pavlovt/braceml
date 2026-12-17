@@ -54,7 +54,7 @@ describe('Express view engine', () => {
   it('works without Express by calling the engine directly', async () => {
     const engine = braceml({ globals: { site: 'Docs' } });
     const html = await new Promise<string>((done, fail) =>
-      engine(join(views, 'home.braceml'), { settings: { views }, name: 'x', user: 'y', title: 'T' }, (err, out) =>
+      engine(join(views, 'home.braceml'), { name: 'x', user: 'y', title: 'T' }, (err, out) =>
         err ? fail(err) : done(out!),
       ),
     );
