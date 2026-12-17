@@ -611,6 +611,8 @@ img({src} {alt} loading=lazy)
 | `input type=text`            | No body: void or empty element. |
 | `div {}`                     | Explicit empty element (easy-html style). |
 
+Elements and blocks nest up to 200 levels deep, in `{ }` bodies and `>` chains alike; a node at level 201 is an error.
+
 #### 2.5 Doctype
 
 `doctype` at the start of a node takes the rest of the line. `doctype html` prints

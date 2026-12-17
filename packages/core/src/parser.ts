@@ -55,6 +55,9 @@ const DEFER_BRANCHES = ['placeholder', 'loading', 'error'] as const;
 const CONTINUATION_KEYWORDS = new Set(['else', 'then', 'catch']);
 const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug', 'props', 'preview']);
 
+/** how deep elements and blocks may nest; the parser, the formatter and the printers recurse once a level */
+const MAX_NESTING = 200;
+
 const TAG_START = /[A-Za-z]/;
 const TAG_CHAR = /[A-Za-z0-9:_-]/;
 const SELECTOR_STOP = /[\s.#{}'"()=>]/;
@@ -500,7 +503,25 @@ class Parser {
     return sticky.exec(this.src);
   }
 
+  /** how many nodes enclose the one being parsed, itself included */
+  private depth = 0;
+
+  /** runs `fn` to parse a node one level deeper, which is an error past MAX_NESTING */
+  private nested<T>(fn: () => T): T {
+    if (this.depth === MAX_NESTING) this.error(`Nesting is deeper than ${MAX_NESTING} levels`);
+    this.depth++;
+    try {
+      return fn();
+    } finally {
+      this.depth--;
+    }
+  }
+
   private parseNode(): Node {
+    return this.nested(() => this.parseNodeHere());
+  }
+
+  private parseNodeHere(): Node {
     const c = this.peek();
     if (c === "'" || c === '"' || c === '`' || this.atTextLanguage()) return this.parseText();
     if (c === '@') return this.parseSpecial();
@@ -1161,7 +1182,7 @@ class Parser {
         this.skipInlineSpace();
         const n = this.peek();
         if (n === "'" || n === '"' || n === '`' || this.atTextLanguage()) el.children = this.body(el, () => this.expand(this.parseText()));
-        else if (TAG_START.test(n) || n === '.' || n === '#') el.children = this.body(el, () => [this.parseElement()]);
+        else if (TAG_START.test(n) || n === '.' || n === '#') el.children = this.body(el, () => [this.nested(() => this.parseElement())]);
         else if (this.looking(/@(render|html)(?![\w$])/)) el.children = [this.parseSpecial()];
         else this.error("Expected an element, text, '@render' or '@html' after '>'");
         syntax.body = 'chain';

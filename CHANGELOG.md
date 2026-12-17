@@ -117,6 +117,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, language-server: elements and blocks nested deeper than 200 levels are a BraceML error, "Nesting is deeper than 200 levels", at the node that goes past the limit (audit S4, B8). A few thousand levels overflowed the stack: `parse`, `format` and every target threw a RangeError, and the language server's diagnostics threw instead of reporting it.
 - express: render data can't choose the component directories (audit S1). `settings` in the data, such as a visitor's `req.body`, is never read; the directories come from Express's View (the app's `views` setting), and the renderer cache is keyed by them. A direct call of the engine, or a wrapper that loses `this`, no longer reads `settings: { views }`: pass `components` to `braceml()`.
 - language-server: the completion context reads the code in `{…}` and in a block header with core's JavaScript scanner. A regex literal such as `/x}/` and a template literal inside a `${…}` hole no longer end the expression early, which offered node completions inside an attribute value. Found by the corpus of awkward JavaScript in `tests/js-corpus.ts` (roadmap 26.2).
 - core: collecting errors with `parse(source, { errors })`, as the language server does, slowed down with the number of errors times the length of the file: 4,000 errors in an 8,000-line file took a second. A `BraceMLError`'s line, column and code frame now come from an index of the source's lines, built once for all the errors of a parse.
