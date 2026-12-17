@@ -1050,6 +1050,7 @@ class Parser {
         }
       }
       name = this.src.slice(s, this.pos);
+      if (/^[A-Z]/.test(name) && name.includes(':')) this.error("A component name can't contain ':'", s);
       if (!this.allowUnknownTags && !isKnownTag(name)) {
         this.error(
           `Unknown element '${name}'. Text and expressions must be quoted, e.g. '{${name}}'. ` +
