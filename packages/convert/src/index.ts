@@ -35,11 +35,17 @@ function quote(text: string): string {
 }
 
 function quoteValue(text: string): string {
-  return text.includes('"') ? quote(text) : `"${text.replace(/\\/g, '\\\\')}"`;
+  const literal = braces(text);
+  return literal.includes('"') ? quote(literal) : `"${literal.replace(/\\/g, '\\\\')}"`;
+}
+
+/** a brace in HTML is text, but in BraceML it opens an expression, so it is written as a character reference */
+function braces(text: string): string {
+  return text.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;');
 }
 
 function escapeText(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ /g, '&nbsp;');
+  return braces(text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ /g, '&nbsp;'));
 }
 
 const isText = (node: ChildNode): node is DefaultTreeAdapterMap['textNode'] => node.nodeName === '#text';
@@ -140,7 +146,7 @@ class Converter {
     const spaced = elements.length > 1 && all.some(isBlank);
     if (all.every(onlyInline) && (elements.length < children.length || spaced)) {
       if (elements.length === 0) return [`${head} ${quote(escapeText(flatten(all)))}`];
-      return [`${head} ${quote(serialize(el as unknown as ParentNode).replace(/\s+/g, ' ').trim())}`];
+      return [`${head} ${quote(braces(serialize(el as unknown as ParentNode).replace(/\s+/g, ' ').trim()))}`];
     }
 
     if (children.length === 1 && isElement(children[0])) {

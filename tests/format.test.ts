@@ -7,6 +7,8 @@ import * as prettier from 'prettier';
 import { fileKind, format, formatTemplates, parse } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml } from '@braceml/html';
+import { compileSvelte } from '@braceml/svelte';
+import { compileReact } from '../packages/react/src/compiler.js';
 import plugin from '@braceml/prettier-plugin';
 
 const root = fileURLToPath(new URL('../spec/fixtures/', import.meta.url));
@@ -391,6 +393,18 @@ describe('htmlToBraceml', () => {
 
   it('quotes and escapes', () => {
     expect(htmlToBraceml(`<p title="a b">it's &amp; "x"</p>`)).toBe(`p title="a b" 'it\\'s &amp; "x"'\n`);
+  });
+
+  it('keeps a literal brace literal (audit B6)', () => {
+    for (const html of [`<p>it's {x} &amp; <b>y</b></p>`, '<p>{x}</p>', '<a href="a{b}">x</a>', '<pre>{x}</pre>']) {
+      const braceml = htmlToBraceml(html);
+      expect(braceml).not.toMatch(/[{}]x|a\{b/);
+      expect(compileSvelte(braceml)).toMatch(/&#123;(x|b)&#125;|a&#123;b&#125;/);
+      expect(compileSvelte(braceml)).not.toMatch(/\{x\}|\{b\}/);
+      expect(compileReact(braceml)).not.toMatch(/\{x\}|\{b\}|[^{]\{x\b/);
+      // static html keeps the character reference, which a browser reads as the same brace
+      expect(normal(compileHtml(braceml))).toBe(normal(html.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')));
+    }
   });
 
   it('keeps doctype, comments, scripts and pre', () => {
