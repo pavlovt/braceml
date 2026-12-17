@@ -1400,7 +1400,7 @@ Done: the rules are in AGENTS.md, above the part that `pnpm agents:update` write
 with its reason: three that only test whether a file already has a block (`convert` twice, the Prettier plugin) and three that
 skip a file with no `<template` before they call `findTemplates`. It also fails when an allowed file stops matching.
 
-### 26.9 TextMate grammar against the fixtures
+### 26.9 TextMate grammar against the fixtures. Done
 
 Tree-sitter already parses every fixture (`test/fixtures.mjs`). The TextMate grammar has only the hand-written
 cases of `tests/grammar.test.ts`, and the audit found it broken for `p 'Use { to open'`, backtick blocks and
@@ -1412,6 +1412,12 @@ multi-line; the scope stack is empty at the end of the file; and every line that
 starts with the same scope. A fixture that breaks one is a grammar bug or a fixture that needs a note.
 
 Done when: the test runs over every fixture and the known exceptions, if any, are listed with a reason.
+
+Done in `tests/grammar-fixtures.test.ts`, with no exceptions. The grammar hands JavaScript to VS Code's own grammar, and the stub in
+`tests/grammar.test.ts` reads only `null`, so a `}` in a string of an `@preview` value looked like the end of it: the check needs a stand-in that reads
+strings and comments, which the new test has. Without it the `preview-block` fixture showed the grammar still inside an expression at the end of the file.
+The checks find no grammar bug. Removing the end-of-line stop from the grammar's seven `|$` rules makes five tests fail. The third check uses the parser to
+find the elements that start a line, then compares the scope of their first token for each kind (tag, component, class, id).
 
 ### 26.10 How an audit is run
 
