@@ -1281,7 +1281,7 @@ Done in `tests/js-corpus.ts` (the cases) and `tests/js-corpus.test.ts` (the cons
 two copies of the scanning in `context.ts`, which read neither a regex literal nor a template literal inside a `${…}` hole; they now use
 `skipBalanced` and `walkCode`.
 
-### 26.3 The same data through every target
+### 26.3 The same data through every target. Done
 
 `tests/targets.ts` checks that each target's output is accepted by its compiler. That finds syntax errors, but
 not output that compiles and means something else. The Vue `each … else` over a `Set` (12.1) and the React
@@ -1296,6 +1296,13 @@ for `each`, `else`, `if`, `class` and `style` values, and spreads, where the tar
 Differences that are on purpose go in a short list in the test, with the reason (for example `class` after a
 spread in React, which is listed as open in `audit-plan.md`). Done when: at least ten fixtures have data, a deliberate change to
 the Vue `each` printer makes the test fail, and the list of known differences is empty or explained.
+
+Done in `tests/same-data.test.ts`, with 12 fixtures that have a `data.json` (a list of data objects, each rendered in turn; the new
+ones are `render-if`, `render-attrs` and `render-each-else`). Pages are parsed with jsdom, not parse5, which the root can't import; comments
+are dropped and whitespace collapsed, and classes are sorted, `class=""` is the same as no class and a style is `name:value`. Only Svelte, Vue and React are
+rendered; Angular and Astro are left out, as planned. Changing the Vue `each` printer to `.slice(1)` makes three tests fail. The two
+known differences are in the test: Vue merges a `class` from a `v-bind` object with the element's own, and React's spread takes `className`.
+No bug was found.
 
 ### 26.4 A table of what each target supports, tested
 

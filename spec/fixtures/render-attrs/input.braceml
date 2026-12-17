@@ -1,0 +1,5 @@
+a.link href={url} title="Go to {label}" class:external={external} class:muted={!url} 'Open {label}'
+button type=button disabled={busy} class={['btn', busy && 'busy']} 'Save'
+input type=checkbox checked={done}
+p style:color={color} style:font-size="12px" 'Styled'
+div {...attrs} 'Spread'

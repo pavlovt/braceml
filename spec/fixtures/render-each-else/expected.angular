@@ -1,0 +1,13 @@
+<ul>
+  @for (row of rows; track row.id; let i = $index) {
+    <li>{{ i }}: {{ row.label }}</li>
+  } @empty {
+    <li class="empty">Nothing</li>
+  }
+</ul>
+@for (group of groups; track $index) {
+  <h2>{{ group.title }}</h2>
+  @for (item of group.items; track $index) {
+    <p>{{ item }}</p>
+  }
+}

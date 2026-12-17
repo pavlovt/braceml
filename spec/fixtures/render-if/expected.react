@@ -1,0 +1,12 @@
+<>
+  {loading ? (
+    <p>Loading</p>
+  ) : users.length == 0 ? (
+    <p className="muted">No users</p>
+  ) : (
+    <p>{users.length} users</p>
+  )}
+  {user && user.admin ? (
+    <p className="admin">Admin {user.name}</p>
+  ) : null}
+</>

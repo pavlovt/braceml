@@ -5,6 +5,8 @@
 - Targets print the AST; html, svelte, angular and vue share packages/core/src/printer.ts, each through a
   `MarkupDialect` (html and svelte in printer.ts, the others in their packages). react has its own JSX printer.
 - A new target is one entry in tests/targets.ts, which the fixture tests and `pnpm fixtures:update` both read.
+- A fixture may hold `data.json`, a list of data objects. tests/same-data.test.ts renders it with the html, Svelte, Vue and
+  React targets and compares the pages; a difference that is on purpose goes in its `knownDifferences`, with the reason.
 - Every user-visible change adds a line under `## Unreleased` in the root CHANGELOG.md (Added, Changed, Fixed,
   Docs, Infrastructure), naming the package, as well as a changeset for the packages' own changelogs. Commit links
   are added for earlier commits, since a commit can't name its own hash. When the Version Packages PR is merged,

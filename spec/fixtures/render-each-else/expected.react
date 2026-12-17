@@ -1,0 +1,19 @@
+import { Fragment } from 'react';
+
+<>
+  <ul>
+    {(($list) => $list.length > 0 ? $list.map((row, i) => (
+      <li key={row.id}>{i}: {row.label}</li>
+    )) : (
+      <li className="empty">Nothing</li>
+    ))([...(rows ?? [])])}
+  </ul>
+  {[...(groups ?? [])].map((group, $index) => (
+    <Fragment key={$index}>
+      <h2>{group.title}</h2>
+      {[...(group.items ?? [])].map((item, $index) => (
+        <p key={$index}>{item}</p>
+      ))}
+    </Fragment>
+  ))}
+</>

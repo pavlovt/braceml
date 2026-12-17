@@ -1,0 +1,1 @@
+A spread attribute is not supported by the 'angular' target. Bind each input on its own

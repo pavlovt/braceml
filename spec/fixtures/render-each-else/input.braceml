@@ -1,0 +1,13 @@
+ul {
+  each rows as row, i (row.id) {
+    li '{i}: {row.label}'
+  } else {
+    li.empty 'Nothing'
+  }
+}
+each groups as group {
+  h2 '{group.title}'
+  each group.items as item {
+    p '{item}'
+  }
+}

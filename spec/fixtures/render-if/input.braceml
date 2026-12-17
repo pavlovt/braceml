@@ -1,0 +1,10 @@
+if loading {
+  p 'Loading'
+} else if users.length == 0 {
+  p.muted 'No users'
+} else {
+  p '{users.length} users'
+}
+if user && user.admin {
+  p.admin 'Admin {user.name}'
+}

@@ -1,0 +1,9 @@
+import { cx } from '@braceml/react';
+
+<>
+  <a className={cx('link', external && 'external', !url && 'muted')} href={url} title={`Go to ${label}`}>Open {label}</a>
+  <button className={cx(['btn', busy && 'busy'])} type="button" disabled={busy}>Save</button>
+  <input type="checkbox" checked={done} />
+  <p style={{ color: color, fontSize: '12px' }}>Styled</p>
+  <div {...attrs}>Spread</div>
+</>
