@@ -1239,7 +1239,7 @@ Order: 26.1 and 26.2 first (they need no dependency and would have found the mos
 26.6 to 26.10 are small and can go in any release. None of this changes the language or an API, so each is a
 test, a CI change or a rule in AGENTS.md, and needs no changeset.
 
-### 26.1 Truncation test for the parser and the language server
+### 26.1 Truncation test for the parser and the language server. Done
 
 The audit's first finding, an unclosed `/*` or `/-` crashing diagnostics, was a parser that threw while someone
 was typing. Nothing in the tests cuts a template off in the middle.
@@ -1257,6 +1257,10 @@ meant for (D3), without adding it. If a case needs shrinking later, that is the 
 
 Done when: the test passes on every fixture, and it fails when `parseBlockComment` is moved back outside
 `recoverable()` (try it once, then revert).
+
+Done in `packages/language-server/test/truncation.test.ts` (it needs `vscode-languageserver-textdocument`, which the root doesn't
+have). The parse check is stricter than first written: with an `errors` list `parse` must return, because "throws only a
+`BraceMLError`" also passed with `parseBlockComment` outside `recoverable()`. Every fixture is under a kilobyte, so each is cut at every offset.
 
 ### 26.2 One corpus of awkward JavaScript for every scanner
 
