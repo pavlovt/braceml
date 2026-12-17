@@ -1363,7 +1363,7 @@ Done in `tests/fixtures.test.ts` (each expected output and each error, with CRLF
 svelte, vue, angular, react and astro). Every fixture gives the same output and the same error with CRLF, so the list of differences,
 `crlfDifferences`, is empty. No bug was found.
 
-### 26.7 A skipped test in CI is a failure
+### 26.7 A skipped test in CI is a failure. Done
 
 `describe.skipIf(!existsSync(bin))` in `packages/language-server/test/server.test.ts` (two places) skips
 silently when the build is missing. The preview-host test already uses `!process.env.CI`. Do the same in those
@@ -1374,6 +1374,10 @@ Also keep `packages/*/test` and `scripts` in the root `tsconfig.json` `include` 
 covers it, so no new check is needed.
 
 Done when: removing `pnpm build` from a local CI run fails those tests instead of skipping them.
+
+Done: both use `!existsSync(bin) && !process.env.CI`. With the build hidden, `CI=1 pnpm vitest run packages/language-server/test/server.test.ts`
+fails 3 tests, and without `CI` it skips them. The `include` of the root `tsconfig.json` already has `packages/*/test` and `scripts`. The only other skip,
+`describe.skipIf(process.platform !== 'win32')` in `tests/vscode-forward.test.ts`, is for Windows paths, which can't run elsewhere, and stays.
 
 ### 26.8 One owner for each kind of scanning (a rule in AGENTS.md)
 

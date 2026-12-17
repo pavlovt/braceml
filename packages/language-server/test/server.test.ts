@@ -52,7 +52,7 @@ function connect() {
   };
 }
 
-describe.skipIf(!existsSync(bin))('built server over stdio', () => {
+describe.skipIf(!existsSync(bin) && !process.env.CI)('built server over stdio', () => {
   const client = connect();
   afterAll(() => client.server.kill());
 
@@ -99,7 +99,7 @@ describe.skipIf(!existsSync(bin))('built server over stdio', () => {
   });
 });
 
-describe.skipIf(!existsSync(bin))('built server: settings and formatting', () => {
+describe.skipIf(!existsSync(bin) && !process.env.CI)('built server: settings and formatting', () => {
   const client = connect();
   afterAll(() => client.server.kill());
 
