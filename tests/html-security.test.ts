@@ -173,3 +173,20 @@ describe('Express render data', () => {
     }
   });
 });
+
+describe('values that are trusted (docs/server.md)', () => {
+  it('a style: value from data is printed as CSS', () => {
+    const html = render('p style:color={c}', { c: 'red; background: url(//evil)' }) as string;
+    expect(html).toContain('style="color: red; background: url(//evil)"');
+  });
+
+  it('a URL from data is not checked', () => {
+    const html = render('a href={url}', { url: 'javascript:alert(1)' }) as string;
+    expect(html).toContain('href="javascript:alert(1)"');
+  });
+
+  it('a URL from data in md text is not checked', () => {
+    const html = render("p md'[x]({url})'", { url: 'javascript:alert(1)' }) as string;
+    expect(html).toContain('href="javascript:alert(1)"');
+  });
+});

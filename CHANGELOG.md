@@ -342,6 +342,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- docs: `server.md` says that a `style:` value and a URL from data are trusted, with what to do (audit S5, S6).
 - docs: `language.md` section 5.7 is a table of what each target supports, written from `tests/support.ts` with `pnpm support:update` and tested for every cell. `server.md` has a section, "What the renderer trusts". `audit-plan.md` has the rules for running an audit.
 - docs: `audit-2026-12-17.md`, a second audit with a security review: what it found, each with the template that shows it, and what the first audit left open. `audit-2026-12-17-plan.md` plans the fix for each, with the model and effort to use.
 - `docs/language.md`: how `class` and `style` meet a spread in the html and vue targets.
