@@ -9,6 +9,7 @@ All work packages WP1–WP31 are done and committed on main: 118 commits from `2
 review findings were fixed. Everything up to `84a27b2` was pushed on 2026-12-17; the later commits of the second audit
 (`84a27b2`..main) are local and not pushed. Nothing is tagged or published; the release is still to do (see Open).
 The second audit (2026-12-17) and its fix plan are in [audit-2026-12-17-plan.md](audit-2026-12-17-plan.md).
+The third audit (2026-12-18) and its fix plan, with the rest of the roadmap, are in [audit-2026-12-18-plan.md](audit-2026-12-18-plan.md).
 
 Commits per phase, oldest first. Phases 3 to 6 are interleaved, so their ranges overlap:
 

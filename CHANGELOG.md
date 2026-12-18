@@ -375,6 +375,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - docs: `language.md` lists the astro target in its Targets table, and `audit-plan.md` has the current status and which open items the second audit closed (audit D1, D2).
 - docs: `audit-2026-12-17.md`, a second audit with a security review: what it found, each with the template that shows it, and what the first audit left open. `audit-2026-12-17-plan.md` plans the fix for each, with the model and effort to use.
 - docs: `audit-2026-12-18.md`, a third audit with a security review: the previous audit's findings run again, the repository's settings and the published packages, and what is new, each with the template that shows it.
+- docs: `audit-2026-12-18-plan.md` plans the fix for each finding of the third audit and the open items of the roadmap: the order, and the model and effort for each step.
 - `docs/language.md`: how `class` and `style` meet a spread in the html and vue targets.
 - core: `keepComments` says that it also keeps filters, `md` text and `@preview` as written.
 - `docs/roadmap.md` and `docs/comparison.md` no longer call released features "the next release", the comparison's
