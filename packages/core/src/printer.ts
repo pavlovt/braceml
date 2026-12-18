@@ -2,6 +2,7 @@ import type { Attribute, ElementNode, Loc, Node, SpecialTag, Template, TextNode 
 import { BraceMLError } from './errors.js';
 import { extractLineOffsets, markColumn, markLines } from './sourcemap.js';
 import { interpolate as templateLiteral, splitInterpolation } from './interpolation.js';
+import { constRune } from './scan.js';
 import { switchToIf } from './walk.js';
 import type { LineOffsets } from './sourcemap.js';
 
@@ -247,7 +248,8 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
             ctx.fail(`'@props' is not supported by the '${target}' target. ${hint}`, node.loc.start);
           }
           svelteOnly(ctx, `'@${node.kind}'`, node.loc.start);
-          return [`${pad}{@${node.kind}${node.expression ? ' ' + copyAt(ctx, node.expression, node.expressionLoc) : ''}}`];
+          // Svelte 5.56 declares a rune with a declaration tag: `{const x = $derived(…)}`, not `{@const …}`
+          return [`${pad}{${node.kind === 'const' && node.expression && constRune(node.expression) ? '' : '@'}${node.kind}${node.expression ? ' ' + copyAt(ctx, node.expression, node.expressionLoc) : ''}}`];
         case 'Switch':
           svelteOnly(ctx, "'switch' block", node.loc.start);
           return this.printBlock(switchToIf(node, (t, loc) => copyAt(ctx, t, loc)), depth, ctx);
