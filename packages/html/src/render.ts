@@ -69,8 +69,10 @@ function $$each(v, at) {
   if (typeof v === 'string' || ((typeof v === 'object' || typeof v === 'function') && typeof v[Symbol.iterator] === 'function') || (typeof v === 'object' && typeof v.length === 'number')) return Array.from(v);
   throw new Error('each needs a list, got ' + typeof v + ' (' + at + ')');
 }
-function $$component(c, name) {
-  if (typeof c !== 'function') throw new Error("Component '" + name + "' is not defined. Pass it in the data.");
+function $$component(c, name, data, globals) {
+  // a global of JavaScript (Date, String) is not a component, unless the data or the renderer's globals gave it
+  const own = (o) => o != null && Object.hasOwn(o, name);
+  if (typeof c !== 'function' || (Object.hasOwn($$g, name) && c === $$g[name] && !own(data) && !own(globals))) throw new Error("Component '" + name + "' is not defined. Pass it in the data.");
   return c;
 }
 function $$render(v, what) {
@@ -842,7 +844,7 @@ class RenderCompiler {
         }, '};');
       }
       const name = JSON.stringify(el.name);
-      const fn = resolved ? resolved.fn : `$$component(${el.name}, ${name})`;
+      const fn = resolved ? resolved.fn : `$$component(${el.name}, ${name}, $$data, $$globals)`;
       const call = `${this.await}${fn}(${propsName}, $$globals, $$ctx)`;
       this.renderAt(depth, `$$render(${call}, ${name})`);
     });

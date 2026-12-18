@@ -127,6 +127,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- html: a component with no source, named like a global of JavaScript (`Date`, `String`, `Function`), is "not defined" instead of calling that global; a component in the data or the renderer's `globals` still renders, and expressions still read the globals (audit 12-18 WP6).
 - react, astro: `class:name="{x}"` tests `x`, as in Svelte, and no longer reads the name as a variable; any other quoted text is a string. It printed invalid JavaScript for names like `w-1/2` and the wrong variable for `on`.
 - core: the parser's check for an error it already recorded is a set lookup, not a scan: 20,000 errors took 780 ms, now 120 ms (audit WP18).
 - core: `positionAt` keeps the line index of two sources, not one, so diagnostics in two alternating 1 MB sources don't rebuild it (5,000 lookups took 1.5 s, now under 1 ms) (audit WP18).

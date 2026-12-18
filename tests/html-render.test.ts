@@ -167,6 +167,18 @@ describe('html render functions', () => {
     expect(() => render(`Async`, { Async, v: Promise.resolve(1) })).toThrow("'Async' returned a promise");
   });
 
+  it('does not take a component from the globals of JavaScript (audit B11)', () => {
+    for (const strict of [false, true]) {
+      for (const name of ['Date', 'String', 'Function', 'Object', 'Error', 'Map']) {
+        expect(() => compileHtmlFunction(`${name} title="x"`, { strict })({})).toThrow(`Component '${name}' is not defined`);
+      }
+      const Date = compileHtmlFunction(`p 'mine {title}'`, { strict });
+      expect(compileHtmlFunction(`Date title="x"`, { strict })({ Date })).toBe('<p>mine x</p>\n');
+      expect(compileHtmlFunction(`Date title="y"`, { strict })({}, { Date })).toBe('<p>mine y</p>\n');
+      expect(compileHtmlFunction(`p '{Math.max(1, 2)} {typeof process}'`, { strict })({})).toBe('<p>2 object</p>\n');
+    }
+  });
+
   it('reports invalid expressions at their position', () => {
     expect(() => render(`p 'ok'\np '{a +}'`)).toThrow(/Invalid JavaScript in 'a \+'.*\(2:3\)/s);  });
 
