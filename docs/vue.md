@@ -354,7 +354,8 @@ KeepAlive > component :is="view"
 Teleport to=body > .modal 'Saved'
 ```
 
-`svelte:element this={tag}` also becomes `<component :is="tag">`.
+`component is={view}` prints `<component :is="view">`, and so does `svelte:element this={tag}`.
+`braceml migrate` converts `<component :is="view">` to `component is={view}`.
 
 ### Not supported
 

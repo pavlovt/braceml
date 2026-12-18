@@ -92,9 +92,27 @@ describe('vueToBraceml', () => {
 
   it('reports what it does not convert', () => {
     expect(() => vueToBraceml(template('<pre>\n  keeps\n</pre>'))).toThrow('whitespace');
-    expect(() => vueToBraceml(template('<component :is="tag" />'))).toThrow(UnsupportedError);
     expect(() => vueToBraceml(template('<p v-else>x</p>'))).toThrow('must follow');
     expect(() => vueToBraceml(template('<p>a { b</p>'))).toThrow('brace');
+  });
+
+  it('passes <component :is> through as the known tag `component`', () => {
+    const source = template(
+      [
+        '<component :is="tag" class="a" :class="{ on }" v-bind="rest" @click="go" v-model="v">text {{ x }}</component>',
+        '<component v-bind:is="view" v-if="show" />',
+        '<component is="div" v-for="i in items" :key="i"><b>{{ i }}</b></component>',
+        '<component :is="Panel" :title="t"><template #header><h1>H</h1></template><template #default="{ item }">{{ item }}</template></component>',
+        '<KeepAlive><component :is="a ? B : C" /></KeepAlive>',
+        '<component :is="x" class="plain" />',
+      ].join('\n'),
+    );
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('component.a is={tag}');
+    expect(braceml).toContain('component is="div"');
+    expect(same).toBe(true);
+    expect(sameVueMarkup(template('<component :is="a" />'), template('<component :is="b" />'))).toBe(false);
+    expect(sameVueMarkup(template('<component :is="a" />'), template('<component is="a" />'))).toBe(false);
   });
 
   it('is told apart by sameVueMarkup when the template differs', () => {

@@ -264,7 +264,6 @@ class Converter {
   }
 
   private element(el: N, skip: Set<N>): string[] {
-    if (el.tag === 'component') this.fail("'<component :is>' is not supported; use svelte:element this={…}", el);
     if (el.tagType === TEMPLATE && !skip.size && !dir(el, 'slot')) this.fail('A <template> with no directive is not supported', el);
     const props: N[] = el.props.filter((p: N) => !skip.has(p));
     if (props.some((p) => p.type === DIRECTIVE && p.name === 'pre')) this.fail("'v-pre' is not supported", el);
