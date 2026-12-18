@@ -1,12 +1,12 @@
 id = "braceml"
 name = "BraceML"
 description = "BraceML language support: syntax highlighting, brackets and JavaScript in expressions."
-version = "0.2.0"
+version = "0.3.0"
 schema_version = 1
 authors = ["pavlovt"]
 repository = "https://github.com/pavlovt/braceml"
 
 [grammars.braceml]
 repository = "https://github.com/pavlovt/braceml"
-rev = "b3358d892c504ed66e4dd305399d8e78e2c0808e"
+rev = "b1113415abc87acf944a5f4a050132a53daa78cb"
 path = "editors/tree-sitter-braceml"

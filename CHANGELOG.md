@@ -21,6 +21,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli: `braceml preview` makes up values from the declared types.
 - language-server: completion shows each prop's type.
 - tree-sitter, vscode: the type after `as` is highlighted. The VS Code extension is 0.3.0.
+- zed: the extension uses the grammar that reads the type after `as`, and is 0.3.0. ([b111341])
 - cli: the first `braceml check` of a project that uses vitest and has tests says to add `.braceml-check` to `test.exclude`, since vitest doesn't read `.gitignore` and runs the copied tests too (WP17).
 
 ### Changed
@@ -1038,3 +1039,4 @@ The first version. It was not published to npm.
 [2ebb350]: https://github.com/pavlovt/braceml/commit/2ebb350
 [f15875b]: https://github.com/pavlovt/braceml/commit/f15875b
 [fa73121]: https://github.com/pavlovt/braceml/commit/fa73121
+[b111341]: https://github.com/pavlovt/braceml/commit/b111341
