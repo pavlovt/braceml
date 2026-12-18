@@ -21,8 +21,7 @@ describe('svelteToBraceml', () => {
       '',
       '<div class="card {big ? "big" : ""}" {id} onclick={() => name = "y"} bind:value={name} {...rest} disabled>',
       '  Hello {name}! <b>bold</b> and <a href="/x">link</a>.',
-      '  <input type="text" />',
-      '  <p>Text</p>',
+      '  <input type="text" /><p>Text</p>',
       '</div>',
       '',
       '<style>',
@@ -179,5 +178,28 @@ describe('svelte whitespace in pre and textarea', () => {
     expect(sameSvelteMarkup('<pre>a\n b</pre>', '<pre>a b</pre>')).toBe(false);
     expect(sameSvelteMarkup('<textarea>a  b</textarea>', '<textarea>a b</textarea>')).toBe(false);
     expect(sameSvelteMarkup('<div> a\n b </div>', '<div>a b</div>')).toBe(true);
+  });
+});
+
+describe('whitespace Svelte keeps between nodes', () => {
+  it('tells "no space" from "a space" between an element and a block', () => {
+    const a = '<div><span>a</span>{#if x}<b>b</b>{/if}</div>';
+    const b = '<div><span>a</span>\n{#if x}<b>b</b>{/if}</div>';
+    expect(sameSvelteMarkup(a, b)).toBe(false);
+    expect(differOnlyInTextSpacing(a, b)).toBe(true);
+  });
+
+  it('does not convert a file whose space BraceML cannot keep', () => {
+    expect(roundTrip('{#if t}<span>a</span\n>{#if long}<b>b</b>{/if}{/if}\n').same).toBe(false);
+  });
+
+  it('ignores the space Svelte removes', () => {
+    expect(sameSvelteMarkup('<table><tr><td>a</td><td>b</td></tr></table>', '<table>\n<tr>\n<td>a</td>\n<td>b</td>\n</tr>\n</table>')).toBe(true);
+    expect(sameSvelteMarkup('<svg><path d="a"/><path d="b"/></svg>', '<svg>\n<path d="a"/>\n<path d="b"/>\n</svg>')).toBe(true);
+    expect(sameSvelteMarkup('<b>x</b><!-- c -->\n<i>y</i>', '<b>x</b>\n<!-- c -->\n<i>y</i>')).toBe(true);
+  });
+
+  it('keeps the space between elements in svg text', () => {
+    expect(sameSvelteMarkup('<svg><text><tspan>a</tspan><tspan>b</tspan></text></svg>', '<svg><text><tspan>a</tspan>\n<tspan>b</tspan></text></svg>')).toBe(false);
   });
 });

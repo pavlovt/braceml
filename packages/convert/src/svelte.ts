@@ -297,7 +297,11 @@ export function sameSvelteMarkup(a: string, b: string): boolean {
 
 /** True when the two files differ only in the whitespace between an element and the text next to it. */
 export function differOnlyInTextSpacing(a: string, b: string): boolean {
-  const strip = (_key: string, value: unknown) => (_key === 'data' && typeof value === 'string' ? value.replace(/\s+/g, '') : value);
+  const strip = (key: string, value: unknown) => {
+    // a text that is only whitespace is a space in one file and nothing in the other
+    if (Array.isArray(value)) return value.filter((n) => !(n?.type === 'Text' && typeof n.data === 'string' && !n.data.replace(/\s+/g, '')));
+    return key === 'data' && typeof value === 'string' ? value.replace(/\s+/g, '') : value;
+  };
   return JSON.stringify(normalizeSvelteMarkup(a), strip) === JSON.stringify(normalizeSvelteMarkup(b), strip);
 }
 
@@ -306,21 +310,39 @@ const DROP = new Set(['start', 'end', 'loc', 'metadata', 'raw', 'name_loc', 'ran
 export function normalizeSvelteMarkup(source: string): unknown {
   const ast: N = parse(source, { modern: true });
   // a script and a style block are not part of the markup
-  return clean(ast.fragment);
+  return clean(ast.fragment, { keep: false, svg: false, inText: false });
 }
 
-/** `keep` is true inside `pre` and `textarea`, where whitespace is content */
-function clean(value: N, keep = false): unknown {
-  if (Array.isArray(value)) return value.map((v) => clean(v, keep));
+/**
+ * Where a node is, as Svelte's `clean_nodes` needs it. `keep` is true inside `pre` and `textarea`, where
+ * whitespace is content; `svg` and `inText` say that the node is in the svg namespace, and inside `<text>`;
+ * `parent` is the name of the element whose children these are, which a block's body doesn't have.
+ */
+interface Context {
+  keep: boolean;
+  svg: boolean;
+  inText: boolean;
+  parent?: string;
+}
+
+function clean(value: N, context: Context): unknown {
+  if (Array.isArray(value)) return value.map((v) => clean(v, context));
   if (value === null || typeof value !== 'object') return value;
-  if (value.type === 'Fragment') return fragment(value.nodes, keep);
-  if (value.type === 'RegularElement' && /^(pre|textarea)$/.test(value.name)) keep = true;
+  if (value.type === 'Fragment') return fragment(value.nodes, context);
+  const inner: Context = { ...context, parent: undefined };
+  if (value.type === 'RegularElement') {
+    inner.parent = value.name;
+    if (/^(pre|textarea)$/.test(value.name)) inner.keep = true;
+    if (value.name === 'svg') inner.svg = true;
+    else if (value.name === 'foreignObject') inner.svg = false;
+    if (value.name === 'text') inner.inText = true;
+  }
   // the svelte target prints `class={x}` as `class={[x]}`, which means the same
   if (value.type === 'Attribute' && value.name === 'class' && value.value?.type === 'ExpressionTag') {
     value = { ...value, value: { ...value.value, expression: unwrapClass(value.value.expression) } };
   }
   const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v, keep);
+  for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v, inner);
   // comments keep no layout, and an empty pending, then or catch part is the same as a missing one
   if (value.type === 'Comment') out.data = String(value.data).replace(/\s+/g, ' ').trim();
   if (value.type === 'AwaitBlock') {
@@ -344,22 +366,34 @@ function sortAttributes(list: N[]): N[] {
   return sortBetween(list, (a) => a.type === 'SpreadAttribute', (a) => String(a.name ?? '@attach'));
 }
 
-/** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
-function fragment(nodes: N[], keep: boolean): unknown[] {
+/** What Svelte takes out of a fragment before it prints the rest, so the text on either side of it joins */
+const HOISTED = new Set(['Comment', 'ConstTag', 'DeclarationTag', 'DebugTag', 'SnippetBlock', 'SvelteHead', 'SvelteBody', 'SvelteWindow', 'SvelteDocument', 'TitleElement']);
+
+/** The elements whose children Svelte doesn't put a space between */
+const NO_SPACE = new Set(['select', 'tr', 'table', 'tbody', 'thead', 'tfoot', 'colgroup', 'datalist']);
+
+/**
+ * What Svelte's `clean_nodes` leaves of a fragment: the hoisted nodes first, a whitespace run is one space,
+ * the edges are trimmed, and a lone space is dropped where Svelte drops it (in a table, a select and svg).
+ */
+function fragment(nodes: N[], context: Context): unknown[] {
+  const hoisted: N[] = [];
   const out: N[] = [];
   for (const n of nodes) {
     if (n.type !== 'Text') {
-      out.push(clean(n, keep));
+      (!context.keep && HOISTED.has(n.type) ? hoisted : out).push(clean(n, context));
       continue;
     }
-    const data = keep ? n.data : n.data.replace(/\s+/g, ' ');
+    const data = context.keep ? n.data : n.data.replace(/\s+/g, ' ');
     const previous = out[out.length - 1];
-    if (previous?.type === 'Text') previous.data += data;
+    if (previous?.type === 'Text') previous.data = context.keep ? previous.data + data : (previous.data + data).replace(/\s+/g, ' ');
     else out.push({ type: 'Text', data });
   }
-  if (keep) return out;
+  if (context.keep) return out;
+  while (out[0]?.type === 'Text' && !out[0].data.trim()) out.shift();
+  while (out.at(-1)?.type === 'Text' && !out.at(-1).data.trim()) out.pop();
   if (out[0]?.type === 'Text') out[0].data = out[0].data.trimStart();
-  const end = out.length - 1;
-  if (out[end]?.type === 'Text') out[end].data = out[end].data.trimEnd();
-  return out.filter((n) => !(n.type === 'Text' && !n.data.trim()));
+  if (out.at(-1)?.type === 'Text') out.at(-1).data = out.at(-1).data.trimEnd();
+  const noSpace = (context.svg && !context.inText) || (context.parent !== undefined && NO_SPACE.has(context.parent));
+  return [...hoisted, ...out.filter((n) => !(n.type === 'Text' && (n.data === '' || (noSpace && n.data === ' '))))];
 }
