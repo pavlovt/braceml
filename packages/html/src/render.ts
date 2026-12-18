@@ -1,4 +1,4 @@
-import { BraceMLError, commentText, doctype, escapeAttr, extractLineOffsets, isRequired, joinWithMap, markColumn, markCopy, markLines, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import { BraceMLError, commentText, constRuneError, doctype, escapeAttr, extractLineOffsets, isRequired, joinWithMap, markColumn, markCopy, markLines, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
 import type { Props, Segment, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -666,10 +666,13 @@ class RenderCompiler {
           }
           case 'html':
             return this.line([...pad, { code: `$$str(${this.expr(node.expression, node.expressionLoc?.start ?? node.loc.start)})` }]);
-          case 'const':
+          case 'const': {
+            const rune = constRuneError(node.expression, 'html');
+            if (rune) this.fail(rune, node.loc.start);
             this.check(`const ${node.expression};`, node.loc.start, `'@const ${node.expression}'`);
             scanNames(node.expression, this.names);
             return this.emit(`const ${this.copy(node.expression, node.expressionLoc?.start ?? node.loc.start)};`);
+          }
           case 'debug':
             if (!node.expression) return this.emit('debugger;');
             this.check(`console.log({ ${node.expression} });`, node.loc.start, `'@debug ${node.expression}'`);

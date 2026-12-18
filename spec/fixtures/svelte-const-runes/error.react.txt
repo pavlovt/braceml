@@ -1,0 +1,1 @@
+'$derived' in '@const' is not supported by the 'react' target. Write '@const name = value' without it

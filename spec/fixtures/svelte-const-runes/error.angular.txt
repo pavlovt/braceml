@@ -1,0 +1,1 @@
+'$derived' in '@const' is not supported by the 'angular' target. Write '@const name = value' without it

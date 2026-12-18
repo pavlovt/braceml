@@ -1,4 +1,4 @@
-import { copyAt, expressionCopier, joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import { constRuneError, copyAt, expressionCopier, joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, MarkupContext, MarkdownConverter, MarkupDialect, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
@@ -300,6 +300,8 @@ export function angularDialect(ast: Template): MarkupDialect {
         case 'Special':
           switch (node.kind) {
             case 'const': {
+              const rune = constRuneError(node.expression, 'angular');
+              if (rune) ctx.fail(rune, node.loc.start);
               if (!/^[A-Za-z_$][\w$]*\s*=/.test(node.expression)) {
                 ctx.fail(`'@let' can't destructure in the ${NAME} target. Declare one name per '@const'`, node.loc.start);
               }

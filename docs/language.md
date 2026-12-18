@@ -1405,6 +1405,7 @@ data; `render` is a render function, such as `compileHtmlFunction` and the serve
 | `@render` | 4.6 | error | ok | ok | ok | error | ok | ok |
 | `@html` | 4.6 | error | ok | ok | ok | ok | ok | ok |
 | `@const` | 4.6 | error | ok | ok | ok | ok | error | ok |
+| `@const with a rune` | 4.6 | error | error | ok | error | error | error | error |
 | `@debug` | 4.6 | error | ok | ok | ok | error | error | error |
 | `switch` | 4.7 | error | ok | ok | ok | ok | ok | ok |
 | `defer` | 4.8 | error | error | error | error | ok | error | error |

@@ -1,4 +1,4 @@
-import { BraceMLError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, interpolate, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
+import { BraceMLError, constRuneError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, interpolate, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, Node, Segment, SpecialTag, SnippetBlock, Template, TextNode } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -311,7 +311,11 @@ export class JsxPrinter {
     const rest = nodes.filter((n) => !isDeclaration(n));
     for (const node of nodes) {
       if (node.type === 'Snippet') out.push(...this.printSnippet(node, depth));
-      else if (node.type === 'Special' && node.kind === 'const') out.push(`${pad}const ${this.within(node.expression, node.expressionLoc)};`);
+      else if (node.type === 'Special' && node.kind === 'const') {
+        const rune = constRuneError(node.expression, this.target);
+        if (rune) this.fail(rune, node.loc.start);
+        out.push(`${pad}const ${this.within(node.expression, node.expressionLoc)};`);
+      }
     }
     const value = key === null ? this.printExpression(rest, depth + 1) : this.printKeyed(rest, depth + 1, key);
     out.push(`${pad}return (`, ...value, `${pad});`);

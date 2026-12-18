@@ -221,6 +221,20 @@ export const rows: Row[] = [
     },
   },
   {
+    construct: '@const with a rune',
+    section: '4.6',
+    source: `@const b = $derived(a * 2)
+p '{b}'`,
+    cells: {
+      html: "'@const' is not supported by the 'html' target",
+      render: "'$derived' in '@const' is not supported by the 'html' target. Write '@const name = value' without it",
+      react: "'$derived' in '@const' is not supported by the 'react' target. Write '@const name = value' without it",
+      angular: "'$derived' in '@const' is not supported by the 'angular' target. Write '@const name = value' without it",
+      vue: "'@const' is not supported by the 'vue' target. Use a computed value in <script setup>",
+      astro: "'$derived' in '@const' is not supported by the 'astro' target. Write '@const name = value' without it",
+    },
+  },
+  {
     construct: '@debug',
     section: '4.6',
     source: `@debug a
