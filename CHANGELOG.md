@@ -36,6 +36,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `braceml migrate` leaves a Vue file as it is, and says why, when a `<template v-if>`, `<template v-for>`, slot or the top of the template has a text right next to an element with no space (`{{ t }}<br>`): BraceML prints a block body one node per line, which would add a space. Put a space between them, or both in an element (WP23).
 - convert: `braceml migrate`'s check no longer refuses a Vue file only because `:class` or `:style` sits after `v-bind="obj"` in the source and before it in the BraceML output; Vue merges them, so their place doesn't matter (WP23).
 - convert: `braceml migrate`'s check no longer refuses a Vue file only because slot props are written `{toggle, open}` and compile back as `{ toggle, open }` (WP23).
 - convert: `braceml migrate` keeps a Vue event that is not all lower case (`@pageChanged`, `@update:modelValue`) as Vue writes it, instead of `onpageChanged={…}`, which compiles to a prop `:onpageChanged` that is not the `onPageChanged` listener (WP23).
@@ -53,6 +54,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- docs: the Vue migration list names text right next to an element in a block body, a limit of the language (WP23).
 - language reference 4.9 (types, optional, several lines), "Checking views" in the server guide, roadmap 17.
 - docs: ESLint and `eslint-plugin-svelte` with BraceML blocks, a lower-case member component, and the `__tests__` folders `braceml migrate` skips (WP18).
 - docs: declaration tags, `.braceml-check` in `.prettierignore` and ESLint ignores, `class=""` on components (WP19).

@@ -259,3 +259,36 @@ describe('class and style next to v-bind="obj"', () => {
     expect(sameVueMarkup(page('v-bind="o" :class="c"'), page(':class="d" v-bind="o"'))).toBe(false);
   });
 });
+
+describe('text right next to an element in a block body', () => {
+  const sources = [
+    '<template v-for="(t, k) in xs" :key="k">{{ t }}<br></template>',
+    '<template v-for="(part, i) in parts" :key="i"><wbr v-if="i > 0">{{ part }}</template>',
+    '<template v-if="a">a<b>x</b></template>',
+    '<template v-else-if="a">a<!-- c --></template>',
+    '<Card><template #x="{ a }">{{ a }}<b>x</b></template></Card>',
+    'a<b>x</b>',
+  ];
+
+  it('is refused with what to do, because a block body prints one node per line, which adds a space', () => {
+    for (const markup of sources) {
+      const source = template(markup.startsWith('<template v-else-if') ? `<p v-if="b">y</p>${markup}` : markup);
+      expect(() => vueToBraceml(source), markup).toThrow(UnsupportedError);
+      expect(() => vueToBraceml(source), markup).toThrow('Keep the file as it is');
+    }
+  });
+
+  it('converts it when there is a space or a line break between them, or when an element holds them', () => {
+    for (const markup of [
+      '<template v-for="t in xs">{{ t }} <br></template>',
+      '<template v-for="t in xs">{{ t }}\n<br></template>',
+      '<template v-if="a">a <b>x</b></template>',
+      '<template v-if="a"><b>x</b>\na</template>',
+      '<template v-if="a"><span>{{ t }}<br></span></template>',
+      '<span v-for="t in xs">{{ t }}<br></span>',
+      '<p>a<b>x</b></p>',
+    ]) {
+      expect(roundTrip(template(markup)).same, markup).toBe(true);
+    }
+  });
+});

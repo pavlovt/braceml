@@ -372,7 +372,7 @@ Vue writes them. It prints that you need `@braceml/vue/vite` in `vite.config`, b
 
 A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, `<component :is>`, a
 `v-for` on the same element as `v-if`, a slot with props that aren't `{ a, b }`, a literal `{` or `}`
-in text, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). A Vue `each … else` isn't
+in text, a text right next to an element or a block with no space between them (`{{ t }}<br>`) in a `<template v-if>`, `<template v-for>`, a slot or at the top of the template, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). The text case is a limit of the language: a block body prints one node per line, which Vue reads as a space, and only an element prints its children on one line. Put a space or a line break between the two, or both in an element, and migrate again. A Vue `each … else` isn't
 produced, because the Vue target prints a long `v-if` for it.
 
 ### Migrating an Angular project

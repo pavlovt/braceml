@@ -67,8 +67,28 @@ class Converter {
   /** inside `pre` or `textarea`, where whitespace is content in every nested element */
   private preserve = false;
 
+  /** the lines of a body that is not an element's: the root, a `<template>` block or a slot, where BraceML prints one node per line */
   nodes(list: N[], atStart: boolean, atEnd: boolean, preserve = false, inComponent = false): string[] {
+    if (!(preserve || this.preserve)) this.checkSpaces(list);
     return this.groups(list, atStart, atEnd, preserve, inComponent).flat();
+  }
+
+  /**
+   * A line break between a text and a node is a space in Vue, and BraceML prints the nodes of such a body on separate
+   * lines. So `{{ t }}<br>` there would come back as `{{ t }} <br>`, and BraceML can't write the two with no space
+   * between them outside an element (there it prints the children on one line).
+   */
+  private checkSpaces(list: N[]): void {
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].type !== TEXT && list[i].type !== INTERPOLATION) continue;
+      let end = i;
+      let raw = '';
+      for (; end < list.length && (list[end].type === TEXT || list[end].type === INTERPOLATION); end++) raw += list[end].type === TEXT ? list[end].content : '{}';
+      if ((i > 0 && /^\S/.test(raw)) || (end < list.length && /\S$/.test(raw))) {
+        this.fail('A text right next to an element or a block, with no space between them, inside a <template> with v-if, v-for or a slot (or at the top of the template) is not supported: BraceML would add a space. Keep the file as it is, or put a space or a line break between them, or both in an element', list[i]);
+      }
+      i = end - 1;
+    }
   }
 
   /** The lines for each node in a list of siblings. `atStart` and `atEnd` say that the list begins or ends its parent. */
