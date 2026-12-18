@@ -1315,6 +1315,7 @@ class Parser {
     let paren = 0;
     while (!this.eof()) {
       const c = this.peek();
+      if (c === '<') this.error("'<' is not allowed in an attribute name", this.pos);
       if (c === '[') bracket++;
       else if (c === ']') {
         if (bracket > 0) bracket--;

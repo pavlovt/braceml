@@ -565,6 +565,9 @@ outside the call, so `.p-4 class={cn('p-2')}` keeps both; put every class inside
 you use it. Angular has limits, listed in [5.4](#54-angular). On a component, `class` is a
 prop, and the component decides what it accepts.
 
+A `<` in an attribute name (`p a<b 'x'`) is an error at the `<`, in every target; a comparison goes in
+`{…}`: `x={a<b}`.
+
 Each attribute name may appear only once on an element, as in XML. A repeated name is an
 error at its second occurrence, in every target:
 

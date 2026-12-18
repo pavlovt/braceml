@@ -22,6 +22,21 @@ describe('errors', () => {
     expect(() => parse("p 'x' }")).toThrow("Unexpected '}'");
   });
 
+  it('rejects a < in an attribute name, at the <, and keeps type arguments and expressions (audit B14)', () => {
+    for (const [source, column] of [["p a<b 'x'", 4], ["p a< 'x'", 4], ["p a:b<c 'x'", 6]] as const) {
+      try {
+        parse(source);
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(BraceMLError);
+        expect((e as BraceMLError).message).toContain("'<'");
+        expect((e as BraceMLError).column).toBe(column);
+      }
+    }
+    expect(() => parse('List<User> items={users}')).not.toThrow();
+    expect(() => parse("p x={a<b} y=\"a<b\" 'x<y'")).not.toThrow();
+  });
+
   it('rejects children on void elements', () => {
     expect(() => compileSvelte("input { 'x' }")).toThrow('void element');
   });
