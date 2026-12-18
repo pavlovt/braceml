@@ -400,6 +400,12 @@ An expression over several lines (`{{ … }}`, a `@if (…)` or `@for (…)` hea
 into one line, with each run of whitespace outside a string as one space; a string may hold `//` or spaces. The file stays as
 it is when a line break is inside a string or a template literal, or the expression has a `//` comment or a `/* */` comment over lines.
 
+A lower-case element with no dash is unknown to BraceML, so a file that uses one is left, with `Unknown element '…'`. In an
+Angular project, `migrate`, `build` and `check` read the `selector: '…'` of every `@Component` under the project and accept
+those names (`<collapsible>`, `<heatmap>`). An element from a library (`<qrcode>`, `<markdown>`) and a Vue component written in
+lower case (`<reminders>`) need `--allow-unknown-tags`, which `migrate` prints a line about when it leaves files for this reason.
+It also turns the parser's check off for the compile-back, so a typo such as `p {name}` isn't caught in the converted file.
+
 ### Previews
 
 ```sh

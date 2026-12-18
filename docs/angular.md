@@ -354,12 +354,14 @@ encapsulation works as before. Classes from selectors are ordinary `class` attri
 |--------------------|-------------|-----------------------------------------------|
 | `filename`         | none        | The file name shown in error messages.        |
 | `indent`           | two spaces  | Indentation of the generated markup.          |
-| `allowUnknownTags` | `false`     | Accept any lower-case tag name.               |
+| `allowUnknownTags` | `false`     | Accept any lower-case tag name, or only the names in a list. |
 
-Leave `allowUnknownTags` off if you can. The check is what catches `p {name}`. Angular
-selectors don't need it, because names with a dash are always accepted. `braceml build`
-uses the defaults. `braceml check --allow-unknown-tags` builds the templates with the option on,
-and `ngc` then judges the tag.
+Leave `allowUnknownTags` off if you can. The check is what catches `p {name}`. Selectors
+with a dash are always accepted. A selector with no dash (`selector: 'collapsible'`) is
+accepted by `braceml build`, `braceml check` and `braceml migrate`, which read the selectors
+of the `@Component`s under the project. A lower-case element from a library (`<qrcode>`) needs
+`--allow-unknown-tags` on `build`, `check` and `migrate`; `ngc` then judges the tag. From the
+API, pass `allowUnknownTags: true`, or a list of names.
 
 ## Compiling one file
 

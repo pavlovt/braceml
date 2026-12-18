@@ -17,6 +17,7 @@ import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
 import { Mirror, parseJsonc, SERVER_TSCONFIG, SKIP, type SourceMapper } from './mirror.js';
+import { angularSelectors } from './selectors.js';
 
 export { MIRROR, Mirror } from './mirror.js';
 
@@ -255,7 +256,7 @@ class AngularTemplates implements SourceMapper {
   constructor(
     readonly root: string,
     private readonly markdown?: MarkdownConverter,
-    private readonly allowUnknownTags?: boolean,
+    private readonly allowUnknownTags?: boolean | readonly string[],
   ) {}
 
   /** writes x.component.html next to each x.component.braceml, as `braceml build` does */
@@ -352,7 +353,7 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue, React, Angular or server project.`));
   if (options.unused && kind !== 'react') return Promise.reject(new Error('--unused is for React projects.'));
   if (kind === 'angular') {
-    const templates = new AngularTemplates(root, options.markdown, options.allowUnknownTags);
+    const templates = new AngularTemplates(root, options.markdown, options.allowUnknownTags || angularSelectors(root));
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);

@@ -388,6 +388,8 @@ Leave `allowUnknownTags` off if you can. The check is what catches `p {name}`. C
 elements don't need it, because names with a hyphen are always accepted, and neither do
 Vue's built-ins: write `Transition` and `KeepAlive` as components, and `component` is a
 known tag. `braceml check --allow-unknown-tags` does the same for the check, for a project that sets it.
+A component written in lower case (`<reminders>`) is an unknown element too: `braceml migrate --allow-unknown-tags`
+converts a file that has one, and doesn't rename it.
 
 ## Compiling without the plugin
 

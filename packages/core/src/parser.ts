@@ -28,8 +28,11 @@ import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
   filename?: string;
-  /** accept any lower-case tag name (default false: unknown tags are errors) */
-  allowUnknownTags?: boolean;
+  /**
+   * accept any lower-case tag name (default false: unknown tags are errors), or only the names in the list,
+   * such as the selectors of an Angular project's own components
+   */
+  allowUnknownTags?: boolean | readonly string[];
   /**
    * keep `//` comments, `/-` dropped nodes and `@preview` nodes in the AST, and leave filters (`x -> f`) and `md`
    * text as written: for tools that reprint the source. Without it, filters become calls and `md` text becomes nodes.
@@ -98,11 +101,16 @@ class Parser {
   constructor(
     private readonly src: string,
     private readonly filename?: string,
-    private readonly allowUnknownTags = false,
+    private readonly allowUnknownTags: boolean | readonly string[] = false,
     private readonly keepComments = false,
     private readonly errors?: BraceMLError[],
     private readonly markdown?: MarkdownConverter,
   ) {}
+
+  /** true when `allowUnknownTags` lets `name` through */
+  private allowsTag(name: string): boolean {
+    return typeof this.allowUnknownTags === 'boolean' ? this.allowUnknownTags : this.allowUnknownTags.includes(name);
+  }
 
   /** a parse for the compiler: filters and md text are rewritten, sample data is dropped (see `keepComments`) */
   private get lower(): boolean {
@@ -1101,7 +1109,7 @@ class Parser {
       }
       name = this.src.slice(s, this.pos);
       if (/^[A-Z]/.test(name) && name.includes(':')) this.error("A component name can't contain ':'", s);
-      if (!this.allowUnknownTags && !isKnownTag(name)) {
+      if (!isKnownTag(name) && !this.allowsTag(name)) {
         this.error(
           `Unknown element '${name}'. Text and expressions must be quoted, e.g. '{${name}}'. ` +
             `(Custom elements need a hyphen; disable this check with allowUnknownTags.)`,
@@ -1284,7 +1292,7 @@ class Parser {
     const m = this.looking(/\{[ \t]*([a-z_$][\w$]*)[ \t]*\}([^\n]*)/);
     if (!m || isKnownTag(m[1])) return;
     const moreHead = m[2].trim() !== '' && !m[2].trim().startsWith('//');
-    if (this.allowUnknownTags && !moreHead) return;
+    if (this.allowsTag(m[1]) && !moreHead) return;
     if (!moreHead && !el.attributes.length && !el.component) return;
     const name = m[1];
     const tag = this.src.slice(el.loc.start, el.syntax!.selectorEnd);

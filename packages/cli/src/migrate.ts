@@ -6,10 +6,13 @@ import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelteFile } from '@braceml/svelte';
 import { transformVue } from '@braceml/vue/vite';
 import { findProjectRoot, projectKind } from './check.js';
+import { angularSelectors } from './selectors.js';
 
 export interface MigrateOptions {
   /** print what would change and write nothing */
   dryRun?: boolean;
+  /** accept any lower-case element name when compiling the BraceML back (Angular: the project's own selectors are accepted anyway) */
+  allowUnknownTags?: boolean;
   log?: (line: string) => void;
 }
 
@@ -64,7 +67,15 @@ export async function migrate(dir: string, options: MigrateOptions = {}): Promis
   }
 
   const result: MigrateResult = { converted: [], left: [], skipped: 0, parts: 0, ands: 0 };
-  const convert = kind === 'svelte' ? await svelteConverter(result) : kind === 'vue' ? await vueConverter(result) : kind === 'angular' ? await angularConverter(result) : await reactConverter(result);
+  const allow = options.allowUnknownTags ?? false;
+  const convert =
+    kind === 'svelte'
+      ? await svelteConverter(result, allow)
+      : kind === 'vue'
+        ? await vueConverter(result, allow)
+        : kind === 'angular'
+          ? await angularConverter(result, allow || angularSelectors(root))
+          : await reactConverter(result, allow);
   for (const file of sourceFiles(dir, SOURCES[kind])) {
     let name = relative(root, file).replace(/\\/g, '/');
     // an Angular template becomes a .braceml file next to it, which `braceml build` turns back into the .html
@@ -126,7 +137,7 @@ type Convert = (source: string, file: string, name: string) => string | null;
 
 const lineOf = (source: string, offset: number) => source.slice(0, offset).split('\n').length;
 
-async function svelteConverter(result: MigrateResult): Promise<Convert> {
+async function svelteConverter(result: MigrateResult, allowUnknownTags: boolean): Promise<Convert> {
   let convert: typeof import('@braceml/convert/svelte');
   try {
     convert = await import('@braceml/convert/svelte');
@@ -140,7 +151,7 @@ async function svelteConverter(result: MigrateResult): Promise<Convert> {
         result.skipped++;
         return null;
       }
-      const back = compileSvelteFile(output, { filename: file })?.code;
+      const back = compileSvelteFile(output, { filename: file, allowUnknownTags })?.code;
       if (back !== undefined && convert.sameSvelteMarkup(source, back)) return output;
       const spacing = back !== undefined && convert.differOnlyInTextSpacing(source, back);
       const spot = spacing ? convert.spacingDifferenceAt(source, back) : null;
@@ -159,7 +170,7 @@ async function svelteConverter(result: MigrateResult): Promise<Convert> {
   };
 }
 
-async function vueConverter(result: MigrateResult): Promise<Convert> {
+async function vueConverter(result: MigrateResult, allowUnknownTags: boolean): Promise<Convert> {
   let convert: typeof import('@braceml/convert/vue');
   try {
     convert = await import('@braceml/convert/vue');
@@ -173,7 +184,7 @@ async function vueConverter(result: MigrateResult): Promise<Convert> {
         result.skipped++;
         return null;
       }
-      const back = transformVue(output, file)?.code;
+      const back = transformVue(output, file, { allowUnknownTags })?.code;
       if (back !== undefined && convert.sameVueMarkup(source, back)) return output;
       result.left.push({ file: name, reason: 'The BraceML does not compile back to the same template' });
     } catch (error) {
@@ -185,7 +196,7 @@ async function vueConverter(result: MigrateResult): Promise<Convert> {
   };
 }
 
-async function angularConverter(result: MigrateResult): Promise<Convert> {
+async function angularConverter(result: MigrateResult, allowUnknownTags: boolean | string[]): Promise<Convert> {
   let convert: typeof import('@braceml/convert/angular');
   try {
     convert = await import('@braceml/convert/angular');
@@ -199,7 +210,7 @@ async function angularConverter(result: MigrateResult): Promise<Convert> {
         result.skipped++;
         return null;
       }
-      if (convert.sameAngularMarkup(source, compileAngular(output, { filename: file }))) return output;
+      if (convert.sameAngularMarkup(source, compileAngular(output, { filename: file, allowUnknownTags }))) return output;
       result.left.push({ file: name, reason: 'The BraceML does not compile back to the same template' });
     } catch (error) {
       const message = (error as Error).message.split('\n')[0];
@@ -210,7 +221,7 @@ async function angularConverter(result: MigrateResult): Promise<Convert> {
   };
 }
 
-async function reactConverter(result: MigrateResult): Promise<Convert> {
+async function reactConverter(result: MigrateResult, allowUnknownTags: boolean): Promise<Convert> {
   const { reactToBraceml, sameReactCode } = await import('@braceml/convert/react');
   return (source, file, name) => {
     try {
@@ -226,7 +237,7 @@ async function reactConverter(result: MigrateResult): Promise<Convert> {
         result.left.push(...left);
         return null;
       }
-      const back = transformBraceML(output.code, file)?.code;
+      const back = transformBraceML(output.code, file, { allowUnknownTags })?.code;
       if (back === undefined || !sameReactCode(source, back, file)) {
         result.left.push({ file: name, reason: 'The BraceML does not compile back to the same code' });
         return null;

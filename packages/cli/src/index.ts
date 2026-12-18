@@ -19,6 +19,7 @@ import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
 import { groupReasons, migrate, setupSteps } from './migrate.js';
+import { angularSelectors } from './selectors.js';
 import { startPreview } from './preview.js';
 import { writePreviewData } from './preview-data.js';
 
@@ -51,6 +52,8 @@ Build options:
                                      x.component.braceml under <dir>
   --watch                            Rebuild a file when it changes
   --source-map                       Also write x.component.html.map; the HTML gets no comment
+  --allow-unknown-tags               Accept any lower-case tag name (the selectors of the project's own
+                                     components are accepted without it)
 
 Check options:
   --watch                            Check again when a file changes
@@ -67,6 +70,8 @@ Copy-jsx options:
 
 Migrate options:
   --dry-run                          Print a diff of each converted file, write nothing
+  --allow-unknown-tags               Accept any lower-case tag name, for a library element or a Vue component
+                                     written in lower case (Angular: the project's own selectors are accepted without it)
 
 Classes options:
   -o, --out <file>                   Default: .braceml/classes.txt
@@ -139,10 +144,10 @@ const OPTIONS = {
 const COMMAND_FLAGS: Record<string, string[]> = {
   '<file>': ['target', 'out', 'module', 'components', 'markdown'],
   fmt: ['check', 'sort-classes', 'tailwind-stylesheet', 'tailwind-config'],
-  build: ['target', 'watch', 'source-map', 'markdown'],
+  build: ['target', 'watch', 'source-map', 'markdown', 'allow-unknown-tags'],
   check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown', 'allow-unknown-tags', 'components'],
   'copy-jsx': ['out', 'markdown'],
-  migrate: ['dry-run'],
+  migrate: ['dry-run', 'allow-unknown-tags'],
   classes: ['out', 'watch'],
   preview: ['data', 'write-data', 'components', 'css', 'port', 'markdown'],
   convert: ['out', 'class-attribute'],
@@ -331,7 +336,10 @@ function compile(file: string, markdown?: MarkdownConverter): number {
   return 0;
 }
 
-const COMPONENT_TEMPLATE = /\.component\.braceml$/;
+const UNKNOWN_ELEMENT = /^Unknown element '/;
+const UNKNOWN_HINT = 'If it is a component or element the project uses, run again with --allow-unknown-tags.';
+
+const COMPONENT_TEMPLATE =/\.component\.braceml$/;
 
 /** every x.component.braceml under dir, skipping node_modules and dot directories */
 function componentTemplates(dir: string): string[] {
@@ -343,34 +351,36 @@ function componentTemplates(dir: string): string[] {
 }
 
 /** compiles one template next to itself; returns false and prints the error if it fails */
-function buildFile(file: string, markdown?: MarkdownConverter): boolean {
+function buildFile(file: string, allowUnknownTags: boolean | string[], markdown?: MarkdownConverter): boolean {
   const out = file.replace(/\.braceml$/, '.html');
   try {
     const source = readFileSync(file, 'utf8');
     if (values['source-map']) {
-      const { code, map } = compileAngularWithMap(source, { filename: file, markdown });
+      const { code, map } = compileAngularWithMap(source, { filename: file, markdown, allowUnknownTags });
       writeFileSync(out, code);
       // the names are relative to the map, which sits next to both files
       writeFileSync(`${out}.map`, JSON.stringify({ ...map, file: basename(out), sources: [basename(file)] }));
     } else {
-      writeFileSync(out, compileAngular(source, { filename: file, markdown }));
+      writeFileSync(out, compileAngular(source, { filename: file, markdown, allowUnknownTags }));
     }
     console.log(`Wrote ${out}`);
     return true;
   } catch (err) {
     if (!(err instanceof BraceMLError)) throw err;
-    console.error(err.message);
+    console.error(err.message + (UNKNOWN_ELEMENT.test(err.message) ? `\n${UNKNOWN_HINT}` : ''));
     return false;
   }
 }
 
+/** a component whose selector has no dash is read from the project's `@Component`s; any other name needs the flag */
 function build(dir: string, markdown?: MarkdownConverter): number {
   if (values.target !== 'angular') {
     console.error('braceml build works only with -t angular.');
     return 1;
   }
   needDir(dir);
-  const failed = componentTemplates(dir).filter((file) => !buildFile(file, markdown)).length;
+  const allow = values['allow-unknown-tags'] || angularSelectors(findProjectRoot(dir) ?? dir);
+  const failed = componentTemplates(dir).filter((file) => !buildFile(file, allow, markdown)).length;
   if (!values.watch) return failed ? 1 : 0;
 
   console.log(`Watching ${dir} for changes to .component.braceml files`);
@@ -385,7 +395,7 @@ function build(dir: string, markdown?: MarkdownConverter): number {
     timer = setTimeout(() => {
       const files = [...changed];
       changed.clear();
-      for (const path of files) if (existsSync(path)) buildFile(path, markdown);
+      for (const path of files) if (existsSync(path)) buildFile(path, allow, markdown);
     }, 50);
   });
   return 0;
@@ -471,7 +481,7 @@ function classes(dir = '.'): number {
 
 async function migrateProject(dir = '.'): Promise<number> {
   needDir(dir);
-  const result = await migrate(dir, { dryRun: values['dry-run'], log: console.log }).catch((err: Error) => {
+  const result = await migrate(dir, { dryRun: values['dry-run'], allowUnknownTags: values['allow-unknown-tags'], log: console.log }).catch((err: Error) => {
     throw new CliError(err.message);
   });
   const verb = values['dry-run'] ? 'Would convert' : 'Converted';
@@ -491,6 +501,10 @@ async function migrateProject(dir = '.'): Promise<number> {
       console.log('');
     }
     for (const { file, reason } of result.left) console.log(`  ${file}: ${reason}`);
+    const unknown = result.left.filter(({ reason }) => UNKNOWN_ELEMENT.test(reason)).length;
+    if (unknown) {
+      console.log(`\n${unknown} ${unknown === 1 ? 'file was' : 'files were'} left for an element BraceML doesn't know. ${UNKNOWN_HINT}`);
+    }
   }
   const root = findProjectRoot(dir);
   if (root && result.converted.length && !values['dry-run']) {

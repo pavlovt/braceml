@@ -25,6 +25,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli: the first `braceml check` of a project that uses vitest and has tests says to add `.braceml-check` to `test.exclude`, since vitest doesn't read `.gitignore` and runs the copied tests too (WP17).
 - core, svelte, html, react, angular, astro: `@const x = $derived(…)` (or `$derived.by`, `$state`, `$state.raw`) prints Svelte 5.56's `{const x = …}` declaration tag; the other targets report the rune as an error (WP19).
 
+- cli: `braceml migrate` and `braceml build` take `--allow-unknown-tags`, and in an Angular project `migrate`, `build` and `check` accept the selectors with no dash that the project's own `@Component`s declare (`<collapsible>`); `migrate` says to use the flag when it leaves files for an unknown element. `allowUnknownTags` in `core` and `angular` can also be a list of names (29.1)
+
 ### Changed
 
 - cli: `braceml migrate` groups the files it left as they were by reason, with counts, most frequent first, above the list (29.1).

@@ -5,8 +5,8 @@ export interface CompileAngularOptions {
   filename?: string;
   /** indentation unit, default two spaces */
   indent?: string;
-  /** accept any lower-case tag name (default false) */
-  allowUnknownTags?: boolean;
+  /** accept any lower-case tag name (default false), or only the names in a list: a project's own selectors */
+  allowUnknownTags?: boolean | readonly string[];
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: MarkdownConverter;
 }
