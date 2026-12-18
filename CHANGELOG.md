@@ -15,10 +15,17 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core, html: `@props` takes a type after a name, `title as string, subtitle? as string, items as Item[] = []`. A typed prop with no `?` and no default is required. The renderer drops the types, so its output is unchanged (roadmap 17, audit 12-18 WP21).
+- cli: `braceml check` type-checks server views with the project's `tsc`: expressions against the declared types, and each component call against its `@props`. `--components <dir>` says where the components are; in an Eleventy project they are in `_includes` of the input folder, and a page's front matter is skipped.
+- html: `compileHtmlCheck`, a view as TypeScript for checking.
+- cli: `braceml preview` makes up values from the declared types.
+- language-server: completion shows each prop's type.
+- tree-sitter, vscode: the type after `as` is highlighted. The VS Code extension is 0.3.0.
 - cli: the first `braceml check` of a project that uses vitest and has tests says to add `.braceml-check` to `test.exclude`, since vitest doesn't read `.gitignore` and runs the copied tests too (WP17).
 
 ### Changed
 
+- core: `@props` goes on to the next line while a bracket is open or when a line ends with a comma. Before, a trailing comma was dropped, so a line that follows one now joins the list.
 - cli: `braceml fmt` reads the project's Prettier configuration (`useTabs`, `tabWidth` and `printWidth`), as the Prettier plugin does, so it no longer rewrites tabs to spaces in a project that indents with tabs (WP17).
 - cli: the steps `braceml migrate` prints for you to finish by hand say to replace a `svelte-check` script with `braceml check`, and to add `@braceml/prettier-plugin` when the project uses Prettier (WP17).
 
@@ -26,6 +33,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - convert: `braceml migrate` converts a Svelte file that starts with a comment, such as `<!-- @component -->`, before its `<script>`; the comment stays where it is (WP17).
 - cli: `braceml check` compiles the BraceML of linked workspace packages (pnpm, npm and yarn workspaces) it imports, so their templates no longer show up as parse errors and false type errors (WP17).
+
+### Docs
+
+- language reference 4.9 (types, optional, several lines), "Checking views" in the server guide, roadmap 17.
 
 ## [0.8.1] - 2026-12-18
 

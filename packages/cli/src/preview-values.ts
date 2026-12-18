@@ -1,4 +1,5 @@
 /** What a template does with a value, and a sample value that looks like real data for it. */
+import { typeArgumentsEnd, walkCode } from '@braceml/core';
 
 /** what the template does with a value, as far as it shows */
 export interface Shape {
@@ -101,4 +102,82 @@ export function valueFor(s: Shape | undefined, name: string, i: number, depth = 
   if (s.truthy && /^(is|has|show|can|should|are|was)[A-Z_ ]|^(loading|busy|error|disabled|open|active|selected|checked|visible|hidden|empty)$/.test(name)) return booleanFor(name);
   if (s.kinds.has('object')) return {};
   return stringFor(name, i, s.hint);
+}
+
+/** `text` cut at each of `separators` that is outside brackets, strings and type arguments */
+function splitTop(text: string, separators: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  let skipTo = 0;
+  walkCode(text, 0, (i, depth) => {
+    if (i < skipTo || depth > 0) return;
+    if (text[i] === '<') skipTo = Math.max(typeArgumentsEnd(text, i), i + 1);
+    else if (separators.includes(text[i])) {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  });
+  parts.push(text.slice(start));
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+/** one type that is not a union, as a shape, or null when it isn't one of the few written out here */
+function memberShape(type: string): Shape | null {
+  const s = shape();
+  const literal = /^(?:(['"])(.*)\1|(-?\d+(?:\.\d+)?))$/s.exec(type);
+  if (literal) {
+    s.kinds.add(literal[3] !== undefined ? 'number' : 'string');
+    s.literals.push(literal[3] !== undefined ? Number(literal[3]) : literal[2]);
+    return s;
+  }
+  if (type === 'string') s.kinds.add('string');
+  else if (type === 'number') s.kinds.add('number');
+  else if (type === 'boolean' || type === 'true' || type === 'false') s.kinds.add('boolean');
+  else if (/^\(.*\)\s*=>/s.test(type)) s.kinds.add('function');
+  else if (/^\{[\s\S]*\}$/.test(type)) {
+    s.kinds.add('object');
+    for (const field of splitTop(type.slice(1, -1), ';,\n')) {
+      const m = /^(?:readonly\s+)?(?:(['"])(.+?)\1|([\w$]+))\s*\??\s*:\s*([\s\S]+)$/.exec(field);
+      if (m) s.props.set(m[2] ?? m[3], typeShape(m[4]) ?? shape());
+    }
+  } else {
+    const list = /^(?:Readonly)?Array<([\s\S]+)>$/.exec(type) ?? /^([\s\S]+)\[\]$/.exec(type);
+    if (!list) return null;
+    s.kinds.add('array');
+    s.item = typeShape(list[1].replace(/^\(([\s\S]*)\)$/, '$1')) ?? shape();
+  }
+  return s;
+}
+
+/**
+ * What a prop's declared type says about its value, for sample data: the first member of a union that isn't
+ * `null` or `undefined`, with the other literals of a union of literals. Null for a type it can't read, such
+ * as a name of a type: the sample is then made from the template, as for a prop with no type.
+ */
+export function typeShape(type: string): Shape | null {
+  const members = splitTop(type, '|').filter((m) => !/^(null|undefined|void)$/.test(m));
+  const first = members[0] === undefined ? null : memberShape(members[0]);
+  if (!first) return null;
+  if (first.literals.length) {
+    for (const m of members.slice(1)) {
+      const other = memberShape(m);
+      if (other?.literals.length && [...other.kinds].every((k) => first.kinds.has(k))) first.literals.push(...other.literals);
+    }
+  }
+  return first;
+}
+
+/** adds what `from` says to `into`: kinds and literals, the fields it has, the type of the items */
+export function mergeShape(into: Shape, from: Shape): void {
+  for (const kind of from.kinds) into.kinds.add(kind);
+  into.literals.push(...from.literals);
+  for (const [key, field] of from.props) {
+    const own = into.props.get(key);
+    if (own) mergeShape(own, field);
+    else into.props.set(key, field);
+  }
+  if (from.item) {
+    if (into.item) mergeShape(into.item, from.item);
+    else into.item = from.item;
+  }
 }

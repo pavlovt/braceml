@@ -10,6 +10,9 @@ ul.list#top {
 }
 @props title, ...rest
 // <- function.special
+@props title as string, items as Item[] = []
+//           ^ keyword
+//              ^ type
 defer on viewport {
 // <- keyword
   p 'a'

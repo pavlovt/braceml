@@ -41,6 +41,7 @@ The tiers of the previous plan, unchanged:
 | Q7 | S8: an `npm` environment for the publish job. It also has to be named in the trusted-publisher setup on npm, which only the owner can change | Not now; the four switches only |
 | Q8 | D8: the React transform and a local `braceml` that shadows the import, or `R.braceml` after `import * as R` | A sentence in the React docs; no code |
 | Q9 | Typed props (roadmap 17, "later"): wanted now? It changes the language | No. It stays "later" until a server view needs `braceml check` |
+| Q9 outcome | WP21 | Answered yes, with `as` for the type (`title as string`; `title: string` is a rename) and a repeatable `--components <dir>` for `braceml check`. Done: roadmap 17, `docs/language.md` 4.9, `docs/server.md` |
 
 ## Phase 1: the release
 
@@ -102,7 +103,7 @@ These are not audit findings. Each one is hours of work and starts only on a yes
 | WP18 | 24.5, chat-ui | The same, after the bugs of WP17 are fixed and released, so the second trial doesn't find them again | The same, without the HTML diff | The same |
 | WP19 | 24.5, Immich web | The same, after WP18. Its end-to-end tests need a Docker stack on this machine; without one, the build, the unit tests and `braceml check` only, and the result says so. The fork stays private (AGPL) | The same; the time `braceml check` takes is recorded | The same |
 | WP20 | 25, Saleor screenshots | The Playwright suite of the Saleor trial needs a running Saleor server. With Docker: start one, run the suite on the original and on the migrated code, compare | The same count of passes on both | Sonnet, medium |
-| WP21 | 17, typed props | Only on a yes to Q9. Syntax first (`@props title: string, items: Item[] = []`), agreed before any code; then `docs/language.md`, a test in `tests/props.test.ts`, the parser, and `braceml check` for server views | The agreed examples type-check, and a wrong type is reported at the template | Plan: Opus, high. Code: Sonnet, high. Review: Opus, high |
+| WP21 | 17, typed props | Done (Q9 was yes). Syntax first (`@props title as string, items as Item[] = []`), agreed before any code; then `docs/language.md`, a test in `tests/props.test.ts`, the parser, and `braceml check` for server views | The agreed examples type-check, and a wrong type is reported at the template | Plan: Opus, high. Code: Sonnet, high. Review: Opus, high |
 
 Not planned, with the reason:
 

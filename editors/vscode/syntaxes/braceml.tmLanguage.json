@@ -20,6 +20,9 @@
           "include": "#preview"
         },
         {
+          "include": "#props"
+        },
+        {
           "include": "#special"
         },
         {
@@ -371,9 +374,46 @@
         }
       ]
     },
+    "props": {
+      "comment": "@props a as string, b = 1: goes on to the next line after a line that ends with a comma (a comment after the comma is not told apart); a type, after `as`, ends at a comma, an = or the end of the line",
+      "begin": "(@)(props)\\b",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.keyword.braceml" },
+        "2": { "name": "keyword.control.braceml" }
+      },
+      "end": "(?=\\})|(?<=[^,\\s])(?=\\s*$)",
+      "contentName": "meta.embedded.expression.braceml",
+      "patterns": [
+        { "include": "#props-type" },
+        { "include": "#js-braces" },
+        { "include": "source.js" }
+      ]
+    },
+    "props-type": {
+      "begin": "(?<=[\\s?])(as)(?=\\s)",
+      "beginCaptures": {
+        "1": { "name": "keyword.operator.type.braceml" }
+      },
+      "end": "(?=,)|(?==(?!>))|(?=\\})|(?<=[^,\\s])(?=\\s*$)",
+      "patterns": [
+        { "include": "#type-body" }
+      ]
+    },
+    "type-body": {
+      "patterns": [
+        { "match": "=>" },
+        { "match": "'[^']*'|\"[^\"]*\"", "name": "string.quoted.braceml" },
+        { "match": "\\b\\d+(?:\\.\\d+)?\\b", "name": "constant.numeric.braceml" },
+        { "match": "[A-Za-z_$][\\w$]*", "name": "entity.name.type.braceml" },
+        { "begin": "<", "end": ">", "patterns": [{ "include": "#type-body" }] },
+        { "begin": "\\{", "end": "\\}", "patterns": [{ "include": "#type-body" }] },
+        { "begin": "\\(", "end": "\\)", "patterns": [{ "include": "#type-body" }] },
+        { "begin": "\\[", "end": "\\]", "patterns": [{ "include": "#type-body" }] }
+      ]
+    },
     "special": {
       "comment": "runs to the end of the line, or to the } that closes the block; braces in the expression are balanced",
-      "begin": "(@)(render|html|const|debug|props)\\b",
+      "begin": "(@)(render|html|const|debug)\\b",
       "beginCaptures": {
         "1": { "name": "punctuation.definition.keyword.braceml" },
         "2": { "name": "keyword.control.braceml" }

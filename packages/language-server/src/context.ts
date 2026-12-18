@@ -86,6 +86,25 @@ class Scanner {
   /** the end of a special tag that starts at i: -1 when it runs to the end of the text, null when the cursor is inside it */
   private specialEnd(): number | null {
     const { s } = this;
+    if (/^@props(?![\w$])/.test(s.slice(this.i, this.i + 7))) {
+      // `@props` goes over lines while a bracket is open, and after a line that ends with a comma
+      let comma = false;
+      const r = walkCode(
+        s,
+        this.i,
+        (j, depth) => {
+          if ((s[j] === '\n' && depth === 0 && !comma) || (depth === 0 && (s[j] === ')' || s[j] === ']' || s[j] === '}'))) return true;
+          if (!/\s/.test(s[j])) comma = s[j] === ',';
+        },
+        {
+          literal: (kind) => {
+            if (kind !== 'comment') comma = false;
+          },
+        },
+      );
+      if (r.unclosed || r.depth > 0 || (comma && r.end >= s.length)) return null;
+      return r.end >= s.length ? -1 : r.end;
+    }
     if (!/^@preview(?![\w$])/.test(s.slice(this.i, this.i + 9))) return s.indexOf('\n', this.i);
     // `@preview` goes over lines while a bracket is open
     const r = walkCode(s, this.i, (j, depth) => depth === 0 && (s[j] === '\n' || s[j] === ')' || s[j] === ']' || s[j] === '}'));

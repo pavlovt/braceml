@@ -1,0 +1,1 @@
+'@props' is not supported by the 'vue' target. Declare props with defineProps in <script setup>

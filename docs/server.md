@@ -177,7 +177,8 @@ const renderer = createRenderer({ views, strict: process.env.NODE_ENV !== 'produ
 It checks what a page reads while it renders, so a branch that isn't taken isn't checked. `?.`,
 `??` and `typeof` don't make a missing name allowed. For a value that is sometimes left out,
 such as a component's optional attribute or snippet, declare it with `@props`, which reads as
-`undefined` when it isn't passed, or always pass it.
+`undefined` when it isn't passed, or always pass it. A prop can have a type, `title as string`, which
+`braceml check` uses ([Checking views](#checking-views)).
 
 To print trusted HTML, such as Markdown you rendered, use `@html`:
 
@@ -269,6 +270,60 @@ an attribute, such as `script data-config={config}`. Larger files are better lin
 link rel=stylesheet href=/style.css
 script type=module src=/app.js
 ```
+
+## Checking views
+
+A component can give its props types, and `braceml check` finds the mistakes that would otherwise
+print an empty page:
+
+```svelte braceml
+// views/Card.braceml
+@props title as string,
+       items as import('../types').Item[] = [],
+       count? as number
+article {
+  h2 '{title}'
+  each items as item {
+    p '{item.name}'
+  }
+}
+```
+
+```sh
+braceml check              # in the project, with typescript installed
+braceml check --components components --components views
+```
+
+A project is a server project when its `package.json` depends on `@braceml/html`, `@braceml/express`
+or `@braceml/eleventy`, and on none of svelte, vue, react or Angular (a project that has both is
+checked as that framework). `braceml check` compiles every `.braceml` view (not `*.component.braceml`) to
+TypeScript in a copy of the project, `.braceml-check/`, and runs the project's own `tsc` on it, with its
+`tsconfig.json`, which has to be TypeScript 4.9 or later. It needs `typescript` in the project, and
+says so when it is missing. Each error is reported at its place in the `.braceml` file.
+
+What is checked:
+
+- an expression against the declared types: a typo in `item.name`, or `items.length` on a number;
+- a default against its type, in `@props`, since a default is read with the types in mind;
+- each call of a component that has `@props`, against what it declares: an attribute of the wrong type,
+  a required prop that is missing (a typed prop with no `?` and no default), and, when the component has
+  no `...rest`, an attribute, class, id or snippet it doesn't declare. A component is looked up as the
+  renderer does: in `views/` if there is one (`createRenderer({ components })` can point elsewhere, and
+  so can `--components`, which can be given more than once), or else in the folder of the file. In an
+  Eleventy project (it depends on `@braceml/eleventy`) it is the `_includes` folder of the input folder,
+  which is read from `dir.input` in `eleventy.config.js` (`src/_includes` for `input: 'src'`), and a page's
+  front matter is skipped. A
+  component that isn't found, or is outside the project, is not checked, and a view that doesn't compile
+  is reported on its own;
+- the types you write: `import('../types').Item` is resolved from the view, as the project's
+  `tsconfig.json` sees it.
+
+What is not: a name that is not declared with `@props` is read from the data or the globals, so it is
+`any` (a misspelled one still prints nothing, which `strict` finds when the page renders); the data you
+pass to a view from your code; a spread; and an untyped prop, which is `any`. The checker is told not
+to report unused names or implicit `any`, since a view is written without declaring its names.
+`--unused` is for React projects. With `--watch`, the copy is brought up to date when a view
+changes, and every view is compiled again when one is added or removed.
 
 ## Caching
 

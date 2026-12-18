@@ -316,6 +316,43 @@ class Parser {
     return src.slice(start, r.end).trim();
   }
 
+  /**
+   * `@props`' list: it ends at the end of a line, but not while a bracket is open or when the line ends with a
+   * comma (a comment after the comma doesn't count), and at an unbalanced closer
+   */
+  private readPropsValue(tag: number): string {
+    const start = this.pos;
+    const src = this.src;
+    let comma = false;
+    let commentAt = -1;
+    const r = walkCode(
+      src,
+      start,
+      (i, depth) => {
+        const c = src[i];
+        if (c === '\n' && depth === 0 && !comma) return true;
+        if ((c === ')' || c === ']' || c === '}') && depth === 0) return true;
+        if (!/\s/.test(c)) {
+          comma = c === ',';
+          commentAt = -1;
+        }
+      },
+      {
+        literal: (kind, s) => {
+          if (kind !== 'comment') comma = false;
+          if (kind === 'comment' && src[s + 1] === '/') commentAt = s;
+        },
+      },
+    );
+    if (r.unclosed) this.error(r.unclosed.reason, r.unclosed.offset);
+    if (r.depth > 0) this.error("Unclosed bracket in '@props'", tag);
+    // a `//` comment ends the list, and the spaces before it go too, so that the formatter keeps it on its line
+    let end = commentAt === -1 ? r.end : commentAt;
+    while (end > start && (src[end - 1] === ' ' || src[end - 1] === '\t')) end--;
+    this.pos = end;
+    return src.slice(start, end).trim();
+  }
+
   // ------------------------------------------------------------- structure
 
   /** the `script` or `style` element being parsed, or null */
@@ -797,7 +834,7 @@ class Parser {
     }
     this.skipInlineSpace();
     const at = this.pos;
-    const expression = kind === 'preview' ? this.readPreviewValue(start) : this.readLineExpression();
+    const expression = kind === 'preview' ? this.readPreviewValue(start) : kind === 'props' ? this.readPropsValue(start) : this.readLineExpression();
     const expressionLoc = this.trimmedLoc(at, this.pos);
     if (!expression && kind !== 'debug') this.error(`'@${kind}' requires an expression`, start);
     if (kind === 'preview' && !/^[{[]/.test(expression)) {

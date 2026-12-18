@@ -718,6 +718,10 @@
           "named": true
         },
         {
+          "type": "prop_type",
+          "named": true
+        },
+        {
           "type": "special_name",
           "named": true
         }
@@ -849,6 +853,10 @@
     "named": false
   },
   {
+    "type": "as",
+    "named": false
+  },
+  {
     "type": "attribute_name",
     "named": true
   },
@@ -944,6 +952,10 @@
   {
     "type": "placeholder",
     "named": false
+  },
+  {
+    "type": "prop_type",
+    "named": true
   },
   {
     "type": "shorthand_attribute",

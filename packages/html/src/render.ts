@@ -1,5 +1,5 @@
-import { BraceMLError, commentText, doctype, escapeAttr, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
-import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
+import { BraceMLError, commentText, doctype, escapeAttr, extractLineOffsets, isRequired, joinWithMap, markColumn, markCopy, markLines, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import type { Props, Segment, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
  * Compiles a template to the source of a JavaScript function, `render(data)`,
@@ -233,6 +233,8 @@ export interface RenderCompileOptions {
   resolveComponent?: ComponentResolver;
   preview?: boolean;
   strict?: boolean;
+  /** print TypeScript for `compileRenderCheck`, with every line and expression marked with where it came from */
+  check?: boolean;
 }
 
 /** What the template's `@props` declares, or null without one. */
@@ -250,6 +252,9 @@ interface Unit {
   filename?: string;
   /** components this template uses that were resolved to sources, by tag name */
   components: Map<string, Unit>;
+  /** for a check: the name its props type is imported under, and the offset of the first tag that uses it */
+  type?: string;
+  firstUse?: number;
 }
 
 /**
@@ -330,6 +335,84 @@ export function compileRender(ast: Template, options: RenderCompileOptions): str
   return ["'use strict';", helpers, ...functions].join('\n');
 }
 
+/** the mark `markCopy` puts before the text it copies, which maps the code after it to the start of the copy */
+function leadMark(copy: string): string {
+  return /^\x01\d+\x01/.exec(copy)?.[0] ?? '';
+}
+
+/** `import('…')`'s type of a view: its props, by the file's name */
+export function checkPropsName(filename: string | undefined): string {
+  const base = (filename ?? 'View').split(/[\\/]/).pop()!.replace(/\.braceml$/, '').replace(/[^\w$]/g, '_');
+  return `${/^\d/.test(base) ? '_' : ''}${base}Props`;
+}
+
+/** what the generated code of a check calls; the real ones are in HELPERS */
+const CHECK_HELPERS = `declare function $$esc(v: unknown): string;
+declare function $$str(v: unknown): string;
+declare function $$attr(name: string, v: unknown): string;
+declare function $$cls(v: unknown): string;
+declare function $$style(parts: unknown[]): string;
+declare function $$attrs(list: unknown[], cls?: unknown, sty?: unknown): string;
+declare function $$tag(v: unknown, at: string): string;
+declare function $$void(t: string): boolean;
+declare function $$get(scope: any, name: string): any;
+declare function $$component(c: any, name: string, data: any, globals: any): any;
+declare function $$render(v: unknown, what: string): string;
+declare function $$each<V>(v: V, at: string): 0 extends 1 & V ? any[] : V extends null | undefined ? never[] : V extends string ? string[] : V extends Iterable<infer T> ? T[] : V extends ArrayLike<infer T> ? T[] : any[];`;
+
+/** the path of the file `to`, as written in an import in the file `from`: the module the TypeScript file `to + '.ts'` is */
+function importPath(from: string, to: string): string {
+  const a = from.replace(/\\/g, '/').split('/').slice(0, -1);
+  const b = to.replace(/\\/g, '/').split('/');
+  let i = 0;
+  while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++;
+  const up = a.length - i;
+  return `${up ? '../'.repeat(up) : './'}${b.slice(i).join('/')}.js`;
+}
+
+export interface RenderCheckOptions {
+  source: string;
+  filename?: string;
+  allowUnknownTags?: boolean;
+  markdown?: MarkdownConverter;
+  resolveComponent?: ComponentResolver;
+}
+
+/**
+ * A view as TypeScript, to be checked: `export function render($$data: CardProps)` reads the props with their
+ * declared types, an expression is where it was written, and a component call is checked against the props the
+ * component declares, which are imported from its own file (`views/Card.braceml.ts`, from this function's
+ * `compileRenderCheck`). Not for running. `segments` map a position in `code` to the source.
+ */
+export function compileRenderCheck(ast: Template, options: RenderCheckOptions): { code: string; segments: Segment[][] } {
+  const imports = new Map<string, Unit>();
+  const components = new Map<string, Unit>();
+  const resolve = options.resolveComponent;
+  if (resolve && options.filename) {
+    walk(ast, (node) => {
+      if (node.type !== 'Element' || !node.component || components.has(node.name)) return;
+      const found = resolve(node.name, options.filename);
+      if (!found?.filename) return;
+      let unit = imports.get(found.filename);
+      if (!unit) {
+        // not read: what the component declares is read from its own file by the checker, and a component that doesn't
+        // compile is imported all the same, so that its callers need no new compile when it is fixed
+        const n = imports.size;
+        unit = { fn: `$$c${n}`, type: `$$P${n}`, ast: { type: 'Template', children: [] }, source: found.source, filename: found.filename, components: new Map(), firstUse: node.loc.start };
+        imports.set(found.filename, unit);
+      }
+      components.set(node.name, unit);
+    });
+  }
+  const compiler = new RenderCompiler({ ...options, check: true }, usesAwait(ast), components);
+  const importLines = [...imports.values()].map(
+    (u) => markLines([`import { render as ${u.fn}, type ${checkPropsName(u.filename)} as ${u.type} } from ${JSON.stringify(importPath(options.filename!, u.filename!))};`], u.firstUse!)[0],
+  );
+  const { code, offsets, segments } = extractLineOffsets([...importLines, CHECK_HELPERS, compiler.compile(ast, 'render')].join('\n'));
+  const joined = joinWithMap(options.source, [{ code, offsets, segments }]);
+  return { code: joined.code, segments: joined.segments };
+}
+
 class RenderCompiler {
   private readonly code: string[] = [];
   private readonly names = new Set<string>();
@@ -349,6 +432,7 @@ class RenderCompiler {
     this.printNodes(ast.children, 0);
     const { declared, destructure } = this.props(ast);
     const body = [destructure, "  let $$out = '';", '  {', ...this.code, '  }', '  return $$out;'];
+    if (this.opts.check) return this.compileCheck(ast, fn, body, declared);
     const strict = this.opts.strict;
     // a strict template reads its names from the `with`; otherwise they are declared first
     const names = strict ? [] : [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !declared.has(n));
@@ -366,20 +450,78 @@ class RenderCompiler {
       .join('\n');
   }
 
+  /** the function of a check: the type of the props, and the function with its names declared as `any` */
+  private compileCheck(ast: Template, fn: string, body: string[], declared: Set<string>): string {
+    const names = [...this.names].filter((n) => !RESERVED.has(n) && !n.startsWith('$$') && !declared.has(n));
+    const type = checkPropsName(this.opts.filename);
+    return [
+      this.propsType(ast, type),
+      `export ${this.async ? 'async ' : ''}function ${fn}($$data: ${type}, $$globals: any = {}, $$ctx: any = { pad: '' }) {`,
+      names.length ? '  const $$scope: any = { ...$$globals, ...$$data };' : '',
+      names.length ? `  const ${names.map((n) => `${n} = $$get($$scope, ${JSON.stringify(n)})`).join(', ')};` : '',
+      ...body,
+      '}',
+    ]
+      .filter((line) => line !== '')
+      .join('\n');
+  }
+
+  /** `export type CardProps = { … }`: what `@props` declares, which the views that use the component are checked against */
+  private propsType(ast: Template, name: string): string {
+    const found = propsOf(ast);
+    if (!found) return `export type ${name} = Record<string, any>;`;
+    const at = this.propPositions(found);
+    const key = (n: string) => (/^[A-Za-z_$][\w$]*$/.test(n) ? n : JSON.stringify(n));
+    const members = found.props.map((p, i) => {
+      const type = p.type === undefined ? 'any' : markCopy(this.opts.source, p.type, at.props[i].type!);
+      return `${key(p.name)}${isRequired(p) ? '' : '?'}: ${type}`;
+    });
+    members.push('children?: () => string | Promise<string>');
+    // without `...rest`, no index signature: an attribute the component doesn't declare is an error
+    const rest = found.rest === null ? '' : ` & ${found.restType ? `(${markCopy(this.opts.source, found.restType, at.rest!)})` : 'Record<string, any>'}`;
+    return markLines([`export type ${name} = { ${members.join('; ')} }${rest};`], found.offset)[0];
+  }
+
+  /**
+   * Where the type and the default of each prop are in the source. Each is looked for after the one before it, so
+   * that a default that is the same text as an earlier one is found at its own place.
+   */
+  private propPositions(found: Props & { offset: number }): { props: { type?: number; default?: number }[]; rest?: number } {
+    let cursor = found.offset;
+    const at = (text: string): number => {
+      const start = /^\x01(\d+)\x01/.exec(markCopy(this.opts.source, text, cursor));
+      if (!start) return cursor;
+      cursor = Number(start[1]) + text.length;
+      return Number(start[1]);
+    };
+    const props = found.props.map((p) => ({ ...(p.type !== undefined && { type: at(p.type) }), ...(p.default !== null && { default: at(p.default) }) }));
+    return { props, ...(found.restType !== undefined && { rest: at(found.restType) }) };
+  }
+
   /** the names `@props` declares, and the statement that reads them from the data */
   private props(ast: Template): { declared: Set<string>; destructure: string } {
     const found = propsOf(ast);
     if (!found) return { declared: new Set(), destructure: '' };
     const { props, rest, offset } = found;
-    const entries = props.map((p) => {
+    const at = this.opts.check ? this.propPositions(found).props : [];
+    const entries = props.map((p, i) => {
       if (p.default === null) return `${JSON.stringify(p.name)}: ${p.local}`;
       // a default reads names like any other expression, including the props before it
-      return `${JSON.stringify(p.name)}: ${p.local} = ${this.expr(p.default, offset)}`;
+      return `${JSON.stringify(p.name)}: ${p.local} = ${this.expr(p.default, at[i]?.default ?? offset)}`;
     });
-    // taken out of `rest`, which holds attributes
-    entries.push('children');
+    // taken out of `rest`, which holds attributes; a check reads it as given, since a layout prints it with `@render children()`
+    entries.push(this.opts.check ? 'children: $$children' : 'children');
     if (rest !== null) entries.push(`...${rest}`);
     const declared = new Set([...props.map((p) => p.local), 'children', ...(rest === null ? [] : [rest])]);
+    if (this.opts.check) {
+      // the default of a prop is checked against its type, which a destructuring default isn't
+      const defaults = props
+        .map((p, i) => ({ p, at: at[i] }))
+        .filter(({ p }) => p.type !== undefined && p.default !== null)
+        // the checker reports a default that is not of the type at `satisfies`
+        .map(({ p, at }) => `\n  ${this.expr(p.default!, at.default!)} ${leadMark(this.copy(p.default!, at.default!))}satisfies (${markCopy(this.opts.source, p.type!, at.type!)});`);
+      return { declared, destructure: markLines([`  const { ${entries.join(', ')} } = $$data;\n  const children = $$children!;${defaults.join('')}`], offset)[0] };
+    }
     return { declared, destructure: `  const { ${entries.join(', ')} } = Object.assign(Object.create(null), $$data);` };
   }
 
@@ -408,11 +550,19 @@ class RenderCompiler {
     this.check(`return (${expression}\n);`, offset, `'${expression}'`);
     scanNames(expression, this.names);
     // with the line break it was checked with, so a `//` comment doesn't swallow the `)`
-    return `(${expression}\n)`;
+    const copy = this.copy(expression, offset);
+    // a check reports some errors at the `(`: it is marked as the start of the copy
+    return `${this.opts.check ? leadMark(copy) : ''}(${copy}\n)`;
   }
 
   private emit(line: string): void {
-    this.code.push('  '.repeat(this.level) + line);
+    const text = '  '.repeat(this.level) + line;
+    this.code.push(this.opts.check ? markLines([text], this.at)[0] : text);
+  }
+
+  /** `text` as a copy of the source at or after `offset`, for a check; unchanged otherwise */
+  private copy(text: string, offset: number): string {
+    return this.opts.check ? markCopy(this.opts.source, text, offset) : text;
   }
 
   private block(open: string, body: () => void, close = '}'): void {
@@ -474,7 +624,17 @@ class RenderCompiler {
     for (const node of nodes) this.printNode(node, depth);
   }
 
+  /** the offset of the node being printed, which a check marks its lines with */
+  private at = 0;
+
   private printNode(node: Node, depth: number): void {
+    const outer = this.at;
+    this.at = node.loc.start;
+    this.printNodeAt(node, depth);
+    this.at = outer;
+  }
+
+  private printNodeAt(node: Node, depth: number): void {
     const pad = this.pad(depth);
     switch (node.type) {
       case 'Text':
@@ -497,7 +657,7 @@ class RenderCompiler {
             if (!/^[\p{ID_Start}_$][\p{ID_Continue}$\s.?]*\([\s\S]*\)$/u.test(node.expression.trim())) {
               this.fail(`'@render ${node.expression}' must call a snippet or function, such as '@render row(item)'`, node.loc.start);
             }
-            const value = `${this.await}${this.expr(node.expression, node.loc.start)}`;
+            const value = `${this.await}${this.expr(node.expression, node.expressionLoc?.start ?? node.loc.start)}`;
             const render = () => this.renderAt(depth, `$$render(${value}, ${JSON.stringify(node.expression)})`);
             const callee = /^\s*([\p{ID_Start}_$][\p{ID_Continue}$]*)\s*(\?\.)?\s*\(/u.exec(node.expression);
             // a preview has no caller to pass the snippets in
@@ -505,15 +665,17 @@ class RenderCompiler {
             return render();
           }
           case 'html':
-            return this.line([...pad, { code: `$$str(${this.expr(node.expression, node.loc.start)})` }]);
+            return this.line([...pad, { code: `$$str(${this.expr(node.expression, node.expressionLoc?.start ?? node.loc.start)})` }]);
           case 'const':
             this.check(`const ${node.expression};`, node.loc.start, `'@const ${node.expression}'`);
             scanNames(node.expression, this.names);
-            return this.emit(`const ${node.expression};`);
+            return this.emit(`const ${this.copy(node.expression, node.expressionLoc?.start ?? node.loc.start)};`);
           case 'debug':
             if (!node.expression) return this.emit('debugger;');
             this.check(`console.log({ ${node.expression} });`, node.loc.start, `'@debug ${node.expression}'`);
             scanNames(node.expression, this.names);
+            // a check doesn't need `console`, which a project's `lib` may not have
+            if (this.opts.check) return this.emit(`void { ${this.copy(node.expression, node.expressionLoc?.start ?? node.loc.start)} };`);
             return this.emit(`console.log({ ${node.expression} });`);
         }
         return;
@@ -521,14 +683,14 @@ class RenderCompiler {
         return this.printNode(switchToIf(node), depth);
       case 'If': {
         const [first, ...others] = node.branches;
-        const head = (test: string) => `if (${this.expr(test, node.loc.start)}) {`;
-        if (!others.length) return this.block(head(first.test!), () => this.printNodes(first.children, depth));
+        const head = (test: string, loc: { start: number } | undefined) => `if (${this.expr(test, loc?.start ?? node.loc.start)}) {`;
+        if (!others.length) return this.block(head(first.test!, first.testLoc), () => this.printNodes(first.children, depth));
         // a labeled block of separate `if`s, not `else if` after `else if`: the JavaScript parser nests each of those one
         // level deeper, and 1,500 of them end in a RangeError
         const label = `$$if${this.uid++}`;
         return this.block(`${label}: {`, () => {
           for (const b of node.branches) {
-            this.block(b.test === null ? '{' : head(b.test), () => {
+            this.block(b.test === null ? '{' : head(b.test, b.testLoc), () => {
               this.printNodes(b.children, depth);
               if (b.test !== null) this.emit(`break ${label};`);
             });
@@ -543,10 +705,11 @@ class RenderCompiler {
         if (node.index) this.check(`let ${node.index} = 0;`, node.loc.start, `'${node.index}'`);
         if (node.pattern && node.index) this.check(`let ${node.pattern} = 0, ${node.index} = 0;`, node.loc.start, `'${node.pattern}, ${node.index}'`);
         return this.block('{', () => {
-          this.emit(`const ${list} = $$each(${this.expr(node.collection, node.loc.start)}, ${JSON.stringify(this.where(node.loc.start))});`);
+          const header = node.headerLoc?.start ?? node.loc.start;
+          this.emit(`const ${list} = $$each(${this.expr(node.collection, header)}, ${JSON.stringify(this.where(node.loc.start))});`);
           this.block(`for (let ${i} = 0; ${i} < ${list}.length; ${i}++) {`, () => {
-            if (node.pattern) this.emit(`const ${node.pattern} = ${list}[${i}];`);
-            if (node.index) this.emit(`const ${node.index} = ${i};`);
+            if (node.pattern) this.emit(`const ${this.copy(node.pattern, header)} = ${list}[${i}];`);
+            if (node.index) this.emit(`const ${this.copy(node.index, header)} = ${i};`);
             this.printNodes(node.children, depth);
           });
           if (node.fallback) this.block(`if (${list}.length === 0) {`, () => this.printNodes(node.fallback!, depth));
@@ -562,7 +725,7 @@ class RenderCompiler {
         }
         return this.block('{', () => {
           this.emit(`let ${value}, ${ok} = true;`);
-          this.emit(`try { ${value} = await ${this.expr(node.expression, node.loc.start)}; } catch ($$e) { ${ok} = false; ${value} = $$e; }`);
+          this.emit(`try { ${value} = await ${this.expr(node.expression, node.expressionLoc?.start ?? node.loc.start)}; } catch ($$e) { ${ok} = false; ${value} = $$e; }`);
           this.emit(`if (${ok}) {`);
           this.level++;
           if (node.thenValue) this.emit(`const ${node.thenValue} = ${value};`);
@@ -583,13 +746,17 @@ class RenderCompiler {
       case 'Defer':
         return this.fail("'defer' block is not supported by the html target. It is Angular's", node.loc.start);
       case 'Key':
-        this.expr(node.expression, node.loc.start);
+        // a check keeps the expression, so that its errors are reported
+        if (this.opts.check) this.emit(`void ${this.expr(node.expression, node.expressionLoc?.start ?? node.loc.start)};`);
+        else this.expr(node.expression, node.loc.start);
         return this.block('{', () => this.printNodes(node.children, depth));
       case 'Snippet':
         const signature = jsSignature(node.signature);
         this.check(`function ${signature} {}`, node.loc.start, `'snippet ${node.signature}'`);
         scanNames(signature, this.names);
-        return this.block(`${this.async ? 'async ' : ''}function ${signature} {`, () => {
+        // a check keeps the types the signature is written with
+        const printed = this.opts.check ? this.copy(node.signature, node.signatureLoc?.start ?? node.loc.start) : signature;
+        return this.block(`${this.async ? 'async ' : ''}function ${printed} {`, () => {
           this.emit("let $$out = '';");
           this.printNodes(node.children, 0);
           this.emit('return $$out;');
@@ -801,7 +968,9 @@ class RenderCompiler {
   private printComponent(el: ElementNode, depth: number): void {
     if (this.opts.preview && !this.components.has(el.name)) return this.printBox(el, depth);
     const props: string[] = [];
-    if (el.id !== null) props.push(`id: ${JSON.stringify(el.id)}`);
+    // a check marks where each property is written, which is where the checker reports a mistake in it
+    const key = (name: string, offset: number) => `${this.opts.check ? markColumn(offset) : ''}${JSON.stringify(name)}`;
+    if (el.id !== null) props.push(`${this.opts.check ? markColumn(el.loc.start) : ''}id: ${JSON.stringify(el.id)}`);
     const classes = el.classes.map((c) => JSON.stringify(c));
     let classAt = props.length;
 
@@ -816,18 +985,22 @@ class RenderCompiler {
         if (a.kind === 'expression') classes.push(`$$cls(${this.expr(a.expression, a.loc.start)})`);
         else if (a.value) classes.push(this.stringValue(a.value, a.loc.start));
       } else if (a.kind === 'expression') {
-        props.push(`${JSON.stringify(a.name)}: ${this.expr(a.expression, a.loc.start)}`);
+        props.push(`${key(a.name, a.loc.start)}: ${this.expr(a.expression, a.loc.start)}`);
       } else {
-        props.push(`${JSON.stringify(a.name)}: ${a.value === null ? 'true' : this.stringValue(a.value, a.loc.start)}`);
+        props.push(`${key(a.name, a.loc.start)}: ${a.value === null ? 'true' : this.stringValue(a.value, a.loc.start)}`);
       }
     }
     // where the class attribute is, or else before the spreads, so that a later spread's class replaces it, as in Svelte
     // without a spread nothing can replace it, and it stays after the other props
-    if (classes.length) props.splice(attributes.some((a) => a.kind === 'spread') ? classAt : props.length, 0, `class: $$cls([${classes.join(', ')}])`);
+    if (classes.length) {
+      const at = attributes.find((a) => 'name' in a && a.name === 'class')?.loc.start ?? el.loc.start;
+      props.splice(attributes.some((a) => a.kind === 'spread') ? classAt : props.length, 0, `${this.opts.check ? markColumn(at) : ''}class: $$cls([${classes.join(', ')}])`);
+    }
 
     // a component that wasn't resolved to a source is read from the data like any other name
     const resolved = this.components.get(el.name);
-    if (resolved) this.checkProps(el, resolved);
+    // a check leaves that to the checker, so that the result for a view doesn't depend on another file's source
+    if (resolved && !this.opts.check) this.checkProps(el, resolved);
     if (!resolved) scanNames(el.name, this.names);
     const children = el.children ?? [];
     const snippets = children.filter((c) => c.type === 'Snippet');
@@ -838,7 +1011,10 @@ class RenderCompiler {
     this.block('{', () => {
       for (const s of snippets) this.printNode(s, 0);
       const names = snippets.map((s) => (s.type === 'Snippet' ? splitSnippetSignature(s.signature).name : ''));
-      this.emit(`const ${propsName} = { ${[...props, ...names].join(', ')} };`);
+      const snippetNames = names.map((n, i) => (this.opts.check ? `${markColumn(snippets[i].loc.start)}${n}` : n));
+      // the mark is where a missing prop is reported
+      const declaration = this.opts.check ? `${markColumn(el.loc.start)}${propsName}${resolved?.type ? `: ${resolved.type}` : ': any'}` : propsName;
+      this.emit(`const ${declaration} = { ${[...props, ...snippetNames].join(', ')} };`);
       if (body.length) {
         this.block(`${propsName}.children = ${this.async ? 'async ' : ''}() => {`, () => {
           this.emit("let $$out = '';");

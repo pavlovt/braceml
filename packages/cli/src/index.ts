@@ -25,7 +25,7 @@ import { writePreviewData } from './preview-data.js';
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch] [--source-map]
-       braceml check [dir] [--watch]      Type-check a Svelte, Vue, React or Angular
+       braceml check [dir] [--watch]      Type-check a Svelte, Vue, React, Angular or server
                                           project with svelte-check, vue-tsc, tsc or ngc
        braceml copy-jsx <dir> [-o dir]    Copy a folder with its React templates compiled
                                           to JSX, for tools that read source files
@@ -58,6 +58,9 @@ Check options:
                                      (Svelte projects only)
   --unused                           React: also report unused names (noUnusedLocals)
   --allow-unknown-tags               Accept any lower-case tag name, as a project that sets allowUnknownTags does
+  --components <dir>                 Server projects (@braceml/html, express or eleventy, with typescript): where
+                                     Name.braceml is looked up, repeatable; default: views/ if it exists, else the
+                                     folder of the file (Eleventy: _includes of the input folder). A component that isn't found is not checked
 
 Copy-jsx options:
   -o, --out <dir>                    Default: .braceml/extract
@@ -137,7 +140,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   '<file>': ['target', 'out', 'module', 'components', 'markdown'],
   fmt: ['check', 'sort-classes', 'tailwind-stylesheet', 'tailwind-config'],
   build: ['target', 'watch', 'source-map', 'markdown'],
-  check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown', 'allow-unknown-tags'],
+  check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown', 'allow-unknown-tags', 'components'],
   'copy-jsx': ['out', 'markdown'],
   migrate: ['dry-run'],
   classes: ['out', 'watch'],
@@ -519,13 +522,13 @@ function agents(file = 'AGENTS.md'): number {
 async function checkProject(dir = '.'): Promise<number> {
   needDir(dir);
   const root = findProjectRoot(dir);
-  if (!root) throw new CliError(`No Svelte, Vue, React or Angular project (svelte.config.js, angular.json, or a package.json that depends on svelte, vue or react) found in '${dir}' or above it.`);
+  if (!root) throw new CliError(`No Svelte, Vue, React, Angular or server project (svelte.config.js, angular.json, or a package.json that depends on svelte, vue, react, @braceml/html, @braceml/express or @braceml/eleventy) found in '${dir}' or above it.`);
   const args = [
     ...(values.threshold ? ['--threshold', values.threshold] : []),
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
   ];
   const markdown = await markdownConverter(join(root, 'package.json'));
-  return check(root, { watch: values.watch, args, markdown, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'] }).catch((err: Error) => {
+  return check(root, { watch: values.watch, args, markdown, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'], components: values.components }).catch((err: Error) => {
     throw new CliError(err.message);
   });
 }

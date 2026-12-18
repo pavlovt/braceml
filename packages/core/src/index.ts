@@ -16,7 +16,7 @@ export { extractLineOffsets, generatedPosition, joinWithMap, markColumn, markLin
 export type { LineOffsets, MappedPiece, Segment, SourceMap } from './sourcemap.js';
 export { protectMarkdownCode, unprotectMarkdownCode } from './markdown.js';
 export { classNames } from './classes.js';
-export { parseProps } from './props.js';
+export { isRequired, parseProps } from './props.js';
 export type { Prop, Props } from './props.js';
 export { fileKind, findTemplates, formatTemplates } from './templates.js';
 export type { FileKind, FindTemplatesOptions, TemplateRegion } from './templates.js';

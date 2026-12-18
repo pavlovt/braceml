@@ -84,7 +84,7 @@ export const SPECIALS: Keyword[] = [
   {
     label: 'props',
     snippet: 'props ${1:name}',
-    doc: "Declares what a component takes, as the first line of its `.braceml` file: `@props title, items = [], ...rest`. Html target and server rendering only.",
+    doc: "Declares what a component takes, as the first line of its `.braceml` file: `@props title, items = [], ...rest`. A name may have a type after `as`, which `braceml check` uses: `title as string, items as Item[] = []`; `name?` is optional. Over several lines after a comma. Html target and server rendering only.",
   },
   {
     label: 'preview',

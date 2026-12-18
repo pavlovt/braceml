@@ -1,0 +1,11 @@
+@props title as string,
+       subtitle? as string,
+       items as Item[] = [],
+       class: className as string = '',
+       ...rest as Record<string, unknown>
+article {...rest} class={className} {
+  h2 '{title}'
+  each items as item {
+    p '{item.name}'
+  }
+}

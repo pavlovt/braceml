@@ -2,6 +2,7 @@
 
 (tag_name) @tag
 (type_arguments) @type
+(prop_type) @type
 (class_name) @attribute
 (id_name) @constant
 
@@ -42,6 +43,7 @@
 
 (special_name) @function.special
 "doctype" @keyword
+"as" @keyword
 (doctype_value) @string
 
 "..." @operator

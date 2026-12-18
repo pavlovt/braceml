@@ -1,0 +1,1 @@
+'@props' is not supported by the 'svelte' target. Declare props with $props() in <script>

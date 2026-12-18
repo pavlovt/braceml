@@ -1787,10 +1787,6 @@
                   {
                     "type": "STRING",
                     "value": "@debug"
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "@props"
                   }
                 ]
               },
@@ -1808,6 +1804,70 @@
                   "type": "BLANK"
                 }
               ]
+            }
+          ]
+        },
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "ALIAS",
+              "content": {
+                "type": "STRING",
+                "value": "@props"
+              },
+              "named": true,
+              "value": "special_name"
+            },
+            {
+              "type": "CHOICE",
+              "members": [
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "props_head"
+                  },
+                  "named": true,
+                  "value": "line_expr"
+                },
+                {
+                  "type": "BLANK"
+                }
+              ]
+            },
+            {
+              "type": "REPEAT",
+              "content": {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": "as"
+                  },
+                  {
+                    "type": "SYMBOL",
+                    "name": "prop_type"
+                  },
+                  {
+                    "type": "CHOICE",
+                    "members": [
+                      {
+                        "type": "ALIAS",
+                        "content": {
+                          "type": "SYMBOL",
+                          "name": "props_tail"
+                        },
+                        "named": true,
+                        "value": "line_expr"
+                      },
+                      {
+                        "type": "BLANK"
+                      }
+                    ]
+                  }
+                ]
+              }
             }
           ]
         },
@@ -1921,6 +1981,18 @@
     {
       "type": "SYMBOL",
       "name": "_md_block_end"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "props_head"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "prop_type"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "props_tail"
     }
   ],
   "inline": [],

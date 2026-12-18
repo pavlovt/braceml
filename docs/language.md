@@ -941,7 +941,8 @@ can't contain `{`, because it would open the body; name the type instead.
 #### 4.6 Special tags
 
 A special tag starts with `@` and runs to the end of the line, or to the `}` that closes
-the block it is in. A `//` comment after it is a comment, as after an element.
+the block it is in. A `//` comment after it is a comment, as after an element. `@props` (4.9) and
+`@preview` (4.10) can go on over lines.
 
 | Source                 | Svelte output            | React output                |
 |------------------------|--------------------------|-----------------------------|
@@ -1008,26 +1009,56 @@ article {...rest} class={className} {
 ```
 
 A component file for the html target and server rendering, such as `views/Card.braceml`, can state
-what it takes. `@props` runs to the end of the line and must be the first node in the file. It lists:
+what it takes. `@props` must be the first node in the file. It runs to the end of the line, and goes on
+to the next line while a bracket is open or when a line ends with a comma (a comment after the comma
+doesn't count), so a long list can be written over lines:
+
+```
+@props title as string,
+       subtitle? as string,
+       items as Item[] = [],
+       class: className as string = '',
+       ...rest as Record<string, unknown>
+```
+
+Each item reads `name[?] [: local] [as Type] [= default]`:
 
 - `name`: an attribute, read by that name;
 - `name = value`: with an expression used when the attribute isn't passed, which can use the names
   before it;
 - `name: local`, optionally with a default: read by another name, needed for reserved words such as
   `class`, and for names with a hyphen, written `'data-id': id`;
-- `...rest`, last: an object of the other attributes, for `div {...rest}`.
+- `name as Type`: a TypeScript type, which follows the local name when there is one (`class: className
+  as string`; a plain `title: string` is a rename to a variable called `string`). `as` is the marker
+  only after a name, so a prop can still be called `as`. A type may be any TypeScript type, including
+  `import('../types').Item[]`, and is written as it is: it ends at a top-level comma, at a `=` that
+  isn't part of `=>`, or at the end of the item;
+- `name?`: the attribute is optional. A prop with a default is optional too, and `?` with a default is
+  an error;
+- `...rest`, last: an object of the other attributes, for `div {...rest}`. `...rest as Type` types it.
 
 `children` is always available and isn't listed. Nested patterns aren't supported.
+
+A line after a trailing comma always joins the list: in `@props title,` followed by a line `hr`, `hr` is a
+prop, not an element.
+
+A typed prop with no `?` and no default is required: a caller that leaves it out is an error that
+`braceml check` reports ([server.md](server.md#checking-views)). A prop with no type is `any`, and is
+not checked. The renderer drops the types, so the output is the same as without them. A default stays
+JavaScript, as before: `items = [] as Item[]` is rejected when the view is rendered, like TypeScript in
+any other expression of a server view; `braceml check` checks that the default fits the type.
 
 A caller that passes a component an attribute, a selector class or id, or a snippet that it doesn't
 declare is a compile error, unless it has `...rest`. A spread isn't checked, and neither is the data
 passed to a view from code. Declared names are read from the attributes or the data only, not from
 globals; other names are read as without `@props`, so a misspelled one still prints nothing.
 
-`braceml preview` uses the defaults for props missing from the sample data. In the other targets,
+`braceml preview` uses the defaults for props missing from the sample data, and for a typed prop with no
+default makes up a value of its type when it can read the type (`string`, `number`, `boolean`, literals,
+unions, arrays, object types). In the other targets,
 `@props` is an error: declare props with `$props()`, the function's parameters, `defineProps`,
 `input()` or `Astro.props`. The language server completes a component's attributes from its
-`@props`, shows the line when hovering the tag and goes to it from there.
+`@props`, with each prop's type, shows the line when hovering the tag and goes to it from there.
 
 #### 4.10 Sample data
 

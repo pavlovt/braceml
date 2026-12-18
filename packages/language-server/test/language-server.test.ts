@@ -393,6 +393,7 @@ describe('a component with @props', () => {
   const dir = mkdtempSync(join(tmpdir(), 'braceml-ls-props-'));
   writeFileSync(join(dir, 'package.json'), '{}');
   writeFileSync(join(dir, 'Card.braceml'), "// a card\n@props title, count = 1\np '{title}'\n");
+  writeFileSync(join(dir, 'Typed.braceml'), "@props title as string = '',\n       count? as number,\n       items as Item[]\np '{title}'\n");
   const doc = (text: string) => TextDocument.create(pathToFileURL(join(dir, 'page.braceml')).href, 'braceml', 1, text);
 
   it('completes, shows and finds the declaration', () => {
@@ -400,6 +401,14 @@ describe('a component with @props', () => {
     expect(items.map((i) => [i.label, i.detail])).toEqual([['title', undefined], ['count', '= 1']]);
     expect(JSON.stringify(getHover(doc('Card title="x"'), { line: 0, character: 1 })?.contents)).toContain('@props title, count = 1');
     expect(getDefinition(doc('Card'), { line: 0, character: 1 })?.range.start).toEqual({ line: 1, character: 0 });
+  });
+
+  it('shows the type of each prop, and the list over several lines', () => {
+    const items = getCompletions(doc('Typed '), { line: 0, character: 6 });
+    expect(items.map((i) => [i.label, i.detail])).toEqual([['title', "string = ''"], ['count', 'number'], ['items', 'Item[]']]);
+    const hover = JSON.stringify(getHover(doc('Typed title="x"'), { line: 0, character: 1 })?.contents);
+    expect(hover).toContain("@props title as string = ''");
+    expect(hover).toContain('items as Item[]');
   });
 });
 
@@ -418,6 +427,14 @@ describe('cursor context mirrors the parser', () => {
     expect(kind("@preview {\n  title: 'x',\n  items: [1, 2]\n}\n|").kind).toBe('node');
     expect(kind("@preview {\n  title: 'x',\n|").kind).toBe('none');
     expect(kind("@preview { title: 'x' }\np |")).toMatchObject({ kind: 'attribute', tag: 'p' });
+  });
+
+  it('keeps an @props list open after a comma, and while a bracket is open', () => {
+    expect(kind('@props a as string,\n  b\n|').kind).toBe('node');
+    expect(kind('@props a as string,\n|').kind).toBe('none');
+    expect(kind("@props a = f(\n  1,\n  2\n)\n|").kind).toBe('node');
+    expect(kind("@props a, // note\n  b\np |")).toMatchObject({ kind: 'attribute', tag: 'p' });
+    expect(kind('@props a\np |')).toMatchObject({ kind: 'attribute', tag: 'p' });
   });
 
   it('reads the node after /- as an ordinary node', () => {

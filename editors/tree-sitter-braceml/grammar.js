@@ -38,6 +38,7 @@ module.exports = grammar({
   externals: ($) => [
     $._head_end, $.header, $.each_header, $.line_expr, $.switch_keyword, $.spread_expr, $.preview_value,
     $._block_start, $._block_content, $._block_end, $._md_block_start, $._md_block_content, $._md_block_end,
+    $.props_head, $.prop_type, $.props_tail,
   ],
 
   extras: ($) => [/\s/, $.comment],
@@ -216,7 +217,13 @@ module.exports = grammar({
 
     special_tag: ($) =>
       choice(
-        seq(alias(choice('@render', '@html', '@const', '@debug', '@props'), $.special_name), optional($.line_expr)),
+        seq(alias(choice('@render', '@html', '@const', '@debug'), $.special_name), optional($.line_expr)),
+        // names, each with its type after `as`: the names and defaults are read as one expression, the types apart
+        seq(
+          alias('@props', $.special_name),
+          optional(alias($.props_head, $.line_expr)),
+          repeat(seq('as', $.prop_type, optional(alias($.props_tail, $.line_expr)))),
+        ),
         // its value may go on over lines, unlike the others'; queries see one kind of expression
         seq(alias('@preview', $.special_name), alias($.preview_value, $.line_expr)),
       ),

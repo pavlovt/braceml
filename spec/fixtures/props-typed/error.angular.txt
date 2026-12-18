@@ -1,0 +1,1 @@
+'@props' is not supported by the 'angular' target. Declare them with input() in the component class

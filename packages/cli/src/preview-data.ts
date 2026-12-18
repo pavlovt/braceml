@@ -8,7 +8,7 @@ import { dirname, join, parse as parsePath, resolve } from 'node:path';
 import { findTemplates, fileKind, parse, parseProps, splitInterpolation, splitList, splitSnippetSignature, walk } from '@braceml/core';
 import type { MarkdownConverter, Node } from '@braceml/core';
 import { closing, isOp, splitArguments, tokenize, type Token } from './preview-tokens.js';
-import { shape, valueFor, type Shape } from './preview-values.js';
+import { mergeShape, shape, typeShape, valueFor, type Shape } from './preview-values.js';
 
 export interface InferredData {
   /** a value for each name the template reads, which can be written as JSON */
@@ -479,6 +479,9 @@ export function inferPreviewData(templates: string[], script = '', options: { fi
       try {
         for (const p of parseProps(first.expression).props) {
           const found = analysis.roots.get(p.local);
+          // a default says what the prop is better than its type does; a type that isn't read leaves the shape as it is
+          const typed = p.type !== undefined && p.default === null ? typeShape(p.type) : null;
+          if (found && typed) mergeShape(found, typed);
           if (found && p.local !== p.name) {
             analysis.roots.delete(p.local);
             analysis.roots.set(p.name, found);

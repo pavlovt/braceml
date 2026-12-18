@@ -3,7 +3,8 @@
  * checker. svelte-check and vue-tsc don't run preprocessors, so they run on a copy of
  * the project in which every `<template lang="braceml">` block is compiled; in a React
  * project, tsc runs on a copy with every braceml`…` template compiled. Angular reads
- * the `.component.html` files `braceml build` writes, so ngc runs on the project itself.
+ * the `.component.html` files `braceml build` writes, so ngc runs on the project itself. In a
+ * server project, whose views are `.braceml` files, tsc runs on a copy that has each view as TypeScript.
  * Each diagnostic is reported at the BraceML source.
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -15,11 +16,11 @@ import { createInterface } from 'node:readline';
 import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
-import { Mirror, parseJsonc, SKIP, type SourceMapper } from './mirror.js';
+import { Mirror, parseJsonc, SERVER_TSCONFIG, SKIP, type SourceMapper } from './mirror.js';
 
 export { MIRROR, Mirror } from './mirror.js';
 
-export type ProjectKind = 'svelte' | 'vue' | 'react' | 'angular';
+export type ProjectKind = 'svelte' | 'vue' | 'react' | 'angular' | 'server';
 
 export interface CheckOptions {
   watch?: boolean;
@@ -32,6 +33,8 @@ export interface CheckOptions {
   unused?: boolean;
   /** accepts any lower-case tag name, as the project's compiler does */
   allowUnknownTags?: boolean;
+  /** server projects: the folders a component `Name` is looked up in, as `Name.braceml`; default: `views/`, or the folder of the file */
+  components?: string[];
 }
 
 function dependencies(dir: string): Record<string, string> | null {
@@ -52,10 +55,12 @@ export function projectKind(dir: string): ProjectKind | null {
   if ('svelte' in deps || '@sveltejs/kit' in deps) return 'svelte';
   if ('vue' in deps) return 'vue';
   if ('react' in deps) return 'react';
+  // a server renders its views with one of these; a framework's own project is checked as that framework
+  if (['@braceml/html', '@braceml/express', '@braceml/eleventy'].some((name) => name in deps)) return 'server';
   return null;
 }
 
-/** the nearest directory at or above `from` that is a Svelte, Vue, React or Angular project */
+/** the nearest directory at or above `from` that is a Svelte, Vue, React, Angular or server project */
 export function findProjectRoot(from: string): string | null {
   for (let dir = resolve(from); ; dir = dirname(dir)) {
     if (projectKind(dir)) return dir;
@@ -182,9 +187,9 @@ async function checkSvelte(mirror: Mirror, report: Report, options: CheckOptions
 const TSC_DIAGNOSTIC = /^(.+?)\((\d+),(\d+)\): (error|warning) (TS\d+): (.*)$/;
 
 /** runs vue-tsc, or tsc in a React project */
-async function checkTsc(mirror: Mirror, checker: string, report: Report, options: CheckOptions): Promise<number> {
+async function checkTsc(mirror: Mirror, checker: string, report: Report, options: CheckOptions, project?: string): Promise<number> {
   let tsconfig: any = null;
-  if (existsSync(join(mirror.dir, 'tsconfig.json'))) {
+  if (!project && existsSync(join(mirror.dir, 'tsconfig.json'))) {
     try {
       tsconfig = parseJsonc(readFileSync(join(mirror.dir, 'tsconfig.json'), 'utf8'));
     } catch (err) {
@@ -193,7 +198,7 @@ async function checkTsc(mirror: Mirror, checker: string, report: Report, options
   }
   // create-vue and create-vite projects split the config into references and check them with
   // --build, which tsc wants as its first argument
-  const mode = tsconfig?.references ? ['--build', '--force'] : ['--noEmit'];
+  const mode = project ? ['-p', project, '--noEmit'] : tsconfig?.references ? ['--build', '--force'] : ['--noEmit'];
   const args = [checker, ...mode, '--pretty', 'false'];
   args.push(...(options.args ?? []));
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
@@ -328,14 +333,14 @@ async function checkAngular(templates: AngularTemplates, report: Report, options
 export function check(root: string, options: CheckOptions = {}): Promise<number> {
   const log = options.log ?? ((line: string) => console.log(line));
   const kind = projectKind(root);
-  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue, React or Angular project.`));
+  if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue, React, Angular or server project.`));
   if (options.unused && kind !== 'react') return Promise.reject(new Error('--unused is for React projects.'));
   if (kind === 'angular') {
     const templates = new AngularTemplates(root, options.markdown, options.allowUnknownTags);
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);
-  const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags);
+  const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags, false, options.components?.map((dir) => resolve(dir)));
   mirror.sync();
   if (mirror.created && 'vitest' in (dependencies(root) ?? {}) && [...mirror.files.keys()].some((rel) => TEST_FILE.test(rel))) {
     log(
@@ -343,12 +348,17 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
     );
   }
   mirror.link();
+  // tsc has no inputs to check, and says so as an error
+  if (kind === 'server' && !options.watch && ![...mirror.files.keys()].some((rel) => /(?<!\.component)\.braceml$/.test(rel))) {
+    log('No .braceml views found: nothing to check.');
+    return Promise.resolve(0);
+  }
   if (options.watch) for (const copy of [mirror, ...mirror.linked]) copy.watch();
   const tool = kind === 'svelte' ? 'svelte-check' : kind === 'vue' ? 'vue-tsc' : 'tsc';
   const report = new Report(mirror, tool, log);
   const result =
     kind === 'svelte'
       ? checkSvelte(mirror, report, options)
-      : checkTsc(mirror, kind === 'vue' ? bin(root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript') : bin(root, 'typescript', 'tsc', 'typescript'), report, options);
+      : checkTsc(mirror, kind === 'vue' ? bin(root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript') : bin(root, 'typescript', 'tsc', 'typescript'), report, options, kind === 'server' ? SERVER_TSCONFIG : undefined);
   return result.then((code) => code || ([mirror, ...mirror.linked].some((copy) => copy.compileErrors.size) ? 1 : 0));
 }

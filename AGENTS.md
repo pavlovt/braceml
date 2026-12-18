@@ -212,7 +212,12 @@ globals, and prints its children with `@render children()`. Express and NestJS:
 `c.html(render('home', data))` with `createRenderer({ views })` from `@braceml/html/node`.
 Eleventy: `addPlugin(braceml)` from `@braceml/eleventy`, and a layout prints the page with
 `@html content`. A component file can declare what it takes on its first line:
-`@props title, items = [], class: className, ...rest` (an undeclared attribute is then an error).
+`@props title, items = [], class: className, ...rest` (an undeclared attribute is then an error). A
+name may have a type after `as`, and `?` makes it optional: `title as string, subtitle? as string,
+items as Item[] = []` (a typed prop with no `?` and no default is required; `title: string` would
+rename it). The list goes on to the next line after a comma. `braceml check` type-checks server views
+with the project's `tsc`: expressions against these types, and each component call against its `@props`
+(`--components <dir>` says where components are).
 Text in `script` and `style` is raw: `{x}` there is not an expression.
 
 ## Common mistakes

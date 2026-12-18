@@ -9,6 +9,10 @@
 //   switch_keyword  `switch` that opens a block: `switch x {` is one, `switch {` and `switch(` are SVG's element
 //   spread_expr  what follows a bare `...` in an element head: `...a.b('x')`, up to a blank at the top level
 //   preview_value  the object or array after `@preview`, to the bracket that closes it
+//   props_head, prop_type, props_tail   `@props`: the names and defaults up to a type's ` as `, the type after it, and what
+//                follows the type (`, next` or `= default`) up to the next ` as ` or the end of the list. The list goes on
+//                over a line break while a bracket is open or after a line that ends with a comma, as readPropsValue() in
+//                the parser does
 //   block_start, block_content, block_end   a multi-line backtick text, opened by a backtick that ends its
 //                line and closed by one with nothing before it on its line; md_* are those of an `md` text
 //
@@ -17,6 +21,7 @@
 enum TokenType {
   HEAD_END, HEADER, EACH_HEADER, LINE_EXPR, SWITCH_KEYWORD, SPREAD_EXPR, PREVIEW_VALUE,
   BLOCK_START, BLOCK_CONTENT, BLOCK_END, MD_BLOCK_START, MD_BLOCK_CONTENT, MD_BLOCK_END,
+  PROPS_HEAD, PROP_TYPE, PROPS_TAIL,
 };
 
 void *tree_sitter_braceml_external_scanner_create(void) { return NULL; }
@@ -189,6 +194,125 @@ static bool scan_line_expr(TSLexer *l) {
   return true;
 }
 
+static bool is_blank(int32_t c) { return c == ' ' || c == '\t' || c == '\r'; }
+
+// What `@props` holds besides types: names, renames and defaults. It ends at the end of the list, or before the
+// ` as ` that starts a type; a tail (what follows a type) starts with `,` or `=`. Like parseProps(), an `as` is a
+// marker only after something else in its item, and after a `=` only a comma ends the item.
+static bool scan_props(TSLexer *l, bool tail, int symbol) {
+  while (is_blank(l->lookahead)) l->advance(l, true);
+  if (tail && l->lookahead != ',' && l->lookahead != '=') return false;
+  int depth = 0;
+  bool any = false;
+  bool item = false;  // the item has started, so that an `as` after it is a marker
+  bool is_default = false;
+  int32_t last = 0;  // the last character that is not blank and not in a comment
+  int32_t prev = ' ';
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '\n') {
+      if (depth == 0 && last != ',') break;
+      next(l);
+      prev = c;
+      continue;
+    }
+    if (c == '"' || c == '\'' || c == '`') {
+      if (!skip_string(l)) break;
+      l->mark_end(l);
+      any = item = true;
+      last = prev = c;
+      continue;
+    }
+    if (depth == 0 && (c == ')' || c == ']' || c == '}')) break;
+    next(l);
+    if (c == '/' && l->lookahead == '/') {
+      while (!l->eof(l) && l->lookahead != '\n') next(l);
+      l->mark_end(l);
+      prev = ' ';
+      continue;
+    }
+    if (c == '/' && l->lookahead == '*') {
+      next(l);
+      int32_t before = 0;
+      while (!l->eof(l)) {
+        int32_t d = l->lookahead;
+        next(l);
+        if (before == '*' && d == '/') break;
+        before = d;
+      }
+      l->mark_end(l);
+      prev = ' ';
+      continue;
+    }
+    if (is_blank(c)) {
+      prev = c;
+      continue;
+    }
+    if (depth == 0 && !is_default && item && c == 'a' && l->lookahead == 's' && (is_blank(prev) || prev == '?' || prev == '\n')) {
+      next(l);
+      int32_t e = l->lookahead;
+      if (l->eof(l) || is_space(e) || e == ',' || e == '=') break;
+      // a word that starts with `as`: it was read up to here
+      l->mark_end(l);
+      last = prev = 's';
+      any = true;
+      continue;
+    }
+    if (c == '(' || c == '[' || c == '{') depth++;
+    else if (c == ')' || c == ']' || c == '}') depth--;
+    if (depth == 0 && c == ',') {
+      is_default = item = false;
+    } else {
+      // `=>` and `==` do not start a default
+      if (depth == 0 && c == '=' && !is_default && l->lookahead != '>' && l->lookahead != '=' && prev != '=') is_default = true;
+      item = true;
+    }
+    l->mark_end(l);
+    any = true;
+    last = prev = c;
+  }
+  if (!any) return false;
+  l->result_symbol = symbol;
+  return true;
+}
+
+// A type after `as`: to a `,` or a `=` that is not `=>` outside brackets and `<…>`, or to the end of the line
+static bool scan_prop_type(TSLexer *l) {
+  while (is_blank(l->lookahead)) l->advance(l, true);
+  int depth = 0;
+  bool any = false;
+  while (!l->eof(l)) {
+    int32_t c = l->lookahead;
+    if (c == '\n' && depth <= 0) break;
+    if (c == '"' || c == '\'' || c == '`') {
+      if (!skip_string(l)) break;
+      l->mark_end(l);
+      any = true;
+      continue;
+    }
+    if (depth <= 0 && (c == ',' || c == ')' || c == ']' || c == '}')) break;
+    next(l);
+    if (c == '/' && depth <= 0 && (l->lookahead == '/' || l->lookahead == '*')) break;  // a comment after the type is its own
+    if (c == '=') {
+      if (l->lookahead == '>') {
+        next(l);
+        l->mark_end(l);
+        any = true;
+        continue;
+      }
+      if (depth <= 0) break;
+    }
+    if (is_space(c)) continue;
+    if (c == '(' || c == '[' || c == '{' || c == '<') depth++;
+    else if (c == ')' || c == ']' || c == '}' || c == '>') depth--;
+    l->mark_end(l);
+    any = true;
+  }
+  if (!any) return false;
+  l->result_symbol = PROP_TYPE;
+  return true;
+}
+
 // `@preview`'s object or array, to the bracket that closes it; comments may hold quotes and brackets
 static bool scan_preview(TSLexer *l) {
   while (l->lookahead == ' ' || l->lookahead == '\t') l->advance(l, true);
@@ -343,6 +467,9 @@ bool tree_sitter_braceml_external_scanner_scan(void *payload, TSLexer *lexer, co
   if (valid_symbols[SWITCH_KEYWORD] && scan_switch(lexer)) return true;
   if (valid_symbols[EACH_HEADER]) return scan_header(lexer, true, EACH_HEADER);
   if (valid_symbols[HEADER]) return scan_header(lexer, false, HEADER);
+  if (valid_symbols[PROPS_HEAD]) return scan_props(lexer, false, PROPS_HEAD);
+  if (valid_symbols[PROP_TYPE]) return scan_prop_type(lexer);
+  if (valid_symbols[PROPS_TAIL] && scan_props(lexer, true, PROPS_TAIL)) return true;
   if (valid_symbols[LINE_EXPR]) return scan_line_expr(lexer);
   if (valid_symbols[PREVIEW_VALUE]) return scan_preview(lexer);
   if (!valid_symbols[HEAD_END]) return false;

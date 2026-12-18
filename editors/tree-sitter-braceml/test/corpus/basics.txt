@@ -252,6 +252,59 @@ Props
     (line_expr)))
 
 ==================
+Typed props
+==================
+
+@props title as string,
+       items as Map<string, Item[]> = new Map(),
+       cb as (a: string) => void, ...rest
+p 'x'
+
+---
+
+(source_file
+  (special_tag
+    (special_name)
+    (line_expr)
+    (prop_type)
+    (line_expr)
+    (prop_type)
+    (line_expr)
+    (prop_type)
+    (line_expr))
+  (element
+    (selector
+      (tag_name))
+    (text
+      (string_start)
+      (string_content)
+      (string_end))))
+
+==================
+Props that go over lines
+==================
+
+@props a = f(
+  1,
+  2
+), b
+p 'x'
+
+---
+
+(source_file
+  (special_tag
+    (special_name)
+    (line_expr))
+  (element
+    (selector
+      (tag_name))
+    (text
+      (string_start)
+      (string_content)
+      (string_end))))
+
+==================
 Sample data
 ==================
 

@@ -1,8 +1,9 @@
 import { parse, printMarkup } from '@braceml/core';
-import type { MarkdownConverter } from '@braceml/core';
-import { compileRender } from './render.js';
+import type { MarkdownConverter, Segment } from '@braceml/core';
+import { compileRender, compileRenderCheck } from './render.js';
 import type { ComponentResolver } from './render.js';
 
+export { checkPropsName } from './render.js';
 export type { ComponentResolver, ResolvedComponent } from './render.js';
 
 export interface CompileHtmlOptions {
@@ -71,4 +72,21 @@ export function compileHtmlModule(source: string, options: RenderOptions = {}): 
 /** Like `compileHtmlModule`, but returns the render function itself. */
 export function compileHtmlFunction(source: string, options: RenderOptions = {}): RenderFunction {
   return new Function(`${renderSource(source, options)}\nreturn render;`)() as RenderFunction;
+}
+
+export interface CheckOptions extends CompileHtmlOptions {
+  /** where each component is, as for rendering; the ones it finds are imported from their own `.ts` files, the others are `any` */
+  resolveComponent?: ComponentResolver;
+}
+
+/**
+ * Compiles a view to TypeScript for `braceml check` to run the project's `tsc` on, not to run. The props
+ * a view declares with `@props` are typed (`export type CardProps`), each expression is where it was written,
+ * and a component it uses is checked against its `@props`. `filename` names the file, and the file
+ * of each component `resolveComponent` finds: write the code of each as `<filename>.ts`. `segments` map a
+ * position in `code` back to the source with `originalOffset`.
+ */
+export function compileHtmlCheck(source: string, options: CheckOptions = {}): { code: string; segments: Segment[][] } {
+  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+  return compileRenderCheck(ast, { ...options, source });
 }

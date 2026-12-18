@@ -1,0 +1,1 @@
+'@props' is not supported by the 'astro' target. Read them from Astro.props in the frontmatter

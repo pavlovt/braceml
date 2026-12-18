@@ -760,7 +760,7 @@ Built as a special tag with a JavaScript object, not as a block of its own:
 Every target drops it, and `braceml preview` uses it when there is no data file. It is described
 in the language reference, 4.10.
 
-## 17. Declared props. Done, without the check of names
+## 17. Declared props and their types. Done, without the check of names
 
 A misspelled name inside a template isn't reported. Globals are only known when a page renders,
 and telling which names an expression reads needs a JavaScript parser, which BraceML doesn't
@@ -800,10 +800,23 @@ available and is not listed.
   highlights `@props` like `@const`.
 - **16:** `braceml preview` uses the defaults for props missing from the sample data.
 
-Typed props (`title: string`) would follow `snippet`'s typed parameters later, for `braceml
-check` on server views. The tests are in `tests/props.test.ts` rather than fixtures, because a server
-view is rendered with data, as in 16.1: an unknown name, an undeclared attribute, defaults, `...rest` and
-`@props` in another target. The tree-sitter grammar has its own corpus test for `@props`.
+A name may have a type after `as`: `@props title as string, subtitle? as string, items as Item[] = []`.
+It is `as`, not `title: string`, because `name: local` already renames. The list goes on to the next line
+after a comma or while a bracket is open. A typed prop with no `?` and no default is required, and an
+untyped one is `any`. The renderer drops the types, so what a view prints doesn't change, and the other
+targets still reject `@props`. `braceml check` types server views: it compiles each `.braceml` view to
+TypeScript in a copy of the project (`compileHtmlCheck` in `@braceml/html`) and runs the project's `tsc`,
+which checks the expressions against the declared types, each default against its type, and each call
+of a component against its `@props` (an attribute of the wrong type, a missing required prop, an
+undeclared attribute). `--components <dir>` says where the components are. `braceml preview` makes up
+values from the types, the language server shows the type in the completion, and the TextMate and
+tree-sitter grammars highlight it. Not done: typing the whole pattern (`@props { a, b }: Props`), generic
+views, checking the data that code passes to a view, and the check of a spread.
+
+The tests are in `tests/props.test.ts` rather than fixtures, because a server view is rendered with data,
+as in 16.1: an unknown name, an undeclared attribute, defaults, `...rest`, `@props` in another target, the
+types, and the TypeScript of `compileHtmlCheck` run through `tsc`; `tests/check.test.ts` has the
+`braceml check` runs. The tree-sitter grammar has its own corpus test for `@props`.
 
 ## 18. Inline markup in text
 
@@ -1443,8 +1456,8 @@ The section is "Running an audit" in `docs/audit-plan.md`. The second half of "d
 ### Still open from the audit
 
 The items of the earlier audits are done (see [audit-plan.md](audit-plan.md)). What is open is listed in
-[audit-2026-12-18-plan.md](audit-2026-12-18-plan.md): the trials of section 25 (24.5), the Saleor screenshots, typed
-props, and the fixes of the third audit.
+[audit-2026-12-18-plan.md](audit-2026-12-18-plan.md): the trials of section 25 (24.5), the Saleor screenshots, and the
+fixes of the third audit.
 
 ## Not planned
 

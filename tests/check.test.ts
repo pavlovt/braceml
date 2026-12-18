@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
-import { check, Mirror } from '../packages/cli/src/check.js';
+import { positionAt } from '@braceml/core';
+import { check, Mirror, projectKind } from '../packages/cli/src/check.js';
 
 // inside the repo, so the project resolves svelte-check and svelte from its node_modules
 const base = fileURLToPath(new URL('./.check-tmp/', import.meta.url));
@@ -15,12 +16,12 @@ const tsconfig = JSON.stringify({
   include: ['src'],
 });
 
-function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' | 'react' = 'svelte'): string {
+function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' | 'react' | 'server' = 'svelte'): string {
   const dir = join(base, name);
   const marker =
     kind === 'svelte'
       ? { 'svelte.config.js': 'export default {};\n' }
-      : { 'package.json': JSON.stringify({ name, private: true, type: 'module', dependencies: { [kind]: '*' } }) };
+      : { 'package.json': JSON.stringify({ name, private: true, type: 'module', dependencies: { [kind === 'server' ? '@braceml/express' : kind]: '*' } }) };
   const defaults = { ...marker, 'tsconfig.json': tsconfig, '.gitignore': 'build\n' };
   for (const [file, text] of Object.entries({ ...defaults, ...files })) {
     mkdirSync(join(dir, file, '..'), { recursive: true });
@@ -601,4 +602,150 @@ describe('braceml check in a React project', () => {
     expect(output).toContain('App.tsx:5');
     expect(output).toContain('(braceml)');
   }, 60_000);
+});
+
+describe('braceml check in a server project', () => {
+  const types = 'export interface Item { id: number; name: string }\n';
+  const card = [
+    "@props title as string,",
+    "       items as import('../types').Item[] = [],",
+    "       count? as number",
+    "article {",
+    "  h2 '{title}'",
+    "  each items as item {",
+    "    p '{item.name} {item.nme}'",
+    "  }",
+    "  p '{items.lenght}'",
+    "}",
+    "",
+  ].join('\n');
+  const home = ["div {", "  Card title='A' count={'3'}", "  Card count={1}", "  Card title='ok'", "}", ""].join('\n');
+
+  it('is a project that depends on @braceml/express, unless a framework does too', () => {
+    expect(projectKind(project('kind-server', {}, 'server'))).toBe('server');
+    const both = join(base, 'kind-both');
+    mkdirSync(both, { recursive: true });
+    writeFileSync(join(both, 'package.json'), JSON.stringify({ dependencies: { '@braceml/express': '*', react: '*' } }));
+    expect(projectKind(both)).toBe('react');
+    writeFileSync(join(both, 'package.json'), JSON.stringify({ dependencies: { '@braceml/html': '*' } }));
+    expect(projectKind(both)).toBe('server');
+    writeFileSync(join(both, 'package.json'), JSON.stringify({ dependencies: { '@braceml/eleventy': '*' } }));
+    expect(projectKind(both)).toBe('server');
+  });
+
+  it('reports type errors at their place in the .braceml file, and a call that does not fit the props', async () => {
+    const dir = project('server-errors', { 'types.ts': types, 'views/Card.braceml': card, 'views/home.braceml': home }, 'server');
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    const at = (file: string, source: string, text: string, plus = 0) => {
+      const { line, column } = positionAt(source, source.indexOf(text) + plus);
+      return `${join(dir, 'views', file)}:${line}:${column}`;
+    };
+    expect(output).toContain(`${at('Card.braceml', card, 'item.nme', 5)}\nError: Property 'nme' does not exist on type 'Item'. Did you mean 'name'? (ts2551)`);
+    expect(output).toContain(`${at('Card.braceml', card, 'items.lenght', 6)}\nError: Property 'lenght' does not exist on type 'Item[]'. Did you mean 'length'? (ts2551)`);
+    expect(output).toContain(`${at('home.braceml', home, 'count={\'3\'}')}\nError: Type 'string' is not assignable to type 'number'. (ts2322)`);
+    expect(output).toContain(`${at('home.braceml', home, 'Card count')}\nError: Property 'title' is missing in type '{ count: number; }' but required in type 'CardProps'. (ts2741)`);
+    expect(output).toContain('tsc found 4 errors');
+    expect(readFileSync(join(dir, '.braceml-check', '.gitignore'), 'utf8')).toContain('*');
+  }, 60_000);
+
+  it('exits with 0 for a clean project', async () => {
+    const dir = project('server-clean', { 'views/Card.braceml': "@props title as string\np '{title}'\n", 'views/home.braceml': "Card title='x'\nLayout title='t' {\n  p 'in'\n}\n", 'views/Layout.braceml': "@props title as string\nmain {\n  h1 '{title}'\n  @render children()\n}\n" }, 'server');
+    const { code, output } = await run(dir);
+    expect(output).toContain('tsc found 0 errors');
+    expect(code).toBe(0);
+  }, 60_000);
+
+  it('reports a BraceML syntax error, and checks the other views', async () => {
+    const dir = project('server-syntax', { 'views/Bad.braceml': 'p {\n', 'views/Card.braceml': "@props title as string\np '{title.lenght}'\n", 'views/home.braceml': "Bad\nCard title='x'\n" }, 'server');
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toMatch(/Bad\.braceml:1:3\nError: Unclosed '\{' \(braceml\)/);
+    expect(output).toContain("Property 'lenght' does not exist on type 'string'");
+    expect(output).not.toContain('home.braceml');
+    // a view that doesn't compile is still imported by the views that use it, so that they need no new compile when it is fixed
+    expect(readFileSync(join(dir, '.braceml-check', 'views', 'home.braceml.ts'), 'utf8')).toContain('./Bad.braceml.js');
+  }, 60_000);
+
+  it('reads an Eleventy page with front matter, and finds components in _includes of the input folder', async () => {
+    const dir = project(
+      'server-eleventy',
+      {
+        'package.json': JSON.stringify({ name: 'eleventy', private: true, type: 'module', dependencies: { '@braceml/eleventy': '*' } }),
+        'eleventy.config.js': "export default function () {}\nexport const config = { dir: { input: 'src' } };\n",
+        'src/_includes/Badge.braceml': "@props label as string\nb '{label}'\n",
+        'src/index.braceml': "---\ntitle: Posts\nlayout: base.braceml\n---\nh1 '{title}'\nBadge label={1}\n",
+      },
+      'server',
+    );
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain(`${join(dir, 'src', 'index.braceml')}:6:7\nError: Type 'number' is not assignable to type 'string'.`);
+    expect(output).toContain('tsc found 1 error');
+  }, 60_000);
+
+  it('exits with 0 when there are no views', async () => {
+    const { code, output } = await run(project('server-no-views', { 'src/index.ts': 'export const x = 1;\n' }, 'server'));
+    expect(output).not.toContain('TS18003');
+    expect(code).toBe(0);
+  }, 60_000);
+
+  it('keeps checking the views whatever the project config excludes or lists', async () => {
+    const dir = project(
+      'server-exclude',
+      {
+        'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler' }, files: ['src/a.ts'], exclude: ['views'] }),
+        'src/a.ts': 'export const a: number = "x";\n',
+        'views/Card.braceml': "@props title as string\np '{title.lenght}'\n",
+      },
+      'server',
+    );
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain("Property 'lenght' does not exist on type 'string'");
+    expect(output).not.toContain('a.ts');
+  }, 60_000);
+
+  it('--components says where the components are', async () => {
+    const files = { 'partials/Badge.braceml': "@props label as string\nb '{label}'\n", 'views/home.braceml': "Badge label={1}\n" };
+    const dir = project('server-components', files, 'server');
+    // views/ has no Badge, so the call is not checked
+    expect((await run(dir)).code).toBe(0);
+    const lines: string[] = [];
+    const code = await check(dir, { components: [join(dir, 'partials')], log: (line) => lines.push(line) });
+    expect(code).toBe(1);
+    expect(lines.join('\n')).toContain(`${join(dir, 'views', 'home.braceml')}:1:7\nError: Type 'number' is not assignable to type 'string'.`);
+  }, 60_000);
+
+  it('without a views folder, finds the components next to the file', async () => {
+    const dir = project('server-next', { 'pages/Badge.braceml': "@props label as string\nb '{label}'\n", 'pages/home.braceml': "Badge label={1}\n" }, 'server');
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain(`${join(dir, 'pages', 'home.braceml')}:1:7\nError: Type 'number' is not assignable to type 'string'.`);
+  }, 60_000);
+
+  it('follows an import() that leaves the project', async () => {
+    mkdirSync(join(base, 'server-shared'), { recursive: true });
+    writeFileSync(join(base, 'server-shared', 'item.ts'), 'export interface Item { name: string }\n');
+    const dir = project('server-outside', { 'views/Card.braceml': "@props item as import('../../server-shared/item').Item\np '{item.nme}'\n" }, 'server');
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain("Property 'nme' does not exist on type 'Item'");
+  }, 60_000);
+
+  it('uses its own options without a tsconfig.json, or with one that only has references', async () => {
+    const view = { 'views/Card.braceml': "@props title as string\np '{title.lenght}'\n" };
+    const none = project('server-no-config', view, 'server');
+    rmSync(join(none, 'tsconfig.json'));
+    const solution = project('server-solution', { ...view, 'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }), 'tsconfig.app.json': tsconfig }, 'server');
+    for (const dir of [none, solution]) {
+      const { code, output } = await run(dir);
+      expect(output).toContain(`Card.braceml:2:11\nError: Property 'lenght' does not exist on type 'string'`);
+      expect(code).toBe(1);
+    }
+  }, 60_000);
+
+  it('rejects --unused', async () => {
+    await expect(check(project('server-unused', {}, 'server'), { unused: true })).rejects.toThrow('--unused is for React projects.');
+  });
 });

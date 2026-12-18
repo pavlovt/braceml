@@ -374,4 +374,27 @@ describe('TextMate grammar', () => {
     expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
     expect(tokens.filter(([, s]) => s === 'punctuation.section.block.end.braceml').length).toBe(1);
   });
+
+  it('highlights the type after as in @props, and not the default', async () => {
+    const tokens = await tokenize(["@props title as string = '', items as Map<string, number[]> = new Map(), cb as (a: string) => void", "p 'x'"]);
+    expect(tokens.filter(([t]) => t === 'as').map(([, scope]) => scope)).toEqual(Array(3).fill('keyword.operator.type.braceml'));
+    for (const type of ['string', 'Map', 'number', 'void']) expect(tokens.filter(([t]) => t === type).map(([, scope]) => scope), type).toContain('entity.name.type.braceml');
+    expect(tokens.find(([t]) => t.includes('new Map()'))?.[1]).toBe('meta.embedded.expression.braceml');
+    expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
+  });
+
+  it('keeps the next line in @props after a comma, and ends it after a line without one', async () => {
+    const tokens = await tokenize(['@props a as string,', '       b? as number = null', "p 'x'"]);
+    expect(tokens.find(([t]) => t === 'b?')?.[1]).toBe('meta.embedded.expression.braceml');
+    expect(tokens.find(([t]) => t === 'number')?.[1]).toBe('entity.name.type.braceml');
+    expect(tokens.find(([t]) => t === 'null')?.[1]).toBe('constant.language.null.js');
+    expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
+  });
+
+  it('still reads a plain @props line, with a name called as', async () => {
+    const tokens = await tokenize(['@props as, title, class: className = null', "p 'x'"]);
+    expect(tokens.some(([, scope]) => scope === 'keyword.operator.type.braceml')).toBe(false);
+    expect(tokens.find(([t]) => t === 'null')?.[1]).toBe('constant.language.null.js');
+    expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
+  });
 });

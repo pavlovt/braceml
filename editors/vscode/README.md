@@ -52,6 +52,6 @@ Development Host.
 ## Package / publish
 
 ```sh
-npx @vscode/vsce package --no-dependencies     # creates braceml-vscode-0.2.0.vsix
+npx @vscode/vsce package --no-dependencies     # creates braceml-vscode-0.3.0.vsix
 npx @vscode/vsce publish     # needs a Marketplace publisher "pavlovt" and a token
 ```

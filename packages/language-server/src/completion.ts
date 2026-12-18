@@ -86,10 +86,10 @@ function nodeItems(document: TextDocument, chained: boolean): Item[] {
 
 /** the attributes a component declares with `@props` */
 function propItems(document: TextDocument, tag: string): Item[] {
-  return (componentProps(document, tag)?.props ?? []).map(({ name, default: value }) => ({
+  return (componentProps(document, tag)?.props ?? []).map(({ name, type, default: value }) => ({
     label: name,
     kind: CompletionItemKind.Property,
-    detail: value === null ? undefined : `= ${value}`,
+    detail: [type, value === null ? undefined : `= ${value}`].filter(Boolean).join(' ') || undefined,
     insert: `${name}="$1"`,
   }));
 }

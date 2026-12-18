@@ -1,8 +1,14 @@
-/** The copy of a project that `braceml check` runs svelte-check, vue-tsc or tsc on, with every BraceML template compiled. */
+/**
+ * The copy of a project that `braceml check` runs svelte-check, vue-tsc or tsc on, with every BraceML template compiled. In a
+ * server project the views are the templates: each `x.braceml` becomes `x.braceml.ts`.
+ */
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BraceMLError, findTemplates, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
+import { checkPropsName, compileHtmlCheck } from '@braceml/html';
+import type { ComponentResolver } from '@braceml/html';
+import { componentResolver } from '@braceml/html/node';
 import { compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
@@ -21,6 +27,10 @@ const SKIP_LINKED = new Set(['node_modules', '.git', '.braceml', MIRROR]);
 const SKIP_PATHS = [join('.svelte-kit', 'output')];
 /** in the copy of a SvelteKit project, the project's own tsconfig.json, which the copy's extends */
 const KIT_TSCONFIG = 'tsconfig.project.json';
+/** in the copy of a server project, the config tsc runs with: the project's own, extended to cover the views */
+export const SERVER_TSCONFIG = 'tsconfig.braceml.json';
+/** the views of a server project; a `.component.braceml` is Angular's */
+const SERVER_FILES = /(?<!\.component)\.braceml$/;
 
 /** the file without its BraceML blocks, which keep their line breaks */
 function blankTemplates(source: string, kind: 'svelte' | 'vue'): string {
@@ -36,6 +46,9 @@ function blankTemplates(source: string, kind: 'svelte' | 'vue'): string {
 /** the kinds checked through a compiled copy of the project */
 type MirrorKind = Exclude<ProjectKind, 'angular'>;
 
+/** the files of the project that have BraceML in them */
+const ownFiles = (kind: MirrorKind): RegExp => (kind === 'server' ? SERVER_FILES : COMPILERS[kind].files);
+
 interface Mirrored {
   /** the original text, for line and column of mapped offsets */
   source: string;
@@ -50,7 +63,7 @@ type Compile = (
   markdown?: MarkdownConverter,
   allowUnknownTags?: boolean,
 ) => { code: string; segments: Segment[][] } | null;
-const COMPILERS: Record<MirrorKind, { files: RegExp; compile: Compile }> = {
+const COMPILERS: Record<Exclude<MirrorKind, 'server'>, { files: RegExp; compile: Compile }> = {
   svelte: { files: /\.svelte$/, compile: (source, filename, markdown, allowUnknownTags) => compileSvelteFile(source, { filename, markdown, allowUnknownTags }) },
   vue: { files: /\.vue$/, compile: (source, filename, markdown, allowUnknownTags) => transformVue(source, filename, { markdown, allowUnknownTags }) },
   react: { files: /\.[jt]sx$/, compile: compileReactFile },
@@ -127,6 +140,8 @@ export class Mirror implements SourceMapper {
     readonly allowUnknownTags = false,
     /** the copy of a workspace package another project imports, which also keeps its build output */
     private readonly isLinked = false,
+    /** a server project: where a component is looked up; default `views/`, or the folder of the file */
+    private readonly components: string[] = [],
   ) {
     this.skip = isLinked ? SKIP_LINKED : SKIP;
     this.dir = join(root, MIRROR);
@@ -161,10 +176,111 @@ export class Mirror implements SourceMapper {
         // the links to the copies of linked packages
         if (rel === 'node_modules') return [];
         if (entry.isDirectory()) return stale(path);
-        return rel === '.gitignore' || rel === KIT_TSCONFIG || seen.has(rel) ? [] : [rel];
+        return rel === '.gitignore' || rel === KIT_TSCONFIG || (this.kind === 'server' && rel === SERVER_TSCONFIG) || seen.has(this.original(rel)) ? [] : [this.original(rel)];
       });
     for (const rel of stale(this.dir)) this.remove(rel);
+    if (this.kind === 'server') this.writeServerTsconfig();
     return changed;
+  }
+
+  /** the file of the project a file of the copy comes from: `x.braceml.ts` is a view's copy */
+  private original(rel: string): string {
+    return this.kind === 'server' && rel.endsWith('.braceml.ts') && SERVER_FILES.test(rel.slice(0, -3)) ? rel.slice(0, -3) : rel;
+  }
+
+  /** where the copy of a file is: a view is written as TypeScript */
+  private copyOf(rel: string): string {
+    return join(this.dir, this.kind === 'server' && SERVER_FILES.test(rel) ? `${rel}.ts` : rel);
+  }
+
+  /**
+   * The config tsc runs a server project's copy with: the project's tsconfig.json, which doesn't include the views,
+   * with the options that would report what the views' generated code isn't written to satisfy, and only the views
+   * (and what they import) to check
+   */
+  private writeServerTsconfig(): void {
+    const own = join(this.dir, 'tsconfig.json');
+    let extend = false;
+    if (existsSync(own)) {
+      let config: any;
+      try {
+        config = parseJsonc(readFileSync(own, 'utf8'));
+      } catch (err) {
+        throw new Error(`Can't read '${join(this.root, 'tsconfig.json')}': ${(err as Error).message}`);
+      }
+      // a config that only points at others has no options to follow: the defaults do
+      extend = !(Array.isArray(config.files) && config.files.length === 0 && config.references && !config.compilerOptions);
+    }
+    const defaults = { strict: true, target: 'es2022', module: 'esnext', moduleResolution: 'bundler' };
+    const text =
+      JSON.stringify(
+        {
+          ...(extend && { extends: './tsconfig.json' }),
+          compilerOptions: {
+            ...(!extend && defaults),
+            noEmit: true,
+            skipLibCheck: true,
+            rootDir: '.',
+            composite: false,
+            declaration: false,
+            emitDeclarationOnly: false,
+            allowUnreachableCode: true,
+            allowUnusedLabels: true,
+            noImplicitAny: false,
+            noUnusedLocals: false,
+            noUnusedParameters: false,
+            noUncheckedIndexedAccess: false,
+            noPropertyAccessFromIndexSignature: false,
+            useUnknownInCatchVariables: false,
+          },
+          // the project's own `files` and `exclude` are about its code, and `exclude` may leave out the views
+          files: [],
+          include: ['**/*.braceml.ts'],
+          exclude: ['node_modules'],
+        },
+        null,
+        2,
+      ) + '\n';
+    const at = join(this.dir, SERVER_TSCONFIG);
+    if (!existsSync(at) || readFileSync(at, 'utf8') !== text) writeFileSync(at, text);
+  }
+
+  /** a view as TypeScript, with the components it finds, which are in the project, as the types its calls are checked against */
+  private compileServer(source: string, from: string): { code: string; segments: Segment[][] } {
+    const views = join(this.root, 'views');
+    const eleventy = this.eleventyIncludes();
+    const dirs = this.components.length ? this.components : eleventy ? [eleventy] : existsSync(views) ? [views] : null;
+    const resolveComponent: ComponentResolver = (name, importer) => {
+      const found = componentResolver(dirs ?? dirname(importer ?? from))(name, importer);
+      if (!found?.filename) return null;
+      // the copy has the files of the project, except what is skipped
+      const rel = relative(this.root, found.filename);
+      return rel.startsWith('..') || isAbsolute(rel) || this.skip.has(rel.split(sep)[0]) ? null : found;
+    };
+    // an Eleventy page starts with front matter, which is data and not BraceML; spaces keep every offset
+    if (eleventy !== null) source = source.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, (front) => front.replace(/[^\r\n]/g, ' '));
+    return compileHtmlCheck(source, { filename: from, markdown: this.markdown, allowUnknownTags: this.allowUnknownTags, resolveComponent });
+  }
+
+  /**
+   * In an Eleventy project, the `_includes` folder of the input folder, where its components are; null in any other.
+   * The input folder is read from the Eleventy config, and is the project's own without one.
+   */
+  private eleventyIncludes(): string | null {
+    const manifest = join(this.root, 'package.json');
+    if (!existsSync(manifest)) return null;
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    if (!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).includes('@braceml/eleventy')) return null;
+    let input = '.';
+    for (const name of ['eleventy.config.js', 'eleventy.config.mjs', 'eleventy.config.cjs', '.eleventy.js']) {
+      const config = join(this.root, name);
+      const found = existsSync(config) ? /\binput\s*:\s*(['"])([^'"]+)\1/.exec(readFileSync(config, 'utf8')) : null;
+      if (found) {
+        input = found[2];
+        break;
+      }
+    }
+    return join(this.root, input, '_includes');
   }
 
   /** brings a file, or the files of a folder, up to date; returns true when the mirror changed */
@@ -198,7 +314,7 @@ export class Mirror implements SourceMapper {
     if (!stat.isFile()) return false;
     // a file copied as is is up to date when its copy has its size and was written after it,
     // which saves reading every asset of the project again
-    if (!COMPILERS[this.kind].files.test(rel) && !TSCONFIG.test(rel)) {
+    if (!ownFiles(this.kind).test(rel) && !TSCONFIG.test(rel)) {
       const copy = statSync(join(this.dir, rel), { throwIfNoEntry: false });
       if (copy?.isFile() && copy.size === stat.size && copy.mtimeMs >= stat.mtimeMs) {
         this.files.set(rel, { source: '', segments: null });
@@ -214,7 +330,7 @@ export class Mirror implements SourceMapper {
    */
   write(rel: string, text: Buffer): boolean {
     const from = join(this.root, rel);
-    let to = join(this.dir, rel);
+    let to = this.copyOf(rel);
     if (rel === 'tsconfig.json' && existsSync(join(this.root, '.svelte-kit', 'types'))) {
       // SvelteKit's generated tsconfig (in .svelte-kit, or in node_modules/$app with Kit 3) may
       // point rootDirs at the project, so `./$types` would not resolve in the copy. Its own
@@ -226,7 +342,7 @@ export class Mirror implements SourceMapper {
     }
     let output: string | Buffer = text;
     let segments: Segment[][] | null = null;
-    const { files, compile } = COMPILERS[this.kind];
+    const files = ownFiles(this.kind);
     const source = files.test(rel) ? text.toString('utf8') : null;
     if (TSCONFIG.test(rel)) output = copiedTsconfig(text, this.root, dirname(from), dirname(to), this.unused);
     // the editor asks again on every hover, mostly about text that was compiled already
@@ -234,7 +350,7 @@ export class Mirror implements SourceMapper {
     this.compileErrors.delete(rel);
     if (source !== null) {
       try {
-        const compiled = compile(source, from, this.markdown, this.allowUnknownTags);
+        const compiled = this.kind === 'server' ? this.compileServer(source, from) : COMPILERS[this.kind].compile(source, from, this.markdown, this.allowUnknownTags);
         if (compiled) {
           output = compiled.code;
           segments = compiled.segments;
@@ -244,13 +360,19 @@ export class Mirror implements SourceMapper {
         this.compileErrors.set(rel, err);
         // check the script without the broken template; blank lines keep the line numbers.
         // A React template is part of the script, so the whole file goes unchecked
-        output = this.kind === 'react' ? `// @ts-nocheck\n${source}` : blankTemplates(source, this.kind);
+        // A view that doesn't compile is left to its own error: the views that use it still find its props type
+        output =
+          this.kind === 'server'
+            ? `// @ts-nocheck\nexport type ${checkPropsName(from)} = any;\nexport function render(...args: any[]): any {}\n`
+            : this.kind === 'react'
+              ? `// @ts-nocheck\n${source}`
+              : blankTemplates(source, this.kind);
       }
       this.files.set(rel, { source, segments });
     } else {
       this.files.set(rel, { source: '', segments: null });
     }
-    if (SOURCE.test(rel)) {
+    if (SOURCE.test(rel) || (this.kind === 'server' && SERVER_FILES.test(rel))) {
       const code = output.toString();
       const repointed = repointImports(code, this.root, dirname(from));
       if (repointed !== code) output = repointed;
@@ -267,6 +389,7 @@ export class Mirror implements SourceMapper {
       for (const key of [...map.keys()]) if (key === rel || key.startsWith(rel + sep)) map.delete(key);
     }
     rmSync(join(this.dir, rel), { force: true, recursive: true });
+    if (this.kind === 'server' && SERVER_FILES.test(rel)) rmSync(this.copyOf(rel), { force: true });
   }
 
   /** a 0-based position in the mirror as a 1-based line and column in the original file */
@@ -281,7 +404,7 @@ export class Mirror implements SourceMapper {
 
   locate(name: string, line: number, character: number): { rel: string; line: number; column: number } {
     const path = isAbsolute(name) ? name : join(this.dir, name);
-    const rel = relative(this.dir, path);
+    const rel = this.original(relative(this.dir, path));
     const outside = rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
     // a linked package's copy is reached through the copy's node_modules, or by its own path
     if ((outside || rel.split(sep)[0] === 'node_modules') && this.linked.length) {
@@ -307,6 +430,8 @@ export class Mirror implements SourceMapper {
    * copy's node_modules links to it. `known` has the copies made so far.
    */
   link(known = new Map<string, Mirror>()): void {
+    // a server project's views are its own: a package it imports has no views to check
+    if (this.kind === 'server') return;
     known.set(realpathSync(this.root), this);
     const manifest = join(this.root, 'package.json');
     const pkg = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {};
@@ -360,7 +485,13 @@ export class Mirror implements SourceMapper {
       const rel = name.toString();
       const top = rel.split(/[\\/]/)[0];
       if (this.skip.has(top) || SKIP_PATHS.some((p) => rel.startsWith(p))) return;
+      const known = this.files.has(rel);
       this.update(rel);
+      // a view compiled before its component was there left a call unchecked, and one compiled before it went has an import that fails
+      if (this.kind === 'server' && SERVER_FILES.test(rel) && known !== this.files.has(rel)) {
+        for (const [file, copy] of this.files) if (SERVER_FILES.test(file)) copy.source = '\0';
+        this.sync();
+      }
     });
   }
 }
@@ -380,12 +511,12 @@ function linkedPackage(root: string, name: string): string | null {
 }
 
 /** true when a source file of the project has a BraceML template */
-function hasTemplates(dir: string, kind: MirrorKind): boolean {
+function hasTemplates(dir: string, kind: Exclude<MirrorKind, 'server'>): boolean {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       if (!SKIP_LINKED.has(entry.name) && hasTemplates(path, kind)) return true;
-    } else if (entry.isFile() && COMPILERS[kind].files.test(entry.name)) {
+    } else if (entry.isFile() && ownFiles(kind).test(entry.name)) {
       if (findTemplates(readFileSync(path, 'utf8'), kind === 'react' ? 'jsx' : kind).length) return true;
     }
   }
