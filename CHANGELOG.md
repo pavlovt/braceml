@@ -129,6 +129,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core: the parser finds the end of a line once for all the `{…}` on it: a text with 40,000 expressions on one line took 5.4 s, now milliseconds (audit 12-18 WP11).
 - core: a template literal nested deeper than 200 levels in an expression is a BraceML error (`Nesting is deeper than 200 levels`), not a RangeError from `parse`, `format` or the language server; in quoted text it stays literal text (audit 12-18 WP11).
 - html: a deeply nested array in an expression (`class={[[[…]]]}`) is a BraceML error at the element, not a bare RangeError (audit 12-18 WP11).
 - markdown: an expression right after `<` in `md` text (`<{url}>`) is a BraceML error at the expression, which says to write `[text]({url})`; it printed an unknown `<braceml0braceml>` element and lost the value. core: a markdown converter can put an `offset` on its error to say where it happened (audit 12-18 WP10).

@@ -22,6 +22,15 @@ describe('inputs that used to take quadratic time', () => {
     expect(time(() => parse(`p '${'{'.repeat(N)}'`))).toBeLessThan(LIMIT_MS);
   });
 
+  it('parses a text with many expressions on one line, and on a second line', () => {
+    const text = (src: string) => ((parse(src).children[0] as { children: Node[] }).children[0] as TextNode);
+    expect(time(() => parse(`p '${'a{b}'.repeat(40000)}'`))).toBeLessThan(LIMIT_MS);
+    expect(text(`p '${'a{b}'.repeat(40000)}'`).expressionLocs?.length).toBe(40000);
+    const two = text(`p '''\n  ${'a{b}'.repeat(20000)}\n  ${'c{d}'.repeat(20000)}\n  '''`);
+    expect(two.expressionLocs?.length).toBe(40000);
+    expect(text("p '{a'")).toBeDefined();
+  });
+
   it('parses an md text with many unclosed emphasis markers', () => {
     expect(time(() => parse(`p md'${'*a '.repeat(N)}'`))).toBeLessThan(LIMIT_MS);
   });

@@ -90,6 +90,9 @@ class Parser {
   private pos = 0;
   /** where each `{` of the source closes on its line, see braceEndOnLine */
   private readonly braceCloses = new Map<number, number>();
+  /** the last line end found: `src[eolFrom, eolTo)` holds no line break, and `eolTo` is a line end or the end of the source */
+  private eolFrom = -1;
+  private eolTo = -1;
 
   constructor(
     private readonly src: string,
@@ -672,9 +675,13 @@ class Parser {
   private braceEndOnLine(i: number): number {
     let close = this.braceCloses.get(i);
     if (close === undefined) {
-      let to = i;
-      while (to < this.src.length && this.src[to] !== '\n' && this.src[to] !== '\r') to++;
-      close = braceClose(this.src, i, this.braceCloses, to);
+      if (!(i >= this.eolFrom && i <= this.eolTo)) {
+        let to = i;
+        while (to < this.src.length && this.src[to] !== '\n' && this.src[to] !== '\r') to++;
+        this.eolFrom = i;
+        this.eolTo = to;
+      }
+      close = braceClose(this.src, i, this.braceCloses, this.eolTo);
     }
     return close === -1 ? -1 : close + 1;
   }
