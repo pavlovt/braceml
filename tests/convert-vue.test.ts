@@ -198,6 +198,82 @@ describe('a line break that separates statements in an expression', () => {
   });
 });
 
+describe('an expression over several lines with a string or a comment', () => {
+  const attribute = (value: string) => template(`<div :style="${value}">x</div>`);
+
+  it('is joined in an attribute when no line break is inside a string', () => {
+    const source = attribute("{\n  top: `${y}px`,\n  'z-index': 2,\n  background: 'url(http://x/a.png)',\n}");
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("style={{ top: `${y}px`, 'z-index': 2, background: 'url(http://x/a.png)', }}");
+    expect(same).toBe(true);
+  });
+
+  it('is joined in an interpolation', () => {
+    const source = template("<p>{{\n  ok ? $t('a') : $t('b')\n}} and {{ $t('x', {\n  date: f(d),\n}) }}</p>");
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("{ok ? $t('a') : $t('b')}");
+    expect(braceml).toContain("{$t('x', { date: f(d), })}");
+    expect(same).toBe(true);
+  });
+
+  it('is joined in the head of a v-if and a v-for', () => {
+    const source = template("<p v-if=\"a === 'x' &&\n  b\">y</p><ul><li v-for=\"i in f('a',\n  'b')\" :key=\"i + ':'\n  + i\">{{ i }}</li></ul>");
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("if a === 'x' && b {");
+    expect(braceml).toContain("each f('a', 'b') as i (i + ':' + i) {");
+    expect(same).toBe(true);
+  });
+
+  it('keeps the spaces inside a string', () => {
+    const source = template("<p :title=\"f('a  b',\n  'c')\">{{ g('d  e',\n  1) }}</p>");
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("title={f('a  b', 'c')}");
+    expect(braceml).toContain("{g('d  e', 1)}");
+    expect(same).toBe(true);
+  });
+
+  it('reads // inside a string as text and a // comment as a comment', () => {
+    expect(roundTrip(template("<a :href=\"u ||\n  'http://x/y'\">x</a>")).same).toBe(true);
+    expect(() => vueToBraceml(attribute('{\n  a: 1, // why\n  b: 2,\n}'))).toThrow('comment');
+    expect(() => vueToBraceml(template('<p>{{ a /* c\n  d */ +\n  b }}</p>'))).toThrow('comment');
+  });
+
+  it('joins a block comment that is on one line', () => {
+    const { braceml, same } = roundTrip(template('<p>{{ a /* c */ +\n  b }}</p>'));
+    expect(braceml).toContain('{a /* c */ + b}');
+    expect(same).toBe(true);
+    expect(() => vueToBraceml(template("<button @click=\"a = 1 /* c */\n  b = 2\">x</button>"))).toThrow('statements');
+    expect(() => vueToBraceml(template("<button @click=\"a = 1\n  /* c */ b = 2\">x</button>"))).toThrow('statements');
+  });
+
+  it('refuses a string with a line continuation as a string, not as statements', () => {
+    expect(() => vueToBraceml(template("<p :title=\"f('a\\\n  b')\">x</p>"))).toThrow('string');
+  });
+
+  it('refuses a template literal over lines, which a join would change', () => {
+    expect(() => vueToBraceml(attribute('`a\n  b`'))).toThrow('over several lines');
+    expect(() => vueToBraceml(template('<p>{{ `a\n  b` }}</p>'))).toThrow(UnsupportedError);
+  });
+
+  it('still refuses a line break that separates statements, with strings around it', () => {
+    const handler = (body: string) => template(`<button @click="${body}">x</button>`);
+    expect(() => vueToBraceml(handler("a = 'x'\nb = 'y'"))).toThrow('statements');
+    // a postfix ++ or -- ends a statement at a line break
+    expect(() => vueToBraceml(handler("count++\n  msg = 'x'"))).toThrow('statements');
+    expect(() => vueToBraceml(handler('count--\n  b = 2'))).toThrow('statements');
+    expect(roundTrip(handler('count++;\n  b = 2')).same).toBe(true);
+    expect(() => vueToBraceml(template("<p>{{ f(() => {\n  a = 'x'\n  b = 'y'\n}) }}</p>"))).toThrow('statements');
+  });
+
+  it('compares the whitespace inside a string exactly', () => {
+    expect(sameVueMarkup(attribute("{ a: 'x  y' }"), attribute("{ a: 'x y' }"))).toBe(false);
+    expect(sameVueMarkup(template("<p>{{ f('x  y') }}</p>"), template("<p>{{ f('x y') }}</p>"))).toBe(false);
+    expect(sameVueMarkup(attribute('{ a: `x\n y` }'), attribute('{ a: `x y` }'))).toBe(false);
+    expect(sameVueMarkup(attribute("{\n  a: 'x',\n  b: 'y'\n}"), attribute("{ a: 'x', b: 'y' }"))).toBe(true);
+    expect(sameVueMarkup(attribute("{\n  a: 'x',\n  b: 'y'\n}"), attribute("{ a: 'x', b: 'z' }"))).toBe(false);
+  });
+});
+
 describe('a component event is written so that it compiles back to the same listener', () => {
   it('keeps a camelCase, kebab-case and namespaced event as Vue writes it', () => {
     for (const event of ['pageChanged', 'page-changed', 'update:modelValue', 'update:model-value', 'Click']) {

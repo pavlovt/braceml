@@ -147,6 +147,74 @@ describe('the space inside an element BraceML prints inline (angular)', () => {
   });
 });
 
+describe('an expression over several lines with a string or a comment (angular)', () => {
+  it('is joined in an interpolation with a conditional and a pipe', () => {
+    const source = "<span>{{\n  (type === 'PROJECT'\n    ? T.A.B\n    : T.A.C\n  ) | translate\n}}</span>\n<i>{{\n  isOn() ? 'check' : 'off'\n}}</i>\n<b>{{\n  T.X\n    | translate\n      : {\n          date: f(d) | localeDate: 'short',\n        }\n}}</b>\n";
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("{(type === 'PROJECT' ? T.A.B : T.A.C ) | translate}");
+    expect(braceml).toContain("{isOn() ? 'check' : 'off'}");
+    expect(same).toBe(true);
+  });
+
+  it('is joined in the head of @if, @for and @switch, and in @let', () => {
+    const source = [
+      "@if (",
+      "  p.key === 'JIRA' &&",
+      "  IS_WEB &&",
+      "  !isOn()",
+      ") {",
+      '  <p>a</p>',
+      '}',
+      '@for (',
+      '  entry of entries();',
+      "  track entry.id + ':' + entry.key",
+      ') {',
+      '  <p>{{ entry }}</p>',
+      '}',
+      "@let label =",
+      "  (T.X | translate) + ': ' + year.key;",
+      '<p>{{ label }}</p>',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("if p.key === 'JIRA' && IS_WEB && !isOn() {");
+    expect(braceml).toContain("each entries() as entry (entry.id + ':' + entry.key) {");
+    expect(braceml).toContain("@const label = (T.X | translate) + ': ' + year.key");
+    expect(same).toBe(true);
+  });
+
+  it('is joined in an attribute with an interpolation', () => {
+    const source = "<button title=\"{{ T.A | translate }} {{\n  kb.x ? '[' + kb.x + ']' : ''\n}}\" [matTooltip]=\"a ?\n  'x' : 'y'\">x</button>\n";
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("title=\"{T.A | translate} {kb.x ? '[' + kb.x + ']' : ''}\"");
+    expect(same).toBe(true);
+  });
+
+  it('keeps the spaces inside a string and reads // inside a string as text', () => {
+    const source = "<p>{{ f('a  b',\n  'http://x') }}</p>\n";
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("{f('a  b', 'http://x')}");
+    expect(same).toBe(true);
+  });
+
+  it('refuses a // comment and a template literal over lines', () => {
+    expect(() => angularToBraceml('<p>{{ a // c\n  + b }}</p>')).toThrow('comment');
+    expect(() => angularToBraceml('@if (a // c\n  && b) { x }')).toThrow('comment');
+    expect(() => angularToBraceml('<p>{{ `a\n  b` }}</p>')).toThrow('over several lines');
+  });
+
+  it('compares a string exactly and the layout around it loosely', () => {
+    // (Angular itself collapses the spaces of a text, also inside an interpolation, so only an attribute tells them apart)
+    expect(sameAngularMarkup("<p [title]=\"f('x  y')\">a</p>", "<p [title]=\"f('x y')\">a</p>")).toBe(false);
+    expect(sameAngularMarkup("<p>{{ a ?\n 'x' : 'y' }}</p>", "<p>{{ a ? 'x' : 'y' }}</p>")).toBe(true);
+    expect(sameAngularMarkup("<p>{{ a ?\n 'x' : 'y' }}</p>", "<p>{{ a ? 'x' : 'z' }}</p>")).toBe(false);
+  });
+
+  it('still refuses a line break that separates statements', () => {
+    expect(() => angularToBraceml("<button (click)=\"a = 'x'\n  b = 'y'\">x</button>")).toThrow();
+  });
+});
+
 describe('a line break between statements in an event handler', () => {
   it('is not turned into one statement: the file is refused, or the comparison sees it', () => {
     const source = '<button (click)="a = 1\n  b = 2">x</button>';

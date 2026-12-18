@@ -1,3 +1,5 @@
+import { walkCode } from '@braceml/core';
+
 /** A construct that has no BraceML form, or that a converter doesn't read yet. */
 export class UnsupportedError extends Error {
   constructor(
@@ -32,27 +34,64 @@ const CONTINUES = /^(?:else|catch|finally|in|of|instanceof|as|satisfies|extends)
  * that is not seen as one is a false alarm at worst: the expression is then not joined.
  */
 export function normalizeExpression(expression: string): string {
-  return expression.trim().replace(/\s+/g, (run, offset: number, whole: string) => {
-    if (!/[\r\n]/.test(run)) return ' ';
-    const before = whole.slice(0, offset);
-    const after = whole.slice(offset + run.length);
-    const ends = /[\w$)\]}'"`]$/.test(before);
+  const text = expression.trim();
+  const { literals } = scanLiterals(text);
+  return text.replace(/\s+/g, (run, offset: number, whole: string) => {
+    // the whitespace of a string, a template literal or a regex is part of it; a comment's is not
+    if (literals.some((l) => l.kind !== 'comment' && l.start <= offset && offset < l.end)) return run;
+    if (!/[\r\n]/.test(run) || literals.some((l) => l.kind === 'comment' && l.start <= offset && offset < l.end)) return ' ';
+    // a line comment ends at the line break, so the break stays
+    if (literals.some((l) => l.kind === 'comment' && l.end === offset && whole.startsWith('//', l.start))) return '\n';
+    // a block comment before or after the break doesn't change whether it ends a statement
+    let from = offset;
+    let to = offset + run.length;
+    const block = (l: { kind: string; start: number }) => l.kind === 'comment' && whole.startsWith('/*', l.start);
+    for (let moved = true; moved; ) {
+      moved = false;
+      const before = literals.find((l) => block(l) && l.end === from);
+      if (before) from = whole.slice(0, before.start).trimEnd().length;
+      const after = literals.find((l) => block(l) && l.start === to);
+      if (after) to = after.end + (/^\s*/.exec(whole.slice(after.end))![0].length);
+      moved = !!(before || after);
+    }
+    const before = whole.slice(0, from);
+    const after = whole.slice(to);
+    const ends = /(?:[\w$)\]}'"`]|\+\+|--)$/.test(before);
     const starts = /^(?:[\w$'"`{!~]|\+\+|--)/.test(after) && !CONTINUES.test(after);
     return ends && starts ? '\n' : ' ';
   });
 }
 
+/** the strings, template literals, regexes and comments of an expression; `unclosed` when a string has a line break in it */
+function scanLiterals(text: string): { literals: { kind: string; start: number; end: number }[]; unclosed: boolean } {
+  const literals: { kind: string; start: number; end: number }[] = [];
+  const scan = walkCode(text, 0, () => {}, { literal: (kind, start, end) => void literals.push({ kind, start, end }) });
+  // what follows a literal that doesn't end is left as it is
+  if (scan.unclosed) literals.push({ kind: 'string', start: scan.end, end: text.length });
+  return { literals, unclosed: !!scan.unclosed };
+}
+
 const STATEMENTS = 'An expression over several lines where a line break separates statements is not supported';
 
 /**
- * An expression that was written over several lines, joined into one for a place that is one line. A string
- * or a comment in it can't be joined without changing it, and neither can a line break that separates two
- * statements, so `fail` reports those.
+ * An expression that was written over several lines, joined into one for a place that is one line: each run of
+ * whitespace outside a string becomes one space. A template literal or a string with a line break in it, a `//`
+ * comment and a block comment over lines are not joined: they would change, and neither can a line break
+ * that separates two statements, so `fail` reports those. A `//` inside a string is text.
  */
 export function oneLine(expression: string, fail: (message: string) => never): string {
   if (!/[\r\n]/.test(expression)) return expression.trim();
-  if (/['"`]|\/\//.test(expression)) fail('An expression over several lines with a string or a comment is not supported');
-  const joined = normalizeExpression(expression);
+  const text = expression.trim();
+  const { literals, unclosed } = scanLiterals(text);
+  const lineBreak = (l: { start: number; end: number }) => /[\r\n]/.test(text.slice(l.start, l.end));
+  // a `//` comment would swallow what follows it, and a block comment over lines is not joined
+  if (literals.some((l) => l.kind === 'comment' && (text.startsWith('//', l.start) || lineBreak(l)))) {
+    fail('A comment in an expression over several lines is not supported');
+  }
+  if (unclosed || literals.some((l) => (l.kind === 'template' || l.kind === 'string') && lineBreak(l))) {
+    fail('A string or a template literal over several lines in an expression is not supported');
+  }
+  const joined = normalizeExpression(text);
   if (joined.includes('\n')) fail(STATEMENTS);
   return joined;
 }
@@ -87,7 +126,9 @@ const MAX_ONE_LINE = 80;
 export function textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string, inline = false): string {
   // whitespace-only runs between nodes are layout when they contain a line break, and a space otherwise
   if (!raw.trim() && !raw.includes('{')) return atStart || atEnd || (/\n/.test(raw) && !inline) ? '' : quoteText(' ');
-  let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
+  // an `{expr}` part keeps its spaces, which may be inside a string; a line break in it is still a space
+  const collapse = (p: string) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) && !(p.startsWith('{') && !/[\r\n]/.test(m)) ? ' ' : m));
+  let body = parts.map(collapse).join('');
   if (atStart) body = body.trimStart();
   if (atEnd) body = body.trimEnd();
   return body ? quoteText(body) : '';

@@ -375,6 +375,11 @@ A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, 
 in text, a text right next to an element or a block with no space between them (`{{ t }}<br>`) in a `<template v-if>`, `<template v-for>`, a slot or at the top of the template, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). The text case is a limit of the language: a block body prints one node per line, which Vue reads as a space, and only an element prints its children on one line. Put a space or a line break between the two, or both in an element, and migrate again. A Vue `each … else` isn't
 produced, because the Vue target prints a long `v-if` for it.
 
+An expression written over several lines (an object in `:style`, a ternary in `{{ … }}`, a `v-if` or `v-for`) is joined into one
+line, with each run of whitespace outside a string as one space; a string may hold `//` or spaces. The file stays as it
+is when a line break is inside a string or a template literal, the expression has a `//` comment or a `/* */` comment over lines, or a line break separates two
+statements in a handler. Put the template literal or the comment on one line, or write `;` between the statements, and migrate again.
+
 ### Migrating an Angular project
 
 In an Angular project (one with `angular.json`), `braceml migrate` converts each `x.component.html`
@@ -390,6 +395,10 @@ an Angular 20 project that names its templates `app.html` has nothing converted.
 it is, and is listed, when it uses an upper-case tag, a `@for` that declares a variable other than
 `let i = $index`, several `@case` blocks that share one body, an ICU message, a brace in text, or
 an unclosed `{{`. A component that already has a `.component.braceml` file is skipped.
+
+An expression over several lines (`{{ … }}`, a `@if (…)` or `@for (…)` header, an interpolation in an attribute, `@let`) is joined
+into one line, with each run of whitespace outside a string as one space; a string may hold `//` or spaces. The file stays as
+it is when a line break is inside a string or a template literal, or the expression has a `//` comment or a `/* */` comment over lines.
 
 ### Previews
 

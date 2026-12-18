@@ -58,6 +58,12 @@ describe('svelteToBraceml', () => {
     expect(roundTrip(source).same).toBe(true);
   });
 
+  it('keeps the spaces inside a string in an expression in text', () => {
+    const { braceml, same } = roundTrip("<p>{f('a  b')}</p>\n");
+    expect(braceml).toContain("{f('a  b')}");
+    expect(same).toBe(true);
+  });
+
   it('keeps text with quotes and backslashes', () => {
     expect(roundTrip(`<p>It's "quoted" \\ and {'a\\'b'}</p>`).same).toBe(true);
   });
@@ -105,6 +111,11 @@ describe('what real projects needed', () => {
     expect(braceml).toContain('@const total = items.length + 1');
     expect(braceml).toContain('@render row( total, "x" )');
     expect(same).toBe(true);
+  });
+
+  it('still joins a block comment over lines in a special tag', () => {
+    const source = '{#if a}\n  {@const total = items.length /* one\n    two */ + 1}\n  <b>{total}</b>\n{/if}\n';
+    expect(() => svelteToBraceml(source)).not.toThrow();
   });
 
   it('converts a declaration tag with a rune to @const, and joins one that Svelte wrote over several lines', () => {

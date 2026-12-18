@@ -1522,10 +1522,13 @@ No syntax changes.
 | 8 | Vue `v-else-if` order, `v-for` with `v-if`; small Svelte and React cases | 19 | ~10 | Sonnet, medium | none |
 
 - Step 1 is first, so that every later check is one command.
-- Step 2: the language already takes `attr={…}`, an `if` head and an `each` head over several lines, so the converter
-  keeps the lines there. In text it joins them when `walkCode` shows that no line break is inside a string or a
-  comment, instead of refusing on any quote (`oneLine` in `packages/convert/src/shared.ts`). The round-trip check is the
-  safety net and 28.2 came from this code, hence the review.
+- Step 2 (done): the plan was to keep the lines in `attr={…}` and in `if` and `each` heads. It joins them everywhere
+  instead, when `walkCode` shows that no line break is inside a string or a template literal and there is no `//`
+  comment (`oneLine` in `packages/convert/src/shared.ts`): the joined expression is the same JavaScript, and the round
+  trip is exact. The cost is long lines, for example a `style={{…}}` of 200 characters, which the formatter can
+  break. A `//` comment, a block comment over lines and a line break between statements stay refused. The Opus review
+  found that a line ending in `count++` was joined with the next statement and the check did not see it (28.2 again);
+  fixed with a test.
 - Step 3: `--allow-unknown-tags` for `migrate` and `build` (B7 in `BUGS-vue-angular.md`), or the selectors read from the
   project's components. In Vue, the name the component is imported by.
 - Step 4: `if ({ a: b }); as x {` and `@const last = $last` compile today, so only the converter changes.
