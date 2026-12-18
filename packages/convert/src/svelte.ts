@@ -26,13 +26,21 @@ export function svelteToBraceml(source: string, options: SvelteConvertOptions = 
   if (ast.options) throw new UnsupportedError("'<svelte:options>' stays where it is; move it by hand", ast.options.start);
   const nodes: N[] = ast.fragment.nodes;
   const content = nodes.filter((n) => !(n.type === 'Text' && !n.data.trim()));
+  const blocks: N[] = [ast.instance, ast.module, ast.css].filter(Boolean);
+  // a comment before the first block, or after the last, stays where it is, as `<!-- @component -->` does
+  const firstMarkup = content.find((n) => n.type !== 'Comment');
+  const lastMarkup = content.filter((n) => n.type !== 'Comment').pop();
+  if (firstMarkup) {
+    while (content[0].type === 'Comment' && blocks.some((b) => b.start > content[0].start && b.start < firstMarkup.start)) content.shift();
+    while (content.at(-1).type === 'Comment' && blocks.some((b) => b.start > lastMarkup.end && b.start < content.at(-1).start)) content.pop();
+  }
   if (content.length === 0) return null;
   if (content.some((n) => n.type === 'RegularElement' && n.name === 'template' && attributeValue(n, 'lang') === 'braceml')) return null;
 
   const first = content[0];
   const last = content[content.length - 1];
-  for (const block of [ast.instance, ast.module, ast.css]) {
-    if (block && block.start > first.start && block.start < last.end) {
+  for (const block of blocks) {
+    if (block.start > first.start && block.start < last.end) {
       throw new UnsupportedError('A <script> or <style> block between the markup is not supported', block.start);
     }
   }

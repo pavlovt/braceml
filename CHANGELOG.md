@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `braceml migrate` converts a Svelte file that starts with a comment, such as `<!-- @component -->`, before its `<script>`; the comment stays where it is (WP17).
 - cli: `braceml check` compiles the BraceML of linked workspace packages (pnpm, npm and yarn workspaces) it imports, so their templates no longer show up as parse errors and false type errors (WP17).
 
 ## [0.8.1] - 2026-12-18

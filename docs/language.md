@@ -341,8 +341,11 @@ It doesn't edit your configuration. When it has converted files it prints what t
 `@braceml/svelte`, put `braceml()` in `preprocess` before `vitePreprocess()`, and run
 `braceml agents`.
 
-Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, a `<script>` between
-the markup and `each` without `as`.
+A comment before the `<script>` (such as `<!-- @component -->`) or after the last `<style>` stays
+where it is.
+
+Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, `<enhanced:img>`, a
+`<script>` between the markup and `each` without `as`.
 
 ### Migrating a Vue project
 

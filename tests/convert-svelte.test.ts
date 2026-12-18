@@ -72,6 +72,23 @@ describe('svelteToBraceml', () => {
     expect(() => svelteToBraceml('<p>x</p><script>a</script><p>y</p>')).toThrow('between the markup');
   });
 
+  it('leaves a comment before the <script>, or after a trailing <style>, where it is', () => {
+    const script = '<script lang="ts">\n  let { x } = $props();\n</script>\n\n<p>{x}</p>\n';
+    const before = roundTrip(`<!-- @component A note -->\n${script}`);
+    expect(before.same).toBe(true);
+    expect(before.braceml.startsWith('<!-- @component A note -->\n<script lang="ts">\n')).toBe(true);
+    expect(before.braceml).not.toContain('/* @component');
+
+    const many = roundTrip(`<!--@component\n  Many lines\n-->\n<script module>\n  export const k = 1;\n</script>\n${script}`);
+    expect(many.same).toBe(true);
+    expect(many.braceml.startsWith('<!--@component\n  Many lines\n-->\n<script module>')).toBe(true);
+
+    const after = roundTrip('<p>x</p>\n\n<style>\n  p { color: red }\n</style>\n\n<!-- end -->\n');
+    expect(after.same).toBe(true);
+    expect(after.braceml.endsWith('</style>\n\n<!-- end -->\n')).toBe(true);
+    expect(after.braceml).not.toContain('/* end');
+  });
+
   it('is told apart by sameSvelteMarkup when the markup differs', () => {
     expect(sameSvelteMarkup('<p>a</p>', '<p>a</p>\n')).toBe(true);
     expect(sameSvelteMarkup('<p>a  b</p>', '<p>a b</p>')).toBe(true);
