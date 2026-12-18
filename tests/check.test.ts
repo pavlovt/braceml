@@ -1,9 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { positionAt } from '@braceml/core';
-import { check, Mirror, projectKind } from '../packages/cli/src/check.js';
+import { check, copyKitEnvTypes, Mirror, projectKind } from '../packages/cli/src/check.js';
 
 // inside the repo, so the project resolves svelte-check and svelte from its node_modules
 const base = fileURLToPath(new URL('./.check-tmp/', import.meta.url));
@@ -747,5 +747,43 @@ describe('braceml check in a server project', () => {
 
   it('rejects --unused', async () => {
     await expect(check(project('server-unused', {}, 'server'), { unused: true })).rejects.toThrow('--unused is for React projects.');
+  });
+});
+
+describe('copyKitEnvTypes', () => {
+  const types = (dir: string) => join(dir, 'node_modules', '$app', 'types', 'env.d.ts');
+  const write = (file: string, text: string) => {
+    mkdirSync(join(file, '..'), { recursive: true });
+    writeFileSync(file, text);
+  };
+
+  it('copies the types Kit wrote, and again when they change', () => {
+    const root = join(base, 'env-copy', 'root');
+    const dir = join(base, 'env-copy', 'copy');
+    write(types(root), 'declare module "$app/env/private" { export const A: string; }\n');
+    expect(copyKitEnvTypes(root, dir)).toBe(true);
+    expect(readFileSync(types(dir), 'utf8')).toContain('const A');
+    write(types(root), 'declare module "$app/env/private" { export const B: string; }\n');
+    expect(copyKitEnvTypes(root, dir)).toBe(true);
+    expect(readFileSync(types(dir), 'utf8')).toContain('const B');
+  });
+
+  it('leaves the copy alone when the types are the same, so that a checker in watch mode does not run again', () => {
+    const root = join(base, 'env-same', 'root');
+    const dir = join(base, 'env-same', 'copy');
+    write(types(root), 'declare const x: string;\n');
+    copyKitEnvTypes(root, dir);
+    const old = new Date(2020, 0, 1);
+    utimesSync(types(dir), old, old);
+    expect(copyKitEnvTypes(root, dir)).toBe(false);
+    expect(statSync(types(dir)).mtime.getTime()).toBe(old.getTime());
+  });
+
+  it('does nothing without types in the project', () => {
+    const root = join(base, 'env-none', 'root');
+    const dir = join(base, 'env-none', 'copy');
+    mkdirSync(root, { recursive: true });
+    expect(copyKitEnvTypes(root, dir)).toBe(false);
+    expect(existsSync(types(dir))).toBe(false);
   });
 });

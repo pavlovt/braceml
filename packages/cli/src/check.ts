@@ -136,6 +136,22 @@ function svelteKitSync(root: string): void {
   }
 }
 
+/**
+ * Copies the `$app/env/*` types that `svelte-kit sync` wrote in the project to the copy at `dir`, when the project has them
+ * and the copy's differ. Returns true when it wrote the file.
+ */
+export function copyKitEnvTypes(root: string, dir: string): boolean {
+  const from = join(root, 'node_modules', '$app', 'types', 'env.d.ts');
+  if (!existsSync(from)) return false;
+  const to = join(dir, 'node_modules', '$app', 'types', 'env.d.ts');
+  const text = readFileSync(from);
+  // not written again when it is the same, which would make the checker in watch mode check again
+  if (existsSync(to) && text.equals(readFileSync(to))) return false;
+  mkdirSync(dirname(to), { recursive: true });
+  copyFileSync(from, to);
+  return true;
+}
+
 /** runs a checker on the mirror and feeds each line of its output to `onLine` */
 function run(cwd: string, args: string[], onLine: (line: string) => void, stderr = false): Promise<number | null> {
   return new Promise((done, fail) => {
@@ -350,19 +366,23 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   mirror.link();
   // svelte-check 4.8 resolves the copy's vite.config, so Kit syncs the copy, but only `svelte-kit sync` writes the types of
   // $app/env/*. link() removes what it doesn't know under node_modules, so this comes after it
-  if (kind === 'svelte') {
-    const env = join(root, 'node_modules', '$app', 'types', 'env.d.ts');
-    if (existsSync(env)) {
-      mkdirSync(join(mirror.dir, 'node_modules', '$app', 'types'), { recursive: true });
-      copyFileSync(env, join(mirror.dir, 'node_modules', '$app', 'types', 'env.d.ts'));
-    }
-  }
+  if (kind === 'svelte') copyKitEnvTypes(root, mirror.dir);
   // tsc has no inputs to check, and says so as an error
   if (kind === 'server' && !options.watch && ![...mirror.files.keys()].some((rel) => /(?<!\.component)\.braceml$/.test(rel))) {
     log('No .braceml views found: nothing to check.');
     return Promise.resolve(0);
   }
-  if (options.watch) for (const copy of [mirror, ...mirror.linked]) copy.watch();
+  if (options.watch) {
+    // a change to src/env.ts makes Kit write new types for $app/env/*, which the copy needs too
+    const onChange =
+      kind === 'svelte'
+        ? (rel: string) => {
+            if (/^src[\\/]env\.[cm]?[jt]s$/.test(rel)) svelteKitSync(root);
+            copyKitEnvTypes(root, mirror.dir);
+          }
+        : undefined;
+    for (const copy of [mirror, ...mirror.linked]) copy.watch(copy === mirror ? onChange : undefined);
+  }
   const tool = kind === 'svelte' ? 'svelte-check' : kind === 'vue' ? 'vue-tsc' : 'tsc';
   const report = new Report(mirror, tool, log);
   const result =

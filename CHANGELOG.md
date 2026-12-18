@@ -36,6 +36,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- cli: `braceml check --watch` on SvelteKit 3 writes the types of `$app/env/*` again, and copies them to the checked copy, when `src/env.ts` changes (WP22).
 - tree-sitter, zed: a quote in a `//` comment after a special tag no longer opens a string (WP22). ([e63826e])
 - core, html, react, vue, astro, convert: an empty `class=""` on a component is kept, so the component receives `class: ''` as the original Svelte does; `braceml migrate`'s check notices a component whose empty class went missing (WP19).
 - convert: `braceml migrate` no longer adds or drops the space Svelte keeps between two elements or blocks; a file where BraceML can't keep it is left alone and listed (WP18).

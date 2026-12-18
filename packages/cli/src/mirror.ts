@@ -487,8 +487,8 @@ export class Mirror implements SourceMapper {
     }
   }
 
-  /** keeps the copy up to date while the checker watches it */
-  watch(): void {
+  /** keeps the copy up to date while the checker watches it; `onChange` is called with the path of each change that was copied */
+  watch(onChange?: (rel: string) => void): void {
     watch(this.root, { recursive: true }, (_event, name) => {
       if (!name) return;
       const rel = name.toString();
@@ -501,6 +501,7 @@ export class Mirror implements SourceMapper {
         for (const [file, copy] of this.files) if (SERVER_FILES.test(file)) copy.source = '\0';
         this.sync();
       }
+      onChange?.(rel);
     });
   }
 }
