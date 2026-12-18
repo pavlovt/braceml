@@ -1026,3 +1026,78 @@ describe('reactToBraceml string attributes', () => {
     expect(same).toBe(true);
   });
 });
+
+describe('the small leftovers: a Fragment key, an empty fragment, a list item without a key, a name with an underscore', () => {
+  const reasons = (source: string, filename = 'App.tsx') => roundTrip(source, filename).left.map((l) => l.reason);
+
+  it('converts a Fragment with a key that is a string', () => {
+    const jsx = '<div>{on && <Fragment key="On budget"><b>a</b><i>b</i></Fragment>}<React.Fragment key="a\\b &amp; &quot;c&quot;"><u /></React.Fragment></div>';
+    // the text of the template, in a template literal that holds each backslash twice
+    expect(template(jsx)).toBe(
+      'div {\n  if on {\n    key "On budget" {\n      b \'a\'\n      i \'b\'\n    }\n  }\n  key "a\\\\\\\\b & \\\\"c\\\\"" {\n    u\n  }\n}',
+    );
+  });
+
+  it('still refuses a Fragment with another attribute, or a key without a value', () => {
+    const refused = ['A Fragment with these attributes is not supported'];
+    for (const attributes of ['key="a" ref={on}', 'key', 'ref={on}', '{...props}']) {
+      expect(reasons(component(`<div><Fragment ${attributes}><b /></Fragment></div>`))).toEqual(refused);
+    }
+  });
+
+  it('leaves an empty fragment as JSX: null is not the same element', () => {
+    for (const jsx of ['<></>', '<Fragment />', '<Fragment key="a"></Fragment>']) {
+      const { left, converted } = roundTrip(component(jsx));
+      expect(left.map((l) => l.reason)).toEqual(jsx.includes('key') ? [] : ['An empty fragment has nothing to write']);
+      expect(converted).toBe(jsx.includes('key') ? 1 : 0);
+    }
+    // inside a condition it is nothing, which both write the same
+    expect(roundTrip(component('<p>{on ? <></> : <b />}</p>')).left).toEqual([]);
+  });
+
+  it('leaves a list item with no key as JSX, which a made-up key would change', () => {
+    const refused = ['A list item needs a key={…} to become each'];
+    expect(reasons(component('<ul>{items.map((x, i) => <><b>{x}</b><i /></>)}</ul>'))).toEqual(refused);
+    expect(reasons(component('<ul>{items.map((x) => <li>{x}</li>)}</ul>'))).toEqual(refused);
+  });
+
+  describe('a component named with a leading underscore', () => {
+    const declared = (jsx: string) => `export function _Chat({ id }) {\n  return null;\n}\n${component(jsx)}`;
+
+    it('is bound to a name BraceML reads, after the imports', () => {
+      const { code, same, left } = roundTrip(declared('<div><_Chat id={count}></_Chat><_Chat id="a">hi</_Chat></div>'), 'App.tsx');
+      expect(left).toEqual([]);
+      expect(same).toBe(true);
+      expect(code).toMatch(/import \{ braceml \} from '@braceml\/react';\nconst Chat = _Chat;\n/);
+      expect(code.match(/const Chat = /g)).toHaveLength(1);
+      expect(code).toContain('Chat id={count}');
+      expect(code).not.toContain('<_Chat');
+    });
+
+    it('adds a suffix when the name is taken, and takes an import or a $ name', () => {
+      const taken = roundTrip(`import { _Panel } from './panel';\nconst Panel = 1;\n${component('<_Panel>{Panel}</_Panel>')}`, 'App.tsx');
+      expect(taken.left).toEqual([]);
+      expect(taken.same).toBe(true);
+      expect(taken.code).toContain('const Panel2 = _Panel;');
+      const dollar = roundTrip(`import { $Icon } from './icons';\n${component('<$Icon />')}`, 'App.tsx');
+      expect(dollar.left).toEqual([]);
+      expect(dollar.same).toBe(true);
+      expect(dollar.code).toContain('const Icon = $Icon;');
+    });
+
+    it('still refuses a name that may not be bound yet, or is not a binding of the module', () => {
+      const unexpected = [expect.stringContaining("Unexpected character '_'")];
+      // a const is not read before its line, and an alias goes at the top
+      expect(reasons(`const _Chat = () => null;\n${component('<_Chat />')}`)).toEqual(unexpected);
+      expect(reasons(`export default function App({ _Chat }) {\n  return <_Chat />;\n}\n`)).toEqual(unexpected);
+      expect(reasons(`export default function App() {\n  function _Chat() {\n    return null;\n  }\n  return <_Chat />;\n}\n`)).toEqual(unexpected);
+    });
+
+    it('does not take away a name that is read elsewhere', () => {
+      expect(sameReactCode('function _A() {}\nconst A = _A;\nx = <A/>;\ny = A;', 'function _A() {}\nx = <_A/>;\ny = A;', 'a.jsx')).toBe(false);
+      expect(sameReactCode('function _A() {}\nconst A = _A;\nx = <A/>;', 'function _A() {}\nx = <_A/>;', 'a.jsx')).toBe(true);
+      // a const of a name that does not start with an underscore is the user's own
+      expect(sameReactCode('function a() {}\nconst A = a;\nx = <A/>;', 'function a() {}\nx = <a/>;', 'a.jsx')).toBe(false);
+    });
+  });
+});

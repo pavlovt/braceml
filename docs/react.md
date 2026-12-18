@@ -208,13 +208,16 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 | a `@ts-expect-error` or `@ts-ignore` comment line above an attribute that has a line of its own | a `//` line above it in `tag(` … `)`; the react target prints it above the same attribute |
 | a `{/* @ts-expect-error */}` child above an element whose opening tag is on one line, with elements or nothing inside | a `/* … */` child, printed above the same element |
 | ``href={`/users/${id}`}`` | `href="/users/{id}"`, unless the string needs escapes |
+| `<Fragment key="a">` or `<Fragment key={k}>`, with no other attribute | `key "a" { … }`, `key k { … }` |
 
 An import of `Fragment` that nothing reads any more is removed.
 
 BraceML reads `animated.div` as a `div` with the class `animated`, so a member of an import with a
 lower-case part, such as react-spring's `<animated.div>`, gets a name of its own after the imports,
 `const AnimatedDiv = animated.div;`, and the template writes `AnimatedDiv`. The name is `AnimatedDiv2`
-when the file already uses `AnimatedDiv`. A quote in the text of JSX in an attribute, `description={<Trans>won't</Trans>}`,
+when the file already uses `AnimatedDiv`. A component whose name starts with an underscore, `<_Chat>`, is the same: BraceML
+reads a tag name from a letter, so `const Chat = _Chat;` goes after the imports (`Chat2` when `Chat` is taken). That is done for an import
+and for a `function` declaration of the file, which are there before that line, and not for a `const`, a parameter or a function inside another. A quote in the text of JSX in an attribute, `description={<Trans>won't</Trans>}`,
 is written as the entity JSX reads back as the same text (`&apos;`, `&quot;`, `&#96;`).
 
 When a tree stays JSX, the JSX in it where JavaScript expects an expression is converted on its own:
@@ -223,7 +226,7 @@ styles, `{items.map((x) => { …; return braceml`…`; })}`. A child of an eleme
 
 A tree stays JSX, and is listed with its line, when it holds something the converter doesn't write:
 another expression that contains JSX (a call with JSX in its arguments, a `.map` callback with a `let`, a
-`switch`, a third parameter, a `const` after a guard or any other statement), a list item without a `key`, a `.map` whose
+`switch`, a third parameter, a `const` after a guard or any other statement), a list item without a `key` (a `<>…</>` in a `.map` has none, and a made-up one such as the index would change the code), an empty fragment at the root of a tree (`return <></>;`: BraceML writes nothing as `null`, which is not the same element, and a function typed to return `JSX.Element` would stop compiling), a `Fragment` with an attribute other than a `key` that has a value, a `.map` whose
 branches don't all have the same `key`, a `.map` with a condition or guards that is a child of a component or at
 the root of a tree (see below), a key that the items rendering nothing would read (`if (!x) return null; … key={x.id}`), text inside `<script>` or `<style>`, a lower-case member of something that
 is not an import, such as `<props.icon>`, a comment with no place in a template (between `messages` and `.map(…)` of a call chain, or above an item that is not in braces), a string with a line break in it inside a text, an

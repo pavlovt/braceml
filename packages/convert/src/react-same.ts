@@ -210,14 +210,15 @@ function readsFragment(value: unknown): boolean {
   return (node.type === 'Identifier' && node.name === 'Fragment') || Object.values(node).some(readsFragment);
 }
 
-/** `const AnimatedDiv = animated.div;` at the top of a module: the name and the member */
+/** `const AnimatedDiv = animated.div;` or `const Chat = _Chat;` at the top of a module: the name and what it is */
 function memberAlias(node: N): [string, string] | null {
   const [only, more] = node.type === 'VariableDeclaration' && node.kind === 'const' ? node.declarations : [];
   if (!only || more || only.id.type !== 'Identifier' || !/^[A-Z]/.test(only.id.name) || only.id.typeAnnotation) return null;
   const parts: string[] = [];
   let at = only.init;
   for (; at?.type === 'MemberExpression' && !at.computed && at.property.type === 'Identifier'; at = at.object) parts.unshift(at.property.name);
-  return at?.type === 'Identifier' && parts.length ? [only.id.name, [at.name, ...parts].join('.')] : null;
+  // `const Chat = _Chat;` is the one a name with an underscore gets, which BraceML can't write as a tag
+  return at?.type === 'Identifier' && (parts.length || /^[_$]/.test(at.name)) ? [only.id.name, [at.name, ...parts].join('.')] : null;
 }
 
 /** whether code reads a name, as a variable and not as the name of a tag, outside one statement */

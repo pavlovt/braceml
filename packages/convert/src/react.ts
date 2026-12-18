@@ -308,16 +308,23 @@ class Converter {
     if (name === 'Fragment' || name === 'React.Fragment') {
       const key = node.openingElement.attributes[0];
       if (!key) return this.siblings(node.children);
-      if (node.openingElement.attributes.length > 1 || key.name?.name !== 'key' || key.value?.type !== 'JSXExpressionContainer') {
+      // `key="a"` is the string `a`, as JavaScript writes it: JSX has no escapes, and decodes entities
+      const value = key.value?.type === 'StringLiteral' ? JSON.stringify(key.value.value) : key.value?.type === 'JSXExpressionContainer' ? this.oneLine(key.value.expression) : null;
+      if (node.openingElement.attributes.length > 1 || key.name?.name !== 'key' || value === null) {
         this.fail('A Fragment with these attributes is not supported', node);
       }
-      return [`key ${this.oneLine(key.value.expression)} {`, ...indent(this.siblings(node.children)), '}'];
+      return [`key ${value} {`, ...indent(this.siblings(node.children)), '}'];
     }
     return this.element(node, name, node.openingElement.attributes);
   }
 
   private name(node: N): string {
-    if (node.type === 'JSXIdentifier') return node.name;
+    if (node.type === 'JSXIdentifier') {
+      // `_Chat` is a component, which BraceML can't read: `const Chat = _Chat` names it
+      const alias = /^[_$]/.test(node.name) ? this.alias(node.name) : null;
+      if (alias) this.usedAliases.set(node.name, alias);
+      return alias ?? node.name;
+    }
     if (node.type === 'JSXMemberExpression') {
       const member = `${this.name(node.object)}.${this.name(node.property)}`;
       // `animated.div` is read as a tag with a class: `const AnimatedDiv = animated.div` names it
@@ -807,13 +814,22 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   const replacements: { range: [number, number]; text: string }[] = [];
   // a tree that stays JSX is looked into for pieces that need not
   const queue = roots.map((root) => ({ root, part: false }));
-  // a lower-case member of an import, such as `animated.div`, bound once to a name nothing else in the file uses
+  // a lower-case member of an import, such as `animated.div`, or a name with an underscore, bound once to a name nothing else in
+  // the file uses. An import is there before the line that binds it, and so is a function declaration, but a member of one is
+  // set later (`f.Item = …`), and a const is not there.
   const imported = new Set<string>(imports.flatMap((n: N) => n.specifiers.map((s: N) => s.local.name)));
+  const functions = new Set<string>();
+  for (const node of program.body) {
+    const declaration = node.type === 'ExportNamedDeclaration' || node.type === 'ExportDefaultDeclaration' ? node.declaration : node;
+    if (declaration?.type === 'FunctionDeclaration' && declaration.id) functions.add(declaration.id.name);
+  }
   const aliases = new Map<string, string>();
   const alias = (member: string): string | null => {
-    if (!imported.has(member.split('.')[0])) return null;
+    const [head, ...members] = member.split('.');
+    if (!imported.has(head) && !(functions.has(head) && !members.length)) return null;
     if (!aliases.has(member)) {
-      const base = member.replace(/(^|\.)(\w)/g, (_, __, c: string) => c.toUpperCase());
+      const base = member.replace(/^[_$]+/, '').replace(/(^|\.)(\w)/g, (_, __, c: string) => c.toUpperCase());
+      if (!/^[A-Z]/.test(base)) return null;
       let name = base;
       for (let n = 2; new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(input) || [...aliases.values()].includes(name); n++) name = base + n;
       aliases.set(member, name);
