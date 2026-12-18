@@ -250,6 +250,9 @@ export function setupSteps(root: string): string[] {
   if (projectKind(root) === 'svelte' && 'svelte-check' in deps) {
     steps.splice(-1, 0, "In package.json scripts: replace svelte-check with braceml check (npm install -D @braceml/cli); svelte-check can't read BraceML blocks");
   }
+  if ('eslint-plugin-svelte' in deps) {
+    steps.splice(-1, 0, "In eslint.config, for .svelte files turn off svelte/valid-compile and no-unused-vars (and @typescript-eslint/no-unused-vars): ESLint can't read BraceML blocks; braceml check reports compile and type errors");
+  }
   if ('prettier' in deps) steps.splice(-1, 0, "npm install -D @braceml/prettier-plugin and add it last in Prettier's plugins");
   return steps;
 }

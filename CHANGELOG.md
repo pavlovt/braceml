@@ -29,6 +29,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core: `@props` goes on to the next line while a bracket is open or when a line ends with a comma. Before, a trailing comma was dropped, so a line that follows one now joins the list.
 - cli: `braceml fmt` reads the project's Prettier configuration (`useTabs`, `tabWidth` and `printWidth`), as the Prettier plugin does, so it no longer rewrites tabs to spaces in a project that indents with tabs (WP17).
 - cli: the steps `braceml migrate` prints for you to finish by hand say to replace a `svelte-check` script with `braceml check`, and to add `@braceml/prettier-plugin` when the project uses Prettier (WP17).
+- cli, convert: `braceml migrate` says to turn off ESLint's `svelte/valid-compile` and unused-variable rules for `.svelte` files when `eslint-plugin-svelte` is used, and tells a lower-case member component such as `<tool.icon />` to be bound to an upper-case name with `{@const Icon = tool.icon}`, not to use the deprecated `<svelte:component>` (WP18).
 
 ### Fixed
 

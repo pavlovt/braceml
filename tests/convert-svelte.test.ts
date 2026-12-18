@@ -124,6 +124,7 @@ describe('what real projects needed', () => {
 
   it('refuses a lower-case component name, and says so', () => {
     expect(() => svelteToBraceml('<script>let page = {};</script>\n\n<page.component />\n')).toThrow(/lower-case/);
+    expect(() => svelteToBraceml('<script>let tool = {};</script>\n\n<tool.icon />\n')).toThrow(/@const/);
   });
 
   it('leaves a file with enhanced:img, which its plugin reads before the preprocessors', () => {

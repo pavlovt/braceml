@@ -276,6 +276,11 @@ describe('what braceml migrate says to do by hand', () => {
     expect(text).not.toContain('prettier-plugin');
   });
 
+  it('says to turn off the ESLint rules that read the template, when eslint-plugin-svelte is used', () => {
+    expect(steps({ svelte: '^5', 'eslint-plugin-svelte': '^3' })).toContain('svelte/valid-compile');
+    expect(steps({ svelte: '^5' })).not.toContain('valid-compile');
+  });
+
   it('adds the Prettier plugin in every kind of project', () => {
     for (const framework of ['react', 'vue']) expect(steps({ [framework]: '*', prettier: '^3' })).toContain('@braceml/prettier-plugin');
   });
