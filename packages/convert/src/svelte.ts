@@ -220,10 +220,15 @@ class Converter {
   }
 
   private awaitBlock(node: N): string[] {
-    const part = (head: string, fragment: N | null): string[] => (fragment ? [head, ...this.body(fragment, false).map((l) => `  ${l}`)] : []);
-    const out = [`await ${this.slice(node.expression)} {`, ...(node.pending ? this.body(node.pending, false).map((l) => `  ${l}`) : [])];
-    if (node.then) out.push(...part(`} then${node.value ? ` ${this.slice(node.value)}` : ''} {`, node.then));
-    if (node.catch) out.push(...part(`} catch${node.error ? ` ${this.slice(node.error)}` : ''} {`, node.catch));
+    const then = `then${node.value ? ` ${this.slice(node.value)}` : ''}`;
+    const except = `catch${node.error ? ` ${this.slice(node.error)}` : ''}`;
+    const indent = (fragment: N): string[] => this.body(fragment, false).map((l) => `  ${l}`);
+    // without a pending part, the head is `await p then v {`, which has no empty pending block before it
+    const first = node.pending ? '' : node.then ? ` ${then}` : ` ${except}`;
+    const out = [`await ${this.slice(node.expression)}${first} {`];
+    if (node.pending) out.push(...indent(node.pending));
+    if (node.then) out.push(...(node.pending ? [`} ${then} {`] : []), ...indent(node.then));
+    if (node.catch) out.push(...(node.pending || node.then ? [`} ${except} {`] : []), ...indent(node.catch));
     out.push('}');
     return out;
   }
@@ -357,13 +362,8 @@ function clean(value: N, context: Context): unknown {
   }
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v, inner);
-  // comments keep no layout, and an empty pending, then or catch part is the same as a missing one
+  // comments keep no layout
   if (value.type === 'Comment') out.data = String(value.data).replace(/\s+/g, ' ').trim();
-  if (value.type === 'AwaitBlock') {
-    for (const part of ['pending', 'then', 'catch']) {
-      if (Array.isArray(out[part]) && (out[part] as unknown[]).length === 0) out[part] = null;
-    }
-  }
   // the target prints `class` before `id`, so attributes are compared in order of name, between spreads
   // an empty `class=""` is dropped by the target
   if (Array.isArray(out.attributes)) out.attributes = sortAttributes((out.attributes as N[]).filter((a) => !(a.type === 'Attribute' && a.name === 'class' && Array.isArray(a.value) && a.value.length === 1 && a.value[0].data === '')));

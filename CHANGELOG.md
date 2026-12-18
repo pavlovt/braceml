@@ -33,6 +33,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - convert: `braceml migrate` no longer adds or drops the space Svelte keeps between two elements or blocks; a file where BraceML can't keep it is left alone and listed (WP18).
+- convert: `{#await p then v}` becomes `await p then v { }`, not an empty pending block that Svelte warns about (WP18).
 - convert: a line break between two blocks or elements inside text keeps its space (WP18).
 - convert: `braceml migrate` converts a Svelte file that starts with a comment, such as `<!-- @component -->`, before its `<script>`; the comment stays where it is (WP17).
 - cli: `braceml check` compiles the BraceML of linked workspace packages (pnpm, npm and yarn workspaces) it imports, so their templates no longer show up as parse errors and false type errors (WP17).

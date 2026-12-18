@@ -217,3 +217,23 @@ describe('the space inside an element BraceML prints inline', () => {
     expect(roundTrip('<p>a <b><i>x</i>\n<i>y</i></b></p>\n').same).toBe(true);
   });
 });
+
+describe('await without a pending part', () => {
+  it('converts then and catch alone to the short heads', () => {
+    const then = svelteToBraceml('{#await p then v}<b>{v}</b>{/await}\n')!;
+    expect(then).toContain('await p then v {');
+    expect(then).not.toContain('} then');
+    expect(svelteToBraceml('{#await p catch e}<b>{e}</b>{/await}\n')).toContain('await p catch e {');
+    expect(svelteToBraceml('{#await p then}<b>x</b>{/await}\n')).toContain('await p then {');
+  });
+
+  it('tells a missing pending part from an empty one', () => {
+    expect(sameSvelteMarkup('{#await p then v}{v}{/await}', '{#await p}{:then v}{v}{/await}')).toBe(false);
+  });
+
+  it('round trips each form', () => {
+    for (const source of ['{#await p then v}<b>{v}</b>{/await}\n', '{#await p catch e}<b>{e}</b>{/await}\n', '{#await p}<i>wait</i>{:then v}<b>{v}</b>{/await}\n', '{#await p then}<b>x</b>{/await}\n', '{#await p catch}<b>x</b>{/await}\n', '{#await p then v}<b>{v}</b>{:catch e}<i>{e}</i>{/await}\n']) {
+      expect(roundTrip(source).same).toBe(true);
+    }
+  });
+});
