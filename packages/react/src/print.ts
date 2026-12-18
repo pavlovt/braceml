@@ -210,6 +210,8 @@ export class JsxPrinter {
   protected readonly keyed: boolean = true;
   /** above 0 while printing inside pre or textarea */
   protected inPre = 0;
+  /** whether the last `printAttributes` put a directive above an attribute, and so each attribute on a line of its own */
+  private directed = false;
   protected readonly indentUnit: string;
 
   constructor(protected readonly opts: JsxPrinterOptions) {
@@ -763,8 +765,29 @@ export class JsxPrinter {
     return last && attrs.slice(0, attrs.indexOf(last)).some((a) => a.kind === 'spread') ? last : null;
   }
 
-  protected printAttributes(el: ElementNode, key: string | null, html: string | null): string {
+  /**
+   * The `@ts-expect-error` and `@ts-ignore` comments in the group before an attribute, as written and marked as a
+   * copy. The type checker reads them in the compiled copy `braceml check` makes, where they cover the next
+   * line, so each is printed on a line of its own above the attribute, which is on a line of its own.
+   */
+  private directivesBefore(el: ElementNode, i: number): string[] {
+    if (!el.syntax) return [];
+    const from = i ? el.attributes[i - 1].loc.end : el.syntax.selectorEnd;
+    const gap = /^(?:[\s(]|\/\/.*|\/\*[\s\S]*?\*\/)*/.exec(this.opts.source.slice(from))![0];
+    const found: string[] = [];
+    for (const comment of gap.matchAll(/\/\/.*|\/\*[\s\S]*?\*\//g)) {
+      if (!/^\/[/*][/*]*\s*@ts-(expect-error|ignore)/.test(comment[0])) continue;
+      if (comment[0].includes('\n')) this.fail("A @ts-expect-error or @ts-ignore comment can't be on more than one line", from + comment.index);
+      const at = from + comment.index;
+      found.push(this.copy(comment[0].trimEnd(), at, at + comment[0].length));
+    }
+    return found;
+  }
+
+  protected printAttributes(el: ElementNode, key: string | null, html: string | null, depth = 0): string {
     const parts: string[] = [];
+    /** the directive printed above the part at an index of `parts` */
+    const directives = new Map<number, string[]>();
     const attrs = el.attributes;
     const ref = this.printRef(attrs);
     const hasKey = attrs.some((a) => 'name' in a && a.name === 'key');
@@ -782,7 +805,16 @@ export class JsxPrinter {
     const styleAt = styleSpreads ? null : this.afterSpread(attrs, 'style');
     if (style && !styleAt && !styleSpreads) parts.push(style);
 
-    for (const a of attrs) {
+    for (const [i, a] of attrs.entries()) {
+      const above = this.directivesBefore(el, i);
+      if (above.length) {
+        // these are printed at another place, or not at all, so the comment would cover other code
+        const name = a.kind === 'spread' || a.kind === 'attach' ? null : a.name;
+        if (a.kind === 'attach' || (name !== null && /^(class|style)(:|$)|^bind:this$/.test(name))) {
+          this.fail(`A @ts-expect-error or @ts-ignore comment can't be above '${name ?? '{@attach}'}' in the '${this.target}' target: it is printed somewhere else`, a.loc.start);
+        }
+        directives.set(parts.length, above);
+      }
       if (className && a === classAt) parts.push(className);
       if (style && a === styleAt) parts.push(style);
       if (a.kind === 'spread') {
@@ -809,6 +841,12 @@ export class JsxPrinter {
       else parts.push(`${name}=${quoteAttr(a.value)}`);
     }
     if (html !== null) parts.push(`dangerouslySetInnerHTML={{ __html: ${html} }}`);
+    this.directed = directives.size > 0;
+    if (directives.size) {
+      // one attribute on each line: a comment covers the line below it
+      const inner = this.pad(depth + 1);
+      return parts.map((part, at) => `\n${inner}${(directives.get(at) ?? []).map((d) => `${d}\n${inner}`).join('')}${part}`).join('');
+    }
     return parts.length ? ' ' + parts.join(' ') : '';
   }
 
@@ -845,7 +883,9 @@ export class JsxPrinter {
     }
 
     const types = el.typeArguments ? this.within(el.typeArguments, el.loc) : '';
-    const open = `<${el.name}${types}${this.printAttributes(el, key, html)}`;
+    const open = `<${el.name}${types}${this.printAttributes(el, key, html, depth)}`;
+    // with a directive in the head the text child goes on a line of its own, below the last attribute, where it is not covered
+    const directed = this.directed;
     const props = snippets.flatMap((s) => {
       const [name, params, generics] = this.markedSnippet(s);
       return this.printArrow(`${name}={${generics}`, params, s.children, depth + 1, '}');
@@ -867,7 +907,7 @@ export class JsxPrinter {
     // where line breaks are content, as in astro, nothing may come between the children
     if (preserve && !this.joinsLines) return [`${pad}${open}>${lines.join('')}</${el.name}>`];
 
-    if (children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
+    if (!directed && children.length === 1 && children[0].type === 'Text' && (preserve || !children[0].value.includes('\n'))) {
       const text = children[0] as TextNode;
       if (text.raw) return [`${pad}${open}>${this.printRaw(text.value)}</${el.name}>`];
       const value = this.marked(text.value, text.expressionLocs);

@@ -1,6 +1,7 @@
 /** `sameReactCode`: whether a converted module renders what the original did. */
 import {
   callbackChoice,
+  children,
   type Choice,
   cookJsxText,
   decides,
@@ -254,12 +255,64 @@ function normalizeModule(code: string, filename: string): unknown {
   return normalize(program);
 }
 
+/** a comment that the type checker reads: it covers the next line of code */
+const TYPE_DIRECTIVE = /^\s*\*?\s*@ts-(expect-error|ignore)/;
+
+/**
+ * A line of code without its spaces, and without the closers of a template at its end: the last line of a value
+ * that is copied into the copy is followed there by `}` and `>`, which have no type error of their own.
+ */
+const closed = (line: string) => line.replace(/\s+/g, '').replace(/(?:[}>]|\/>|<\/[\w.]+>)+$/, '');
+
+/**
+ * The code each `@ts-expect-error` and `@ts-ignore` covers, one string for each, in the order of the comments:
+ * the comment, and the names of the tags, attributes, identifiers, `{` containers and texts that start on the next line that is not blank or a `//`
+ * comment, or that line's text without its spaces when none starts there. The type checker
+ * reads the comment in the compiled copy `braceml check` makes, so a comment that ended up above other code, or
+ * above more of it, would hide an error silently.
+ */
+function directiveTargets(code: string, filename: string): string[] {
+  if (!/@ts-(expect-error|ignore)/.test(code)) return [];
+  const text = code.replace(/\r\n/g, '\n');
+  const file = parseFile(text, filename);
+  const lines = text.split('\n');
+  const names: { line: number; start: number; name: string }[] = [];
+  const visit = (node: N): void => {
+    // an expression that starts on a later line than its attribute is not covered by the comment: `{` or `{…}` alone
+    // on the line is another thing than the whole attribute on it
+    const apart = (value: N | null | undefined, from: N) => (value && value.loc.start.line !== from.loc.start.line ? '↓' : '');
+    if (node.type === 'JSXOpeningElement') names.push({ line: node.loc.start.line, start: node.start, name: `<${jsxName(node.name)}` });
+    else if (node.type === 'JSXAttribute') {
+      const value = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : null;
+      names.push({ line: node.loc.start.line, start: node.start, name: jsxName(node.name) + apart(value, node) });
+    } else if (node.type === 'JSXSpreadAttribute') names.push({ line: node.loc.start.line, start: node.start, name: '...' + apart(node.argument, node) });
+    // what else starts on the line: a child or a value that the copy moved onto it is covered by the comment too
+    else if (node.type === 'Identifier') names.push({ line: node.loc.start.line, start: node.start, name: node.name });
+    else if (node.type === 'JSXExpressionContainer') names.push({ line: node.loc.start.line, start: node.start, name: '{' });
+    else if (node.type === 'JSXText' && node.value.trim()) names.push({ line: node.loc.start.line, start: node.start, name: `"${node.value.trim().replace(/\s+/g, ' ')}` });
+    for (const child of children(node)) visit(child);
+  };
+  visit(file.program);
+  return file.comments
+    .filter((comment: N) => TYPE_DIRECTIVE.test(comment.value))
+    .map((comment: N) => {
+      let line = comment.loc.end.line + 1;
+      while (line <= lines.length && (lines[line - 1].trim() === '' || lines[line - 1].trimStart().startsWith('//'))) line++;
+      const tokens = names.filter((n) => n.line === line).sort((x, y) => x.start - y.start).map((n) => n.name);
+      return `${comment.value.replace(/^\s*\*?/, '').trim()} -> ${tokens.length ? tokens.join(' ') : closed(lines[line - 1] ?? '')}`;
+    });
+}
+
 /**
  * True when two modules differ only in ways that render the same: layout and quotes, the order of
  * attributes, `&&` against `? : null`, `??` and `||` against a condition over the same name, `.map`
  * against `Array.from`, fragments without a key, an
  * import of `Fragment` that nothing reads, a `children` attribute against the child itself, and `=> { return x }` against `=> x`.
+ * Each `@ts-expect-error` and `@ts-ignore` must also cover the same code.
  */
 export function sameReactCode(a: string, b: string, filename: string): boolean {
-  return JSON.stringify(normalizeModule(a, filename)) === JSON.stringify(normalizeModule(b, filename));
+  return (
+    JSON.stringify(normalizeModule(a, filename)) === JSON.stringify(normalizeModule(b, filename)) &&
+    JSON.stringify(directiveTargets(a, filename)) === JSON.stringify(directiveTargets(b, filename))
+  );
 }

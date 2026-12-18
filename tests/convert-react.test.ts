@@ -721,8 +721,112 @@ describe('comments in a tree', () => {
       expect(code).toMatch(/\/\/ @ts-(expect-error|ignore)\n +bad: 1,/);
     }
     const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
-    expect(reasons('<b\n      // @ts-expect-error\n      bad={1}\n    />')).toEqual(directive);
     expect(reasons('<ul>{items.map((x) => <li key={/* @ts-ignore */ x} />)}</ul>')).toEqual(directive);
+  });
+
+  // 29.2 step 10: the compiled copy has the comment on the line above the same attribute
+  it('keep @ts-expect-error above an attribute, where the react target prints it above the same attribute', () => {
+    const { left, same, code } = roundTrip(component('<b\n      // @ts-expect-error\n      bad={1}\n    />'));
+    expect({ left, same }).toEqual({ left: [], same: true });
+    expect(code).toMatch(/b\(\n +\/\/ @ts-expect-error\n +bad=\{1\}\n +\)/);
+    // the compiled copy: one attribute on each line, the comment above its attribute
+    expect(roundTrip(component('<b\n      // @ts-expect-error\n      bad={1}\n    />')).back).toMatch(/<b\n +\/\/ @ts-expect-error\n +bad=\{1\}><\/b>/);
+  });
+
+  it('keep as JSX a directive above a value that starts on a later line, which the copy would put on the covered line', () => {
+    const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
+    expect(reasons('<Box\n      // @ts-expect-error\n      a={\n        on ? 1 : `x`\n      }\n      b={2}\n    />')).toEqual(directive);
+    expect(reasons('<Box\n      // @ts-expect-error\n      {\n        ...props\n      }\n    />')).toEqual(directive);
+    // a value that goes on over lines starts on the line of the attribute, and keeps its lines
+    const kept = roundTrip(component('<Box\n      // @ts-expect-error\n      a={foo(\n        on,\n      )}\n    />'));
+    expect({ left: kept.left, same: kept.same }).toEqual({ left: [], same: true });
+    // what the converter refuses is not the same either: the value joined onto the line of the attribute
+    const source = component('<Box\n      // @ts-expect-error\n      a={\n        on ? 1 : `x`\n      }\n      b={2}\n    />');
+    const joined = component('<Box\n      // @ts-expect-error\n      a={on ? 1 : `x`}\n      b={2}\n    />');
+    expect(sameReactCode(source, joined, 'App.jsx')).toBe(false);
+  });
+
+  it('keep an oxlint comment with the @ts-ignore under it', () => {
+    const jsx = '<Box\n      // oxlint-disable-next-line react/jsx-no-useless-fragment\n      // @ts-ignore\n      a={1}\n      b="y"\n    />';
+    const { left, same, code, back } = roundTrip(component(jsx));
+    expect({ left, same }).toEqual({ left: [], same: true });
+    expect(code).toMatch(/\/\/ @ts-ignore\n +a=\{1\}/);
+    expect(back).toMatch(/\/\/ @ts-ignore\n +a=\{1\}\n +b="y" \/>/);
+    // a block comment, a spread, and a component with a directive for each of two attributes
+    for (const attributes of ['/* @ts-expect-error */\n      a={1}', '// @ts-expect-error\n      {...props}', '// @ts-ignore\n      a={1}\n      // @ts-expect-error\n      b={2}']) {
+      const converted = roundTrip(component(`<Box\n      ${attributes}\n    />`));
+      expect({ attributes, left: converted.left, same: converted.same }).toEqual({ attributes, left: [], same: true });
+    }
+  });
+
+  it('keep @ts-expect-error as a child before an element whose opening tag is on one line', () => {
+    const { left, same, code, back } = roundTrip(component('<div>\n      {/* @ts-expect-error x */}\n      <Box a={1} />\n    </div>'));
+    expect({ left, same }).toEqual({ left: [], same: true });
+    expect(code).toMatch(/\/\* @ts-expect-error x \*\/\n +Box a=\{1\}/);
+    expect(back).toMatch(/\{\/\* @ts-expect-error x \*\/\}\n +<Box a=\{1\} \/>/);
+    expect(reasons('<div>\n      {/* @ts-expect-error x */}\n      <Box a={1}>\n        <i />\n      </Box>\n    </div>')).toEqual([]);
+  });
+
+  it('keep as JSX a directive that would cover another line, or none', () => {
+    const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
+    // the opening tag is over lines: the compiled copy would join its attributes onto the covered line
+    expect(reasons('<div>\n      {/* @ts-expect-error x */}\n      <Box\n        a={1}\n      />\n    </div>')).toEqual(directive);
+    // a key moves to the head of `each`, class and style are printed first, and two attributes share a line
+    expect(reasons('<ul>{items.map((x) => <li\n      // @ts-expect-error\n      key={x}\n    />)}</ul>')).toEqual(directive);
+    expect(reasons('<b\n      // @ts-expect-error\n      className="x"\n    />')).toEqual(directive);
+    expect(reasons('<b\n      // @ts-expect-error\n      class="x"\n    />')).toEqual(directive);
+    expect(reasons('<b\n      // @ts-expect-error\n      style={{ a: 1 }}\n    />')).toEqual(directive);
+    expect(reasons('<b\n      // @ts-expect-error\n      a={1} b={2}\n    />')).toEqual(directive);
+    // a comment on the line of the attribute is the same line in the copy; one on the same line as the directive is not above it
+    expect(reasons('<b\n      // @ts-expect-error\n      /* other */ a={1}\n    />')).toEqual([]);
+    expect(reasons('<b\n      /* @ts-expect-error */ a={1}\n    />')).toEqual(directive);
+    // a block comment over lines, with no attribute after it, and a child that is not alone on its line
+    expect(reasons('<b\n      /* @ts-expect-error\n      */\n      a={1}\n    />')).toEqual(directive);
+    expect(reasons('<b\n      a={1}\n      // @ts-expect-error\n    />')).toEqual(directive);
+    expect(reasons('<div>\n      <i />{/* @ts-expect-error x */}\n      <Box a={1} />\n    </div>')).toEqual(directive);
+    // before a fragment, before text, and with an element that is not on the next line
+    expect(reasons('<div>\n      {/* @ts-expect-error x */}\n      <><Box a={1} /></>\n    </div>')).toEqual(directive);
+    expect(reasons('<div>\n      {/* @ts-expect-error x */}\n      text\n    </div>')).toEqual(directive);
+    expect(reasons('<div>\n      {/* @ts-expect-error x */}\n\n      <Box a={1} />\n    </div>')).toEqual(directive);
+    expect(reasons('<div>\n      {/* @ts-expect-error x */}\n    </div>')).toEqual(directive);
+  });
+
+  it('keep as JSX a directive above an element whose text or expression child would be on its line, or a value over lines that is joined', () => {
+    const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
+    expect(reasons('<div>\n      {/* @ts-ignore */}\n      <Box a={1}>\n        {on}\n      </Box>\n    </div>')).toEqual(directive);
+    expect(reasons('<div>\n      {/* @ts-ignore */}\n      <Box a={1}>\n        text\n      </Box>\n    </div>')).toEqual(directive);
+    expect(reasons('<div>\n      {/* @ts-ignore */}\n      <Box a={1}>\n        {on && <i />}\n      </Box>\n    </div>')).toEqual(directive);
+    expect(reasons('<div>\n      {/* @ts-ignore */}\n      <Box a={1}>\n        <i />\n      </Box>\n    </div>')).toEqual([]);
+    expect(reasons('<Box\n      // @ts-ignore\n      title={`a ${\n        on\n      }`}\n      b={2}\n    />')).toEqual(directive);
+    expect(reasons('<Box\n      // @ts-ignore\n      title={`a ${on}`}\n      b={2}\n    />')).toEqual([]);
+    // the text child goes below the last attribute, so the comment above it covers the attribute only
+    const text = roundTrip(component('<Box\n      // @ts-ignore\n      a={1}\n    >\n      {on}\n    </Box>'));
+    expect({ left: text.left, same: text.same }).toEqual({ left: [], same: true });
+    expect(text.back).toMatch(/\/\/ @ts-ignore\n +a=\{1\}>\n +\{on\}\n/);
+  });
+
+  it('say a child or a value that the compiled copy has on the covered line is not the same', () => {
+    const source = 'export const A = () => (\n  <Box\n    // @ts-ignore\n    a={1}\n  >\n    {bad.y}\n  </Box>\n);\n';
+    const onTheLine = 'export const A = () => (\n  <Box\n    // @ts-ignore\n    a={1}>{bad.y}</Box>\n);\n';
+    expect(sameReactCode(source, onTheLine, 'App.tsx')).toBe(false);
+    const own = 'export const A = () => (\n  <Box\n    // @ts-ignore\n    a={1}>\n    {bad.y}\n  </Box>\n);\n';
+    expect(sameReactCode(source, own, 'App.tsx')).toBe(true);
+    const literal = 'export const A = () => (\n  <Box\n    // @ts-ignore\n    title={`a ${\n      bad.y\n    }`}\n  />\n);\n';
+    expect(sameReactCode(literal, literal.replace(/\$\{\n\s+bad\.y\n\s+\}/, '${bad.y}'), 'App.tsx')).toBe(false);
+  });
+
+  it('say a directive that sits above the wrong code in the compiled copy is not the same', () => {
+    const source = 'export const A = () => (\n  <Box\n    // @ts-expect-error\n    a="x"\n    b={1}\n  />\n);\n';
+    const converted = roundTrip(source, 'App.tsx');
+    expect(converted.same).toBe(true);
+    const drifted = converted.back.replace(/(\/\/ @ts-expect-error)(\n +)(a="x")(\n +)(b=\{1\})/, '$3$2$1$4$5');
+    expect(drifted).not.toBe(converted.back);
+    expect(sameReactCode(source, drifted, 'App.tsx')).toBe(false);
+    // a directive moved up to the start of the element, or dropped
+    expect(sameReactCode(source, converted.back.replace(/\n +\/\/ @ts-expect-error/, ''), 'App.tsx')).toBe(false);
+    // a note between the directive and the code is skipped, as the type checker does
+    const noted = 'export const A = () => (\n  <Box\n    // @ts-ignore\n    // note\n    a="x"\n  />\n);\n';
+    expect(sameReactCode(noted, 'export const A = () => (\n  <Box\n    // @ts-ignore\n    a="x"\n  />\n);\n', 'App.tsx')).toBe(true);
   });
 
   // the project's linter doesn't read a template, so there is nothing for the comment to do
@@ -757,10 +861,10 @@ describe('comments in a tree', () => {
     const { left, same, code } = roundTrip(component(jsx));
     expect({ left, same }).toEqual({ left: [], same: true });
     expect(code).toContain('// why');
-    // a directive for the type checker is still refused there: it needs the next step
-    expect(reasons('<b title={\n      // @ts-expect-error\n      on ? "a" : "b"\n    } />')).toEqual([
-      'A @ts-expect-error or @ts-ignore comment only works on code',
-    ]);
+    // a directive for the type checker is kept there too, as the value is copied as written (29.2 step 10)
+    const directive = roundTrip(component('<b title={\n      // @ts-expect-error\n      on ? "a" : "b"\n    } />'));
+    expect({ left: directive.left, same: directive.same }).toEqual({ left: [], same: true });
+    expect(directive.code).toContain('// @ts-expect-error');
   });
 
   it('after the expression of an attribute value, or at the end of the line of a const, keep the tree as JSX', () => {

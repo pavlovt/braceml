@@ -110,10 +110,11 @@ function commentProblem(source: string, comments: N[], root: N, template: string
     return at !== -1;
   };
   const copied = copiedValues(root);
+  const placed = placedDirectives(source, comments, root);
   for (const comment of comments) {
     const inside = comment.start >= root.start && comment.end <= root.end;
     const before = comment.end <= root.start && isAbove(source.slice(comment.end, root.start));
-    const kept = TYPE_DIRECTIVE.test(comment.value) && copied.some((v) => comment.start >= v.start && comment.end <= v.end);
+    const kept = TYPE_DIRECTIVE.test(comment.value) && (placed.has(comment) || copied.some((v) => comment.start >= v.start && comment.end <= v.end));
     if ((inside || before) && DIRECTIVE.test(comment.value) && !kept) {
       return { offset: comment.start, reason: 'A @ts-expect-error or @ts-ignore comment only works on code' };
     }
@@ -130,6 +131,67 @@ function commentProblem(source: string, comments: N[], root: N, template: string
   return null;
 }
 
+/**
+ * The `@ts-expect-error` and `@ts-ignore` comments of a tree that the react target prints on the line above the
+ * same code, which is where `braceml check` has the type checker read them:
+ * - one before an attribute that has a line of its own, in the head of an element: the target prints each
+ *   attribute on its own line when one has such a comment, so the comment covers just that attribute. Not
+ *   before a `key`, which moves to the head of `each`, nor before `class` or `style`, which are printed first,
+ *   nor one whose value starts on a line after the attribute's name (`a={` and the value on the next line);
+ * - one that is a `{/* … *\/}` child on a line of its own, right above an element whose opening tag is on one line:
+ *   the comment child is printed on the line above the element, and the tag stays on one line. Its children are
+ *   elements or nothing: a text or an expression would be printed on the line of the tag.
+ * `sameReactCode` checks that the compiled copy has each of them above the same code.
+ */
+function placedDirectives(source: string, comments: N[], root: N): Set<N> {
+  const placed = new Set<N>();
+  const directives = comments.filter(
+    (c) => TYPE_DIRECTIVE.test(c.value) && !c.value.includes('\n') && c.start >= root.start && c.end <= root.end,
+  );
+  if (directives.length === 0) return placed;
+  const visit = (node: N): void => {
+    if (node.type === 'JSXOpeningElement') {
+      const attributes: N[] = node.attributes;
+      for (const [i, a] of attributes.entries()) {
+        const name = a.type === 'JSXSpreadAttribute' ? '' : source.slice(a.name.start, a.name.end);
+        if (/^(key|className|class|style)$|^(class|style):/.test(name)) continue;
+        // no other attribute starts on its line: the comment would cover it too
+        if (attributes.some((other) => other !== a && other.loc.start.line === a.loc.start.line)) continue;
+        // the value starts on the line of the attribute: BraceML trims `a={`, a line break and the value, so
+        // the copy would have the value on that line, and the comment would cover it
+        const value = a.type === 'JSXSpreadAttribute' ? a.argument : a.value?.type === 'JSXExpressionContainer' ? a.value.expression : null;
+        if (value && value.loc.start.line !== a.loc.start.line) continue;
+        // a template literal over lines becomes the quoted value `"a {x}"`, which is on one line
+        if (value?.type === 'TemplateLiteral' && value.loc.end.line !== value.loc.start.line) continue;
+        const from = i ? attributes[i - 1].end : (typeArguments(node) ?? node.name).end;
+        for (const c of directives) {
+          if (c.start >= from && c.end <= a.start && c.loc.end.line < a.loc.start.line) placed.add(c);
+        }
+      }
+    } else if (node.type === 'JSXElement' || node.type === 'JSXFragment') {
+      const kids: N[] = node.children;
+      for (const [i, kid] of kids.entries()) {
+        if (kid.type !== 'JSXExpressionContainer' || kid.expression.type !== 'JSXEmptyExpression' || kid.loc.start.line !== kid.loc.end.line) continue;
+        const [only, ...more] = comments.filter((c) => c.start >= kid.start && c.end <= kid.end);
+        if (!only || more.length || !directives.includes(only)) continue;
+        const lineEnd = source.indexOf('\n', kid.end);
+        const alone = !source.slice(source.lastIndexOf('\n', kid.start) + 1, kid.start).trim() && !source.slice(kid.end, lineEnd === -1 ? source.length : lineEnd).trim();
+        const next = kids.slice(i + 1).find((k) => !(k.type === 'JSXText' && !k.value.trim()));
+        if (!alone || next?.type !== 'JSXElement' || next.loc.start.line !== kid.loc.end.line + 1) continue;
+        const { name, loc } = next.openingElement;
+        const tag = source.slice(name.start, name.end);
+        // a text or an expression as the only child is printed after the tag on its line (`<Box a={1}>{x}</Box>`),
+        // where the comment covers it: only elements, which go on lines of their own, are allowed as children
+        const plain = (k: N) => (k.type === 'JSXText' && !k.value.trim()) || (k.type === 'JSXElement' && !/^(React\.)?Fragment$/.test(source.slice(k.openingElement.name.start, k.openingElement.name.end)));
+        if (tag !== 'Fragment' && tag !== 'React.Fragment' && loc.start.line === loc.end.line && next.children.every(plain)) placed.add(only);
+      }
+    }
+    for (const child of children(node)) visit(child);
+  };
+  visit(root);
+  return placed;
+}
+
 /** the JSXText nodes inside a node */
 const jsxTexts = (node: N): N[] => (node.type === 'JSXText' ? [node] : children(node).flatMap(jsxTexts));
 
@@ -138,7 +200,8 @@ function copiedValues(node: N): N[] {
   const own =
     node.type === 'JSXSpreadAttribute' ? [node.argument]
     : // a key moves to the head of `each`, on one line
-      node.type === 'JSXAttribute' && node.name.name !== 'key' && node.value?.type === 'JSXExpressionContainer' ? [node.value.expression]
+      // with its braces, for a comment before the expression
+      node.type === 'JSXAttribute' && node.name.name !== 'key' && node.value?.type === 'JSXExpressionContainer' ? [node.value]
     : [];
   return [...own, ...children(node).flatMap(copiedValues)];
 }
@@ -276,6 +339,11 @@ class Converter {
     if (types && !component) this.fail(`BraceML takes type arguments on a component, not on <${name}>`, node);
     // `<T>` goes with the name
     const written = types ? name + this.oneLine(types) : name;
+    // a comment between the attributes goes before the one that follows it, in `tag(` … `)`
+    const opening = node.openingElement;
+    const loose = this.comments.filter(
+      (c) => c.start >= opening.start && c.end <= opening.end && !opening.attributes.some((a: N) => c.start >= a.start && c.end <= a.end),
+    );
     let spread = false;
     const parts = attributes.map((a) => {
       if (a.type === 'JSXSpreadAttribute') {
@@ -284,11 +352,6 @@ class Converter {
       }
       return this.attribute(a, component, spread);
     });
-    // a comment between the attributes goes before the one that follows it, in `tag(` … `)`
-    const opening = node.openingElement;
-    const loose = this.comments.filter(
-      (c) => c.start >= opening.start && c.end <= opening.end && !opening.attributes.some((a: N) => c.start >= a.start && c.end <= a.end),
-    );
     const lines: string[] = [];
     let next = 0;
     for (const [i, part] of parts.entries()) {

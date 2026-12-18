@@ -642,7 +642,11 @@ input.form-control(
 `button (click)="go()"`, with a space before `(`, is an Angular attribute and not a
 group.
 
-Comments inside a group, `//` or `/* */`, are dropped, and the formatter keeps each where it was.
+Comments inside a group, `//` or `/* */`, are dropped, and the formatter keeps each where it was. The react
+target keeps one that starts with `@ts-expect-error` or `@ts-ignore` (on one line): it prints it on its own
+line above the attribute after it, and prints each attribute of that element on a line of its own, so that
+the comment covers that attribute; a text child of the element goes on the line below it. It is an error above `class`, `style`, `{@attach}` and `bind:this`,
+which are printed somewhere else. `braceml check` runs `tsc` on that output, where the comment is real.
 
 Inside a group, `{name}` is the shorthand for `name={name}`, as in Svelte. Outside a group
 the `{` would open the children, so the shorthand is an error there that suggests the

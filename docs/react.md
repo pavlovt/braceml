@@ -205,6 +205,8 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 | a function as the only child of a component (a render prop) | `snippet children(…)` |
 | comments between attributes, above a branch, or above a `const` of a `.map` or a render prop (not one at the end of the line of a statement) | `//` lines |
 | a comment line before the expression of an attribute value (one after it stays JSX), or a comment inside an expression in a text | copied as written; a text with a comment is a multi-line `'''` text |
+| a `@ts-expect-error` or `@ts-ignore` comment line above an attribute that has a line of its own | a `//` line above it in `tag(` … `)`; the react target prints it above the same attribute |
+| a `{/* @ts-expect-error */}` child above an element whose opening tag is on one line, with elements or nothing inside | a `/* … */` child, printed above the same element |
 | ``href={`/users/${id}`}`` | `href="/users/{id}"`, unless the string needs escapes |
 
 An import of `Fragment` that nothing reads any more is removed.
@@ -226,7 +228,9 @@ branches don't all have the same `key`, a `.map` with a condition or guards that
 the root of a tree (see below), a key that the items rendering nothing would read (`if (!x) return null; … key={x.id}`), text inside `<script>` or `<style>`, a lower-case member of something that
 is not an import, such as `<props.icon>`, a comment with no place in a template (between `messages` and `.map(…)` of a call chain, or above an item that is not in braces), a string with a line break in it inside a text, an
 `if` or an `each` (a template literal whose `${…}` has the line break is joined, unless joining changes the code, which the compile-back check finds), or a `@ts-expect-error` or `@ts-ignore`
-comment, which only works on code.
+comment that is not in one of the places below (above the tree, as in `return (`; in a branch; above a `key`, `class` or `style`; on the line of
+an attribute that shares it with another; above an attribute whose value starts on the next line, `a={`; above a template literal over lines; or a child above an element whose opening tag has
+several lines or that has a text or an expression as a child), which only works on code.
 
 The text of `<style>` stays JSX: `<style>{css}</style>` has an expression, and in BraceML the text of `style` is raw,
 so `{css}` there would print as it is. A `//` comment in an expression in a text keeps the text as JSX when the text has a
@@ -239,6 +243,14 @@ template, as a `//` line, where there is a place for it, and is dropped where th
 `@ts-expect-error` and `@ts-ignore` inside the expression of an attribute value or a spread don't keep a tree as JSX: the
 value is copied as written, comment and all. `braceml check` reads them there; `tsc` alone doesn't look
 inside a template.
+
+A `// @ts-expect-error` or `@ts-ignore` line above an attribute (a line of its own, one comment on one line) and a
+`{/* @ts-expect-error */}` child right above an element whose opening tag is on one line, and whose children are elements or none, don't keep a tree as JSX either.
+In your source they are text in the template, so `tsc` and the editor don't read them, and the JSX they covered is
+gone. `braceml check`, `braceml copy-jsx` and the Vite plugin compile the template to JSX in which the comment is a real
+comment again, on the line directly above the same code (the react target prints each attribute of an element with
+such a comment on a line of its own, and a text child below the last attribute, so that it covers that attribute and no child). `migrate` checks that: it compares what
+each directive covers in the original and in the compiled code, and a file where one would cover other code stays JSX.
 
 Check these in the diff:
 

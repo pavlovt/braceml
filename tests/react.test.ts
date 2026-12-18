@@ -478,3 +478,32 @@ describe('event and attribute names with no JSX alias in the react target', () =
     expect(code).toContain('popoverTargetAction');
   });
 });
+
+// 29.2 step 10: the type checker reads these in the compiled copy that `braceml check` makes
+describe('a @ts-expect-error or @ts-ignore comment in a group of attributes, in the react target', () => {
+  const jsx = (source: string) => compileJsx(source).code.trimEnd();
+
+  it('is printed on its own line above the attribute after it, and each attribute has its own line', () => {
+    expect(jsx('Box(\n  bare\n  // @ts-expect-error why\n  a="x"\n  b={1}\n)')).toBe('<Box\n  bare\n  // @ts-expect-error why\n  a="x"\n  b={1} />');
+    expect(jsx('Box(\n  /* @ts-ignore */\n  a="x"\n)')).toBe('<Box\n  /* @ts-ignore */\n  a="x" />');
+    // the comment of the first attribute comes after the ones the printer puts first
+    expect(jsx('Box#top(\n  // @ts-ignore\n  a="x"\n)')).toBe('<Box\n  id="top"\n  // @ts-ignore\n  a="x" />');
+    // a text child is not on the line of the last attribute, where the comment would cover it too
+    expect(jsx("Box(\n  // @ts-ignore\n  {...rest}\n) 'x'")).toBe('<Box\n  // @ts-ignore\n  {...rest}>\n  x\n</Box>');
+    expect(jsx("Box(\n  // @ts-ignore\n  a=1\n) '{x}'")).toBe('<Box\n  // @ts-ignore\n  a="1">\n  {x}\n</Box>');
+    // with no directive the text stays on the line of the tag, as it did
+    expect(jsx("Box(\n  a=1\n) '{x}'")).toBe('<Box a="1">{x}</Box>');
+  });
+
+  it('leaves a plain note dropped and the one-line layout as it was', () => {
+    expect(jsx('Box(\n  bare\n  // a note\n  a="x"\n  b={1}\n)')).toBe('<Box bare a="x" b={1} />');
+    expect(jsx('Box bare a="x" b={1}')).toBe('<Box bare a="x" b={1} />');
+  });
+
+  it('is an error above an attribute that is printed somewhere else', () => {
+    for (const name of ['class="a"', 'style="b: c"', 'class:on={x}', 'style:color="red"', 'bind:this={el}', '{@attach tip}']) {
+      expect(() => compileJsx(`p(\n  // @ts-expect-error\n  ${name}\n)`), name).toThrow(/@ts-expect-error or @ts-ignore comment can't be above/);
+    }
+    expect(() => compileJsx('p(\n  /* @ts-ignore\n  */\n  id2="a"\n)')).toThrow(/can't be on more than one line/);
+  });
+});

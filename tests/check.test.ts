@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { positionAt } from '@braceml/core';
+import { reactToBraceml, sameReactCode } from '../packages/convert/src/react.js';
+import { transformBraceML } from '../packages/react/src/vite.js';
 import { check, copyKitEnvTypes, Mirror, projectKind } from '../packages/cli/src/check.js';
 
 // inside the repo, so the project resolves svelte-check and svelte from its node_modules
@@ -571,6 +573,87 @@ describe('braceml check in a React project', () => {
     expect(output).not.toContain('Error');
     expect(code).toBe(0);
   }, 60_000);
+
+  // 29.2 step 10: a directive in a group, or a child before an element, is a comment on the line above the same code
+  it('honours @ts-expect-error above an attribute in a group, and above an element', async () => {
+    const box = 'const Box = (_: { a: number; b?: number }) => null;\n';
+    const group = (...body: string[]) => box + app('    Box(', ...body, '    )');
+    const without = await run(react('react-group-off', { 'src/App.tsx': group('      a="x"', '      b={1}') }));
+    expect(without.code).toBe(1);
+    expect(without.output).toContain("Type 'string' is not assignable to type 'number'");
+    const above = await run(react('react-group', { 'src/App.tsx': group('      // @ts-expect-error', '      a="x"', '      b={1}') }));
+    expect(above.output).not.toContain('Error');
+    expect(above.code).toBe(0);
+    // a block comment is the same directive
+    const block = await run(react('react-group-block', { 'src/App.tsx': group('      /* @ts-expect-error */', '      a="x"') }));
+    expect(block.code).toBe(0);
+    // above another attribute it covers a line with no error: the directive is unused, and the error stays
+    const drift = await run(react('react-group-drift', { 'src/App.tsx': group('      a="x"', '      // @ts-expect-error', '      b={1}') }));
+    expect(drift.code).toBe(1);
+    expect(drift.output).toContain("Unused '@ts-expect-error' directive");
+    // reported at the directive, in the template: line 6 is `Box(`, 7 is `a="x"`, 8 is the directive
+    expect(drift.output).toContain('App.tsx:8:');
+    expect(drift.output).toContain("Type 'string' is not assignable to type 'number'");
+    const child = await run(
+      react('react-child', { 'src/App.tsx': box + app('    div {', '      /* @ts-expect-error */', '      Box a="x"', '    }') }),
+    );
+    expect(child.output).not.toContain('Error');
+    expect(child.code).toBe(0);
+  }, 90_000);
+
+  // what migrate writes (or leaves) must report the errors the JSX did: a directive covers its line, and only its line
+  describe('with a directive that migrate converts or leaves', () => {
+    const header = 'type P = { a?: number; b?: number; children?: any; title?: any };\nconst Box = (_: P) => null;\ndeclare const bad: { x: number };\n';
+    const source = (jsx: string) => `${header}export function App() {\n  return (\n    ${jsx}\n  );\n}\n`;
+    const errors = (output: string) => [...output.matchAll(/^Error: (.*)$/gm)].map((m) => m[1]);
+    /** the file as `migrate` leaves it: converted when it compiles back to the same code, as it was otherwise */
+    const migrated = (src: string) => {
+      const result = reactToBraceml(src, { filename: 'App.tsx' })!;
+      const same = result.converted > 0 && sameReactCode(src, transformBraceML(result.code, 'App.tsx')!.code, 'App.tsx');
+      return { code: same ? result.code : src, converted: same };
+    };
+    const name = (jsx: string) => `react-dir-${[...jsx].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)}`;
+    async function compare(jsx: string) {
+      const src = source(jsx);
+      const before = await run(react(name(jsx) + '-a', { 'src/App.tsx': src }));
+      const after = migrated(src);
+      const now = await run(react(name(jsx) + '-b', { 'src/App.tsx': after.code }));
+      return { before: errors(before.output), now: errors(now.output), converted: after.converted };
+    }
+    const hidden = "Property 'y' does not exist on type '{ x: number; }'. (ts2339)";
+
+    it('keeps the error in a child of the element with the directive above its attribute', async () => {
+      const r = await compare('<Box\n      // @ts-ignore\n      a={1}\n    >\n      {bad.y}\n    </Box>');
+      expect(r.before).toEqual([hidden]);
+      expect(r.now).toEqual([hidden]);
+      const text = await compare("<Box\n      // @ts-expect-error\n      a={'x'}\n    >\n      {bad.y}\n    </Box>");
+      expect(text.before).toEqual([hidden]);
+      expect(text.now).toEqual([hidden]);
+    }, 90_000);
+
+    it('keeps the error in the child of an element that a comment child is above', async () => {
+      const r = await compare('<div>\n      {/* @ts-ignore */}\n      <Box a={1}>\n        {bad.y}\n      </Box>\n    </div>');
+      expect(r.before).toEqual([hidden]);
+      expect(r.now).toEqual([hidden]);
+    }, 90_000);
+
+    it('keeps the error in a template literal over lines, which is one line in a template', async () => {
+      const r = await compare('<Box\n      // @ts-ignore\n      title={`a ${\n        bad.y\n      }`}\n      b={2}\n    />');
+      expect(r.before).toEqual([hidden]);
+      expect(r.now).toEqual([hidden]);
+    }, 90_000);
+
+    it('converts a directive above an attribute or an element with elements in it, where it still covers its line', async () => {
+      for (const jsx of [
+        '<Box\n      // @ts-expect-error\n      a="x"\n    >\n      <Box b={1} />\n    </Box>',
+        '<div>\n      {/* @ts-expect-error */}\n      <Box a="x">\n        <Box b={1} />\n      </Box>\n    </div>',
+        '<Box\n      // @ts-expect-error\n      a="x"\n      b={bad.x}\n    />',
+      ]) {
+        const r = await compare(jsx);
+        expect({ jsx, converted: r.converted, before: r.before, now: r.now }).toEqual({ jsx, converted: true, before: [], now: [] });
+      }
+    }, 120_000);
+  });
 
   it('checks the type arguments of a component', async () => {
     const list = 'function List<T>(_: { items: T[] }) {\n  return null;\n}\n';
