@@ -135,10 +135,11 @@ export function createRenderer(options: RendererOptions): Renderer {
   ): Promise<string> => {
     const path = resolve(file);
     // a link inside the views directory must not lead out of it
-    const rel = relative(real(root), real(path));
+    const target = real(path);
+    const rel = relative(real(root), target);
     if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
     // the key of the cache: one file, whatever the spelling of its name
-    return load(real(path))(data, { ...globals, ...extra });
+    return load(target)(data, { ...globals, ...extra });
   };
 
   return {

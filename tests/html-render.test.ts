@@ -175,6 +175,12 @@ describe('html render functions', () => {
       const Date = compileHtmlFunction(`p 'mine {title}'`, { strict });
       expect(compileHtmlFunction(`Date title="x"`, { strict })({ Date })).toBe('<p>mine x</p>\n');
       expect(compileHtmlFunction(`Date title="y"`, { strict })({}, { Date })).toBe('<p>mine y</p>\n');
+      expect(() => compileHtmlFunction(`Intl.DateTimeFormat title="x"`, { strict })({})).toThrow("Component 'Intl.DateTimeFormat' is not defined");
+      const Ui = { Card: compileHtmlFunction(`p 'card {title}'`, { strict }) };
+      expect(compileHtmlFunction(`Ui.Card title="x"`, { strict })({ Ui })).toBe('<p>card x</p>\n');
+      expect(compileHtmlFunction(`Intl.DateTimeFormat title="x"`, { strict })({ Intl: { DateTimeFormat: Ui.Card } })).toBe('<p>card x</p>\n');
+      // a non-enumerable name is not in the scope the template reads
+      expect(() => compileHtmlFunction(`Date title="x"`, { strict })(Object.defineProperty({}, 'Date', { value: Ui.Card }))).toThrow("Component 'Date' is not defined");
       expect(compileHtmlFunction(`p '{Math.max(1, 2)} {typeof process}'`, { strict })({})).toBe('<p>2 object</p>\n');
     }
   });

@@ -354,13 +354,16 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
 - The tag of a dynamic element, `svelte:element this={tag}`, must look like a tag name, and `script` and `style` (in any
   case) are refused with an error: write those elements by name, since a browser doesn't decode entities in them.
   Any other tag from data is printed, so don't let a visitor choose it freely: pick it from a fixed list.
+- Attributes spread from data, `{...attrs}`, are trusted on any element, a dynamic one especially: `iframe srcdoc`,
+  `meta http-equiv=refresh` and `base href` are printed as given, and a browser decodes the escaped `srcdoc` back to markup.
+  Take the tag and the attributes from a fixed list, never from a visitor's object.
 - Escaping makes a value safe as text and as a quoted attribute value, not as a tag or attribute name: `p '<{tag}>'`
   prints `<img src=x onerror=alert(1)>` for that value, because the `<` and `>` are the author's text.
 - Every `.braceml` file under the views directory is a view, a component too: `render('Layout')` runs it without its `children`
   and fails. If the view name comes from a request, check it against your own list of views.
 - A name in a template is looked up as an own property of the data or the globals, never of `Object.prototype`:
   `{constructor}` and `{__proto__}` print nothing unless the data has them.
-- A view or a component is read from inside the views directory, after links are resolved with `realpathSync`.
+- A view or a component is read from inside the views directory, after links are resolved with `realpathSync.native`.
   A view name with `../`, an absolute path, and a file reached through a link that leads out are refused. A
   component name is a tag name, which can't hold a path.
 - A component reads its attributes and the renderer's `globals`, not the page's data. In Express, it also reads the

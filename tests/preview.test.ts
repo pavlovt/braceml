@@ -32,6 +32,7 @@ describe('the preview option of the html renderer', () => {
     expect(row('(a: Map<string, number>, b: number)')).toBe('<p>x12</p>\n');
     expect(row('(a: (x: number, y: string) => void, b: number)')).toContain('<p>x');
     expect(row('<T>(a: Array<Map<string, T>>, b?: number = 2)')).toBe('<p>x12</p>\n');
+    expect(row('(a?: Foo<Bar<string, number>>, b?)')).toContain('<p>x');
     expect(row("(a = 'x,y', b = /'/)")).toBe('<p>x12</p>\n');
     expect(row('(a: string = `a,${1}`, b = 2)')).toBe('<p>x12</p>\n');
   });

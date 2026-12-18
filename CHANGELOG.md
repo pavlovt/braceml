@@ -127,7 +127,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
-- html: `createRenderer` with `cache: true` keeps one compiled view per file, not one per spelling of its name on a case-insensitive file system (`home`, `Home`, `hOme` were 16 entries); the key is the file's real path (audit 12-18 WP4).
+- html: a component named like a member of a global (`Intl.DateTimeFormat`) is "not defined" too, a name in the data is checked on the scope the template reads, and a snippet parameter that is optional with no type (`b?`) can be previewed; `docs/server.md` says that spread attributes are trusted (audit 12-18 review).
+- html: `createRenderer` with `cache: true` keeps one compiled view per file, not one per spelling of its name on a case-insensitive file system (`home`, `Home`, `hOme` were 16 entries); the key is the file's real path, so error filenames and 'View not found' show the file's real path (audit 12-18 WP4).
 - html: a snippet signature with a comma in a type (`snippet row(a: Map<string, number>, b: number)`) can be previewed; the signature is split with `walkCode` and `typeArgumentsEnd`, with no quote loop of its own (audit 12-18 WP7).
 - html: a component with no source, named like a global of JavaScript (`Date`, `String`, `Function`), is "not defined" instead of calling that global; a component in the data or the renderer's `globals` still renders, and expressions still read the globals (audit 12-18 WP6).
 - react, astro: `class:name="{x}"` tests `x`, as in Svelte, and no longer reads the name as a variable; any other quoted text is a string. It printed invalid JavaScript for names like `w-1/2` and the wrong variable for `on`.

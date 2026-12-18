@@ -70,9 +70,11 @@ function $$each(v, at) {
   throw new Error('each needs a list, got ' + typeof v + ' (' + at + ')');
 }
 function $$component(c, name, data, globals) {
-  // a global of JavaScript (Date, String) is not a component, unless the data or the renderer's globals gave it
-  const own = (o) => o != null && Object.hasOwn(o, name);
-  if (typeof c !== 'function' || (Object.hasOwn($$g, name) && c === $$g[name] && !own(data) && !own(globals))) throw new Error("Component '" + name + "' is not defined. Pass it in the data.");
+  // a global of JavaScript (Date, String, Intl.DateTimeFormat) is not a component, unless the data or the renderer's globals gave its first name
+  const root = name.split('.')[0];
+  const provided = Object.hasOwn({ ...globals, ...data }, root);
+  const global = name.split('.').reduce((o, k) => (o == null ? undefined : o[k]), $$g);
+  if (typeof c !== 'function' || (Object.hasOwn($$g, root) && c === global && !provided)) throw new Error("Component '" + name + "' is not defined. Pass it in the data.");
   return c;
 }
 function $$render(v, what) {
@@ -898,7 +900,7 @@ function scanParams(text: string): { commas: number[]; colon: number; equals: nu
 /** `{ a, b }: Props` is `{ a, b }`, `x?: number = 1` is `x = 1` */
 function withoutType(param: string): string {
   const { colon, equals } = scanParams(param);
-  if (colon === -1) return param;
+  if (colon === -1) return param.replace(/\?$/, '');
   const pattern = param.slice(0, colon).trim().replace(/\?$/, '');
   return equals === -1 ? pattern : `${pattern} ${param.slice(equals).trim()}`;
 }

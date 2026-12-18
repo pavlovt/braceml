@@ -67,6 +67,13 @@ describe('a dynamic element', () => {
   });
 });
 
+// This documents trust, not protection (docs/server.md): attributes spread from data are printed on any element, so
+// `iframe srcdoc`, `meta http-equiv=refresh` and `base href` are the caller's to keep out of the data.
+it('prints the attributes spread on a dynamic element as they are', () => {
+  const attrs = { srcdoc: '<script>alert(1)</script>' };
+  expect(render("svelte:element this={tag} {...attrs} ''", { tag: 'iframe', attrs })).toBe('<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>\n');
+});
+
 describe('escaping', () => {
   it('escapes every {expr} in text and in attributes, and prints @html as it is', () => {
     const x = '<img src=x onerror=alert(1)>';
