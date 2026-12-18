@@ -143,8 +143,9 @@ async function svelteConverter(result: MigrateResult): Promise<Convert> {
       const back = compileSvelteFile(output, { filename: file })?.code;
       if (back !== undefined && convert.sameSvelteMarkup(source, back)) return output;
       const spacing = back !== undefined && convert.differOnlyInTextSpacing(source, back);
+      const spot = spacing ? convert.spacingDifferenceAt(source, back) : null;
       result.left.push({
-        file: name,
+        file: spot === null ? name : `${name}:${lineOf(source, spot)}`,
         reason: spacing
           ? 'A text, element or block sits right against the one before it with no space, and BraceML would put a space there'
           : 'The BraceML does not compile back to the same markup',

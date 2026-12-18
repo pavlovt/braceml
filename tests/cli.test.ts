@@ -230,6 +230,13 @@ describe('braceml migrate', () => {
     expect(readFileSync(join(dir, 'src', 'Pre.svelte'), 'utf8')).toBe('<pre>\n  keeps\n</pre>\n');
   });
 
+  it('says the line of a node that sits right against the one before it, which BraceML would put a space between (WP19)', () => {
+    const dir = project({ 'A.svelte': '<p>x</p>\n\n{#if t}<span>a</span\n>{#if long}<b>b</b>{/if}{/if}\n' });
+    const { stdout } = run('migrate', dir);
+    expect(stdout).toContain('src/A.svelte:4: A text, element or block sits right against the one before it');
+    expect(readFileSync(join(dir, 'src', 'A.svelte'), 'utf8')).toContain('<p>x</p>');
+  });
+
   it('refuses a working tree with changes, and writes nothing with --dry-run', () => {
     const dir = project({ 'Good.svelte': good });
     writeFileSync(join(dir, 'src', 'Other.svelte'), '<p>new</p>\n');

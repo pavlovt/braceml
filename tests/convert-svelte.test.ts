@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { differOnlyInTextSpacing, sameSvelteMarkup, svelteToBraceml, UnsupportedError } from '@braceml/convert/svelte';
+import { differOnlyInTextSpacing, sameSvelteMarkup, spacingDifferenceAt, svelteToBraceml, UnsupportedError } from '@braceml/convert/svelte';
 import { compileSvelteFile } from '@braceml/svelte';
 
 /** converts, compiles back and compares, as `braceml migrate` does */
@@ -203,6 +203,16 @@ describe('whitespace Svelte keeps between nodes', () => {
     const b = '<div><span>a</span>\n{#if x}<b>b</b>{/if}</div>';
     expect(sameSvelteMarkup(a, b)).toBe(false);
     expect(differOnlyInTextSpacing(a, b)).toBe(true);
+  });
+
+  it('says where the space is that BraceML would add or drop (WP19)', () => {
+    const a = '<div>\n  <span>a</span>\n  {#if x}<b>b</b>{/if}\n</div>\n<p>c</p><p>d</p>';
+    const b = '<div>\n  <span>a</span>{#if x}<b>b</b>{/if}\n</div>\n<p>c</p> <p>d</p>';
+    expect(spacingDifferenceAt(a, b)).toBe(a.indexOf('{#if x}'));
+    expect(spacingDifferenceAt(b, a)).toBe(b.indexOf('{#if x}'));
+    expect(spacingDifferenceAt('<p>c</p><p>d</p>', '<p>c</p> <p>d</p>')).toBe(8);
+    expect(spacingDifferenceAt('<p>c</p> <p>d</p>', '<p>c</p><p>d</p>')).toBe(9);
+    expect(spacingDifferenceAt(a, a)).toBeNull();
   });
 
   it('does not convert a file whose space BraceML cannot keep', () => {

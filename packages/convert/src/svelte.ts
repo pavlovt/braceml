@@ -325,12 +325,50 @@ export function differOnlyInTextSpacing(a: string, b: string): boolean {
   return JSON.stringify(normalizeSvelteMarkup(a), strip) === JSON.stringify(normalizeSvelteMarkup(b), strip);
 }
 
+/**
+ * Where, in file `a`, the first node is that differs from `b` only in the whitespace around it: the offset of the node
+ * that sits against the one before it, or null when there is no such difference.
+ */
+export function spacingDifferenceAt(a: string, b: string): number | null {
+  const x = normalizeSvelteMarkup(a, true);
+  const y = normalizeSvelteMarkup(b, true);
+  const same = (p: unknown, q: unknown) => JSON.stringify(p, withoutAt) === JSON.stringify(q, withoutAt);
+  const isSpace = (n: unknown) => (n as N | undefined)?.type === 'Text' && !(n as N).data.trim();
+  const find = (p: unknown, q: unknown, at: number | null): number | null => {
+    if (same(p, q)) return null;
+    if (Array.isArray(p) && Array.isArray(q)) {
+      for (let i = 0; i < Math.max(p.length, q.length); i++) {
+        if (same(p[i], q[i])) continue;
+        const here = p[i] as N | undefined;
+        const other = q[i] as N | undefined;
+        // a space only one side has: the node after it is the one that sits against the node before
+        const node = isSpace(here) && p[i + 1] ? (p[i + 1] as N) : here;
+        if (here && other && here.type === other.type && here.type !== 'Text') return find(here, other, here.$at ?? at);
+        return node?.$at ?? at;
+      }
+    }
+    if (p !== null && q !== null && typeof p === 'object' && typeof q === 'object' && !Array.isArray(p) && !Array.isArray(q)) {
+      const here = p as N;
+      for (const key of Object.keys(here)) {
+        if (key === '$at') continue;
+        const found = find(here[key], (q as N)[key], here.$at ?? at);
+        if (found !== null) return found;
+      }
+    }
+    return at;
+  };
+  return find(x, y, null);
+}
+
+/** the `$at` offsets that `normalizeSvelteMarkup(source, true)` adds are not part of what is compared */
+const withoutAt = (key: string, value: unknown) => (key === '$at' ? undefined : value);
+
 const DROP = new Set(['start', 'end', 'loc', 'metadata', 'raw', 'name_loc', 'range', 'comments', 'js']);
 
-export function normalizeSvelteMarkup(source: string): unknown {
+export function normalizeSvelteMarkup(source: string, offsets = false): unknown {
   const ast: N = parse(source, { modern: true });
   // a script and a style block are not part of the markup
-  return clean(ast.fragment, { keep: false, svg: false, inText: false });
+  return clean(ast.fragment, { keep: false, svg: false, inText: false, offsets });
 }
 
 /**
@@ -342,6 +380,8 @@ interface Context {
   keep: boolean;
   svg: boolean;
   inText: boolean;
+  /** keep where each node starts as `$at`, for `spacingDifferenceAt` */
+  offsets?: boolean;
   parent?: string;
 }
 
@@ -363,6 +403,7 @@ function clean(value: N, context: Context): unknown {
   }
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) if (!DROP.has(key)) out[key] = clean(v, inner);
+  if (context.offsets && typeof value.start === 'number') out.$at = value.start;
   // comments keep no layout
   if (value.type === 'Comment') out.data = String(value.data).replace(/\s+/g, ' ').trim();
   // the target prints `class` before `id`, so attributes are compared in order of name, between spreads
@@ -402,7 +443,8 @@ function fragment(nodes: N[], context: Context): unknown[] {
     const data = context.keep ? n.data : n.data.replace(/\s+/g, ' ');
     const previous = out[out.length - 1];
     if (previous?.type === 'Text') previous.data = context.keep ? previous.data + data : (previous.data + data).replace(/\s+/g, ' ');
-    else out.push({ type: 'Text', data });
+    // where the text starts, after the whitespace that is not part of the node that sits there
+    else out.push({ type: 'Text', data, ...(context.offsets ? { $at: n.start + (n.data.length - n.data.trimStart().length) } : {}) });
   }
   if (context.keep) return out;
   while (out[0]?.type === 'Text' && !out[0].data.trim()) out.shift();
