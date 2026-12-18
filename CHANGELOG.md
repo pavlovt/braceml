@@ -403,6 +403,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   rules, a TextMate check against the fixtures and rules for running an audit.
 - playground: the language guide's description names all six targets: HTML, Svelte 5, React, Angular, Vue and Astro.
 - docs: `braceml check --allow-unknown-tags` is in the Svelte, Vue, React and Angular guides; the audit pages list each finding with the commit that fixed it, and what was not reproduced or stays open (audit WP22).
+- docs: the React docs say the transform needs the `braceml` import unshadowed; the CLI docs say `braceml preview` runs the template as JavaScript; the roadmap's open items point to the third audit's plan (audit 12-18 WP14).
 
 ### Infrastructure
 

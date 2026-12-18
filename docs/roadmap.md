@@ -1442,9 +1442,9 @@ The section is "Running an audit" in `docs/audit-plan.md`. The second half of "d
 
 ### Still open from the audit
 
-The items under "Open" in [audit-plan.md](audit-plan.md) are not repeated here. The ones that need their own
-work package are React and Astro's `afterSpread` for `class:` and `style:` (a runtime merge in JSX), Vue's duplicate
-`:style` and `v-bind` with spreads, and `braceml check` flags for `--allow-unknown-tags` and `--markdown`.
+The items of the earlier audits are done (see [audit-plan.md](audit-plan.md)). What is open is listed in
+[audit-2026-12-18-plan.md](audit-2026-12-18-plan.md): the trials of section 25 (24.5), the Saleor screenshots, typed
+props, and the fixes of the third audit.
 
 ## Not planned
 
@@ -1483,3 +1483,4 @@ work package are React and Astro's `afterSpread` for `class:` and `style:` (a ru
 19. 25.1 before the React converter of section 6; then 25.2, one app at a time, Actual Budget
     first.
 20. 26.1 and 26.2, then 26.3 to 26.5; 26.6 to 26.10 in any release. They change no language or API. (done, except that the next audit has to follow 26.10)
+21. The third audit's fixes, then the trials: audit-2026-12-18-plan.md, in the order of its Order section.

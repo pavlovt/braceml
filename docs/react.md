@@ -362,6 +362,8 @@ can't have other children. Put `@html` in its own element.
 - Message extractors don't see the messages in templates. See [Translated messages](#translated-messages).
 - Editor support only finds templates in files that import from `@braceml/react`, and only
   when the tag is called `braceml`, not an alias.
+- The transform finds the tagged template by the imported name, so a local variable that shadows the `braceml` import,
+  or `R.braceml` after `import * as R`, isn't handled. Import `braceml` by name and don't shadow it.
 
 ## In an Astro site
 

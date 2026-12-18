@@ -399,7 +399,7 @@ template calls, such as `format(x)`, a function that returns its first text or n
 names; a click hides it. A name the preview still has no value for, such as one read through a computed key, is a
 placeholder that prints its own name, has three items and gives placeholders for what is read from it. To edit the
 values, `braceml preview X --write-data` writes them to `X.preview.json`, and in VS Code **BraceML: Edit Preview
-Data** does and opens it. Whatever the data file or `@preview` gives is shown as it is; only the other names are made up.
+Data** does and opens it. Whatever the data file or `@preview` gives is shown as it is; only the other names are made up. `braceml preview` runs the template being previewed and its `@preview` data as JavaScript, so don't preview a file from a repository you don't trust.
 
 A preview shows markup, not behavior. Event handlers, `bind:`, `use:`, `{@attach}`, transitions
 and animations are left out; `bind:value` and `bind:checked` print the value from the data; an

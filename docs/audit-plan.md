@@ -7,7 +7,7 @@ The plan for the findings in [audit.md](audit.md), checked against the code on 2
 All work packages WP1–WP31 are done and committed on main: 118 commits from `2262f04` to `d13f951`. `pnpm test`:
 50 files, 1,798 tests pass. `pnpm typecheck` is clean. The WP7, WP13 and WP15 work was reviewed by Opus and the
 review findings were fixed. Everything up to `84a27b2` was pushed on 2026-12-17; the later commits of the second audit
-(`84a27b2`..main) are local and not pushed. Nothing is tagged or published; the release is still to do (see Open).
+(`84a27b2`..`d6062f7`) were pushed on 2026-12-18. Nothing is tagged or published; the release is still to do (see Open).
 The second audit (2026-12-17) and its fix plan are in [audit-2026-12-17-plan.md](audit-2026-12-17-plan.md).
 The third audit (2026-12-18) and its fix plan, with the rest of the roadmap, are in [audit-2026-12-18-plan.md](audit-2026-12-18-plan.md).
 
