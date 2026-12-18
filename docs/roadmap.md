@@ -1553,8 +1553,17 @@ have, so Opus plans them first.
 | 11 | A block prints children written on one line with no space between them, as an element does | 9 | Opus, high | Sonnet, high | Opus, high |
 | 12 | Vue `component is={x}` passed through | 4 | none | Sonnet, medium | none |
 
-For step 9, one syntax may cover most: `name: alias` in snippet parameters and in the arguments of `@render`, as
-`@props` already has.
+Step 9 (done, converter only, no syntax change): an Opus plan rejected `name: alias` because it collides with
+TypeScript parameter types (`snippet row(item: Item)` already works), and a kebab name cannot become camelCase
+(Vue does not camelize slot names). Instead a slot that `snippet` and `@render` can't write is passed through as
+Vue's own `slot` and `template #x="…"` elements, which the Vue target prints as written. Vikunja went from 40 to 74
+files converted (46 to 12 left; 77 and 9 with `--allow-unknown-tags`), none lost, 34 freed against the 33
+estimated. The review found that a slot template with `v-if` and a comment between the branches (or `key`, or
+`v-for`) printed a `<template v-if>` around the slot template, which Vue refuses to compile, and the round-trip
+check called it the same: those are refused now, and `sameVueMarkup` sees the wrapper. Open, from that review and
+older than it: the snippet path prints the text inside `<template #x>` on its own line, so
+`<Comp><template #x>a <b>b</b> c</template></Comp>` loses the spaces at the edges of the text, and `sameVueMarkup`
+trims the fragment edges, so it does not see it (see 29.4).
 
 #### 29.3 What stays (about 135)
 

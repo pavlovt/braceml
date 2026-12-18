@@ -271,8 +271,9 @@ Slot props are matched by name, so `@render row(item)` passes `item`, and the sn
 parameter must also be called `item`. Arguments must be variable names. A snippet named
 `children` becomes `#default`.
 
-For fallback content, a dynamic slot name or `v-slot` on the component itself, write
-Vue's own syntax:
+For fallback content, slot props of another shape, a slot name with a dash or a dynamic one, a conditional
+slot, a slot of a lower-case component or `v-slot` on the component itself, write Vue's own syntax.
+`braceml migrate` writes these forms for a Vue file:
 
 ```svelte braceml
 slot name=footer {
@@ -280,6 +281,11 @@ slot name=footer {
 }
 List v-slot="{ item }" {
   p '{item}'
+}
+Board {
+  template #item="{ element: bucket }" {
+    p '{bucket}'
+  }
 }
 ```
 

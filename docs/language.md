@@ -373,8 +373,13 @@ component becomes `snippet row(item)` and `<slot name="row" v-bind="{ item }" />
 `bind:value={x}`, and other attributes (`v-show`, `@click.once`, `v-model:title`, `#slot`) stay as
 Vue writes them. It prints that you need `@braceml/vue/vite` in `vite.config`, before `vue()`.
 
-A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, `<component :is>`, a
-a `<template v-if #slot>` (a slot template with a condition), a slot with props that aren't `{ a, b }`, a literal `{` or `}`
+A slot that `snippet` and `@render` can't write stays in Vue's own syntax, which the Vue target prints as it is: a
+`<slot>` with fallback content or with props other than a `v-bind="{ a, b }"` object, a slot template whose props
+aren't `{ a, b }` (`#item="{ element: bucket }"`, `#trigger="props"`), a slot name with a dash or a dynamic one, a slot
+template with a `v-if` (with no comment between the branches, and no `v-for` or `key` on it), or one in a lower-case component such as `i18n-t`. It becomes `slot name="previous"
+disabled={p <= 1} { … }` or `template #page-link="{ page }" { … }`.
+
+A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, `<component :is>`, a literal `{` or `}`
 in text, a text right next to an element or a block with no space between them (`{{ t }}<br>`) in a `<template v-if>`, `<template v-for>`, a slot or at the top of the template, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). The text case is a limit of the language: a block body prints one node per line, which Vue reads as a space, and only an element prints its children on one line. Put a space or a line break between the two, or both in an element, and migrate again. A Vue `each … else` isn't
 produced, because the Vue target prints a long `v-if` for it.
 

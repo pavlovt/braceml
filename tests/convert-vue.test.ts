@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { sameVueMarkup, UnsupportedError, vueToBraceml } from '@braceml/convert/vue';
 import { transformVue } from '@braceml/vue/vite';
+import { compileTemplate, parse } from '@vue/compiler-sfc';
 
 const template = (markup: string, script = '') => `${script}<template>\n${markup}\n</template>\n`;
 
@@ -94,7 +95,6 @@ describe('vueToBraceml', () => {
     expect(() => vueToBraceml(template('<component :is="tag" />'))).toThrow(UnsupportedError);
     expect(() => vueToBraceml(template('<p v-else>x</p>'))).toThrow('must follow');
     expect(() => vueToBraceml(template('<p>a { b</p>'))).toThrow('brace');
-    expect(() => vueToBraceml(template('<Card><template #x="props">a</template></Card>'))).toThrow('slot props');
   });
 
   it('is told apart by sameVueMarkup when the template differs', () => {
@@ -398,8 +398,104 @@ describe('a comment between the branches of a v-if chain, and v-for on a branch'
       expect(braceml).toMatch(/if [\s\S]*each/);
     }
   });
+});
 
-  it('leaves a slot template with a v-if: the target takes a snippet only as a direct child of a component', () => {
-    expect(() => vueToBraceml(template('<Card><template v-if="a" #hint><i>x</i></template></Card>'))).toThrow('A <template> with a directive and other attributes is not supported');
+describe('vue slots that snippet and @render cannot write', () => {
+  /** converts, checks the round trip, checks that Vue compiles the result, and returns the BraceML */
+  const convert = (markup: string): string => {
+    const { braceml, same } = roundTrip(template(markup));
+    expect(same, braceml).toBe(true);
+    const back = transformVue(braceml, 'x.vue')!.code;
+    const compiled = compileTemplate({ source: parse(back).descriptor.template!.content, filename: 'x.vue', id: 'x' });
+    expect(compiled.errors, back).toEqual([]);
+    return braceml;
+  };
+
+  it('keeps a slot template whose props are not { a, b } as Vue writes it', () => {
+    const named = convert('<Card><template #item="{ element: bucket, index: i }"><p>{{ bucket }}</p></template></Card>');
+    expect(named).toContain('template #item="{ element: bucket, index: i }" {');
+    expect(named).not.toContain('snippet');
+    expect(convert('<Dropdown><template #trigger="triggerProps"><Btn v-bind="triggerProps" /></template></Dropdown>')).toContain('template #trigger="triggerProps" {');
+  });
+
+  it('keeps a slot template whose name has a dash or is dynamic', () => {
+    expect(convert('<Pagination><template #page-link="{ page }"><a>{{ page }}</a></template></Pagination>')).toContain('template #page-link="{ page }" {');
+    expect(convert('<Card><template #[name]="p"><i /></template></Card>')).toContain('template #[name]="p"');
+  });
+
+  it('keeps a slot template with a v-if or v-else on the template itself', () => {
+    const braceml = convert('<Card><template v-if="a" #hint><i>x</i></template><template v-else #other><b /></template></Card>');
+    expect(braceml).toContain('if a {');
+    expect(braceml).toContain('template #hint {');
+    expect(braceml).toContain('template #other {');
+    expect(braceml).not.toContain('snippet');
+  });
+
+  it('keeps a slot template of a lower-case component, which the target takes no snippet in', () => {
+    const braceml = convert('<i18n-t keypath="k"><template #value><b>x</b></template></i18n-t>');
+    expect(braceml).toContain('template #value {');
+    expect(braceml).not.toContain('snippet');
+  });
+
+  it('mixes a default slot with props and a named slot in one component', () => {
+    const braceml = convert('<Card><template #default="p"><i>{{ p.x }}</i></template><template #footer><b /></template></Card>');
+    expect(braceml).toContain('template #default="p" {');
+    expect(braceml).toContain('snippet footer() {');
+  });
+
+  it('keeps a <slot> with fallback content', () => {
+    expect(convert('<slot name="previous" :disabled="p <= 1"><button>Prev</button></slot>')).toContain('slot name="previous" disabled={p <= 1} {');
+    expect(convert('<label><slot>{{ label }}</slot></label>')).toContain("slot '{label}'");
+  });
+
+  it('keeps a <slot> whose props are not a v-bind object, or whose name has a dash', () => {
+    convert('<slot :focused-row="focusedRow" :selected="selected" />');
+    convert('<slot name="input" :on-update-field />');
+    expect(convert('<div><span v-if="a">a</span><slot v-else name="page-link" :page="p" /></div>')).toContain('slot name="page-link" page={p}');
+    expect(convert('<ul><slot v-for="n in ns" :key="n" :n="n">none</slot></ul>')).toContain('each ns as n (n) {');
+  });
+
+  it('prints a v-if on a slot template on the template, not around it', () => {
+    const braceml = convert('<Card><template v-if="a" #hint="{ x: y }"><i>{{ y }}</i></template></Card>');
+    expect(braceml).toMatch(/if a \{\n\s+template #hint="\{ x: y \}" \{/);
+  });
+
+  it('still writes the idiomatic forms as snippet and @render', () => {
+    const braceml = convert('<Card><template #row="{ item }"><i /></template></Card><slot name="x" v-bind="{ a, b }" />');
+    expect(braceml).toContain('snippet row(item) {');
+    expect(braceml).toContain('@render x(a, b)');
+  });
+
+  it('refuses a conditional slot template that the target would have to wrap in a <template>', () => {
+    for (const markup of [
+      // a comment between the branches, with v-else-if, or on a line of its own
+      '<Comp><template v-if="a" #x>X</template><!-- c --><template v-else #y>Y</template></Comp>',
+      '<Comp><template v-if="a" #x>X</template>\n<!-- c -->\n<template v-else-if="b" #y>Y</template></Comp>',
+      // a key
+      '<Comp><template #x v-if="a" :key="k">X</template></Comp>',
+      '<Comp><template v-if="a" #x>X</template><template v-else #y key="k">Y</template></Comp>',
+      // v-if and v-for on one slot template, and a v-for with a second key
+      '<Comp><template v-if="a" v-for="n in ns" :key="n" #[n]>X</template></Comp>',
+      '<Comp><template v-for="n in ns" :key="n" key="z" #[n]>X</template></Comp>',
+    ]) {
+      expect(() => vueToBraceml(template(markup)), markup).toThrow(UnsupportedError);
+    }
+  });
+
+  it('still writes a v-for slot template, with its :key, as each around the template', () => {
+    expect(convert('<Comp><template v-for="n in ns" :key="n" #[n]>X</template></Comp>')).toContain('each ns as n (n) {');
+  });
+
+  it('does not take a <template v-if> around a slot template for the slot template with the v-if', () => {
+    const wrapped = template('<Comp><template v-if="a"><template #x>X</template></template></Comp>');
+    const inline = template('<Comp><template v-if="a" #x>X</template></Comp>');
+    expect(sameVueMarkup(wrapped, inline)).toBe(false);
+    expect(roundTrip(wrapped).same).toBe(false);
+    const looped = template('<Comp><template v-for="n in ns" :key="n"><template #[n]>X</template></template></Comp>');
+    expect(roundTrip(looped).same).toBe(false);
+  });
+
+  it('still refuses a <template> that is no slot and has other attributes', () => {
+    expect(() => vueToBraceml(template('<div><template v-if="a" class="x"><i /></template></div>'))).toThrow(UnsupportedError);
   });
 });

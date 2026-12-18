@@ -175,6 +175,8 @@ class Converter {
       else out.push(d.name === 'else' ? '} else {' : `} else if ${test} {`);
       // Vue 3 reads the v-if before the v-for of the same element, so the v-for runs inside the branch
       const each = dir(el, 'for');
+      // the target wraps a comment or a second directive in a <template>, and a slot template can't sit in one
+      if (isTemplate(el) && dir(el, 'slot') && (leads[i].length || each)) this.fail('A comment or v-for on a conditional slot template is not supported', el);
       const body = each ? this.eachBlock(el, each, d) : this.branchBody(el, new Set([d]));
       out.push(...[...leads[i], ...body].map((l) => (l ? `  ${l}` : l)));
     });
@@ -185,7 +187,14 @@ class Converter {
   /** the content of a `<template v-if>`, or the element that carries the directive */
   private branchBody(el: N, skip: Set<N>): string[] {
     if (el.tagType === SLOT) return this.slotOutlet(el, skip);
+    // a slot template with a condition keeps its `template #x` element inside the `if`; with a key the target would
+    // wrap it in a <template>, where a slot template is an error
     if (!isTemplate(el)) return this.element(el, skip);
+    if (dir(el, 'slot')) {
+      const keyed = (p: N) => (p.type === ATTRIBUTE && p.name === 'key') || (p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key');
+      if (el.props.some((p: N) => !skip.has(p) && keyed(p))) this.fail('A key on a conditional slot template is not supported', el);
+      return this.element(el, skip);
+    }
     if (el.props.some((p: N) => !skip.has(p))) this.fail('A <template> with a directive and other attributes is not supported', el);
     return this.nodes(el.children, true, true);
   }
@@ -206,24 +215,25 @@ class Converter {
     return [`${head} {`, ...this.branchBody(el, skip).map((l) => (l ? `  ${l}` : l)), '}'];
   }
 
-  /** `<template #row="{ item, index }">` in a component */
+  /**
+   * `<template #row="{ item, index }">` in a component is `snippet row(item, index)`. A slot template that a snippet
+   * can't write (other attributes, a dynamic name or one with a dash, props of another shape) stays Vue's own
+   * `template #x="…"` element, which the Vue target prints as it is.
+   */
   private snippet(el: N, slot: N): string[] {
-    if (el.props.length > 1) this.fail('A slot template with other attributes is not supported', el);
-    if (slot.arg && !slot.arg.isStatic) this.fail('A dynamic slot name is not supported', el);
     const name = slot.arg ? (slot.arg.content === 'default' ? 'children' : slot.arg.content) : 'children';
-    if (!IDENTIFIER.test(name)) this.fail(`The slot name '${name}' can't be a snippet name`, el);
-    let params = '';
-    if (slot.exp) {
-      const match = /^\{\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*\}$/.exec(slot.exp.content.trim());
-      if (!match) this.fail('Only slot props of the form { a, b } are supported', el);
-      params = match[1].replace(/\s*,\s*/g, ', ');
-    }
+    const match = slot.exp ? /^\{\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*\}$/.exec(slot.exp.content.trim()) : null;
+    if (el.props.length > 1 || (slot.arg && !slot.arg.isStatic) || !IDENTIFIER.test(name) || (slot.exp && !match)) return this.element(el, new Set());
+    const params = match ? match[1].replace(/\s*,\s*/g, ', ') : '';
     return [`snippet ${name}(${params}) {`, ...this.nodes(el.children, true, true).map((l) => (l ? `  ${l}` : l)), '}'];
   }
 
-  /** `<slot />` and `<slot name="x" v-bind="{ a, b }" />` */
+  /**
+   * `<slot />` and `<slot name="x" v-bind="{ a, b }" />` are `@render`. A slot with fallback content, other props or a
+   * name with a dash stays Vue's own `slot` element, which the Vue target prints as it is.
+   */
   private slotOutlet(el: N, skip = new Set<N>()): string[] {
-    if (el.children.length) this.fail('A <slot> with fallback content is not supported', el);
+    if (el.children.length) return this.element(el, skip);
     let name = 'children';
     let args = '';
     for (const p of el.props) {
@@ -231,9 +241,9 @@ class Converter {
       if (p.type === ATTRIBUTE && p.name === 'name' && p.value) name = p.value.content;
       else if (p.type === DIRECTIVE && p.name === 'bind' && !p.arg && p.exp && /^\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*\}$/.test(p.exp.content.trim())) {
         args = p.exp.content.trim().slice(1, -1).trim().replace(/\s*,\s*/g, ', ');
-      } else this.fail('This <slot> is not supported', el);
+      } else return this.element(el, skip);
     }
-    if (!IDENTIFIER.test(name)) this.fail(`The slot name '${name}' can't be a snippet name`, el);
+    if (!IDENTIFIER.test(name)) return this.element(el, skip);
     return [`@render ${name}(${args})`];
   }
 
@@ -255,7 +265,7 @@ class Converter {
 
   private element(el: N, skip: Set<N>): string[] {
     if (el.tag === 'component') this.fail("'<component :is>' is not supported; use svelte:element this={…}", el);
-    if (el.tagType === TEMPLATE && !skip.size) this.fail('A <template> with no directive is not supported', el);
+    if (el.tagType === TEMPLATE && !skip.size && !dir(el, 'slot')) this.fail('A <template> with no directive is not supported', el);
     const props: N[] = el.props.filter((p: N) => !skip.has(p));
     if (props.some((p) => p.type === DIRECTIVE && p.name === 'pre')) this.fail("'v-pre' is not supported", el);
 
@@ -284,7 +294,9 @@ class Converter {
     this.preserve = outer || PRESERVE.has(el.tag);
     let groups: string[][];
     try {
-      groups = this.groups(children, true, true, this.preserve, el.tagType === COMPONENT);
+      // the Vue target takes a snippet only under an upper-case component: `i18n-t` and `draggable` are components to Vue,
+      // but their slot templates stay `template #x`
+      groups = this.groups(children, true, true, this.preserve, el.tagType === COMPONENT && /^[A-Z]/.test(el.tag));
     } finally {
       this.preserve = outer;
     }
@@ -353,7 +365,7 @@ function normalizeElement(el: N, keep: boolean, lead: unknown[] = []): unknown {
   // `<template v-if>` is its content, and any other element with the directive is that element without it
   const wrap = (kind: string, d: N, inner: (skip: N[]) => unknown[]) => ({ [kind]: prop(d), body: inner([d]) });
   const withoutDirectives = (skip: N[]): unknown[] =>
-    isTemplate(el) && el.props.every((p: N) => skip.includes(p)) ? fragment(el.children, keep) : [normalizeElement({ ...el, props: rest(skip) }, keep)];
+    isUnwrapped(el, skip) ? fragment(el.children, keep) : [normalizeElement({ ...el, props: rest(skip) }, keep)];
 
   if (conditional) {
     if (each) return wrap('if', conditional, (skip) => [...lead, normalizeElementWith(el, skip, each, keep)]);
@@ -368,11 +380,18 @@ function normalizeElement(el: N, keep: boolean, lead: unknown[] = []): unknown {
 function normalizeElementWith(el: N, skip: N[], each: N, keep: boolean): unknown {
   const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key');
   const drop = [...skip, each, ...(key ? [key] : [])];
-  const body =
-    isTemplate(el) && el.props.every((p: N) => drop.includes(p))
-      ? fragment(el.children, keep)
-      : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) }, keep)];
+  const body = isUnwrapped(el, drop)
+    ? fragment(el.children, keep)
+    : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) }, keep)];
   return { for: prop(each), key: key?.exp ? normalizeExpression(key.exp.content) : null, body };
+}
+
+/**
+ * a `<template>` whose attributes are all directives of the loop or condition is only its content, unless that holds a
+ * slot template: `<template v-if><template #x>` is an error in Vue, and not the `<template v-if #x>` it would otherwise equal
+ */
+function isUnwrapped(el: N, skip: N[]): boolean {
+  return isTemplate(el) && el.props.every((p: N) => skip.includes(p)) && !el.children.some((c: N) => c.type === ELEMENT && isTemplate(c) && dir(c, 'slot'));
 }
 
 /** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
