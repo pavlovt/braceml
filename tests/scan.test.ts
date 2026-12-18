@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type LiteralKind, skipBalanced, typeArgumentsEnd, walkCode } from '../packages/core/src/scan.js';
+import { type LiteralKind, constRune, constRuneError, skipBalanced, typeArgumentsEnd, walkCode } from '../packages/core/src/scan.js';
 
 /** The literals and comments of `code`, as [kind, text]. */
 function literals(code: string): [LiteralKind, string][] {
@@ -173,5 +173,43 @@ describe('typeArgumentsEnd', () => {
     ['<User items', -1],
   ])('ends %j at %i', (code, end) => {
     expect(typeArgumentsEnd(code, 0)).toBe(end);
+  });
+});
+
+describe('constRune', () => {
+  it.each([
+    ['total = $derived(item.a * 2)', '$derived'],
+    ['total = $derived.by(() => item.a)', '$derived.by'],
+    ['open = $state({ on: false })', '$state'],
+    ['list = $state.raw([])', '$state.raw'],
+    ['total=$derived (item.a)', '$derived'],
+    ['{ name, tags } = $derived(item)', '$derived'],
+    ['a = item.a, b = $derived(item.b)', '$derived'],
+    ['a = (x) => x, b = $state(1)', '$state'],
+    ['a = $derived(\n  item.a,\n)', '$derived'],
+  ])('finds the rune in %j', (code, rune) => {
+    expect(constRune(code)).toBe(rune);
+  });
+
+  it.each([
+    'total = item.a',
+    'snap = $state.snapshot(x)',
+    '{ a = $derived(x) } = y',
+    'x == $derived(y)',
+    'x === $derived(y)',
+    'x >= $derived(y)',
+    'a = b ? $derived(c) : d',
+    "a = '= $derived(x)'",
+    'f = (x = $derived(1)) => x',
+    'a = $derivedValue(x)',
+  ])('finds no rune in %j', (code) => {
+    expect(constRune(code)).toBeNull();
+  });
+
+  it('words the error with the rune and the target', () => {
+    expect(constRuneError('t = $derived(a)', 'react')).toBe(
+      "'$derived' in '@const' is not supported by the 'react' target. Write '@const name = value' without it",
+    );
+    expect(constRuneError('t = a', 'react')).toBeNull();
   });
 });

@@ -268,3 +268,30 @@ export function braceClose(code: string, open: number, memo: Map<number, number>
   for (const i of opened) memo.set(i, -1);
   return memo.get(open)!;
 }
+
+const CONST_RUNE = /\s*(\$derived(?:\.by)?|\$state(?:\.raw)?)\s*\(/y;
+
+/**
+ * The rune (`$derived`, `$derived.by`, `$state` or `$state.raw`) that an `@const` declaration gives to one of
+ * its top-level declarators as the initialiser, or null. Svelte prints such a declaration as `{const …}`, not
+ * `{@const …}`. `$state.snapshot(x)` is not one, and neither is a rune inside a destructuring default or a call.
+ */
+export function constRune(expression: string): string | null {
+  let found: string | null = null;
+  walkCode(expression, 0, (i, depth) => {
+    if (depth !== 0 || expression[i] !== '=' || '=!<>'.includes(expression[i - 1] ?? '') || '=>'.includes(expression[i + 1] ?? '')) return;
+    CONST_RUNE.lastIndex = i + 1;
+    const m = CONST_RUNE.exec(expression);
+    if (m) {
+      found = m[1];
+      return true;
+    }
+  });
+  return found;
+}
+
+/** The error for an `@const` that uses a rune on a target that has none, or null when it doesn't. */
+export function constRuneError(expression: string, target: string): string | null {
+  const rune = constRune(expression);
+  return rune && `'${rune}' in '@const' is not supported by the '${target}' target. Write '@const name = value' without it`;
+}
