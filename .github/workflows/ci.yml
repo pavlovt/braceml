@@ -30,7 +30,11 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      - run: pnpm audit --prod --audit-level high
+      # one job only, so a new advisory fails one check, not five. pnpm audit can't be limited to
+      # packages/*: `--filter` is an unknown option, and it reads the examples' dependencies too
+      - name: Audit the production dependencies
+        if: matrix.os == 'ubuntu-latest' && matrix.node == 22
+        run: pnpm audit --prod --audit-level high
       - run: pnpm build
       # pnpm links a package's command only if its file exists, so install again to get `braceml`
       - run: pnpm install --frozen-lockfile

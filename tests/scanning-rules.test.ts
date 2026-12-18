@@ -77,11 +77,17 @@ describe('only core looks for a template block', () => {
 // from a template (an attribute, a directive, a tag) reads a function. The audit found it in react and in four more.
 
 const TABLE = /^(?:export )?const ([A-Za-z_]\w*)\b[^=\n]*= \{/;
+const EXPORTED_TABLE = /^export const ([A-Za-z_]\w*)\b[^=\n]*= \{/;
 
-/** `TABLE[x]` with x not a literal, and `x in TABLE`, as the table's name and the line, unless the file reads it with Object.hasOwn */
-function unguardedLookups(source: string): { table: string; line: number }[] {
+/**
+ * `TABLE[x]` with x not a literal, and `x in TABLE`, as the table's name and the line, unless the file reads it with Object.hasOwn.
+ * `imported` are the tables other files of the package export: one counts only where the file imports it by name. A table
+ * that is re-exported through another module or imported under another name is not followed.
+ */
+function unguardedLookups(source: string, imported: string[] = []): { table: string; line: number }[] {
   const lines = source.split('\n');
-  const tables = lines.flatMap((text) => TABLE.exec(text)?.[1] ?? []);
+  const own = lines.flatMap((text) => TABLE.exec(text)?.[1] ?? []);
+  const tables = [...own, ...imported.filter((name) => !own.includes(name) && new RegExp(`import\\s[^;]*\\b${name}\\b[^;]*from`).test(source))];
   const found: { table: string; line: number }[] = [];
   for (const table of tables) {
     if (new RegExp(`Object\\.hasOwn\\(${table},`).test(source)) continue;
@@ -109,9 +115,11 @@ describe('a table written as an object literal is read by own property', () => {
     } catch {
       continue;
     }
-    for (const file of sources(src)) {
+    const files = sources(src).map((file) => ({ file, text: readFileSync(file, 'utf8') }));
+    const exported = files.flatMap(({ text }) => text.split('\n').flatMap((line) => EXPORTED_TABLE.exec(line)?.[1] ?? []));
+    for (const { file, text } of files) {
       const path = `${pkg}/${file.slice(src.length - 3).replace(/\\/g, '/')}`;
-      for (const { table, line } of unguardedLookups(readFileSync(file, 'utf8'))) {
+      for (const { table, line } of unguardedLookups(text, exported)) {
         unguarded.set(`${path}:${table}`, [...(unguarded.get(`${path}:${table}`) ?? []), line]);
       }
     }
@@ -131,5 +139,9 @@ describe('a table written as an object literal is read by own property', () => {
     expect(unguardedLookups("const A = {\n  x: 'y',\n};\nif (name in A) go();")).toEqual([{ table: 'A', line: 4 }]);
     expect(unguardedLookups("const A = {\n  x: 'y',\n};\nconst v = A['x'];")).toEqual([]);
     expect(unguardedLookups("const A = {\n  x: 'y',\n};\nconst v = Object.hasOwn(A, name) ? A[name] : null;")).toEqual([]);
+    // a table another file exports, read where it is imported
+    expect(unguardedLookups("import { A, B } from './data.js';\nconst v = A[name];", ['A'])).toEqual([{ table: 'A', line: 2 }]);
+    expect(unguardedLookups("import { B } from './data.js';\nconst v = A[name];", ['A'])).toEqual([]);
+    expect(unguardedLookups("import { A } from './data.js';\nconst v = Object.hasOwn(A, name) ? A[name] : null;", ['A'])).toEqual([]);
   });
 });

@@ -264,6 +264,9 @@ JSON, the module's name, `markdown: '@braceml/markdown'`, loaded from your proje
 templates is passed on, unless your transformer returns a map of its own: then stack traces and coverage
 reports use the lines of the compiled code.
 
+`braceml check --allow-unknown-tags` accepts any lower-case tag name in the check, for a project that sets
+`allowUnknownTags`.
+
 ## Compiling without the plugin
 
 The CLI prints the JSX for a template, which is useful for moving code out of BraceML. The

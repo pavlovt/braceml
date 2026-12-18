@@ -358,7 +358,8 @@ encapsulation works as before. Classes from selectors are ordinary `class` attri
 
 Leave `allowUnknownTags` off if you can. The check is what catches `p {name}`. Angular
 selectors don't need it, because names with a dash are always accepted. `braceml build`
-uses the defaults.
+uses the defaults. `braceml check --allow-unknown-tags` builds the templates with the option on,
+and `ngc` then judges the tag.
 
 ## Compiling one file
 

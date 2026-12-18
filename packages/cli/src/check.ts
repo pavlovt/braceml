@@ -229,6 +229,7 @@ class AngularTemplates implements SourceMapper {
   constructor(
     readonly root: string,
     private readonly markdown?: MarkdownConverter,
+    private readonly allowUnknownTags?: boolean,
   ) {}
 
   /** writes x.component.html next to each x.component.braceml, as `braceml build` does */
@@ -244,7 +245,7 @@ class AngularTemplates implements SourceMapper {
           const braceml = relative(this.root, path);
           const source = readFileSync(path, 'utf8');
           try {
-            const { code, segments } = compileAngularWithMap(source, { filename: path, markdown: this.markdown });
+            const { code, segments } = compileAngularWithMap(source, { filename: path, markdown: this.markdown, allowUnknownTags: this.allowUnknownTags });
             const html = path.replace(/\.braceml$/, '.html');
             if (!existsSync(html) || readFileSync(html, 'utf8') !== code) writeFileSync(html, code);
             this.maps.set(relative(this.root, html), { braceml, source, segments });
@@ -325,7 +326,7 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue, React or Angular project.`));
   if (options.unused && kind !== 'react') return Promise.reject(new Error('--unused is for React projects.'));
   if (kind === 'angular') {
-    const templates = new AngularTemplates(root, options.markdown);
+    const templates = new AngularTemplates(root, options.markdown, options.allowUnknownTags);
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);

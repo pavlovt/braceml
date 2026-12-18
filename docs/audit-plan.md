@@ -52,12 +52,12 @@ Open (not done, found along the way):
   next to a spread is merged …"): React and Astro placed `class:` and `style:` directives next to a spread with `afterSpread`, which
   differed from Svelte. They now merge with the spread's `className`/`class` and `style`.
 - Vue: `div {...o} :style="s" style:color="red"` prints two `:style`, and two spreads print two `v-bind` (pre-existing).
-  The duplicate `:style` is fixed in `a6bd6bf` (B9 of the second audit); two spreads still print two `v-bind`.
-- `compileHtml` (markup printer) prints `class:on` and `style:x` as Svelte syntax.
+  Fixed in `a6bd6bf` (B9 of the second audit): the duplicate `:style`, and two spreads now print one `v-bind="{ ...a, ...b }"`.
+- `compileHtml` (markup printer) prints `class:on` and `style:x` as Svelte syntax. Not reproduced (WP22): `class:on={x}` is an error in the html target, "An {expression} attribute value is not supported"; a static `style:color=red` is printed as written.
 - The `recoverable()` dedupe in `parser.ts` is O(k²). Measured: 20,000 errors took 780 ms (10,000 took 180 ms). Fixed with a Set: 118 ms (WP18).
 - `errors.ts` rebuilds its line index when two large sources alternate (`Mirror.position`). It only matters with thousands of diagnostics. Measured: 5,000 alternating lookups in two 1.2 MB sources took 1.5 s. Fixed by keeping two indexes: under 1 ms (WP18).
 - Unused import `splitEachHeader` at `packages/cli/src/preview-data.ts:8`. Removed (WP18).
-- A BOM or a leading blank line before Astro frontmatter.
+- A BOM or a leading blank line before Astro frontmatter. Not reproduced (WP22).
 - A language-server diagnostic for an unclosed template block. Done in `8ef66f8` (WP15 of `audit-2026-12-17-plan.md`).
 - The `Mirror.sync` test failed once in a full run and then passed twice. Possible flake in the tests for `packages/cli` or `tests/vscode-forward.test.ts`. Measured (WP18): 50 runs of the `Mirror` tests in `tests/check.test.ts` alone and 50 more in parallel with `tests/vscode-forward.test.ts`, 0 failures; not reproduced, no change.
 - `braceml check` has no `--allow-unknown-tags` or `--markdown` flags, though `Mirror` accepts both. `--allow-unknown-tags`
@@ -66,7 +66,7 @@ Open (not done, found along the way):
   Done in `8dfe66f` (WP19 of `audit-2026-12-17-plan.md`).
 - The stale `editors/vscode/braceml-vscode-0.1.0.vsix` is git-ignored and local only. Delete it by hand.
 - Markdown `{…}` inside a code span in `md` text is unmapped in source maps (decision D4 of WP17).
-- A quote inside `{…}` in a text is not read in `context.ts` (language server) the way the parser's `braceEndOnLine` reads it.
+- A quote inside `{…}` in a text is not read in `context.ts` (language server) the way the parser's `braceEndOnLine` reads it. Fixed in `3e320eb` (roadmap 26.2).
 - Decided by default: `class=""` stays dropped (an empty class attribute carries no information, so WP14 did not keep it), and
   `protectMarkdownCode` and `unprotectMarkdownCode` (added to `@braceml/core` by WP11) stay public.
 - Release, as AGENTS.md describes: the Version Packages PR, then rename `## Unreleased`. Push only after `npm view`

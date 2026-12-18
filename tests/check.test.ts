@@ -102,7 +102,7 @@ describe('braceml check', () => {
     expect(without.output).toContain("Unknown element 'foo'");
     const lines: string[] = [];
     const code = await check(dir, { log: (line) => lines.push(line), allowUnknownTags: true });
-    expect(lines.join('\n')).not.toContain('Unknown tag');
+    expect(lines.join('\n')).not.toContain('Unknown element');
     expect(code).toBe(0);
   }, 60_000);
 });
@@ -326,6 +326,16 @@ describe('braceml check in an Angular project', () => {
     const { code, output } = await run(dir);
     expect(code).toBe(1);
     expect(output).toContain('TS6053');
+  }, 60_000);
+
+  it('--allow-unknown-tags passes a custom tag on to ngc, which then judges it', async () => {
+    const template = "foo 'x'\n";
+    const without = await run(ngProject('unknown-tag', template));
+    expect(without.output).toContain("Unknown element 'foo'");
+    const lines: string[] = [];
+    await check(ngProject('unknown-tag-allowed', template), { log: (line) => lines.push(line), allowUnknownTags: true });
+    expect(lines.join('\n')).not.toContain('Unknown element');
+    expect(lines.join('\n')).toContain("'foo' is not a known element");
   }, 60_000);
 
   it('exits with 0 for a clean project and reports BraceML syntax errors', async () => {

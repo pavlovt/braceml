@@ -134,9 +134,13 @@ describe('Express render data', () => {
     const honest = '<main>\n  <p>hello Ann</p>\n</main>\n';
     expect(await post({ name: 'Ann' })).toBe(honest);
     const attack = { name: 'x', cache: true, settings: { views: [join(root, 'uploads'), join(root, 'views')] } };
+    // the honest page too: an error page would not hold the attack's text either
+    expect(await post(attack)).toContain('<main>\n  <p>hello x</p>\n</main>');
     expect(await post(attack)).not.toContain('RUNS CODE');
     expect(await post({ name: 'Ann' })).toBe(honest);
+    expect(await post({ name: 'Ann', cache: true })).toContain('<p>hello Ann</p>');
     expect(await post({ name: 'Ann', cache: true })).not.toContain('RUNS CODE');
+    expect(await post({ name: 'Ann', cache: false })).toContain('<p>hello Ann</p>');
     expect(await post({ name: 'Ann', cache: false })).not.toContain('RUNS CODE');
   });
 
@@ -145,7 +149,9 @@ describe('Express render data', () => {
     const call = (data: object) =>
       new Promise<string>((done, fail) => engine(join(root, 'views', 'home.braceml'), data, (err, out) => (err ? fail(err) : done(out!))));
     const forged = { env: 'production', etag: 'weak', views: [join(root, 'uploads'), join(root, 'views')] };
+    expect(await call({ name: 'x', settings: forged })).toContain('<p>hello x</p>');
     expect(await call({ name: 'x', settings: forged })).not.toContain('RUNS CODE');
+    expect(await call({ name: 'x', settings: { views: [join(root, 'uploads')] } })).toContain('<p>hello x</p>');
     expect(await call({ name: 'x', settings: { views: [join(root, 'uploads')] } })).not.toContain('RUNS CODE');
     expect(await call({ name: 'Ann' })).toBe('<main>\n  <p>hello Ann</p>\n</main>\n');
   });

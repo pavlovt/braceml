@@ -387,7 +387,7 @@ braceml({ allowUnknownTags: true });
 Leave `allowUnknownTags` off if you can. The check is what catches `p {name}`. Custom
 elements don't need it, because names with a hyphen are always accepted, and neither do
 Vue's built-ins: write `Transition` and `KeepAlive` as components, and `component` is a
-known tag.
+known tag. `braceml check --allow-unknown-tags` does the same for the check, for a project that sets it.
 
 ## Compiling without the plugin
 

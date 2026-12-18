@@ -136,6 +136,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core, html, astro: a comment holding `-->` or `--!>` ended early in html, svelte, vue, angular and astro, so the rest became text or a live `<script>`. Both are printed as `--&gt;` and `--!&gt;`. `commentText` is exported from core (audit B3).
 - vue: Vue's own `:style` or `:class` next to a `style:` or `class:` directive, a `class` or a `style`, joins the one binding BraceML prints, and two or more spreads print one `v-bind="{ ...a, ...b }"`; the output had two of the same attribute, which `@vue/compiler-sfc` rejects (audit B9).
 - vue: a `v-*` attribute (`v-if`, `v-show`, `v-model`, `v-html`, `v-pre`) between two spreads stays next to the `v-bind` object, as the one printed inside it was dropped by Vue (audit WP22).
+- cli: `braceml check --allow-unknown-tags` also reaches the Angular templates it builds; it was ignored there (audit WP22).
 - convert: a literal brace in HTML text or in a quoted attribute value is written as `&#123;` or `&#125;`, so it stays text in BraceML instead of becoming an expression (audit B6).
 - core: a component tag with a colon (`A:B`) is a BraceML error, "A component name can't contain ':'", at its line and column, in every target (audit B5). The svelte target printed `<A:B />`, which Svelte rejects, `compileHtmlFunction` threw a raw `SyntaxError` with no position, and `compileHtml` printed `<A:B></A:B>`. Lower-case `svelte:element`, `svelte:head` and the like still work.
 - react, vue, angular, astro, cli, language-server: a name that is also an `Object.prototype` member (`constructor`, `toString`, `__proto__`, `hasOwnProperty`) is looked up by its own property (audit B1, B2, D3). In the react target `p constructor="x"` was the error "'function Object() { [native code] }' is not a valid attribute"; now it prints `<p constructor="x">` like every other target. `p constructor:x={y}` in react, vue, angular and astro printed a function's source in the error, and now gives the same error as `p foo:x={y}`. `braceml preview` gives a template that reads `toString` a sample value. The language server's completion and hover tables are read the same way.
@@ -388,6 +389,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
   security tests and a threat model for the server renderer, CRLF fixtures, no silent skips in CI, scanner ownership
   rules, a TextMate check against the fixtures and rules for running an audit.
 - playground: the language guide's description names all six targets: HTML, Svelte 5, React, Angular, Vue and Astro.
+- docs: `braceml check --allow-unknown-tags` is in the Svelte, Vue, React and Angular guides; the audit pages list each finding with the commit that fixed it, and what was not reproduced or stays open (audit WP22).
 
 ### Infrastructure
 
@@ -405,6 +407,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core: `splitEachHeader`, `splitSnippetSignature` and the parser's other header helpers are in `headers.ts`; the package exports are unchanged.
 - CI: actions are pinned to commit SHAs, ci.yml has read-only permissions, the pages permissions are on the deploy job only, and npm is installed at an exact version (audit S2).
 - zed: the extension's grammar `rev` points at b3358d8.
+- CI: the `pnpm audit` step runs in one job, not all five, so a new advisory fails one check (audit WP22).
+- tests: the Express render-data tests check the page, so an error page can't pass; the `Object.hasOwn` rule also covers a table that another file of the package exports and imports by name.
 
 ## [0.7.0] - 2026-12-05
 
