@@ -1,5 +1,97 @@
 # @braceml/astro
 
+## 0.8.0
+
+### Minor Changes
+
+- 19b34d4: A `class` or `style` and a spread on an element are merged as in Svelte, not printed twice (Astro kept the first): the spread's own is taken out of it, and `class:` and `style:` directives are added to the result. A spread next to a directive must be a name or a member chain.
+- ce5537a: A comment that holds `-->` or `--!>` can't end early any more: it is printed as `--&gt;` and `--!&gt;`. Core exports `commentText` for the printers.
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- e044528: All packages: Node 20 or newer is required (`engines.node` is `>=20`); Node 18 reached its end of life.
+
+### Patch Changes
+
+- 67c8218: astro: `await` and `svelte:element` as the only child of `if`, `each` or a snippet print as a bare expression, not in braces of their own, and `@render header()` renders a slot when `header` is a snippet of a component.
+- 01f5ce1: astro: nothing is added inside `pre` and `textarea`, so code blocks no longer show extra indentation and line breaks.
+- 8bf4b1b: `class:name="{x}"` tests `x`, as in Svelte, instead of reading the name as a variable. Another quoted text is a string, which is true when it is not empty.
+- 7701ca0: A name that is also an `Object.prototype` member (`constructor`, `toString`, `__proto__`) is looked up by its own property: the react target prints `p constructor="x"` as an attribute, a directive such as `constructor:x` gives the same error as any other unknown one in react, vue, angular and astro, and `braceml preview` makes up a value for a template that reads `toString`.
+- faaba9f: Every entry loads with `require`.
+- ec1ffc3: core: `singleQuote`. react, astro: a static class over several lines in a CRLF file printed a raw carriage return inside a JavaScript string.
+- 06b2a96: In `@render row(row)`, a source map puts the argument at its own column, not at the slot's name.
+- d811b9e: The astro printer maps an expression to where the parser read it, so a source map puts `value={value}`, `href="/users/{users}"`, `@html html`, an `else if` test, a `then` value, a `switch` case and a snippet's parameters at their own columns.
+- 73e2452: A `class` or `style` written after a spread stays after it, so it overrides the spread's own.
+- 089cd5c: An `.astro` file's templates are found with core's `findTemplates`: a `</template>` in an expression, a comment or an `@html` string doesn't end a block (in a text it doesn't either, but Svelte and Vue then reject the `</template>` in the page: write `&lt;/template>`), and a block inside an HTML comment, a `<script>`, a `<style>` or the frontmatter is left as written. Behaviour change: a `<template lang="braceml">` that begins a line and has no `</template>` is now a BraceML error at the opening tag, where it used to reach Astro as markup.
+- 89d2147: The Vite plugins leave a file under `node_modules` alone also when its path has backslashes, and match only a folder named `node_modules`.
+- Updated dependencies [01f5ce1]
+- Updated dependencies [bbe9f02]
+- Updated dependencies [0b412ce]
+- Updated dependencies [8bf4b1b]
+- Updated dependencies [7b400e4]
+- Updated dependencies [4f845d4]
+- Updated dependencies [48b8eae]
+- Updated dependencies [ce5537a]
+- Updated dependencies [af14883]
+- Updated dependencies [e39258c]
+- Updated dependencies [96f2f08]
+- Updated dependencies [17c2450]
+- Updated dependencies [c6402b3]
+- Updated dependencies [bff7a78]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [b07cab3]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [bfe2008]
+- Updated dependencies [2fd2c31]
+- Updated dependencies [bfed4cf]
+- Updated dependencies [c73a589]
+- Updated dependencies [3bcfd1b]
+- Updated dependencies [7669613]
+- Updated dependencies [f27d853]
+- Updated dependencies [110390f]
+- Updated dependencies [e72e28c]
+- Updated dependencies [4aeae8c]
+- Updated dependencies [e044528]
+- Updated dependencies [ca2124a]
+- Updated dependencies [9a3f867]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [7701ca0]
+- Updated dependencies [a74dbe7]
+- Updated dependencies [875ad11]
+- Updated dependencies [50583d9]
+- Updated dependencies [d5f01cc]
+- Updated dependencies [c73a589]
+- Updated dependencies [1f81671]
+- Updated dependencies [faaba9f]
+- Updated dependencies [efe99d6]
+- Updated dependencies [d2df508]
+- Updated dependencies [4e7426e]
+- Updated dependencies [6e5809d]
+- Updated dependencies [faaba9f]
+- Updated dependencies [ec1ffc3]
+- Updated dependencies [f9cdbe9]
+- Updated dependencies [4a4ebcb]
+- Updated dependencies [67b04cc]
+- Updated dependencies [b3ae867]
+- Updated dependencies [8bacd8a]
+- Updated dependencies [bff3500]
+- Updated dependencies [d811b9e]
+- Updated dependencies [73e2452]
+- Updated dependencies [2f12dc9]
+- Updated dependencies [281dd02]
+- Updated dependencies [715df48]
+- Updated dependencies [65d0fc7]
+- Updated dependencies [f7709ea]
+- Updated dependencies [0a1ce0b]
+- Updated dependencies [8a36751]
+- Updated dependencies [b15e633]
+- Updated dependencies [89d2147]
+  - @braceml/react@0.8.0
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

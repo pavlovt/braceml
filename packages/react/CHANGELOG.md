@@ -1,5 +1,91 @@
 # @braceml/react
 
+## 0.8.0
+
+### Minor Changes
+
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- e044528: All packages: Node 20 or newer is required (`engines.node` is `>=20`); Node 18 reached its end of life.
+- 1f81671: react: the Jest transform takes a `markdown` option (`markdown()` or the name `'@braceml/markdown'`), forwards the source map of the compiled templates, and compiles a file once for its cache key and its transform.
+- faaba9f: `@braceml/react/jest` compiles templates for Jest. `` braceml`…` `` is typed as a JSX element.
+- 4e7426e: `class:` and `style:` next to a spread are added to the spread's `className` and `style`, as in Svelte. A spread that is not a name or a member chain next to a directive is an error.
+- 6e5809d: A `suspense` option: `await` compiles to React 19's `<Suspense>` and `use()`, with `@braceml/react/use`.
+- d811b9e: The react printer maps an expression to where the parser read it, so a source map puts `value={value}`, `href="/users/{users}"`, `@html html`, an `else if` test, a `then` value and a `switch` case at their own columns. `JsxPrinter`'s protected `within`, `cursor` and `marked` take a span (`Loc`) instead of a node.
+- b15e633: Type arguments on a component, `List<User> items={users}`, for the react target in `.tsx` files. `braceml migrate`
+  writes them for `<List<User>>`.
+
+### Patch Changes
+
+- 01f5ce1: astro: nothing is added inside `pre` and `textarea`, so code blocks no longer show extra indentation and line breaks.
+- 8bf4b1b: `class:name="{x}"` tests `x`, as in Svelte, instead of reading the name as a variable. Another quoted text is a string, which is true when it is not empty.
+- 17c2450: core, react, astro, vue, angular, html: a hyphenated `class:`/`style:` shorthand and `style:x|important` outside svelte are compile errors.
+- c6402b3: `each` compiles to `[...(xs ?? [])].map(…)` in React, not `Array.from(xs ?? [], …)`. It still loops over every iterable, and TypeScript types the items of a union of arrays or an `any`, so `braceml check` no longer reports `unknown` for them. An array-like that isn't iterable has to be written `each { length: n }` or `each Array.from(x)`. `braceml migrate` reads the new form as the `.map` it came from.
+- bfed4cf: A quoted attribute value with a template literal in its expression, such as `href="/u/{ok ? '}' : `x`}"`, no longer prints invalid JSX, and an unclosed brace, `href="a {b"`, stays text. The value is split with the parser's scanner.
+- 7701ca0: A name that is also an `Object.prototype` member (`constructor`, `toString`, `__proto__`) is looked up by its own property: the react target prints `p constructor="x"` as an attribute, a directive such as `constructor:x` gives the same error as any other unknown one in react, vue, angular and astro, and `braceml preview` makes up a value for a template that reads `toString`.
+- a74dbe7: A branch of `if` that is only `'{x}'` compiles to `x`, not to a fragment around it.
+- 875ad11: `braceml check` works in React projects, with `--unused` for unused names, and `braceml copy-jsx` writes compiled
+  copies of a folder for tools that can't read templates, such as message extractors.
+- 50583d9: Each text is one child of its element, so react-i18next's `Trans` numbers the children as written. `braceml
+migrate` keeps the children of an element as they were.
+- d5f01cc: react: `svelte:element` maps events and attributes (`onclick`, `for`) and takes `@html` like an HTML element, `bind:this` next to `{@attach}` is evaluated once, and source maps and errors in a CRLF file point at the right columns.
+- c73a589: react: `onscrollend`, `fetchpriority`, `popovertarget` and `popovertargetaction` print their JSX names (`onScrollEnd`, `fetchPriority`, `popoverTarget`, `popoverTargetAction`).
+- efe99d6: `braceml migrate` converts React projects, with `@braceml/convert/react`. The React Vite plugin now keeps
+  directives such as `'use client'` first.
+- d2df508: The package resolves with `require` too, which Vite uses for the config of a package without
+  `"type": "module"`.
+- ec1ffc3: core: `singleQuote`. react, astro: a static class over several lines in a CRLF file printed a raw carriage return inside a JavaScript string.
+- 73e2452: A `class` or `style` written after a spread stays after it, so it overrides the spread's own.
+- 0a1ce0b: The Vite plugin and the Jest transform report a template error at its column in the file after an escaped backtick, `${` or backslash, where the column was one early for each.
+- 89d2147: The Vite plugins leave a file under `node_modules` alone also when its path has backslashes, and match only a folder named `node_modules`.
+- Updated dependencies [bbe9f02]
+- Updated dependencies [0b412ce]
+- Updated dependencies [7b400e4]
+- Updated dependencies [4f845d4]
+- Updated dependencies [48b8eae]
+- Updated dependencies [ce5537a]
+- Updated dependencies [af14883]
+- Updated dependencies [e39258c]
+- Updated dependencies [96f2f08]
+- Updated dependencies [17c2450]
+- Updated dependencies [bff7a78]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [b07cab3]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [bfe2008]
+- Updated dependencies [2fd2c31]
+- Updated dependencies [c73a589]
+- Updated dependencies [3bcfd1b]
+- Updated dependencies [7669613]
+- Updated dependencies [f27d853]
+- Updated dependencies [110390f]
+- Updated dependencies [e72e28c]
+- Updated dependencies [4aeae8c]
+- Updated dependencies [e044528]
+- Updated dependencies [ca2124a]
+- Updated dependencies [9a3f867]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [faaba9f]
+- Updated dependencies [ec1ffc3]
+- Updated dependencies [f9cdbe9]
+- Updated dependencies [4a4ebcb]
+- Updated dependencies [67b04cc]
+- Updated dependencies [b3ae867]
+- Updated dependencies [8bacd8a]
+- Updated dependencies [bff3500]
+- Updated dependencies [2f12dc9]
+- Updated dependencies [281dd02]
+- Updated dependencies [715df48]
+- Updated dependencies [65d0fc7]
+- Updated dependencies [f7709ea]
+- Updated dependencies [8a36751]
+- Updated dependencies [b15e633]
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes

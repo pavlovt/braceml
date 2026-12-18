@@ -1,5 +1,47 @@
 # @braceml/express
 
+## 0.8.0
+
+### Minor Changes
+
+- bcba76c: express: render data can't choose the component directories. `settings` in the data is never read: the directories come from Express's View, so a visitor's object passed to `res.render` can't make the engine load components from another directory, and the renderer cache is keyed by those directories. A direct call of the engine, or a wrapper that doesn't keep `this`, no longer reads `settings: { views }`; pass `components` to `braceml()`.
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- e044528: All packages: Node 20 or newer is required (`engines.node` is `>=20`); Node 18 reached its end of life.
+- 8c077f9: A `strict` option for the server renderer: reading a name that is in neither the data nor the globals throws.
+
+### Patch Changes
+
+- a51936c: express: the engine returned by `braceml()` takes `options: object`, so it type-checks as an argument of `app.engine()`.
+- e0132bc: html, express: a template reads only own properties of its data, globals and spread objects, so `{constructor}` and inherited keys print nothing; a view reached through a link out of the views directory is refused; the Express engine finds components in the views directory when `views` is not set.
+- faaba9f: Every entry loads with `require`.
+- Updated dependencies [7b400e4]
+- Updated dependencies [ce5537a]
+- Updated dependencies [8a77435]
+- Updated dependencies [c489df6]
+- Updated dependencies [fc2268c]
+- Updated dependencies [0db4b8b]
+- Updated dependencies [f772f18]
+- Updated dependencies [65d0fc7]
+- Updated dependencies [9b96e04]
+- Updated dependencies [d18e02f]
+- Updated dependencies [bbabc4b]
+- Updated dependencies [f187fd0]
+- Updated dependencies [e0132bc]
+- Updated dependencies [f622a72]
+- Updated dependencies [fdaeee3]
+- Updated dependencies [ce43a2d]
+- Updated dependencies [29ac81b]
+- Updated dependencies [e044528]
+- Updated dependencies [43fa2ab]
+- Updated dependencies [494ce08]
+- Updated dependencies [faaba9f]
+- Updated dependencies [feb625a]
+- Updated dependencies [8c077f9]
+  - @braceml/html@0.8.0
+
 ## 0.7.0
 
 ### Patch Changes

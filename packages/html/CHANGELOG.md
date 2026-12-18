@@ -1,5 +1,84 @@
 # @braceml/html
 
+## 0.8.0
+
+### Minor Changes
+
+- ce5537a: A comment that holds `-->` or `--!>` can't end early any more: it is printed as `--&gt;` and `--!&gt;`. Core exports `commentText` for the printers.
+- 8a77435: html: `svelte:element this={tag}` refuses `script` and `style` (any case) with an error at the element; write those elements by name.
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- f772f18: html: a component with no source, named like a global of JavaScript (`Date`, `String`), is "not defined" instead of calling that global; data and the renderer's `globals` still provide components.
+- 9b96e04: html: `each` over a value that is not a list (a number, a plain object, a boolean or a function) is an error with the template line and column. It printed the `else` part before.
+- 29ac81b: html, cli: a renderer without cache and `braceml preview` record the component files that were missing, and notice when one is written. New `probedComponentFiles` in `@braceml/html/node`.
+- e044528: All packages: Node 20 or newer is required (`engines.node` is `>=20`); Node 18 reached its end of life.
+- 43fa2ab: `braceml preview` makes up sample data for the names a template reads that no data gives, from what the template does with them, and `--write-data` writes it to `Name.preview.json` to edit. Names still missing are placeholders that behave like data.
+- 8c077f9: A `strict` option for the server renderer: reading a name that is in neither the data nor the globals throws.
+
+### Patch Changes
+
+- 7b400e4: html: a double quote inside the `{…}` of a quoted `class` value is escaped as `&quot;`, so it no longer ends the attribute.
+- fc2268c: html: `createRenderer` with `cache: true` keeps one compiled view per file, not one per spelling of its name on a case-insensitive file system.
+- 0db4b8b: html: an expression ending in a `//` comment, a name used twice in `each`, a snippet's default value that reads a name, and an `@const` without a value are compiled or reported correctly.
+- 65d0fc7: html: a deeply nested array in an expression is a BraceML error at the element, not a RangeError.
+- d18e02f: html: in render functions, `style:x|important` prints `!important`, and a component with a selector class and no spread gets `class` after its other props again.
+- bbabc4b: html: `compileHtmlFunction` writes an `else if` chain or a `switch` as a labeled block of `if`s, so 1,500 or more branches no longer end in a `RangeError`.
+- f187fd0: html: `@props` names and `children` are read from own properties only; a missing view under a views directory that is a link says "View not found"; a view named `..x` is no longer refused as outside the views directory.
+- e0132bc: html, express: a template reads only own properties of its data, globals and spread objects, so `{constructor}` and inherited keys print nothing; a view reached through a link out of the views directory is refused; the Express engine finds components in the views directory when `views` is not set.
+- f622a72: html: a snippet with a comma in a parameter type, such as `Map<string, number>`, can be previewed.
+- fdaeee3: A render function is no longer async because `await` appears in a string, a comment or a property name.
+- ce43a2d: `{expr}` in a text or a quoted value is split with the parser's scanner, so `{/}/.test(s)}` and `{a /* } */}` are no longer cut at the inner `}`. The names a template reads are found with the same scanner, so a regex literal with a quote, as in `title={/'/.test(who)}`, no longer hides the names after it ("who is not defined").
+- 494ce08: `braceml preview` reads the types in a snippet's parameters, and says to add sample data when a template reads props the preview doesn't have.
+- faaba9f: Every entry loads with `require`.
+- feb625a: html: in render functions, a `class` written after a spread wins over the spread's even with selector classes, `class:` and `style:` directives are added to a spread's `class` and `style`, as in Svelte, and a component's `class` is passed where it is written, so a later spread replaces it.
+- Updated dependencies [bbe9f02]
+- Updated dependencies [0b412ce]
+- Updated dependencies [7b400e4]
+- Updated dependencies [4f845d4]
+- Updated dependencies [48b8eae]
+- Updated dependencies [ce5537a]
+- Updated dependencies [af14883]
+- Updated dependencies [e39258c]
+- Updated dependencies [96f2f08]
+- Updated dependencies [17c2450]
+- Updated dependencies [bff7a78]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [b07cab3]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [bfe2008]
+- Updated dependencies [2fd2c31]
+- Updated dependencies [c73a589]
+- Updated dependencies [3bcfd1b]
+- Updated dependencies [7669613]
+- Updated dependencies [f27d853]
+- Updated dependencies [110390f]
+- Updated dependencies [e72e28c]
+- Updated dependencies [4aeae8c]
+- Updated dependencies [e044528]
+- Updated dependencies [ca2124a]
+- Updated dependencies [9a3f867]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [faaba9f]
+- Updated dependencies [ec1ffc3]
+- Updated dependencies [f9cdbe9]
+- Updated dependencies [4a4ebcb]
+- Updated dependencies [67b04cc]
+- Updated dependencies [b3ae867]
+- Updated dependencies [8bacd8a]
+- Updated dependencies [bff3500]
+- Updated dependencies [2f12dc9]
+- Updated dependencies [281dd02]
+- Updated dependencies [715df48]
+- Updated dependencies [65d0fc7]
+- Updated dependencies [f7709ea]
+- Updated dependencies [8a36751]
+- Updated dependencies [b15e633]
+  - @braceml/core@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
