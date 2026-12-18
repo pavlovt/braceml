@@ -1,5 +1,61 @@
 # @braceml/core
 
+## 0.8.0
+
+### Minor Changes
+
+- bbe9f02: core: a `<` in an attribute name is a BraceML error at the `<`.
+- ce5537a: A comment that holds `-->` or `--!>` can't end early any more: it is printed as `--&gt;` and `--!&gt;`. Core exports `commentText` for the printers.
+- e39258c: core: a component tag with a colon (`A:B`) is a BraceML error, with its line and column, in every target.
+- e0f17f2: Filters: `x -> f` in a template is the call `f(x)`, and `x -> f(a)` is `f(x, a)`.
+- c489df6: Full Markdown in `md` texts with the new `@braceml/markdown` package: pass `markdown: markdown()` to a compiler,
+  preprocessor or Vite plugin, or `--markdown` to the CLI. Multi-line `md'''` and `` md` `` texts become headings,
+  lists, tables and code blocks at compile time. The react target now keeps the line breaks of text with entities
+  inside `pre`, and a line starting with a code fence no longer ends an `` md` `` text.
+- bfe2008: core: `MarkupDialect.innerHtml` also receives the `@html` node and the printer context.
+- 2fd2c31: A regex literal in an expression, such as `{/'/.test(s)}` or `...a.b(/[)]/)`, no longer has its quote or bracket read as code, and an unterminated string is reported at its quote. The braces of a quoted text are found the same way, so a template literal or a regex literal in `'{…}'` no longer ends it early. `{/}/.test(s)}` and `{a /* } */}` in a text or a quoted value are no longer cut at the inner `}`. A block header reads regex literals and comments, and a `{` inside a `//` comment of a header no longer swallows the blocks after it. A special tag or `doctype` followed by a `//` comment ends before it, so the apostrophe in the comment no longer throws and the comment no longer reaches the output. `@preview { re: /}/ }` reads the regex literal as well. An `each` header with a quote or bracket in its key (`(item['a)'])`), a comma inside a string, or `as` inside a comment is split correctly. A `/* */` comment inside a `tag(` … `)` group is a dropped comment, as `//` is, and no longer read as attributes or as a quote; an unterminated one is reported at its opener. A stray `]` in an attribute name, as in `div { p a]}`, no longer swallows the `}` after it. A filter after `->` reads regex literals in its value, and `x -> a.` or `x -> a..b` is an error instead of the call `a.(x)`. A comma inside a regex literal or a comment no longer splits a list of arguments or props, so `@props a = /,/, b` works. A comment or a regex literal with a quote in a `class={…}` array, such as `// it's active` or `/* it's */`, no longer pairs quotes across lines, so sorting classes keeps the comment and the code. `braceml classes` and the Tailwind class list skip comments and regex literals in `class={…}`, and read a template literal's text and the strings in its `${…}` holes. A static `class='… {expr}'` gives its text and the strings in its expressions. A property named like a keyword before a division, `a.in / 2 / b` or `stats.new / total`, is read as a division, not as the start of a regex. A `\` at the end of a line in a special tag no longer joins the next line into it, with LF or CRLF. `walkCode` and `skipBalanced`, the scanner the parser uses, are exported for tools that read a template's expressions.
+- 110390f: markdown: an expression right after `<` in `md` text is a BraceML error at the expression.
+- 4aeae8c: core, language-server: elements and blocks nested deeper than 200 levels are a BraceML error, "Nesting is deeper than 200 levels", at the node that goes past the limit. A few thousand levels overflowed the stack: `parse`, `format` and every target threw a RangeError, and the language server's diagnostics threw instead of reporting it.
+- e044528: All packages: Node 20 or newer is required (`engines.node` is `>=20`); Node 18 reached its end of life.
+- 71fa8d0: `@preview { … }`: sample data in a template, which `braceml preview` renders when there is no data file.
+- ec1ffc3: core: `singleQuote`. react, astro: a static class over several lines in a CRLF file printed a raw carriage return inside a JavaScript string.
+- 67b04cc: `copyAt` and `expressionCopier` mark an expression as a copy of the source where the parser found it, for dialects. `switchToIf` takes an optional function that marks the subject and case values it copies. The svelte and html printers use the spans, so a source map puts `value={value}`, `href="/users/{users}"`, `@html html`, an `else if` test, a `then` value and a `switch` case at their own columns.
+- b3ae867: The parser records where each expression is written. Attributes, text, special tags and blocks get optional spans: `expressionLoc`, `expressionLocs` (one per `{…}` of a text or quoted value), `testLoc`, `subjectLoc`, `testsLoc`, `headerLoc`, `thenValueLoc`, `catchErrorLoc`, `signatureLoc`, `triggerLoc` and `paramsLoc`. They are absent for nodes that were not parsed from source. The formatter ignores them.
+- 8bacd8a: `BraceMLError` has an optional `endOffset`, where the code the error is about ends. A filter error covers its expression, an `@props` error the whole list and a repeated attribute's error the attribute's name, so an editor can underline all of it.
+- 281dd02: svelte: a `class:` directive with quoted text, or text with an expression, is printed as an expression Svelte can read. The new `interpolate` export of `@braceml/core` (moved from `@braceml/react`) turns quoted text into a template literal.
+- 65d0fc7: core: a template literal nested deeper than 200 levels in an expression is a BraceML error.
+- f7709ea: `findTemplates` ends a `<template lang="braceml">` block at the first `</template>` where a node could start, so one in an expression, a comment or an `@html` string no longer cuts it short (nor one in a text, but Svelte and Vue reject the `</template>` the compiled page then holds: write `&lt;/template>`), skips blocks inside HTML comments, `<script>`, `<style>` and an Astro frontmatter, takes `{ lang, strict, filename }` (strict throws for a block that begins a line and has no `</template>`; an opening tag in the middle of a line is text), and gives each region its whole block's `open`/`close`, the tag's other `attributes` and `fileOffset`/`sourceOffset`. In a `.jsx` or `.tsx` file the maps count the escapes of a backtick, `${` and a backslash, and `formatTemplates` reports an error at its column in the file. A tagged template that ends in a backslash at the end of the file ends there, a multi-line opening tag is one line in the strict error message, and a `<script` or `<style` tag that is not finished no longer hides the block below it.
+- b15e633: Type arguments on a component, `List<User> items={users}`, for the react target in `.tsx` files. `braceml migrate`
+  writes them for `<List<User>>`.
+
+### Patch Changes
+
+- 0b412ce: core: collecting many parse errors, and finding positions in two large sources that alternate, no longer take quadratic time. cli: an unused import is removed.
+- 7b400e4: html: a double quote inside the `{…}` of a quoted `class` value is escaped as `&quot;`, so it no longer ends the attribute.
+- 4f845d4: svelte: a backslash in a selector class is escaped in the `class={[…]}` array printed with a `class={…}` attribute.
+- 48b8eae: svelte: an expression in a quoted `class` value is mapped to its own column in the source map.
+- af14883: An unterminated `/*` or a dangling `/-` is recorded as an error while the parser recovers, so the editor shows it and keeps checking the rest of the file instead of failing.
+- 96f2f08: core: a second body on an element (`p 'a' { }`) says an element has one body, and `codeFrame` keeps tabs so the caret lines up and underlines up to `endOffset`.
+- 17c2450: core, react, astro, vue, angular, html: a hyphenated `class:`/`style:` shorthand and `style:x|important` outside svelte are compile errors.
+- bff7a78: core: collecting errors with `parse(source, { errors })` no longer slows down with the number of errors times the length of the file. A `BraceMLError`'s line, column and code frame come from an index of the source's lines, built once for all the errors of a parse.
+- b07cab3: format: a group that holds only comments, such as `input(` `// note` `)`, keeps them instead of dropping them.
+- 170d364: The formatter leaves each `//` comment of a `tag(` … `)` group where it was.
+- a931da5: The packages' homepage is the BraceML site, `https://pavlovt.github.io/braceml/`.
+- c73a589: core: `KNOWN_TAGS` has the MathML child elements and the SVG filter primitives, which were unknown tags.
+- 3bcfd1b: The language server checks `x.component.braceml` against the angular target and a file that starts with `@props` against the html rules, reads `List<User>`, `Tabs.Root`, a multi-line `@preview`, `/-` and backtick blocks as the parser does, completes imports by their local name without `type` imports, logs a failing formatter instead of failing the request, and keeps its initialization options when the settings change. `@braceml/core` exports `typeArgumentsEnd`.
+- 7669613: core: a text with many `{` that never close, and an `md` text with many `*`, `_` or `~` openers that never close, are read in linear time. Each unclosed one read to the end of the text again, so 20,000 of them took five seconds.
+- f27d853: core, markdown: in an `md` text a code span or a code block is read before `{expr}`, so `` `{` `` and `` `}` `` in two spans no longer pair up; the inline reader leaves HTML tags and their attributes alone; `&` in an interpolated link stays as written for the targets; and `${x}` in the code of an `md` backtick text is no longer an error.
+- e72e28c: `braceml migrate` converts the JSX inside a tree that stays JSX, and the formatter indents a second template on a line.
+- ca2124a: core: a text with many expressions on one line is parsed in linear time.
+- 9a3f867: `switch   x {`, `{     ...props}` and a multi-line `{ @attach … }` are read correctly however much whitespace they hold. The parser's lookaheads no longer cut the text at a fixed length.
+- faaba9f: Every entry loads with `require`.
+- f9cdbe9: A `switch` case records the span of each of its values (`testLocs`), so a source map puts `a` in `case x.a, a` at its own column.
+- 4a4ebcb: Source maps map each line of a multi-line expression to its own line, in the svelte, react, astro, vue and angular targets.
+- bff3500: The nodes made from `md` text carry the spans of their `{…}` expressions, so a source map puts each expression at its own column.
+- 2f12dc9: The svelte target prints a `class:` directive whose name Svelte rejects (`class:w-1/2={x}`, a name with `/`, a quote or `=`) as an object in a `class={[…]}` array, merged with the selector classes and the `class` value. Svelte answered `Expected token >` to the directive.
+- 715df48: core (svelte target): a `class:` directive whose name Svelte can't read (`class:w-1/2`) is an error next to a spread, where the spread's `class` replaced the class array, and its quoted form (`class:w-1/2="{x}"`) goes into the array too.
+- 8a36751: core: inside `'''…'''` and `"""…"""` only the delimiter's own quote and `\\` are unescaped, so `\"` in `js'''…'''` keeps its backslash.
+
 ## 0.7.0
 
 ### Minor Changes

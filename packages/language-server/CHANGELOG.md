@@ -1,5 +1,130 @@
 # @braceml/language-server
 
+## 0.8.0
+
+### Minor Changes
+
+- 4aeae8c: core, language-server: elements and blocks nested deeper than 200 levels are a BraceML error, "Nesting is deeper than 200 levels", at the node that goes past the limit. A few thousand levels overflowed the stack: `parse`, `format` and every target threw a RangeError, and the language server's diagnostics threw instead of reporting it.
+- e044528: All packages: Node 20 or newer is required (`engines.node` is `>=20`); Node 18 reached its end of life.
+- 71fa8d0: `@preview { … }`: sample data in a template, which `braceml preview` renders when there is no data file.
+
+### Patch Changes
+
+- af14883: An unterminated `/*` or a dangling `/-` is recorded as an error while the parser recovers, so the editor shows it and keeps checking the rest of the file instead of failing.
+- 3e320eb: Completion inside `{…}` reads a regex literal and a template literal inside a template literal's `${…}` as JavaScript, so a `}` in them no longer ends the expression.
+- d4cfe6c: A block that holds a comment or a multi-line text with an apostrophe, such as `// don't`, is folded again. Its closing `}` is found from the end of its last child. References and rename read template literal holes, comments and regex literals with the parser's scanner: a name in a `${…}` hole is found, and one in a comment is not. The brackets and commas of a snippet signature or `@const` are read the same way, so a comma in a comment of a parameter list no longer declares a name.
+- 3bcfd1b: The language server checks `x.component.braceml` against the angular target and a file that starts with `@props` against the html rules, reads `List<User>`, `Tabs.Root`, a multi-line `@preview`, `/-` and backtick blocks as the parser does, completes imports by their local name without `type` imports, logs a failing formatter instead of failing the request, and keeps its initialization options when the settings change. `@braceml/core` exports `typeArgumentsEnd`.
+- 8ef66f8: language-server: a `<template lang="braceml">` block with no `</template>` in a `.svelte`, `.vue` or `.astro` file is an error at its opening tag.
+- 7701ca0: A name that is also an `Object.prototype` member (`constructor`, `toString`, `__proto__`) is looked up by its own property: the react target prints `p constructor="x"` as an attribute, a directive such as `constructor:x` gives the same error as any other unknown one in react, vue, angular and astro, and `braceml preview` makes up a value for a template that reads `toString`.
+- faaba9f: Every entry loads with `require`.
+- efb9855: References and rename read the spans the parser records instead of searching the source: a name used as an `each` collection or `await` promise that the same header declares is found, so is `{@attach x}`, and `{x}` inside `script` and `style` text is no longer counted.
+
+  Errors that know where their code ends (a filter, `@props`, a repeated attribute) are underlined in full.
+
+- 5b9b180: In `.jsx` and `.tsx` files, diagnostics, completion, hover, definition, references, rename, symbols and folding map positions with the region's `fileOffset` and `sourceOffset`, so a backtick, `${` or backslash escaped earlier in the template no longer moves a position one character early. A cursor at the end of a template that holds escapes is inside it. `Region` extends core's `TemplateRegion`.
+- Updated dependencies [67c8218]
+- Updated dependencies [01f5ce1]
+- Updated dependencies [19b34d4]
+- Updated dependencies [bbe9f02]
+- Updated dependencies [0b412ce]
+- Updated dependencies [8bf4b1b]
+- Updated dependencies [7b400e4]
+- Updated dependencies [4f845d4]
+- Updated dependencies [48b8eae]
+- Updated dependencies [ce5537a]
+- Updated dependencies [af14883]
+- Updated dependencies [e39258c]
+- Updated dependencies [96f2f08]
+- Updated dependencies [bfe2008]
+- Updated dependencies [bfe2008]
+- Updated dependencies [17c2450]
+- Updated dependencies [8a77435]
+- Updated dependencies [c6402b3]
+- Updated dependencies [bff7a78]
+- Updated dependencies [e0f17f2]
+- Updated dependencies [b07cab3]
+- Updated dependencies [c489df6]
+- Updated dependencies [170d364]
+- Updated dependencies [a931da5]
+- Updated dependencies [fc2268c]
+- Updated dependencies [0db4b8b]
+- Updated dependencies [f772f18]
+- Updated dependencies [65d0fc7]
+- Updated dependencies [9b96e04]
+- Updated dependencies [d18e02f]
+- Updated dependencies [bbabc4b]
+- Updated dependencies [f187fd0]
+- Updated dependencies [e0132bc]
+- Updated dependencies [f622a72]
+- Updated dependencies [fdaeee3]
+- Updated dependencies [bfe2008]
+- Updated dependencies [2fd2c31]
+- Updated dependencies [ce43a2d]
+- Updated dependencies [bfed4cf]
+- Updated dependencies [c73a589]
+- Updated dependencies [3bcfd1b]
+- Updated dependencies [7669613]
+- Updated dependencies [f27d853]
+- Updated dependencies [110390f]
+- Updated dependencies [e72e28c]
+- Updated dependencies [29ac81b]
+- Updated dependencies [6a380d2]
+- Updated dependencies [4aeae8c]
+- Updated dependencies [e044528]
+- Updated dependencies [ca2124a]
+- Updated dependencies [9a3f867]
+- Updated dependencies [71fa8d0]
+- Updated dependencies [43fa2ab]
+- Updated dependencies [494ce08]
+- Updated dependencies [7701ca0]
+- Updated dependencies [a74dbe7]
+- Updated dependencies [875ad11]
+- Updated dependencies [50583d9]
+- Updated dependencies [d5f01cc]
+- Updated dependencies [c73a589]
+- Updated dependencies [1f81671]
+- Updated dependencies [faaba9f]
+- Updated dependencies [efe99d6]
+- Updated dependencies [d2df508]
+- Updated dependencies [4e7426e]
+- Updated dependencies [6e5809d]
+- Updated dependencies [faaba9f]
+- Updated dependencies [ec1ffc3]
+- Updated dependencies [1d16664]
+- Updated dependencies [06b2a96]
+- Updated dependencies [d811b9e]
+- Updated dependencies [f9cdbe9]
+- Updated dependencies [4a4ebcb]
+- Updated dependencies [67b04cc]
+- Updated dependencies [b3ae867]
+- Updated dependencies [8bacd8a]
+- Updated dependencies [bff3500]
+- Updated dependencies [d811b9e]
+- Updated dependencies [48b96f2]
+- Updated dependencies [feb625a]
+- Updated dependencies [73e2452]
+- Updated dependencies [c578334]
+- Updated dependencies [8c077f9]
+- Updated dependencies [2f12dc9]
+- Updated dependencies [281dd02]
+- Updated dependencies [715df48]
+- Updated dependencies [65d0fc7]
+- Updated dependencies [089cd5c]
+- Updated dependencies [f7709ea]
+- Updated dependencies [0a1ce0b]
+- Updated dependencies [5fee92e]
+- Updated dependencies [8a36751]
+- Updated dependencies [b15e633]
+- Updated dependencies [89d2147]
+- Updated dependencies [3b88ad3]
+- Updated dependencies [a6bd6bf]
+  - @braceml/astro@0.8.0
+  - @braceml/react@0.8.0
+  - @braceml/core@0.8.0
+  - @braceml/html@0.8.0
+  - @braceml/angular@0.8.0
+  - @braceml/vue@0.8.0
+
 ## 0.7.0
 
 ### Minor Changes
