@@ -378,6 +378,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- html: `docs/server.md` says that an `each` over an object with a numeric `length` from data loops that many times, so check that a visitor's JSON is an array first (audit 12-18 WP5).
 - docs: `SECURITY.md`: how to report a vulnerability, what is in scope and which versions are supported (audit S3).
 - docs: `server.md` says that a `style:` value and a URL from data are trusted, with what to do (audit S5, S6).
 - docs: `language.md` section 5.7 is a table of what each target supports, written from `tests/support.ts` with `pnpm support:update` and tested for every cell. `server.md` has a section, "What the renderer trusts". `audit-plan.md` has the rules for running an audit.

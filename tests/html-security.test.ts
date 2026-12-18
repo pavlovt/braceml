@@ -74,6 +74,12 @@ it('prints the attributes spread on a dynamic element as they are', () => {
   expect(render("svelte:element this={tag} {...attrs} ''", { tag: 'iframe', attrs })).toBe('<iframe srcdoc="&lt;script&gt;alert(1)&lt;/script&gt;"></iframe>\n');
 });
 
+// This documents trust, not protection (docs/server.md): an object with a numeric length is a list of that many items,
+// so a visitor's JSON must be checked to be an array before it is passed to an each.
+it('loops an each over an object with a length as many times as it says', () => {
+  expect(render("each xs as x { p 'a' }", { xs: { length: 3 } })).toBe('<p>a</p>\n<p>a</p>\n<p>a</p>\n');
+});
+
 describe('escaping', () => {
   it('escapes every {expr} in text and in attributes, and prints @html as it is', () => {
     const x = '<img src=x onerror=alert(1)>';

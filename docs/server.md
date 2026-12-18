@@ -354,6 +354,8 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
 - The tag of a dynamic element, `svelte:element this={tag}`, must look like a tag name, and `script` and `style` (in any
   case) are refused with an error: write those elements by name, since a browser doesn't decode entities in them.
   Any other tag from data is printed, so don't let a visitor choose it freely: pick it from a fixed list.
+- An object with a numeric `length` from data is a list of that many items, so `{"length":5000000}` from a JSON body
+  makes five million in an `each`. Don't pass a visitor's JSON where a list is expected: check that it is an array first.
 - Attributes spread from data, `{...attrs}`, are trusted on any element, a dynamic one especially: `iframe srcdoc`,
   `meta http-equiv=refresh` and `base href` are printed as given, and a browser decodes the escaped `srcdoc` back to markup.
   Take the tag and the attributes from a fixed list, never from a visitor's object.
