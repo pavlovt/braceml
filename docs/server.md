@@ -28,7 +28,7 @@ Templates are compiled to JavaScript functions once, and kept. Output is HTML-es
 
 ## Setup
 
-You need Node 18 or later.
+You need Node 20 or later.
 
 ### Express
 

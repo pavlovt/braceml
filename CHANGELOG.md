@@ -116,6 +116,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - zed: the extension uses the grammar that reads `defer` blocks and `@props`. ([317188d])
 - react: `JsxPrinter`'s protected `within`, `cursor` and `marked` take a span (`Loc`) instead of a node: `within(text, loc)`,
   `cursor(loc)` and `marked(value, locs)`.
+- all packages: Node 20 or newer is required; Node 18 reached its end of life (audit D4).
 
 ### Fixed
 
