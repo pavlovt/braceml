@@ -128,6 +128,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- svelte: `class:off="x"` and ``class:on="a{b}"`` print `class:off={'x'}` and ``class:on={`a${b}`}``, which Svelte reads; it refused the quoted form. `class:on="{a}"` and `style:` are unchanged. `interpolate` moved from `@braceml/react` to `@braceml/core`, which react still exports (audit 12-18 WP9).
 - html: a component named like a member of a global (`Intl.DateTimeFormat`) is "not defined" too, a name in the data is checked on the scope the template reads, and a snippet parameter that is optional with no type (`b?`) can be previewed; `docs/server.md` says that spread attributes are trusted (audit 12-18 review).
 - html: `createRenderer` with `cache: true` keeps one compiled view per file, not one per spelling of its name on a case-insensitive file system (`home`, `Home`, `hOme` were 16 entries); the key is the file's real path, so error filenames and 'View not found' show the file's real path (audit 12-18 WP4).
 - html: a snippet signature with a comma in a type (`snippet row(a: Map<string, number>, b: number)`) can be previewed; the signature is split with `walkCode` and `typeArgumentsEnd`, with no quote loop of its own (audit 12-18 WP7).

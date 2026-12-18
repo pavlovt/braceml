@@ -10,7 +10,7 @@ export { commentText, copyAt, doctype, escapeAttr, expressionCopier, markCopy, m
 export type { BlockNode, MarkupContext, MarkupDialect, MarkupPrinterOptions } from './printer.js';
 export { skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 export type { CodeScan, LiteralKind, WalkOptions } from './scan.js';
-export { hasInterpolation, splitInterpolation, splitList } from './interpolation.js';
+export { hasInterpolation, interpolate, splitInterpolation, splitList } from './interpolation.js';
 export type { InterpolationPart } from './interpolation.js';
 export { extractLineOffsets, generatedPosition, joinWithMap, markColumn, markLines, originalOffset } from './sourcemap.js';
 export type { LineOffsets, MappedPiece, Segment, SourceMap } from './sourcemap.js';

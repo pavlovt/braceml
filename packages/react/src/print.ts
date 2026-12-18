@@ -1,4 +1,4 @@
-import { BraceMLError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
+import { BraceMLError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, interpolate, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, Node, Segment, SpecialTag, SnippetBlock, Template, TextNode } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -144,17 +144,7 @@ const UNSUPPORTED_DIRECTIVES: Record<string, string> = {
 
 export const camelCase = (name: string) => name.replace(/-+([a-zA-Z0-9])/g, (_, c: string) => c.toUpperCase());
 
-/** Turns a quoted value such as `/users/{id}` into a JavaScript expression. */
-export function interpolate(value: string): string {
-  const whole = /^\{([^{}]*)\}$/.exec(value);
-  if (whole) return whole[1].trim();
-  const parts = splitInterpolation(value);
-  return '`' + parts.map((p, n) => {
-    if (p.kind === 'expression') return '${' + p.value + '}';
-    const escaped = p.value.replace(/[\\`]|\$(?=\{)/g, '\\$&');
-    return parts[n + 1] ? escaped.replace(/\$$/, '\\$') : escaped;
-  }).join('') + '`';
-}
+export { interpolate };
 
 /**
  * JSX drops line breaks in text, so multi-line text inside pre or textarea is

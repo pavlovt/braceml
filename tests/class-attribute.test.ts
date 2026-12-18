@@ -1,3 +1,4 @@
+import { compile } from 'svelte/compiler';
 import { describe, expect, it } from 'vitest';
 import { compileHtml } from '@braceml/html';
 import { compileSvelte } from '@braceml/svelte';
@@ -37,5 +38,21 @@ describe('a class: directive that Svelte cannot read by its name', () => {
 
   it('is read from a quoted value that is one expression', () => {
     expect(compileSvelte(`p class:w-1/2="{x}" 'a'`)).toBe(`<p class={[{ 'w-1/2': x }]}>a</p>\n`);
+  });
+});
+
+describe('a class: directive with a quoted value, in the svelte target (audit B10)', () => {
+  it('prints text as a string and a text with an expression as a template literal, which Svelte compiles', () => {
+    const cases: [string, string][] = [
+      [`p class:off="x" 'a'`, `<p class:off={'x'}>a</p>\n`],
+      [`p class:on="a{b}" 'a'`, '<p class:on={`a${b}`}>a</p>\n'],
+      [`p class:on="{a}" 'a'`, `<p class:on="{a}">a</p>\n`],
+      [`p style:color="red" 'a'`, `<p style:color="red">a</p>\n`],
+    ];
+    for (const [source, expected] of cases) {
+      const out = compileSvelte(source);
+      expect(out, source).toBe(expected);
+      expect(() => compile(`<script>let a, b;</script>\n${out}`, { generate: 'client' }), source).not.toThrow();
+    }
   });
 });

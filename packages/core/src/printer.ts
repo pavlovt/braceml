@@ -1,7 +1,7 @@
 import type { Attribute, ElementNode, Loc, Node, SpecialTag, Template, TextNode } from './ast.js';
 import { BraceMLError } from './errors.js';
 import { extractLineOffsets, markColumn, markLines } from './sourcemap.js';
-import { splitInterpolation } from './interpolation.js';
+import { interpolate as templateLiteral, splitInterpolation } from './interpolation.js';
 import { switchToIf } from './walk.js';
 import type { LineOffsets } from './sourcemap.js';
 
@@ -381,6 +381,9 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           parts.push(at + (a.shorthand ? `{${a.name}}` : `${a.name}={${copy(a.expression, a)}}`));
         } else if (a.value === null) {
           parts.push(at + a.name);
+        } else if (target === 'svelte' && a.name.startsWith('class:') && !isOneExpression(a.value)) {
+          // Svelte reads a directive's value as an expression: the text is a string, as in the other targets
+          parts.push(`${at}${a.name}={${a.value.includes('{') ? templateLiteral(a.value) : singleQuote(a.value)}}`);
         } else {
           const value = interpolate(a.value, ctx, a.expressionLocs);
           // in Svelte, `{…}` is JavaScript, where &quot; would be a syntax error
@@ -447,6 +450,12 @@ export function expressionCopier(ctx: Pick<MarkupContext, 'copy'>, value: string
 }
 
 /** text with each `{expr}` marked as a copy of the source, when tracking */
+/** a quoted value that is one `{expression}` */
+function isOneExpression(value: string): boolean {
+  const parts = splitInterpolation(value);
+  return parts.length === 1 && parts[0].kind === 'expression';
+}
+
 function interpolate(value: string, ctx: MarkupContext, locs: Loc[] | undefined): string {
   if (!ctx.mark(0) || !value.includes('{')) return value;
   const copy = expressionCopier(ctx, value, locs);

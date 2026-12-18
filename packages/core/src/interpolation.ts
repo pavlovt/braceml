@@ -5,6 +5,18 @@ export type InterpolationPart =
   /** `value` is the code between the braces, as written */
   | { kind: 'expression'; value: string };
 
+/** Turns a quoted value such as `/users/{id}` into a JavaScript expression. */
+export function interpolate(value: string): string {
+  const whole = /^\{([^{}]*)\}$/.exec(value);
+  if (whole) return whole[1].trim();
+  const parts = splitInterpolation(value);
+  return '`' + parts.map((p, n) => {
+    if (p.kind === 'expression') return '${' + p.value + '}';
+    const escaped = p.value.replace(/[\\`]|\$(?=\{)/g, '\\$&');
+    return parts[n + 1] ? escaped.replace(/\$$/, '\\$') : escaped;
+  }).join('') + '`';
+}
+
 /**
  * Splits a text or quoted attribute value into literal text and `{expr}` parts.
  * Braces inside strings, template literals and nested objects don't end an
