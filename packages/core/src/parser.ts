@@ -48,6 +48,7 @@ export interface ParseOptions {
   markdown?: MarkdownConverter;
 }
 
+/** An error it throws may have an integer `offset` in the text's span (`loc`), which is where the error is reported. */
 export type MarkdownConverter = (text: TextNode, block: boolean) => Node[];
 
 const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'defer']);
@@ -591,7 +592,7 @@ class Parser {
       if (e instanceof BraceMLError) throw e;
       // a converter can say where in the source the problem is, with an `offset` on its error
       const offset = (e as { offset?: unknown } | null)?.offset;
-      this.error(`Markdown: ${e instanceof Error ? e.message : String(e)}`, typeof offset === 'number' ? offset : node.loc.start);
+      this.error(`Markdown: ${e instanceof Error ? e.message : String(e)}`, Number.isInteger(offset) && (offset as number) >= node.loc.start && (offset as number) <= node.loc.end ? (offset as number) : node.loc.start);
     }
   }
 

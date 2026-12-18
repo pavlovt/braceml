@@ -129,6 +129,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- markdown: only an expression that markdown-it reads as a tag (`<{url}>`) is an error, so `count <{n} items` renders again; the error's position is used only when the parser and the converter count the same expressions. core: a markdown error's `offset` must lie in the text. svelte: `class:w-1/2="x"` goes into the `class={[…]}` array like the unquoted form (audit 12-18 review 2).
 - core: the parser finds the end of a line once for all the `{…}` on it: a text with 40,000 expressions on one line took 5.4 s, now milliseconds (audit 12-18 WP11).
 - core: a template literal nested deeper than 200 levels in an expression is a BraceML error (`Nesting is deeper than 200 levels`), not a RangeError from `parse`, `format` or the language server; in quoted text it stays literal text (audit 12-18 WP11).
 - html: a deeply nested array in an expression (`class={[[[…]]]}`) is a BraceML error at the element, not a bare RangeError (audit 12-18 WP11).

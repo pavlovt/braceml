@@ -315,13 +315,21 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         const hasSpread = attrs.some((a) => a.kind === 'spread');
         for (const a of attrs.splice(0)) {
           const bad = 'name' in a && a.name.startsWith('class:') && /[\s"'=/>]/.test(a.name);
-          // a quoted value that is one `{expression}` is the same directive
-          const parts = bad && a.kind === 'static' && a.value !== null ? splitInterpolation(a.value) : [];
-          const single = parts.length === 1 && parts[0].kind === 'expression' ? parts[0].value : null;
-          if (bad && (a.kind === 'expression' || single !== null)) {
+          const quoted = bad && a.kind === 'static' && a.value !== null ? a.value : null;
+          if (bad && (a.kind === 'expression' || quoted !== null)) {
             // the spread may hold a `class` that replaces the array this is printed into, and Svelte can't read it
             if (hasSpread) ctx.fail(`Svelte can't read '${a.name}' next to a spread. Write it in class={…}`, a.loc.start);
-            rejected.push({ name: a.name, expression: a.kind === 'expression' ? copy(a.expression, a) : copyAt(ctx, single!, a.expressionLocs?.[0]) });
+            // a quoted value that is one `{expression}` is the same directive; other text is a string
+            const parts = quoted !== null ? splitInterpolation(quoted) : [];
+            const expression =
+              a.kind === 'expression'
+                ? copy(a.expression, a)
+                : parts.length === 1 && parts[0].kind === 'expression'
+                  ? copyAt(ctx, parts[0].value, a.expressionLocs?.[0])
+                  : quoted!.includes('{')
+                    ? templateLiteral(quoted!)
+                    : singleQuote(quoted!);
+            rejected.push({ name: a.name, expression });
           } else attrs.push(a);
         }
       }
@@ -449,13 +457,13 @@ export function expressionCopier(ctx: Pick<MarkupContext, 'copy'>, value: string
   return (text) => copyAt(ctx, text, locs[n++]);
 }
 
-/** text with each `{expr}` marked as a copy of the source, when tracking */
 /** a quoted value that is one `{expression}` */
 function isOneExpression(value: string): boolean {
   const parts = splitInterpolation(value);
   return parts.length === 1 && parts[0].kind === 'expression';
 }
 
+/** text with each `{expr}` marked as a copy of the source, when tracking */
 function interpolate(value: string, ctx: MarkupContext, locs: Loc[] | undefined): string {
   if (!ctx.mark(0) || !value.includes('{')) return value;
   const copy = expressionCopier(ctx, value, locs);

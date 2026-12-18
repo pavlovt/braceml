@@ -36,6 +36,17 @@ describe('a class: directive that Svelte cannot read by its name', () => {
     expect(compileSvelte(`p {...o} class:on={x} 'a'`)).toBe('<p {...o} class:on={x}>a</p>\n');
   });
 
+  it('is read from quoted text, and compiles', () => {
+    for (const [source, expected] of [
+      [`p class:w-1/2="x" 'a'`, `<p class={[{ 'w-1/2': 'x' }]}>a</p>\n`],
+      [`p class:w-1/2="a{b}" 'a'`, '<p class={[{ \'w-1/2\': `a${b}` }]}>a</p>\n'],
+    ]) {
+      const out = compileSvelte(source);
+      expect(out, source).toBe(expected);
+      expect(() => compile(`<script>let b;</script>\n${out}`, { generate: 'client' }), source).not.toThrow();
+    }
+  });
+
   it('is read from a quoted value that is one expression', () => {
     expect(compileSvelte(`p class:w-1/2="{x}" 'a'`)).toBe(`<p class={[{ 'w-1/2': x }]}>a</p>\n`);
   });

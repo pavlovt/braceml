@@ -47,21 +47,11 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
 
   return (text, block) => {
     const expressions: string[] = [];
-    let before = '';
     const masked = protectMarkdownCode(text.value, true)
       .split('\n')
       .map((line) =>
         splitInterpolation(line)
-          .map((part) => {
-            if (part.kind === 'text') {
-              before = part.value;
-              return part.value;
-            }
-            // markdown-it would read the placeholder as a tag name, and the value would be lost
-            if (/(?:^|[^\\])<$/.test(before)) throw Object.assign(new Error(`An expression can't follow '<' in Markdown text. Write a link as [text]({${part.value}})`), { offset: text.expressionLocs?.[expressions.length]?.start });
-            before = '';
-            return `${MARK}${expressions.push(part.value) - 1}${MARK}`;
-          })
+          .map((part) => (part.kind === 'text' ? part.value : `${MARK}${expressions.push(part.value) - 1}${MARK}`))
           .join(''),
       )
       .join('\n');
@@ -100,6 +90,12 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
         if (!('tagName' in child)) return [];
 
         const name = child.tagName;
+        // markdown-it read `<{url}>` as a tag, and the value would be lost; parse5 lower-cases the placeholder
+        const placeholder = new RegExp(`^${MARK}(\\d+)${MARK}$`, 'i').exec(name);
+        if (placeholder) {
+          const n = +placeholder[1];
+          throw Object.assign(new Error(`An expression can't follow '<' in Markdown text. Write a link as [text]({${expressions[n]}})`), { offset: locs?.[n]?.start });
+        }
         if (name === 'script' || name === 'style') code = true;
         const attributes = child.attrs.map((a): Attribute => {
           const attribute = a.prefix ? `${a.prefix}:${a.name}` : a.name;

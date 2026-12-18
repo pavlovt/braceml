@@ -103,6 +103,24 @@ describe('an expression right after < in md text (audit B12)', () => {
     }
   });
 
+  it('keeps a < before an expression that is not a tag, also across a line end', () => {
+    expect(html("div md'''\n  count <{n} items\n  '''")).toContain('count &lt;{n} items');
+    expect(html("div md'''\n  a <\n  {n} b\n  '''")).toContain('{n}');
+  });
+
+  it('reports the position only when the expressions are counted the same', () => {
+    for (const source of ["div md'''\n  `{x}` then <{url}>\n  '''", "div md'''\n  ```\n  {x}\n  ```\n\n  <{url}>\n  '''"]) {
+      try {
+        html(source);
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(BraceMLError);
+        expect((e as BraceMLError).message).toContain('[text]({url})');
+        expect([(e as BraceMLError).line, (e as BraceMLError).column], source).toEqual([1, 5]);
+      }
+    }
+  });
+
   it('keeps an autolink with an expression, a link and a code span', () => {
     const out = html("div md'''\n  <https://a.b/{p}> and [x]({url}) and `{x}`\n  '''");
     expect(out).toContain('<a href="https://a.b/{p}">');
