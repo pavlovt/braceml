@@ -2,7 +2,8 @@ import { transformSync } from 'esbuild';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import { parse } from '../packages/core/src/index.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { BraceMLError, parse } from '../packages/core/src/index.js';
 import type { ElementNode, TextNode } from '../packages/core/src/index.js';
 import { compileHtml } from '../packages/html/src/index.js';
 import { markdown } from '../packages/markdown/src/index.js';
@@ -80,5 +81,43 @@ describe('@braceml/markdown', () => {
     const [div] = parse('div md`\n  `a` b\n  ```\n  c\n  ```\n  `\n', { markdown: (t) => [t] }).children as ElementNode[];
     expect((div.children![0] as TextNode).value).toBe('`a` b\n```\nc\n```');
     expect(compileHtml('div {\n  md`\n    x\n    ` }')).toBe('<div>x</div>\n');
+  });
+});
+
+describe('an expression right after < in md text (audit B12)', () => {
+  const html = (source: string) => compileHtml(source, options);
+
+  it('is an error at the expression, which names the link form', () => {
+    for (const [source, line, column] of [
+      ["div md'''\n  <{url}> and [x]({url})\n  '''", 2, 5],
+      ["div md'''\n  text\n\n  <{tag}>\n  '''", 4, 5],
+    ] as const) {
+      try {
+        html(source);
+        expect.unreachable();
+      } catch (e) {
+        expect(e).toBeInstanceOf(BraceMLError);
+        expect((e as BraceMLError).message).toContain('[text]({');
+        expect([(e as BraceMLError).line, (e as BraceMLError).column]).toEqual([line, column]);
+      }
+    }
+  });
+
+  it('keeps an autolink with an expression, a link and a code span', () => {
+    const out = html("div md'''\n  <https://a.b/{p}> and [x]({url}) and `{x}`\n  '''");
+    expect(out).toContain('<a href="https://a.b/{p}">');
+    expect(out).toContain('<a href="{url}">x</a>');
+    expect(out).toContain('<code>&#123;x&#125;</code>');
+    expect(out).not.toMatch(/braceml\d+braceml/i);
+  });
+
+  it('leaves no placeholder tag in the output of an md-full fixture', () => {
+    const dirs = readdirSync('spec/fixtures').filter((d) => d.startsWith('md-full-'));
+    expect(dirs.length).toBeGreaterThan(0);
+    for (const dir of dirs) {
+      for (const file of readdirSync(`spec/fixtures/${dir}`).filter((f) => f.startsWith('expected.'))) {
+        expect(readFileSync(`spec/fixtures/${dir}/${file}`, 'utf8'), `${dir}/${file}`).not.toMatch(/braceml\d+braceml/i);
+      }
+    }
   });
 });

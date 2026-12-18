@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- core: `interpolate(value)`, which turns a quoted value such as `/users/{id}` into a JavaScript expression; it moved here from `@braceml/react`, which still exports it (audit 12-18 WP9).
 - cli: `braceml check --allow-unknown-tags` accepts any lower-case tag name, for a project whose compiler is set up with `allowUnknownTags`.
 - html: `probedComponentFiles` (from `@braceml/html/node`), the component files a resolver looked at, up to the one it found.
 - core: `singleQuote`, a JavaScript string literal in single quotes.
@@ -128,6 +129,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- markdown: an expression right after `<` in `md` text (`<{url}>`) is a BraceML error at the expression, which says to write `[text]({url})`; it printed an unknown `<braceml0braceml>` element and lost the value. core: a markdown converter can put an `offset` on its error to say where it happened (audit 12-18 WP10).
 - svelte: `class:off="x"` and ``class:on="a{b}"`` print `class:off={'x'}` and ``class:on={`a${b}`}``, which Svelte reads; it refused the quoted form. `class:on="{a}"` and `style:` are unchanged. `interpolate` moved from `@braceml/react` to `@braceml/core`, which react still exports (audit 12-18 WP9).
 - html: a component named like a member of a global (`Intl.DateTimeFormat`) is "not defined" too, a name in the data is checked on the scope the template reads, and a snippet parameter that is optional with no type (`b?`) can be previewed; `docs/server.md` says that spread attributes are trusted (audit 12-18 review).
 - html: `createRenderer` with `cache: true` keeps one compiled view per file, not one per spelling of its name on a case-insensitive file system (`home`, `Home`, `hOme` were 16 entries); the key is the file's real path, so error filenames and 'View not found' show the file's real path (audit 12-18 WP4).

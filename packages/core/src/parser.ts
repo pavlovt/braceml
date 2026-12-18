@@ -589,7 +589,9 @@ class Parser {
       return this.markdown(node, block);
     } catch (e) {
       if (e instanceof BraceMLError) throw e;
-      this.error(`Markdown: ${e instanceof Error ? e.message : String(e)}`, node.loc.start);
+      // a converter can say where in the source the problem is, with an `offset` on its error
+      const offset = (e as { offset?: unknown } | null)?.offset;
+      this.error(`Markdown: ${e instanceof Error ? e.message : String(e)}`, typeof offset === 'number' ? offset : node.loc.start);
     }
   }
 
