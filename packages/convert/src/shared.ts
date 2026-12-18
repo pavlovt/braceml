@@ -22,14 +22,39 @@ export function quoteText(body: string): string {
  */
 export const losesWhitespace = (text: string): boolean => /[^\S ]|  /.test(text);
 
+/** a word that goes on with the expression after a line break, so that no statement ends before it */
+const CONTINUES = /^(?:else|catch|finally|in|of|instanceof|as|satisfies|extends)\b/;
+
+/**
+ * An expression with each run of whitespace as one space, except a line break that may end a statement: JavaScript
+ * inserts a `;` there when what follows can't go on with what precedes, as in `a = 1` and `b = true` on two lines.
+ * That break stays a line break, so that an expression that needs it is told from one that doesn't. A line break
+ * that is not seen as one is a false alarm at worst: the expression is then not joined.
+ */
+export function normalizeExpression(expression: string): string {
+  return expression.trim().replace(/\s+/g, (run, offset: number, whole: string) => {
+    if (!/[\r\n]/.test(run)) return ' ';
+    const before = whole.slice(0, offset);
+    const after = whole.slice(offset + run.length);
+    const ends = /[\w$)\]}'"`]$/.test(before);
+    const starts = /^(?:[\w$'"`{!~]|\+\+|--)/.test(after) && !CONTINUES.test(after);
+    return ends && starts ? '\n' : ' ';
+  });
+}
+
+const STATEMENTS = 'An expression over several lines where a line break separates statements is not supported';
+
 /**
  * An expression that was written over several lines, joined into one for a place that is one line. A string
- * or a comment in it can't be joined without changing it, so `fail` reports that.
+ * or a comment in it can't be joined without changing it, and neither can a line break that separates two
+ * statements, so `fail` reports those.
  */
 export function oneLine(expression: string, fail: (message: string) => never): string {
   if (!/[\r\n]/.test(expression)) return expression.trim();
   if (/['"`]|\/\//.test(expression)) fail('An expression over several lines with a string or a comment is not supported');
-  return expression.replace(/\s+/g, ' ').trim();
+  const joined = normalizeExpression(expression);
+  if (joined.includes('\n')) fail(STATEMENTS);
+  return joined;
 }
 
 /**

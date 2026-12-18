@@ -146,3 +146,21 @@ describe('the space inside an element BraceML prints inline (angular)', () => {
     expect(roundTrip('<p>a <i>x</i> <i>y</i></p>').same).toBe(true);
   });
 });
+
+describe('a line break between statements in an event handler', () => {
+  it('is not turned into one statement: the file is refused, or the comparison sees it', () => {
+    const source = '<button (click)="a = 1\n  b = 2">x</button>';
+    let result: ReturnType<typeof roundTrip> | null = null;
+    try {
+      result = roundTrip(source);
+    } catch {
+      // Angular reads statements separated by `;` only, so it rejects this
+    }
+    if (result) expect(result.same).toBe(false);
+    expect(() => angularToBraceml('<button (click)="() => {\n a = 1\n b = 2\n}">x</button>')).toThrow();
+  });
+
+  it('keeps a handler with semicolons', () => {
+    expect(roundTrip('<button (click)="a = 1;\n  b = 2">x</button>').same).toBe(true);
+  });
+});

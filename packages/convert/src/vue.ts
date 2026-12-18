@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'vue/compiler-sfc';
-import { elementLines, losesWhitespace, oneLine, quoteText, sortBetween, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, normalizeExpression, oneLine, quoteText, sortBetween, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -277,9 +277,9 @@ function prop(p: N): unknown {
     dir: p.name,
     arg: p.arg ? { content: p.arg.content, isStatic: p.arg.isStatic } : null,
     // a v-for is compared by its parts: the target writes parentheses the source may not have
-    exp: p.exp && !parsed ? space(p.exp.content) : null,
+    exp: p.exp && !parsed ? normalizeExpression(p.exp.content) : null,
     modifiers: p.modifiers.map((m: N) => m.content ?? m),
-    each: parsed ? [parsed.source, parsed.value, parsed.key, parsed.index].map((x: N) => (x ? space(x.content) : null)) : null,
+    each: parsed ? [parsed.source, parsed.value, parsed.key, parsed.index].map((x: N) => (x ? normalizeExpression(x.content) : null)) : null,
   };
 }
 
@@ -317,7 +317,7 @@ function normalizeElementWith(el: N, skip: N[], each: N, keep: boolean): unknown
     isTemplate(el) && el.props.every((p: N) => drop.includes(p))
       ? fragment(el.children, keep)
       : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) }, keep)];
-  return { for: prop(each), key: key?.exp ? space(key.exp.content) : null, body };
+  return { for: prop(each), key: key?.exp ? normalizeExpression(key.exp.content) : null, body };
 }
 
 /** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
@@ -325,7 +325,7 @@ function fragment(nodes: N[], keep: boolean): unknown[] {
   const out: N[] = [];
   for (const n of nodes) {
     if (n.type === TEXT || n.type === INTERPOLATION) {
-      const part = n.type === TEXT ? { text: keep ? n.content : n.content.replace(/\s+/g, ' ') } : { text: `{{${space(n.content.content)}}}` };
+      const part = n.type === TEXT ? { text: keep ? n.content : n.content.replace(/\s+/g, ' ') } : { text: `{{${normalizeExpression(n.content.content)}}}` };
       const previous = out[out.length - 1];
       if (previous?.text !== undefined && previous.trimmable) previous.text += part.text;
       else out.push({ ...part, trimmable: true });

@@ -277,3 +277,21 @@ describe('await without a pending part', () => {
     }
   });
 });
+
+describe('a line break that separates statements in a special tag', () => {
+  it('is not joined into one line: the file is refused', () => {
+    const source = '{#snippet x(f)}<b>{f}</b>{/snippet}\n{@render x(() => {\n  a = 1\n  b = 2\n})}\n';
+    expect(() => svelteToBraceml(source)).toThrow(UnsupportedError);
+    expect(() => svelteToBraceml(source)).toThrow('statements');
+  });
+
+  it('keeps the line breaks of an event handler, which is not in a special tag', () => {
+    const braceml = svelteToBraceml('<button onclick={() => {\n  a = 1\n  b = 2\n}}>x</button>\n')!;
+    expect(braceml).toContain('a = 1\n');
+    expect(braceml).toContain('b = 2\n');
+  });
+
+  it('still joins a line break that continues the expression', () => {
+    expect(svelteToBraceml('{@html f(\n  a,\n  b,\n)}\n')).toContain('@html f( a, b, )');
+  });
+});

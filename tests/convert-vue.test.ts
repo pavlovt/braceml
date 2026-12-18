@@ -170,3 +170,30 @@ describe('the space inside an element BraceML prints inline (vue)', () => {
     expect(roundTrip(template('<p>a <i>x</i> <i>y</i></p>')).same).toBe(true);
   });
 });
+
+describe('a line break that separates statements in an expression', () => {
+  const handler = (body: string) => template(`<button @click="${body}">x</button>`);
+
+  it('is not joined into one line: the file is refused', () => {
+    expect(() => vueToBraceml(handler('() => {\n  a = 1\n  b = true\n}'))).toThrow(UnsupportedError);
+    expect(() => vueToBraceml(handler('a = 1\nb = true'))).toThrow('statements');
+    expect(() => vueToBraceml(template('<p>{{ f(() => {\n  a = 1\n  b = 2\n}) }}</p>'))).toThrow(UnsupportedError);
+  });
+
+  it('is seen by the comparison', () => {
+    expect(sameVueMarkup(handler('() => {\n  a = 1\n  b = true\n}'), handler('() => { a = 1 b = true }'))).toBe(false);
+    expect(sameVueMarkup(handler('() => {\n  a = 1\n  b = true\n}'), handler('() => {\n  a = 1\n\n b = true\n}'))).toBe(true);
+    expect(sameVueMarkup(template('<p>{{ f(() => {\n  a = 1\n  b = 2\n}) }}</p>'), template('<p>{{ f(() => { a = 1 b = 2 }) }}</p>'))).toBe(false);
+  });
+
+  it('still joins a line break that continues the expression', () => {
+    const source = handler('save({\n  id: s.id,\n  open: true,\n})');
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('onclick={save({ id: s.id, open: true, })}');
+    expect(same).toBe(true);
+    expect(roundTrip(handler('a = 1;\nb = true')).same).toBe(true);
+    expect(roundTrip(template('<p v-if="a &&\n  b">x</p>')).same).toBe(true);
+    expect(roundTrip(template('<p v-if="a\n  ? b\n  : c">x</p>')).same).toBe(true);
+    expect(roundTrip(template('<p v-if="a\n  && b">x</p>')).same).toBe(true);
+  });
+});

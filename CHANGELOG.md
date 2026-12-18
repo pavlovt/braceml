@@ -36,6 +36,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `braceml migrate` no longer joins a multi-line arrow function or event handler whose line breaks separate statements into one line that does not parse (`() => { a = 1 b = true }`); a Vue or Svelte file with one is left as it is and listed, and the Vue round-trip check sees the break (WP22).
 - cli: `braceml check --watch` on SvelteKit 3 writes the types of `$app/env/*` again, and copies them to the checked copy, when `src/env.ts` changes (WP22).
 - tree-sitter, zed: a quote in a `//` comment after a special tag no longer opens a string (WP22). ([e63826e])
 - core, html, react, vue, astro, convert: an empty `class=""` on a component is kept, so the component receives `class: ''` as the original Svelte does; `braceml migrate`'s check notices a component whose empty class went missing (WP19).

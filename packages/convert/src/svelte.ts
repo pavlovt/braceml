@@ -1,6 +1,6 @@
 import { constRune, formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { elementLines, losesWhitespace, sortBetween, textLine, UnsupportedError } from './shared.js';
+import { elementLines, losesWhitespace, normalizeExpression, sortBetween, textLine, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -70,8 +70,8 @@ class Converter {
 
   /**
    * A special tag runs to the end of the line, so an expression that Svelte wrote over several
-   * lines is joined into one. A line comment or a line break inside a template literal would
-   * change, so those fail.
+   * lines is joined into one. A line comment, a line break inside a template literal and a line
+   * break between two statements would change, so those fail.
    */
   private oneLine(node: { start: number; end: number }): string {
     const text = this.slice(node);
@@ -94,6 +94,7 @@ class Converter {
         out += c;
       }
     }
+    if (normalizeExpression(text).includes('\n')) this.fail('An expression over several lines where a line break separates statements is not supported', node);
     return out.trim();
   }
 
