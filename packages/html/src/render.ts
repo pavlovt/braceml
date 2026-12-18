@@ -1,4 +1,4 @@
-import { BraceMLError, commentText, doctype, escapeAttr, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitList, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import { BraceMLError, commentText, doctype, escapeAttr, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
 import type { Props, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -858,24 +858,46 @@ class RenderCompiler {
  */
 function jsSignature(signature: string): string {
   const { name, params } = splitSnippetSignature(signature);
-  return `${name}(${splitList(params).map(withoutType).join(', ')})`;
+  const parts: string[] = [];
+  let start = 0;
+  for (const comma of scanParams(params).commas) {
+    parts.push(params.slice(start, comma));
+    start = comma + 1;
+  }
+  parts.push(params.slice(start));
+  return `${name}(${parts.map((p) => p.trim()).filter(Boolean).map(withoutType).join(', ')})`;
+}
+
+/**
+ * The top-level commas of a parameter list, and the `:` and `=` of its last parameter. A `<` after the `:` opens
+ * type arguments, whose commas and `>` are skipped; before it, or after the `=`, it is less-than.
+ */
+function scanParams(text: string): { commas: number[]; colon: number; equals: number } {
+  const commas: number[] = [];
+  let colon = -1;
+  let equals = -1;
+  let bare = false; // a default came before any type: nothing to remove
+  let skipTo = 0;
+  walkCode(text, 0, (i, depth) => {
+    if (i < skipTo || depth > 0) return;
+    const c = text[i];
+    if (c === ',') {
+      commas.push(i);
+      colon = equals = -1;
+      bare = false;
+    } else if (c === '<' && colon !== -1 && equals === -1) skipTo = Math.max(typeArgumentsEnd(text, i), i + 1);
+    else if (c === ':' && colon === -1 && !bare) colon = i;
+    else if (c === '=' && text[i + 1] !== '>') {
+      if (colon === -1) bare = true;
+      else if (equals === -1 && text[i + 1] !== '=') equals = i;
+    }
+  });
+  return { commas, colon, equals };
 }
 
 /** `{ a, b }: Props` is `{ a, b }`, `x?: number = 1` is `x = 1` */
 function withoutType(param: string): string {
-  let depth = 0;
-  let colon = -1;
-  let equals = -1;
-  for (let i = 0; i < param.length; i++) {
-    const c = param[i];
-    if (c === '"' || c === "'" || c === '`') {
-      for (i++; i < param.length && param[i] !== c; i += param[i] === '\\' ? 2 : 1);
-    } else if ('([{<'.includes(c) && !(c === '<' && colon === -1)) depth++;
-    else if (')]}>'.includes(c) && !(c === '>' && param[i - 1] === '=') && depth > 0) depth--;
-    else if (depth === 0 && c === ':' && colon === -1) colon = i;
-    else if (depth === 0 && c === '=' && param[i + 1] !== '>' && param[i + 1] !== '=' && colon !== -1 && equals === -1) equals = i;
-    else if (depth === 0 && c === '=' && colon === -1 && equals === -1 && param[i + 1] !== '>') break;
-  }
+  const { colon, equals } = scanParams(param);
   if (colon === -1) return param;
   const pattern = param.slice(0, colon).trim().replace(/\?$/, '');
   return equals === -1 ? pattern : `${pattern} ${param.slice(equals).trim()}`;

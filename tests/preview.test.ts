@@ -27,6 +27,15 @@ describe('the preview option of the html renderer', () => {
     expect(html).toContain('<p>Inside T</p>');
   });
 
+  it('reads a snippet signature with types that hold commas, and defaults with quotes (audit B13)', () => {
+    const row = (sig: string) => render(`snippet row${sig} { p 'x{a}{b}' }\n@render row(1, 2)`, {});
+    expect(row('(a: Map<string, number>, b: number)')).toBe('<p>x12</p>\n');
+    expect(row('(a: (x: number, y: string) => void, b: number)')).toContain('<p>x');
+    expect(row('<T>(a: Array<Map<string, T>>, b?: number = 2)')).toBe('<p>x12</p>\n');
+    expect(row("(a = 'x,y', b = /'/)")).toBe('<p>x12</p>\n');
+    expect(row('(a: string = `a,${1}`, b = 2)')).toBe('<p>x12</p>\n');
+  });
+
   it('prints nothing for a snippet that was not passed, and skips svelte:window', () => {
     const source = 'svelte:window onkeydown={key}\ndiv {\n  @render children()\n  snippet row() { b \'r\' }\n  @render row()\n}';
     expect(render(source)).toBe('<div>\n  <b>r</b>\n</div>\n');
