@@ -33,6 +33,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Fixed
 
 - convert: `braceml migrate` no longer adds or drops the space Svelte keeps between two elements or blocks; a file where BraceML can't keep it is left alone and listed (WP18).
+- cli: `braceml check` on SvelteKit 3 no longer prints Kit's warning that tsconfig.json should extend `$app/tsconfig`.
 - cli: `braceml check` finds `$app/env/private` and `$app/env/public` on SvelteKit 3 with svelte-check 4.8 (WP18).
 - convert: `{#await p then v}` becomes `await p then v { }`, not an empty pending block that Svelte warns about (WP18).
 - convert: a line break between two blocks or elements inside text keeps its space (WP18).

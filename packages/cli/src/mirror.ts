@@ -338,7 +338,16 @@ export class Mirror implements SourceMapper {
       // pointing at the copy.
       to = join(this.dir, KIT_TSCONFIG);
       const rootDirs = ['.', './.svelte-kit/types'];
-      writeFileSync(join(this.dir, 'tsconfig.json'), JSON.stringify({ extends: `./${KIT_TSCONFIG}`, compilerOptions: { rootDirs } }, null, 2) + '\n');
+      // Kit warns when this tsconfig.json doesn't extend $app/tsconfig, as the project's does
+      let project: any;
+      try {
+        project = parseJsonc(text.toString('utf8'));
+      } catch {
+        // tsc says what is wrong with it
+      }
+      const extended = [project?.extends].flat();
+      const base = extended.includes('$app/tsconfig') ? ['$app/tsconfig', `./${KIT_TSCONFIG}`] : `./${KIT_TSCONFIG}`;
+      writeFileSync(join(this.dir, 'tsconfig.json'), JSON.stringify({ extends: base, compilerOptions: { rootDirs } }, null, 2) + '\n');
     }
     let output: string | Buffer = text;
     let segments: Segment[][] | null = null;

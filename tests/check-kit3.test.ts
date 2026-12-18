@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -63,5 +63,16 @@ describe.skipIf(!supported)('braceml check on SvelteKit 3', () => {
     const output = lines.join('\n');
     expect(output).not.toContain("Cannot find module '$app/env");
     expect(code).toBe(0);
+  }, 120_000);
+
+  // Kit's plugin warns when the tsconfig.json next to it doesn't extend $app/tsconfig; the warning goes to stderr
+  it('writes a tsconfig.json in the copy that extends $app/tsconfig, as Kit asks', async () => {
+    rmSync(dir, { recursive: true, force: true });
+    for (const file of ['package.json', 'tsconfig.json', 'vite.config.ts', 'src']) {
+      cpSync(join(example, file), join(dir, file), { recursive: true });
+    }
+    expect(await check(dir, { log: () => {} })).toBe(0);
+    const config = JSON.parse(readFileSync(join(dir, '.braceml-check', 'tsconfig.json'), 'utf8'));
+    expect(config.extends).toEqual(['$app/tsconfig', './tsconfig.project.json']);
   }, 120_000);
 });
