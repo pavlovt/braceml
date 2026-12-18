@@ -1215,6 +1215,9 @@ This target produces a JSX expression.
 - `class={e}` and `class:name` become `className={cx(…)}`, with `cx` from `@braceml/react`,
   which joins class values as clsx does. `style:name` merges into `style`. `bind:this` becomes
   `ref`. Other Svelte directives are errors, and so are names that aren't valid in JSX.
+  Next to a spread, as in Svelte, the spread's `className` and `style` are the base the directives are added
+  to, unless a `class` or `style` is written after the spread; that needs the spread to be a name or a member
+  chain (`{...props}`, `{...a.b}`), and anything else is an error.
 - `{@attach fn}` becomes `ref={fn}`. Several attachments, or attachments with `bind:this`,
   become one ref callback that runs each and cleans each up.
 - `if` and `switch` become conditional expressions and `each` becomes

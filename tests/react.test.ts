@@ -234,13 +234,62 @@ describe('class and style next to a spread', () => {
 
   it('override the spread when written after it, and are overridden when written before it', () => {
     expect(render(`p {...props} class="mine" style="color: red" 'x'`, { props })).toBe('<p class="mine" style="color:red">x</p>');
-    expect(render(`p.a {...props} class:on={true} style:color="red" 'x'`, { props })).toBe('<p class="a on" style="color:red">x</p>');
     expect(render(`p {...props} style={mine} 'x'`, { props, mine: { color: 'red' } })).toBe('<p class="theirs" style="color:red">x</p>');
     expect(render(`p class="mine" style="color: red" {...props} 'x'`, { props })).toBe('<p class="theirs" style="color:blue">x</p>');
   });
 
   it('keep their place in the astro target too', () => {
-    expect(compileAstro(`p {...props} style="color: red" class="mine"`)).toContain(`{...props} style={{ color: 'red' }} class="mine"`);
+    expect(compileAstro(`p {...props} style="color: red" class="mine"`)).toContain(`style={{ color: 'red' }} class="mine"`);
+  });
+
+  describe('with class: and style: directives', () => {
+    const o = { className: 'p' };
+    const s = { style: { left: 0 } };
+    const on = true;
+    const none = {};
+    const cases: [string, Record<string, unknown>, string][] = [
+      // the spread's className replaces the selector classes written before it; the directive is added
+      [`p.a {...o} class:on={on} 'x'`, { o, on }, '<p class="p on">x</p>'],
+      [`p {...o} class:on={on} 'x'`, { o, on }, '<p class="p on">x</p>'],
+      [`p class:on={on} {...o} 'x'`, { o, on }, '<p class="p on">x</p>'],
+      [`p class="a" {...o} class:on={on} 'x'`, { o, on }, '<p class="p on">x</p>'],
+      [`p class="a" {...o} class:on={on} 'x'`, { o: none, on }, '<p class="a on">x</p>'],
+      [`p.a class="b" {...o} class:on={on} 'x'`, { o: none, on }, '<p class="a b on">x</p>'],
+      [`p class={mine} {...o} class:on={on} 'x'`, { o: none, on, mine: ['m', 'n'] }, '<p class="m n on">x</p>'],
+      [`p class="a" {...o} class:on={on} 'x'`, { o: { className: undefined }, on }, '<p class="on">x</p>'],
+      [`p class="a {t}" {...o} class:on={on} 'x'`, { o: none, on, t: 'z' }, '<p class="a z on">x</p>'],
+      [`p {...o} class="a" class:on={on} 'x'`, { o, on }, '<p class="a on">x</p>'],
+      [`p {...o} class:on={on} 'x'`, { o: none, on: false }, '<p class="">x</p>'],
+      [`p {...o} class:on={on} 'x'`, { o: undefined, on }, '<p class="on">x</p>'],
+      // the last spread that has a className wins
+      [`p {...a} {...b} class:on={on} 'x'`, { a: { className: 'A' }, b: none, on }, '<p class="A on">x</p>'],
+      [`p {...a} {...b} class:on={on} 'x'`, { a: { className: 'A' }, b: { className: 'B' }, on }, '<p class="B on">x</p>'],
+      [`p class="k" {...a} title="x" {...b} class:on={on} 'x'`, { a: none, b: { title: 't' }, on }, '<p title="t" class="k on">x</p>'],
+      [`p {...r.attrs} class:on={on} 'x'`, { r: { attrs: o }, on }, '<p class="p on">x</p>'],
+      // style: the directive wins, the spread's style replaces the own one
+      [`p style="top: 1px" {...s} style:color="red" 'x'`, { s }, '<p style="left:0;color:red">x</p>'],
+      [`p style="top: 1px" {...s} style:color="red" 'x'`, { s: none }, '<p style="top:1px;color:red">x</p>'],
+      [`p {...s} style="top: 1px" style:color="red" 'x'`, { s }, '<p style="top:1px;color:red">x</p>'],
+      [`p style:color={c} {...s} 'x'`, { s, c: 'red' }, '<p style="left:0;color:red">x</p>'],
+      [`p style={mine} {...s} style:color="red" 'x'`, { s: none, mine: { top: 2 } }, '<p style="top:2px;color:red">x</p>'],
+      [`p {...o} {...s} class:on={on} style:color="red" 'x'`, { o, s, on }, '<p class="p on" style="left:0;color:red">x</p>'],
+    ];
+    it.each(cases)('%s', (source, scope, html) => {
+      expect(render(source, scope)).toBe(html);
+    });
+
+    it('leaves a spread without a directive as it is', () => {
+      expect(render(`p.a {...o} 'x'`, { o })).toBe('<p class="p">x</p>');
+      expect(compileJsx(`p {...f()} class="a" 'x'`).code).toContain('{...f()} className="a"');
+    });
+
+    it('wants a name or a member chain to read the spread from', () => {
+      expect(() => render(`p {...f()} class:on={on} 'x'`, { f: () => o, on })).toThrow('use @const attrs = … and {...attrs}');
+      expect(() => render(`p class="a" {...{ b: 1 }} style:color="red" 'x'`)).toThrow("must be a name or a member chain");
+      expect(render(`div {\n  @const attrs = f()\n  p {...attrs} class:on={on} 'x'\n}`, { f: () => o, on })).toBe('<div><p class="p on">x</p></div>');
+      // before the element's own class or style, a spread is overridden: any expression is fine
+      expect(render(`p {...f()} class="a" class:on={on} 'x'`, { f: () => o, on })).toBe('<p class="a on">x</p>');
+    });
   });
 });
 

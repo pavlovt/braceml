@@ -24,6 +24,11 @@ export interface JsxOutput {
   segments?: Segment[][];
 }
 
+/** a spread that can be read twice: a name or a member chain */
+const SPREAD_NAME = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)*$/;
+
+type SpreadAttribute = Extract<Attribute, { kind: 'spread' }>;
+
 const ATTRIBUTE_NAMES: Record<string, string> = {
   accesskey: 'accessKey',
   allowfullscreen: 'allowFullScreen',
@@ -579,22 +584,38 @@ export class JsxPrinter {
     return name;
   }
 
-  protected printClass(el: ElementNode, attrs: Attribute[]): string | null {
+  protected printClass(el: ElementNode, attrs: Attribute[], spreads: SpreadAttribute[] | null = null): string | null {
     const items: string[] = [];
+    // the same, split into what `class=` gives and what the `class:` directives give
+    const own: string[] = [];
+    const directives: string[] = [];
     let statics = el.classes.join(' ');
     // an interpolated class='a {b}', which is a string already
     let text: string | null = null;
     for (const a of attrs) {
       if (!('name' in a)) continue;
       if (a.name === 'class') {
-        if (a.kind === 'expression') items.push(this.within(a.expression, a.expressionLoc));
-        else if (a.value?.includes('{')) items.push((text = interpolate(this.marked(a.value, a.expressionLocs))));
+        let item: string | null = null;
+        if (a.kind === 'expression') item = this.within(a.expression, a.expressionLoc);
+        else if (a.value?.includes('{')) item = text = interpolate(this.marked(a.value, a.expressionLocs));
         else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
+        if (item !== null) {
+          items.push(item);
+          own.push(item);
+        }
       } else if (a.name.startsWith('class:')) {
         const name = a.name.slice('class:'.length);
         const test = a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : name;
-        items.push(`${test} && ${singleQuote(name)}`);
+        const directive = `${test} && ${singleQuote(name)}`;
+        items.push(directive);
+        directives.push(directive);
       }
+    }
+    if (spreads) {
+      // what the element has of its own is used where no spread after it has a className
+      const base = statics ? [singleQuote(statics), ...own] : own;
+      const value = this.spreadValue(spreads, 'className', base.length > 1 ? `[${base.join(', ')}]` : (base[0] ?? null));
+      return `className={${this.cx()}(${[value, ...directives].join(', ')})}`;
     }
     if (items.length === 0) return statics ? `className=${quoteAttr(statics)}` : null;
     if (text !== null && items.length === 1 && !statics) return `className={${text}}`;
@@ -603,8 +624,10 @@ export class JsxPrinter {
     return `className={${this.cx()}(${items.join(', ')})}`;
   }
 
-  protected printStyle(el: ElementNode, attrs: Attribute[]): string | null {
+  protected printStyle(el: ElementNode, attrs: Attribute[], spreads: SpreadAttribute[] | null = null): string | null {
     const entries: string[] = [];
+    // what `style=` gives, apart from the `style:` directives after it in `entries`
+    const declarations: string[] = [];
     const property = (name: string) => {
       if (name.startsWith('--')) return singleQuote(name);
       const camel = camelCase(name);
@@ -623,8 +646,9 @@ export class JsxPrinter {
           for (const decl of splitDeclarations(this.marked(a.value ?? '', a.expressionLocs))) {
             const colon = decl.indexOf(':');
             if (colon === -1) continue;
-            entries.push(`${property(decl.slice(0, colon).trim())}: ${literal(decl.slice(colon + 1).trim())}`);
+            declarations.push(`${property(decl.slice(0, colon).trim())}: ${literal(decl.slice(colon + 1).trim())}`);
           }
+          entries.push(...declarations);
         }
       } else if (a.name.startsWith('style:')) {
         found = true;
@@ -635,9 +659,50 @@ export class JsxPrinter {
       }
     }
     if (!found) return null;
+    if (spreads) {
+      const base = whole ?? (declarations.length ? `{ ${declarations.join(', ')} }` : null);
+      const value = this.spreadValue(spreads, 'style', base);
+      const directives = entries.slice(declarations.length);
+      return directives.length ? this.mergedStyle(value, directives) : `style={${value}}`;
+    }
     if (whole !== null && entries.length === 0) return `style={${whole}}`;
     if (whole !== null) entries.unshift(`...${whole}`);
     return `style={{ ${entries.join(', ')} }}`;
+  }
+
+  /**
+   * The spreads a `class` or `style` needs to be merged with, which are those after the element's
+   * own `class=` or `style=`: a spread before it is overridden, one after it overrides. With
+   * `always` that is every element with such a spread; otherwise only one with a `class:` or
+   * `style:` directive, whose result depends on the spread's value. A spread that can't be read
+   * twice is an error then. `null` when nothing needs merging.
+   */
+  protected mergeSpreads(attrs: Attribute[], merged: 'class' | 'style', always = false): SpreadAttribute[] | null {
+    const ownAt = attrs.findIndex((a) => 'name' in a && a.name === merged);
+    const spreads = attrs.filter((a, i): a is SpreadAttribute => a.kind === 'spread' && i > ownAt);
+    const directive = attrs.some((a) => 'name' in a && a.name.startsWith(`${merged}:`) && a.name !== 'class:list');
+    if (!spreads.length || (!always && !directive)) return null;
+    const unreadable = spreads.find((a) => !SPREAD_NAME.test(a.expression.trim()));
+    if (!unreadable) return spreads;
+    if (directive) {
+      this.fail(`A spread next to '${merged}:' must be a name or a member chain, to read its '${merged}' from, in the '${this.target}' target. Spread a name: use @const attrs = … and {...attrs}`, unreadable.loc.start);
+    }
+    return null;
+  }
+
+  /**
+   * The `key` of the last of `spreads` that has one of its own (even undefined, as in Svelte),
+   * else `base`. The spread's text is read again, so it is not marked as a copy of the source.
+   */
+  protected spreadValue(spreads: SpreadAttribute[], key: string, base: string | null): string {
+    const found = [...spreads].reverse().map((a) => `Object.getOwnPropertyDescriptor(${a.expression.trim()} ?? {}, '${key}')`);
+    if (base !== null) return `(${found.join(' ?? ')} ?? { value: ${base} }).value`;
+    return found.length === 1 ? `${found[0]}?.value` : `(${found.join(' ?? ')})?.value`;
+  }
+
+  /** `style` of a spread and the `style:` directives, which win over it */
+  protected mergedStyle(value: string, directives: string[]): string {
+    return `style={{ ...${value}, ${directives.join(', ')} }}`;
   }
 
   /**
@@ -694,18 +759,24 @@ export class JsxPrinter {
     if (key !== null && !hasKey) parts.push(`key={${key}}`);
     if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
 
-    const className = this.printClass(el, attrs);
-    const classAt = this.afterSpread(attrs, 'class');
-    if (className && !classAt) parts.push(className);
-    const style = this.printStyle(el, attrs);
-    const styleAt = this.afterSpread(attrs, 'style');
-    if (style && !styleAt) parts.push(style);
+    // merged with a spread's, the class and the style are printed after the last spread
+    const classSpreads = this.mergeSpreads(attrs, 'class');
+    const styleSpreads = this.mergeSpreads(attrs, 'style');
+    const lastSpread = [...attrs].reverse().find((a) => a.kind === 'spread');
+    const className = this.printClass(el, attrs, classSpreads);
+    const classAt = classSpreads ? null : this.afterSpread(attrs, 'class');
+    if (className && !classAt && !classSpreads) parts.push(className);
+    const style = this.printStyle(el, attrs, styleSpreads);
+    const styleAt = styleSpreads ? null : this.afterSpread(attrs, 'style');
+    if (style && !styleAt && !styleSpreads) parts.push(style);
 
     for (const a of attrs) {
       if (className && a === classAt) parts.push(className);
       if (style && a === styleAt) parts.push(style);
       if (a.kind === 'spread') {
         parts.push(`{...${this.within(a.expression, a.expressionLoc)}}`);
+        if (a === lastSpread && className && classSpreads) parts.push(className);
+        if (a === lastSpread && style && styleSpreads) parts.push(style);
         continue;
       }
       // attachments and bind:this make one ref, printed where the first of them is

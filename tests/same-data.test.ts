@@ -29,6 +29,7 @@ type Data = Record<string, unknown>;
 const knownDifferences: Record<string, string> = {
   'class-after-spread/0/vue': 'Vue merges the class of a `v-bind` object with the element\'s own class',
   'class-after-spread/0/react': 'a spread in React gives `className`, so a `class` in it is a second attribute that the page ignores',
+  'spread-directives/1/vue': 'Vue prints `style=""` when every declaration of a style object is empty',
 };
 
 /** The classes in order of name, and the declarations of a style as `name:value`, without the spaces and the last `;`. */
