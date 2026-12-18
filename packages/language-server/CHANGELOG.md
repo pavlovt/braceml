@@ -1,5 +1,16 @@
 # @braceml/language-server
 
+## 0.8.1
+
+### Patch Changes
+
+- @braceml/angular@0.8.1
+  - @braceml/astro@0.8.1
+  - @braceml/core@0.8.1
+  - @braceml/html@0.8.1
+  - @braceml/react@0.8.1
+  - @braceml/vue@0.8.1
+
 ## 0.8.0
 
 ### Minor Changes

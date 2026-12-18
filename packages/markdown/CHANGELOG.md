@@ -1,5 +1,12 @@
 # @braceml/markdown
 
+## 0.8.1
+
+### Patch Changes
+
+- d73a36d: No code change: this release is the first of `@braceml/markdown` that goes out through the release workflow, which validates its npm trusted publisher. 0.8.0 was published by hand.
+- @braceml/core@0.8.1
+
 ## 0.8.0
 
 ### Minor Changes
