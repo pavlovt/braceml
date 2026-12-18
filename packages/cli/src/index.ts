@@ -256,6 +256,31 @@ async function markdownConverter(from: string): Promise<MarkdownConverter | unde
   }
 }
 
+/**
+ * The indentation and print width that the project's Prettier configuration sets for `file`, as the
+ * Prettier plugin reads them. Nothing is set when the project has no Prettier, or its configuration
+ * doesn't say.
+ */
+async function prettierOptions(file: string): Promise<{ indent?: string; printWidth?: number }> {
+  let path: string;
+  try {
+    path = createRequire(resolve(file)).resolve('prettier');
+  } catch {
+    return {};
+  }
+  try {
+    const module = await import(pathToFileURL(path).href);
+    const config = await (module.default ?? module).resolveConfig(resolve(file));
+    if (!config) return {};
+    return {
+      indent: config.useTabs ? '\t' : config.tabWidth ? ' '.repeat(config.tabWidth) : undefined,
+      printWidth: config.printWidth,
+    };
+  } catch (err) {
+    throw new CliError(`Can't read Prettier's configuration for '${file}': ${(err as Error).message.split('\n')[0]}`);
+  }
+}
+
 async function formatFiles(files: string[]): Promise<number> {
   let unformatted = 0;
   for (const file of files) {
@@ -266,7 +291,7 @@ async function formatFiles(files: string[]): Promise<number> {
     }
     const text = read(file);
     const sortClasses = values['sort-classes'] ? await classSorter(file) : undefined;
-    const formatted = formatTemplates(text, kind, { filename: file, sortClasses });
+    const formatted = formatTemplates(text, kind, { filename: file, sortClasses, ...(await prettierOptions(file)) });
     if (formatted === text) continue;
     if (values.check) {
       console.log(file);

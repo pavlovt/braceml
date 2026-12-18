@@ -19,6 +19,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- cli: `braceml fmt` reads the project's Prettier configuration (`useTabs`, `tabWidth` and `printWidth`), as the Prettier plugin does, so it no longer rewrites tabs to spaces in a project that indents with tabs (WP17).
 - cli: the steps `braceml migrate` prints for you to finish by hand say to replace a `svelte-check` script with `braceml check`, and to add `@braceml/prettier-plugin` when the project uses Prettier (WP17).
 
 ### Fixed

@@ -304,6 +304,10 @@ npx @braceml/cli fmt --check src/App.tsx
 error, which suits CI. It works on `.braceml` files and on the templates in `.svelte`,
 `.jsx` and `.tsx` files. In VS Code, use Format Document.
 
+If the project has Prettier, `fmt` reads its configuration for each file, as the Prettier plugin does:
+`useTabs` and `tabWidth` set the indentation, and `printWidth` the width. Without Prettier, or for a
+setting it doesn't have, the indentation is two spaces and the width 100.
+
 The formatter only changes layout. It fixes indentation, puts each child on its own line,
 keeps one blank line where you left one, keeps a block of texts and one-line elements on one line when you wrote it on one line, and moves a head wider than 100 characters to
 `tag(` ... `)`. Attributes, text, expressions and comments stay exactly as written. A `//`

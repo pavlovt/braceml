@@ -393,6 +393,41 @@ describe('braceml migrate in a React project', () => {
   });
 });
 
+describe("braceml fmt follows the project's Prettier configuration", () => {
+  function project(config: object | null): string {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-fmt-'));
+    mkdirSync(join(dir, 'node_modules'));
+    symlinkSync(join(root, 'node_modules/prettier'), join(dir, 'node_modules/prettier'), 'junction');
+    if (config) writeFileSync(join(dir, '.prettierrc'), JSON.stringify(config));
+    return dir;
+  }
+  const text = (indent: string) => `.a {\n${indent}p 'x'\n}\n`;
+
+  it('indents with tabs when useTabs is set', () => {
+    const file = join(project({ useTabs: true }), 'a.braceml');
+    writeFileSync(file, text('\t'));
+    expect(run('fmt', file, '--check').status).toBe(0);
+    writeFileSync(file, text('  '));
+    expect(run('fmt', file).status).toBe(0);
+    expect(readFileSync(file, 'utf8')).toBe(text('\t'));
+  });
+
+  it('indents with tabWidth spaces', () => {
+    const file = join(project({ tabWidth: 4 }), 'a.braceml');
+    writeFileSync(file, text('    '));
+    expect(run('fmt', file, '--check').status).toBe(0);
+  });
+
+  it('keeps two spaces without a configuration, or without Prettier', () => {
+    const file = join(project(null), 'a.braceml');
+    writeFileSync(file, text('  '));
+    expect(run('fmt', file, '--check').status).toBe(0);
+    const bare = join(mkdtempSync(join(tmpdir(), 'braceml-fmt-')), 'a.braceml');
+    writeFileSync(bare, text('  '));
+    expect(run('fmt', bare, '--check').status).toBe(0);
+  });
+});
+
 describe('braceml fmt --sort-classes', () => {
   it("sorts with the project's Tailwind plugin", () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-sort-'));
