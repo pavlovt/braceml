@@ -105,6 +105,14 @@ These are not audit findings. Each one is hours of work and starts only on a yes
 | WP20 | 25, Saleor screenshots | The Playwright suite of the Saleor trial needs a running Saleor server. With Docker: start one, run the suite on the original and on the migrated code, compare | The same count of passes on both | Sonnet, medium |
 | WP21 | 17, typed props | Done (Q9 was yes). Syntax first (`@props title as string, items as Item[] = []`), agreed before any code; then `docs/language.md`, a test in `tests/props.test.ts`, the parser, and `braceml check` for server views | The agreed examples type-check, and a wrong type is reported at the template | Plan: Opus, high. Code: Sonnet, high. Review: Opus, high |
 
+Status (2026-12-18):
+- WP16: nothing to release; 0.8.1 already carried every changeset.
+- WP17, svelte.dev: done. Three bugs and two papercuts fixed (`braceml check` follows linked workspace packages, a comment before `<script>`, the vitest note, migrate's hints, `fmt` follows Prettier).
+- WP18, chat-ui: done. Whitespace between nodes, `await` without a pending part, `$app/env` on Kit 3, `tsconfig_extends_missing`, hints and docs fixed.
+- WP19, Immich web: done. An empty `class=""` on a component, the spacing refusal's line, and Svelte 5.56 declaration tags (`{const x = $derived(…)}`) fixed; 46 of the 53 files it left are no longer refused for that. Its Docker e2e suite was not run.
+- WP20, Saleor e2e: not run. Docker keeps its data on C:, which has 3.7 GB free; the stack needs about 15 GB. Free the space or move Docker's disk image to D:, then run `pnpm e2e` on `16d1cee` (original) and `07271df` (migrated) in `D:\work\braceml-trials\saleor-dashboard`.
+- WP21, typed props: done (`@props title as string`, `braceml check` for server views).
+
 Not planned, with the reason:
 
 - GitHub linguist (roadmap 8): it needs real usage in public repositories first.
