@@ -1,5 +1,5 @@
 /** The copy of a project that `braceml check` runs svelte-check, vue-tsc or tsc on, with every BraceML template compiled. */
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { BraceMLError, findTemplates, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
@@ -16,6 +16,8 @@ export const MIRROR = '.braceml-check';
 
 /** directories never copied: dependencies, VCS, build output, `braceml copy-jsx`'s output and the mirror itself */
 export const SKIP = new Set(['node_modules', '.git', 'build', 'dist', '.braceml', MIRROR]);
+/** a linked package's `exports` may point into its build output, so that is copied */
+const SKIP_LINKED = new Set(['node_modules', '.git', '.braceml', MIRROR]);
 const SKIP_PATHS = [join('.svelte-kit', 'output')];
 /** in the copy of a SvelteKit project, the project's own tsconfig.json, which the copy's extends */
 const KIT_TSCONFIG = 'tsconfig.project.json';
@@ -99,6 +101,8 @@ export interface SourceMapper {
   readonly root: string;
   /** BraceML errors found while compiling, by file relative to the root */
   readonly compileErrors: Map<string, BraceMLError>;
+  /** the copies of the linked workspace packages this one imports, and theirs */
+  readonly linked?: readonly SourceMapper[];
   /** a file the checker named, and a 0-based position in it, as a file and 1-based position in the source */
   locate(name: string, line: number, character: number): { rel: string; line: number; column: number };
 }
@@ -108,6 +112,9 @@ export class Mirror implements SourceMapper {
   readonly files = new Map<string, Mirrored>();
   /** BraceML errors found while compiling, reported like the checker's own */
   readonly compileErrors = new Map<string, BraceMLError>();
+  /** the copies of the linked workspace packages with BraceML that this project imports, and theirs */
+  readonly linked: Mirror[] = [];
+  private readonly skip: Set<string>;
 
   constructor(
     readonly root: string,
@@ -116,7 +123,10 @@ export class Mirror implements SourceMapper {
     private readonly unused = false,
     /** accepts any lower-case tag name, as the project's compiler does */
     readonly allowUnknownTags = false,
+    /** the copy of a workspace package another project imports, which also keeps its build output */
+    private readonly isLinked = false,
   ) {
+    this.skip = isLinked ? SKIP_LINKED : SKIP;
     this.dir = join(root, MIRROR);
     mkdirSync(this.dir, { recursive: true });
     writeFileSync(join(this.dir, '.gitignore'), '# written by braceml check\n*\n');
@@ -132,7 +142,7 @@ export class Mirror implements SourceMapper {
         const rel = relative(this.root, path);
         if (entry.isDirectory()) {
           // only at the root: src/routes/build is a route, not build output
-          if (!(dir === this.root && SKIP.has(entry.name)) && !SKIP_PATHS.includes(rel)) walk(path);
+          if (!(dir === this.root && this.skip.has(entry.name)) && !SKIP_PATHS.includes(rel)) walk(path);
         } else if (entry.isFile()) {
           seen.add(rel);
           if (this.update(rel)) changed.push(rel);
@@ -144,8 +154,10 @@ export class Mirror implements SourceMapper {
     const stale = (dir: string): string[] =>
       readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);
-        if (entry.isDirectory()) return stale(path);
         const rel = relative(this.dir, path);
+        // the links to the copies of linked packages
+        if (rel === 'node_modules') return [];
+        if (entry.isDirectory()) return stale(path);
         return rel === '.gitignore' || rel === KIT_TSCONFIG || seen.has(rel) ? [] : [rel];
       });
     for (const rel of stale(this.dir)) this.remove(rel);
@@ -175,7 +187,7 @@ export class Mirror implements SourceMapper {
     const stat = statSync(from);
     if (stat.isDirectory()) {
       // a watcher reports a folder that appears or moves in, not the files in it
-      if (SKIP.has(rel) || SKIP_PATHS.includes(rel)) return false;
+      if (this.skip.has(rel) || SKIP_PATHS.includes(rel)) return false;
       let changed = false;
       for (const name of readdirSync(from)) if (this.update(join(rel, name))) changed = true;
       return changed;
@@ -267,9 +279,75 @@ export class Mirror implements SourceMapper {
   locate(name: string, line: number, character: number): { rel: string; line: number; column: number } {
     const path = isAbsolute(name) ? name : join(this.dir, name);
     const rel = relative(this.dir, path);
+    const outside = rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
+    // a linked package's copy is reached through the copy's node_modules, or by its own path
+    if ((outside || rel.split(sep)[0] === 'node_modules') && this.linked.length) {
+      let real = path;
+      try {
+        real = realpathSync(path);
+      } catch {
+        // not a file on disk
+      }
+      for (const child of this.linked) {
+        const own = relative(child.dir, real);
+        if (own !== '..' && !own.startsWith(`..${sep}`) && !isAbsolute(own)) return { rel: join(child.root, own), ...child.position(own, line, character) };
+      }
+    }
     // a file outside the copy, such as one of a monorepo's, keeps its own path
-    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return { rel: path, line: line + 1, column: character + 1 };
+    if (outside) return { rel: path, line: line + 1, column: character + 1 };
     return { rel, ...this.position(rel, line, character) };
+  }
+
+  /**
+   * Makes the workspace packages this project imports, which are linked into its node_modules
+   * and have BraceML templates, readable as compiled: each gets a copy of its own, and the
+   * copy's node_modules links to it. `known` has the copies made so far.
+   */
+  link(known = new Map<string, Mirror>()): void {
+    known.set(realpathSync(this.root), this);
+    const manifest = join(this.root, 'package.json');
+    const pkg = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {};
+    const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies });
+    const modules = join(this.dir, 'node_modules');
+    const wanted = new Map<string, Mirror>();
+    for (const name of names) {
+      const real = linkedPackage(this.root, name);
+      if (!real) continue;
+      let child = known.get(real);
+      if (!child) {
+        if (!hasTemplates(real, this.kind)) continue;
+        child = new Mirror(real, this.kind, this.markdown, false, this.allowUnknownTags, true);
+        known.set(real, child);
+        child.sync();
+        child.link(known);
+      }
+      wanted.set(name, child);
+    }
+    this.linked.length = 0;
+    for (const child of wanted.values()) for (const copy of [child, ...child.linked]) if (copy !== this && !this.linked.includes(copy)) this.linked.push(copy);
+    const targets = new Map([...wanted].map(([name, child]) => [name, child.dir]));
+    if (this.isLinked) {
+      // the checker may reach this copy through the link in another project's copy, and then looks
+      // for its packages next to it, not in the package's own node_modules
+      for (const name of names) {
+        const at = join(this.root, 'node_modules', ...name.split('/'));
+        if (!targets.has(name) && existsSync(at)) targets.set(name, realpathSync(at));
+      }
+    }
+    for (const [name, target] of targets) {
+      const at = join(modules, ...name.split('/'));
+      if (existsSync(at) && realpathSync(at) === target) continue;
+      // removes the link, not the folder it points to
+      rmSync(at, { force: true, recursive: true });
+      mkdirSync(dirname(at), { recursive: true });
+      symlinkSync(target, at, 'junction');
+    }
+    // links of an earlier run to packages this one no longer imports
+    if (!existsSync(modules)) return;
+    for (const entry of readdirSync(modules)) {
+      const names = entry.startsWith('@') ? readdirSync(join(modules, entry)).map((n) => `${entry}/${n}`) : [entry];
+      for (const name of names) if (!targets.has(name)) rmSync(join(modules, ...name.split('/')), { force: true, recursive: true });
+    }
   }
 
   /** keeps the copy up to date while the checker watches it */
@@ -278,10 +356,37 @@ export class Mirror implements SourceMapper {
       if (!name) return;
       const rel = name.toString();
       const top = rel.split(/[\\/]/)[0];
-      if (SKIP.has(top) || SKIP_PATHS.some((p) => rel.startsWith(p))) return;
+      if (this.skip.has(top) || SKIP_PATHS.some((p) => rel.startsWith(p))) return;
       this.update(rel);
     });
   }
+}
+
+/** where a package that `root` imports is linked from, when that is a workspace package: not a copy in a package store */
+function linkedPackage(root: string, name: string): string | null {
+  for (let dir = root; ; dir = dirname(dir)) {
+    const at = join(dir, 'node_modules', ...name.split('/'));
+    const stat = lstatSync(at, { throwIfNoEntry: false });
+    if (stat) {
+      if (!stat.isSymbolicLink()) return null;
+      const real = realpathSync(at);
+      return real.split(sep).includes('node_modules') ? null : real;
+    }
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+/** true when a source file of the project has a BraceML template */
+function hasTemplates(dir: string, kind: MirrorKind): boolean {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (!SKIP_LINKED.has(entry.name) && hasTemplates(path, kind)) return true;
+    } else if (entry.isFile() && COMPILERS[kind].files.test(entry.name)) {
+      if (findTemplates(readFileSync(path, 'utf8'), kind === 'react' ? 'jsx' : kind).length) return true;
+    }
+  }
+  return false;
 }
 
 /** JSON with comments and trailing commas, as tsconfig.json allows */

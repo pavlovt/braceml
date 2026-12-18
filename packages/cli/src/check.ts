@@ -78,6 +78,9 @@ class Report {
     this.errors = this.warnings = 0;
     this.files.clear();
     for (const [rel, err] of this.mirror.compileErrors) this.print('Error', rel, err.line, err.column, `${err.reason} (braceml)`);
+    for (const child of this.mirror.linked ?? []) {
+      for (const [rel, err] of child.compileErrors) this.print('Error', join(child.root, rel), err.line, err.column, `${err.reason} (braceml)`);
+    }
   }
 
   /** a diagnostic at a 0-based line and character of a file in the mirror */
@@ -332,12 +335,13 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   if (kind === 'svelte') svelteKitSync(root);
   const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags);
   mirror.sync();
-  if (options.watch) mirror.watch();
+  mirror.link();
+  if (options.watch) for (const copy of [mirror, ...mirror.linked]) copy.watch();
   const tool = kind === 'svelte' ? 'svelte-check' : kind === 'vue' ? 'vue-tsc' : 'tsc';
   const report = new Report(mirror, tool, log);
   const result =
     kind === 'svelte'
       ? checkSvelte(mirror, report, options)
       : checkTsc(mirror, kind === 'vue' ? bin(root, 'vue-tsc', 'vue-tsc', 'vue-tsc typescript') : bin(root, 'typescript', 'tsc', 'typescript'), report, options);
-  return result.then((code) => code || (mirror.compileErrors.size ? 1 : 0));
+  return result.then((code) => code || ([mirror, ...mirror.linked].some((copy) => copy.compileErrors.size) ? 1 : 0));
 }

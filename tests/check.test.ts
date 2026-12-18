@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -105,6 +105,67 @@ describe('braceml check', () => {
     expect(lines.join('\n')).not.toContain('Unknown element');
     expect(code).toBe(0);
   }, 60_000);
+});
+
+describe('braceml check in a workspace', () => {
+  const pkg = (name: string, extra: object = {}) => JSON.stringify({ name, private: true, type: 'module', ...extra });
+  const app = (body: string) => [
+    '<script lang="ts">',
+    "  import { Card } from 'lib';",
+    '</script>',
+    '',
+    '<template lang="braceml">',
+    `  ${body}`,
+    '</template>',
+    '',
+  ].join('\n');
+  /** `ws/lib` with the given files, and `ws/app` that imports it through a junction in its node_modules */
+  function workspace(name: string, files: Record<string, string>, appBody = 'Card title={1}') {
+    const lib = project(`${name}/lib`, {
+      'package.json': pkg('lib', { exports: { '.': './src/index.ts' } }),
+      'src/index.ts': "export { default as Card } from './Card.svelte';\n",
+      ...files,
+    });
+    const dir = project(`${name}/app`, { 'package.json': pkg('app', { dependencies: { lib: '*' } }), 'src/App.svelte': app(appBody) });
+    mkdirSync(join(dir, 'node_modules'), { recursive: true });
+    symlinkSync(lib, join(dir, 'node_modules', 'lib'), 'junction');
+    return { lib, dir };
+  }
+
+  it('reads a linked package that has BraceML templates as compiled', async () => {
+    const { lib, dir } = workspace('ws1', { 'src/Card.svelte': card });
+    const { code, output } = await run(dir);
+    expect(output).not.toContain('Expected token');
+    expect(output).not.toContain('no default export');
+    expect(output).toContain(`${join(dir, 'src', 'App.svelte')}:6:8\nError: Type 'number' is not assignable to type 'string'`);
+    expect(output).toContain('svelte-check found 1 error and 0 warnings in 1 file');
+    expect(code).toBe(1);
+    expect(existsSync(join(lib, '.braceml-check', 'src', 'Card.svelte'))).toBe(true);
+  }, 60_000);
+
+  it('reports a BraceML error in a linked package at its own file', async () => {
+    const bad = ['<script lang="ts">', '  let { title }: { title: string } = $props();', '</script>', '', '<template lang="braceml">', '  p {', '</template>', ''].join('\n');
+    const { lib, dir } = workspace('ws2', { 'src/Card.svelte': bad }, 'Card title="x"');
+    const { code, output } = await run(dir);
+    expect(code).toBe(1);
+    expect(output).toContain(`${join(lib, 'src', 'Card.svelte')}:6:5\nError: Unclosed '{' (braceml)`);
+    expect(output).not.toContain('Expected token');
+  }, 60_000);
+
+  it('leaves a linked package with no BraceML templates alone', async () => {
+    const { lib, dir } = workspace('ws3', { 'src/Card.svelte': '<script lang="ts">\n  let { title }: { title: string } = $props();\n</script>\n\n<h2>{title}</h2>\n' }, 'Card title="x"');
+    const { code } = await run(dir);
+    expect(code).toBe(0);
+    expect(existsSync(join(lib, '.braceml-check'))).toBe(false);
+  }, 60_000);
+
+  it('can run again, and keeps the linked package when it replaces the link', async () => {
+    const { lib, dir } = workspace('ws4', { 'src/Card.svelte': card }, 'Card title="x"');
+    expect((await run(dir)).code).toBe(0);
+    expect((await run(dir)).code).toBe(0);
+    expect(existsSync(join(lib, '.braceml-check', 'src'))).toBe(true);
+    expect(existsSync(join(lib, 'src', 'Card.svelte'))).toBe(true);
+  }, 120_000);
 });
 
 describe('braceml check in a Vue project', () => {

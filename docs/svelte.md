@@ -502,6 +502,9 @@ svelte-check found 1 error and 0 warnings in 1 file
 - In a SvelteKit project it runs `svelte-kit sync` first, so `./$types` resolves.
 - The copy is in `.braceml-check/` in the project. It has its own `.gitignore`, so git
   ignores it, and an unchanged file isn't written again.
+- In a workspace (pnpm, npm or yarn), a package your project imports through a link in `node_modules`
+  that has BraceML templates gets a `.braceml-check/` of its own, and the project's copy reads that
+  one. Errors in its templates are reported at its own files.
 - It uses the project's own `svelte-check`, and exits with its exit code. A BraceML syntax
   error is reported as an error too, and the rest of that file is still checked.
 - `--threshold error` and `--fail-on-warnings` are passed to `svelte-check`.

@@ -11,6 +11,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [astro](packages/astro/CHANGELOG.md), [vue](packages/vue/CHANGELOG.md), [express](packages/express/CHANGELOG.md) and
 [eleventy](packages/eleventy/CHANGELOG.md). `@braceml/markdown` has its own from 0.8.0, its first release.
 
+## Unreleased
+
+### Fixed
+
+- cli: `braceml check` compiles the BraceML of linked workspace packages (pnpm, npm and yarn workspaces) it imports, so their templates no longer show up as parse errors and false type errors (WP17).
+
 ## [0.8.1] - 2026-12-18
 
 ### Infrastructure

@@ -293,7 +293,9 @@ npx braceml check --watch
 ```
 
 It needs `typescript` and a `tsconfig.json`. The copy is in `.braceml-check/`, which ignores
-itself in git.
+itself in git. In a workspace (pnpm, npm or yarn), a linked package the project imports that has
+templates gets a `.braceml-check/` of its own, which the project's copy reads; errors in its
+templates are reported at its own files.
 
 For `tsc`, `` braceml`…` `` has the type of a JSX element, so it goes where JSX does. A template that
 starts with `if` or `each` can render `null`, which only `braceml check` sees.
