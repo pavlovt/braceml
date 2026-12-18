@@ -1485,7 +1485,7 @@ Found while porting Vikunja (Vue, 255 SFCs) with the local build 0.7.0. The full
   `.gitignore`, but runners and linters still read it. Fix: `check` cleans up after itself, or the docs say how to exclude
   the folder in `vitest.config`.
 
-### 29 What `migrate` still leaves, and which model fixes it. Not started
+### 29 What `migrate` still leaves, and which model fixes it. In progress (29.1 steps 1, 2, 3, 5 and 6 done; 4, 7, 8 and 29.2 not started)
 
 Measured on 2026-12-18 with the local build (0.8.1, commit `fbd817e`): `braceml migrate --dry-run` on the twelve trial
 packages. The React ones were run from their commit before the migration, because a file that was converted in part
