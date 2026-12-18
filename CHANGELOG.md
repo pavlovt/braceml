@@ -11,6 +11,12 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [astro](packages/astro/CHANGELOG.md), [vue](packages/vue/CHANGELOG.md), [express](packages/express/CHANGELOG.md) and
 [eleventy](packages/eleventy/CHANGELOG.md). `@braceml/markdown` has its own from 0.8.0, its first release.
 
+## Unreleased
+
+### Infrastructure
+
+- markdown: a patch release with no code change, so that `@braceml/markdown` is published by the release workflow and npm validates its trusted publisher (audit 12-18 WP1).
+
 ## [0.8.0] - 2026-12-18
 
 ### Added
