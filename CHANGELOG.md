@@ -9,9 +9,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 [convert](packages/convert/CHANGELOG.md), [prettier-plugin](packages/prettier-plugin/CHANGELOG.md),
 [language-server](packages/language-server/CHANGELOG.md), [angular](packages/angular/CHANGELOG.md),
 [astro](packages/astro/CHANGELOG.md), [vue](packages/vue/CHANGELOG.md), [express](packages/express/CHANGELOG.md) and
-[eleventy](packages/eleventy/CHANGELOG.md). `@braceml/markdown` gets its own with its first release.
+[eleventy](packages/eleventy/CHANGELOG.md). `@braceml/markdown` has its own from 0.8.0, its first release.
 
-## Unreleased
+## [0.8.0] - 2026-12-18
 
 ### Added
 
@@ -937,6 +937,7 @@ The first version. It was not published to npm.
 
 - CI, and a release workflow with Changesets. ([930a016])
 
+[0.8.0]: https://github.com/pavlovt/braceml/compare/f6374c7...0a95e5c
 [0.7.0]: https://github.com/pavlovt/braceml/compare/e5b6e10...f6374c7
 [0.6.0]: https://github.com/pavlovt/braceml/compare/8ef2f2c...e5b6e10
 [0.5.0]: https://github.com/pavlovt/braceml/compare/d829c57...8ef2f2c
