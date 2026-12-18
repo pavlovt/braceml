@@ -48,4 +48,20 @@ describe.skipIf(!supported)('braceml check on SvelteKit 3', () => {
     expect(output).toContain('svelte-check found 1 error and 0 warnings in 1 file');
     expect(code).toBe(1);
   }, 120_000);
+
+  // svelte-check 4.8 resolves the copy's vite.config.ts, so Kit's plugin syncs the copy; only `svelte-kit sync` writes env.d.ts
+  it('finds $app/env/private, which needs the env.d.ts that svelte-kit sync wrote', async () => {
+    rmSync(dir, { recursive: true, force: true });
+    for (const file of ['package.json', 'tsconfig.json', 'vite.config.ts', 'src']) {
+      cpSync(join(example, file), join(dir, file), { recursive: true });
+    }
+    writeFileSync(join(dir, 'src', 'env.ts'), "import { defineEnvVars } from '@sveltejs/kit/env';\nexport const variables = defineEnvVars({ SECRET: { schema: (i) => i } });\n");
+    writeFileSync(join(dir, 'src', 'lib', 'env-user.ts'), "import { SECRET } from '$app/env/private';\nexport const secret: string | undefined = SECRET;\n");
+
+    const lines: string[] = [];
+    const code = await check(dir, { log: (line) => lines.push(line) });
+    const output = lines.join('\n');
+    expect(output).not.toContain("Cannot find module '$app/env");
+    expect(code).toBe(0);
+  }, 120_000);
 });

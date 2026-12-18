@@ -9,7 +9,7 @@
  */
 import { spawn, spawnSync } from 'node:child_process';
 import type { StdioOptions } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -348,6 +348,15 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
     );
   }
   mirror.link();
+  // svelte-check 4.8 resolves the copy's vite.config, so Kit syncs the copy, but only `svelte-kit sync` writes the types of
+  // $app/env/*. link() removes what it doesn't know under node_modules, so this comes after it
+  if (kind === 'svelte') {
+    const env = join(root, 'node_modules', '$app', 'types', 'env.d.ts');
+    if (existsSync(env)) {
+      mkdirSync(join(mirror.dir, 'node_modules', '$app', 'types'), { recursive: true });
+      copyFileSync(env, join(mirror.dir, 'node_modules', '$app', 'types', 'env.d.ts'));
+    }
+  }
   // tsc has no inputs to check, and says so as an error
   if (kind === 'server' && !options.watch && ![...mirror.files.keys()].some((rel) => /(?<!\.component)\.braceml$/.test(rel))) {
     log('No .braceml views found: nothing to check.');
