@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { describe, expect, it } from 'vitest';
-import { setupSteps, unifiedDiff } from '../packages/cli/src/migrate.js';
+import { groupReasons, setupSteps, unifiedDiff } from '../packages/cli/src/migrate.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (...args: string[]) =>
@@ -261,6 +261,24 @@ describe('braceml migrate', () => {
     const { status, stderr } = run('migrate', dir);
     expect(status).toBe(1);
     expect(stderr).toContain('No Svelte project');
+  });
+});
+
+describe('the reasons migrate groups', () => {
+  it('counts reasons that differ in a name or a position as one, most frequent first', () => {
+    const left = [
+      "Unknown element 'tag'. Text and expressions must be quoted, e.g. '{tag}'. (Custom elements need a hyphen.) (src\\b.html:3:5)",
+      "Unknown element 'heatmap'. Text and expressions must be quoted. (a.html:1:2)",
+      "An expression over several lines with a string or a comment is not supported",
+      "An expression over several lines with a string or a comment is not supported (7:91)",
+      "An expression over several lines with a string or a comment is not supported",
+      "'@for' is not supported (1:1)",
+    ].map((reason) => ({ file: 'f', reason }));
+    expect(groupReasons(left)).toEqual([
+      { count: 3, reason: 'An expression over several lines with a string or a comment is not supported' },
+      { count: 2, reason: "Unknown element '\u2026'" },
+      { count: 1, reason: "'\u2026' is not supported" },
+    ]);
   });
 });
 

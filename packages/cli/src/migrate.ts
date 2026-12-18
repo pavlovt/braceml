@@ -297,3 +297,16 @@ function frameworkSteps(root: string): string[] {
     'npx braceml agents   (so AI tools know the syntax)',
   ];
 }
+
+/** The leftovers' reasons with how often each comes up, most frequent first. A quoted name and a trailing position don't split a group. */
+export function groupReasons(left: { reason: string }[]): { count: number; reason: string }[] {
+  const counts = new Map<string, number>();
+  for (const { reason } of left) {
+    const key = reason
+      .replace(/(\s*\([^()]*:\d+(:\d+)?\))+\s*$/, '')
+      .replace(/^((?:Unknown element|Duplicate attribute) '[^']*')\..*$/s, '$1')
+      .replace(/(?<!\w)'[^']*?'(?!\w)/g, "'\u2026'");
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return [...counts].map(([reason, count]) => ({ count, reason })).sort((a, b) => b.count - a.count);
+}

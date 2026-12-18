@@ -18,7 +18,7 @@ import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
-import { migrate, setupSteps } from './migrate.js';
+import { groupReasons, migrate, setupSteps } from './migrate.js';
 import { startPreview } from './preview.js';
 import { writePreviewData } from './preview-data.js';
 
@@ -485,6 +485,11 @@ async function migrateProject(dir = '.'): Promise<number> {
   }
   if (result.left.length) {
     console.log(`\nLeft as they were (${result.left.length}):`);
+    const groups = groupReasons(result.left);
+    if (result.left.length > 1 && groups.length < result.left.length) {
+      for (const { count, reason } of groups) console.log(`  ${String(count).padStart(4)}  ${reason}`);
+      console.log('');
+    }
     for (const { file, reason } of result.left) console.log(`  ${file}: ${reason}`);
   }
   const root = findProjectRoot(dir);

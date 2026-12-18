@@ -27,6 +27,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- cli: `braceml migrate` groups the files it left as they were by reason, with counts, most frequent first, above the list (29.1).
 - cli: the refusal for a node that sits right against the one before it says the line (WP19).
 - core: `@props` goes on to the next line while a bracket is open or when a line ends with a comma. Before, a trailing comma was dropped, so a line that follows one now joins the list.
 - cli: `braceml fmt` reads the project's Prettier configuration (`useTabs`, `tabWidth` and `printWidth`), as the Prettier plugin does, so it no longer rewrites tabs to spaces in a project that indents with tabs (WP17).
