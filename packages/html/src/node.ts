@@ -77,10 +77,10 @@ interface CachedView {
   files: Map<string, string>;
 }
 
-/** the path with its links resolved; for a path that doesn't exist, its nearest existing parent is resolved */
+/** the path with its links resolved and its letters in the case the file system has them; for a path that doesn't exist, its nearest existing parent is resolved */
 const real = (path: string): string => {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     const parent = dirname(path);
     return parent === path ? path : join(real(parent), basename(path));
@@ -137,7 +137,8 @@ export function createRenderer(options: RendererOptions): Renderer {
     // a link inside the views directory must not lead out of it
     const rel = relative(real(root), real(path));
     if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
-    return load(path)(data, { ...globals, ...extra });
+    // the key of the cache: one file, whatever the spelling of its name
+    return load(real(path))(data, { ...globals, ...extra });
   };
 
   return {

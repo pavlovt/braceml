@@ -94,6 +94,18 @@ describe('createRenderer', () => {
     write(join(views, 'home.braceml'), `p 'two, longer'`);
     expect(await render('home')).toBe('<p>one</p>\n');
   });
+
+  // a case-insensitive file system finds one file under 2^k spellings (audit S10); one compile serves them all
+  it.runIf(process.platform === 'win32' || process.platform === 'darwin')('compiles a file once for every spelling of its name when cache is on', async () => {
+    const views = project({ 'home.braceml': `p 'one'` });
+    const { render } = createRenderer({ views, cache: true });
+    expect(await render('home')).toBe('<p>one</p>\n');
+    write(join(views, 'home.braceml'), `p 'two, longer'`);
+    for (let n = 1; n < 16; n++) {
+      const name = [...'home'].map((c, i) => (n & (1 << i) ? c.toUpperCase() : c)).join('');
+      expect(await render(name), name).toBe('<p>one</p>\n');
+    }
+  });
 });
 
 describe('the strict option', () => {

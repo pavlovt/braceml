@@ -356,6 +356,8 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
   Any other tag from data is printed, so don't let a visitor choose it freely: pick it from a fixed list.
 - Escaping makes a value safe as text and as a quoted attribute value, not as a tag or attribute name: `p '<{tag}>'`
   prints `<img src=x onerror=alert(1)>` for that value, because the `<` and `>` are the author's text.
+- Every `.braceml` file under the views directory is a view, a component too: `render('Layout')` runs it without its `children`
+  and fails. If the view name comes from a request, check it against your own list of views.
 - A name in a template is looked up as an own property of the data or the globals, never of `Object.prototype`:
   `{constructor}` and `{__proto__}` print nothing unless the data has them.
 - A view or a component is read from inside the views directory, after links are resolved with `realpathSync`.
