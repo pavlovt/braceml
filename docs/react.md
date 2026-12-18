@@ -207,14 +207,20 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 
 An import of `Fragment` that nothing reads any more is removed.
 
+BraceML reads `animated.div` as a `div` with the class `animated`, so a member of an import with a
+lower-case part, such as react-spring's `<animated.div>`, gets a name of its own after the imports,
+`const AnimatedDiv = animated.div;`, and the template writes `AnimatedDiv`. The name is `AnimatedDiv2`
+when the file already uses `AnimatedDiv`. A quote in the text of JSX in an attribute, `description={<Trans>won't</Trans>}`,
+is written as the entity JSX reads back as the same text (`&apos;`, `&quot;`, `&#96;`).
+
 When a tree stays JSX, the JSX in it where JavaScript expects an expression is converted on its own:
 a callback's `return`, an argument, a branch of `a ? b : c`, an attribute's value. Such a file has both
 styles, `{items.map((x) => { …; return braceml`…`; })}`. A child of an element can't be one, and stays.
 
 A tree stays JSX, and is listed with its line, when it holds something the converter doesn't write:
 another expression that contains JSX (a call with JSX in its arguments, a callback with `if` or `let`),
-a list item without a `key`, text inside `<script>` or `<style>`, a lower-case member such as
-`<motion.div>`, a comment with no place in a template, or a `@ts-expect-error` or `@ts-ignore` comment, which only
+a list item without a `key`, text inside `<script>` or `<style>`, a lower-case member of something that
+is not an import, such as `<props.icon>`, a comment with no place in a template, or a `@ts-expect-error` or `@ts-ignore` comment, which only
 works on code.
 
 An `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore` comment doesn't keep a tree as JSX. The linter and

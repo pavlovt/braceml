@@ -398,10 +398,67 @@ describe('what the Actual Budget trial found', () => {
     expect(template("<div>{on ? '' : <b/>}</div>")).toBe('div {\n  if on {\n  } else {\n    b\n  }\n}');
   });
 
-  it('says why a tree with a quote in the text of JSX in an attribute stays JSX', () => {
-    const { left } = roundTrip(component("<Card title={<span>Actual's data</span>} />"));
-    expect(left.map((l) => l.reason)).toEqual(["JSX in an attribute has a quote in its text, which BraceML would read as the start of a string"]);
+  it('writes a quote in the text of JSX in an attribute as an entity, which compiles back to the same text', () => {
+    for (const text of ["Actual's data", 'the "Reset" button', `both "a" and 'b' and \`c\``, 'a &amp; b, it&apos;s "x"']) {
+      const source = component(`<Card title={<span>${text}</span>} />`);
+      const { left, code, same, converted } = roundTrip(source);
+      expect(left).toEqual([]);
+      expect(converted).toBe(1);
+      expect(same).toBe(true);
+      expect(code).not.toMatch(/title=\{<span>[^<]*['"`]/);
+    }
+    const nested = roundTrip(component('<Card title={on ? <b>It\'s <i>"here"</i></b> : null} />'));
+    expect(nested.left).toEqual([]);
+    expect(nested.same).toBe(true);
+    // the JSX of the original is not changed outside the text
     expect(roundTrip(component('<Card title={<span>data</span>} />')).same).toBe(true);
+  });
+
+  it('tells a text that differs apart after the entity', () => {
+    const { code } = roundTrip(component("<Card title={<span>Actual's data</span>} />"));
+    expect(sameReactCode(component("<Card title={<span>Actual's data</span>} />"), code.replace('&apos;', '&quot;'), 'App.jsx')).toBe(false);
+  });
+});
+
+describe('a member component with a lower-case name', () => {
+  const imported = (jsx: string) => `import { animated } from '@react-spring/web';\n${component(jsx)}`;
+
+  it('binds animated.div to an upper-case name once, after the imports', () => {
+    const { code, same, left } = roundTrip(imported('<animated.div style={props}><animated.div className="x">hi</animated.div></animated.div>'), 'App.tsx');
+    expect(left).toEqual([]);
+    expect(same).toBe(true);
+    expect(code).toMatch(/import \{ braceml \} from '@braceml\/react';\nconst AnimatedDiv = animated\.div;\n/);
+    expect(code.match(/const AnimatedDiv/g)).toHaveLength(1);
+    expect(code).toContain('AnimatedDiv style={props}');
+    expect(code).not.toContain('<animated.div');
+  });
+
+  it('adds a suffix when the name is taken', () => {
+    const { code, same, left } = roundTrip(`import { animated } from '@react-spring/web';\nconst AnimatedDiv = 1;\n${component('<animated.div>{AnimatedDiv}</animated.div>')}`, 'App.tsx');
+    expect(left).toEqual([]);
+    expect(same).toBe(true);
+    expect(code).toContain('const AnimatedDiv2 = animated.div;');
+  });
+
+  it('keeps a user binding of the same member as it is', () => {
+    const source = `import { animated } from '@react-spring/web';\nconst AnimatedDiv = animated.div;\n${component('<AnimatedDiv>a</AnimatedDiv>')}`;
+    const { code, same } = roundTrip(source, 'App.tsx');
+    expect(same).toBe(true);
+    expect(code.match(/const AnimatedDiv/g)).toHaveLength(1);
+  });
+
+  it('still refuses a head that is not an import', () => {
+    const reasons = (source: string) => roundTrip(source, 'App.tsx').left.map((l) => l.reason);
+    const refused = ["BraceML reads 'props.icon' as a tag with a class. Give the component an upper-case name"];
+    expect(reasons(component('<props.icon>a</props.icon>'))).toEqual(refused);
+    expect(reasons(`import { animated } from 'x';\nexport function A() {\n  const animated2 = animated;\n  return <animated2.div>a</animated2.div>;\n}\n`)).toEqual([
+      "BraceML reads 'animated2.div' as a tag with a class. Give the component an upper-case name",
+    ]);
+  });
+
+  it('does not take away a binding that is read elsewhere', () => {
+    expect(sameReactCode('const A = a.b;\nx = <A/>;\ny = A;', 'x = <a.b/>;\ny = A;', 'a.jsx')).toBe(false);
+    expect(sameReactCode('import a from "a";\nconst A = a.b;\nx = <A/>;', 'import a from "a";\nx = <a.b/>;', 'a.jsx')).toBe(true);
   });
 });
 

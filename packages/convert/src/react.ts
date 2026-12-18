@@ -97,8 +97,8 @@ function commentProblem(source: string, comments: N[], root: N, template: string
   return null;
 }
 
-/** BraceML reads an expression as JavaScript, where a quote opens a string */
-const quoteInJsxText = (node: N): boolean => (node.type === 'JSXText' && /['"`]/.test(node.value)) || children(node).some(quoteInJsxText);
+/** the JSXText nodes inside a node */
+const jsxTexts = (node: N): N[] => (node.type === 'JSXText' ? [node] : children(node).flatMap(jsxTexts));
 
 /** the attribute values and spreads of a tree, which keep their lines and comments in a template */
 function copiedValues(node: N): N[] {
@@ -121,10 +121,14 @@ type Part = { text: string } | { expression: string };
 /** One JSX tree as lines of BraceML. */
 class Converter {
   ands = 0;
+  /** the members this tree writes as an upper-case name, each as the name it got */
+  usedAliases = new Map<string, string>();
 
   constructor(
     private readonly src: string,
     private readonly comments: N[],
+    /** the upper-case name for a lower-case member such as `animated.div`, or null when its head is not an import */
+    private readonly alias: (member: string) => string | null = () => null,
   ) {}
 
   /** the comments between two places of the source, as `//` lines */
@@ -184,7 +188,13 @@ class Converter {
 
   private name(node: N): string {
     if (node.type === 'JSXIdentifier') return node.name;
-    if (node.type === 'JSXMemberExpression') return `${this.name(node.object)}.${this.name(node.property)}`;
+    if (node.type === 'JSXMemberExpression') {
+      const member = `${this.name(node.object)}.${this.name(node.property)}`;
+      // `animated.div` is read as a tag with a class: `const AnimatedDiv = animated.div` names it
+      const alias = member.split('.').every((part) => /^[A-Z]/.test(part)) ? null : this.alias(member);
+      if (alias) this.usedAliases.set(member, alias);
+      return alias ?? member;
+    }
     return this.fail(`The element '<${this.slice(node)}>' is not supported`, node);
   }
 
@@ -277,14 +287,25 @@ class Converter {
       return `${name}=${quote}${escapeBackslashes(inner)}${quote}`;
     }
     if (value.type === 'JSXExpressionContainer') {
-      if (quoteInJsxText(value.expression)) {
-        this.fail('JSX in an attribute has a quote in its text, which BraceML would read as the start of a string', a);
-      }
       // a quoted `style` would become an object
       const quoted = name === 'style' ? null : this.quotedValue(value.expression);
-      return quoted ? `${name}=${quoted}` : `${name}={${this.slice(value.expression)}}`;
+      return quoted ? `${name}=${quoted}` : `${name}={${this.withEntities(value.expression)}}`;
     }
     return this.fail(`The value of '${written}' is not supported`, a);
+  }
+
+  /**
+   * The source of an expression. BraceML reads it as JavaScript, where a quote in the text of JSX
+   * opens a string, so a quote there is written as the entity JSX reads back as the same character.
+   */
+  private withEntities(e: N): string {
+    const texts = jsxTexts(e).filter((t) => /['"`]/.test(this.slice(t)));
+    let out = this.slice(e);
+    for (const t of texts.sort((a, b) => b.start - a.start)) {
+      const raw = this.slice(t).replace(/['"`]/g, (q) => ({ '"': '&quot;', "'": '&apos;', '`': '&#96;' })[q]!);
+      out = out.slice(0, t.start - e.start) + raw + out.slice(t.end - e.start);
+    }
+    return out;
   }
 
   /** `` `a ${b} c` `` as the quoted value `"a {b} c"`, which needs no escapes, or null */
@@ -543,8 +564,22 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   const replacements: { range: [number, number]; text: string }[] = [];
   // a tree that stays JSX is looked into for pieces that need not
   const queue = roots.map((root) => ({ root, part: false }));
+  // a lower-case member of an import, such as `animated.div`, bound once to a name nothing else in the file uses
+  const imported = new Set<string>(imports.flatMap((n: N) => n.specifiers.map((s: N) => s.local.name)));
+  const aliases = new Map<string, string>();
+  const alias = (member: string): string | null => {
+    if (!imported.has(member.split('.')[0])) return null;
+    if (!aliases.has(member)) {
+      const base = member.replace(/(^|\.)(\w)/g, (_, __, c: string) => c.toUpperCase());
+      let name = base;
+      for (let n = 2; new RegExp(`(?<![\\w$])${name.replace(/\$/g, '\\$')}(?![\\w$])`).test(input) || [...aliases.values()].includes(name); n++) name = base + n;
+      aliases.set(member, name);
+    }
+    return aliases.get(member)!;
+  };
+  const bound = new Set<string>();
   for (const { root, part } of queue) {
-    const converter = new Converter(input, comments);
+    const converter = new Converter(input, comments, alias);
     try {
       const body = converter.tree(root).join('\n');
       if (!body.trim()) throw new UnsupportedError('An empty fragment has nothing to write', root.start);
@@ -561,6 +596,7 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
       if (part) result.parts++;
       else result.converted++;
       result.ands += converter.ands;
+      for (const member of converter.usedAliases.keys()) bound.add(member);
     } catch (error) {
       if (!(error instanceof UnsupportedError)) throw error;
       // the tree is listed once, not each piece of it that stays as well
@@ -575,7 +611,7 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
   for (const { range, text } of replacements.sort((a, b) => b.range[0] - a.range[0])) code = code.slice(0, range[0]) + text + code.slice(range[1]);
   // after the imports, or after directives such as 'use client'
   const after = (imports.at(-1) ?? program.directives.at(-1))?.end ?? 0;
-  const line = `import { braceml } from '${RUNTIME}';`;
+  const line = [`import { braceml } from '${RUNTIME}';`, ...[...bound].map((member) => `const ${aliases.get(member)} = ${member};`)].join('\n');
   code = after ? `${code.slice(0, after)}\n${line}${code.slice(after)}` : `${line}\n${code}`;
   code = dropFragmentImport(formatTemplates(code, 'jsx', { indent: options.indent }), options.filename);
   result.code = source.includes('\r\n') ? code.replace(/\n/g, '\r\n') : code;

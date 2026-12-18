@@ -46,9 +46,13 @@ function normalizeChildren(nodes: N[]): unknown[] {
   return out;
 }
 
+/** the tag a name stands for in the module being normalized, see `memberAlias` */
+let aliasNames = new Map<string, string>();
+
 function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: any[] } {
   const opening = node.openingElement;
-  const name = opening ? jsxName(opening.name) : '';
+  const written = opening ? jsxName(opening.name) : '';
+  const name = aliasNames.get(written) ?? written;
   let attributes: N[] = opening?.attributes ?? [];
   let kids: N[] = node.children;
   // `<X>{f}</X>` is `<X children={f} />` when no spread after it could replace it
@@ -148,8 +152,35 @@ function readsFragment(value: unknown): boolean {
   return (node.type === 'Identifier' && node.name === 'Fragment') || Object.values(node).some(readsFragment);
 }
 
+/** `const AnimatedDiv = animated.div;` at the top of a module: the name and the member */
+function memberAlias(node: N): [string, string] | null {
+  const [only, more] = node.type === 'VariableDeclaration' && node.kind === 'const' ? node.declarations : [];
+  if (!only || more || only.id.type !== 'Identifier' || !/^[A-Z]/.test(only.id.name) || only.id.typeAnnotation) return null;
+  const parts: string[] = [];
+  let at = only.init;
+  for (; at?.type === 'MemberExpression' && !at.computed && at.property.type === 'Identifier'; at = at.object) parts.unshift(at.property.name);
+  return at?.type === 'Identifier' && parts.length ? [only.id.name, [at.name, ...parts].join('.')] : null;
+}
+
+/** whether code reads a name, as a variable and not as the name of a tag, outside one statement */
+function readsName(value: unknown, name: string, except: unknown): boolean {
+  if (!value || typeof value !== 'object' || value === except) return false;
+  const node = value as N;
+  return (node.type === 'Identifier' && node.name === name) || Object.values(node).some((v) => readsName(v, name, except));
+}
+
 function normalizeModule(code: string, filename: string): unknown {
   const program = parseModule(code, filename);
+  // `const AnimatedDiv = animated.div` that only names a tag is the tag `animated.div`
+  const names = new Map<string, string>();
+  for (const node of program.body) {
+    const alias = memberAlias(node);
+    if (alias && !readsName(program.body, alias[0], node)) {
+      names.set(...alias);
+      program.body = program.body.filter((other: N) => other !== node);
+    }
+  }
+  aliasNames = names;
   const fragment = readsFragment(normalize(program.body.filter((node: N) => node.type !== 'ImportDeclaration')));
   // the tag and the helpers a compiled template imports
   program.body = program.body.filter((node: N) => {
