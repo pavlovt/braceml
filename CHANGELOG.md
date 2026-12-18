@@ -23,6 +23,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - tree-sitter, vscode: the type after `as` is highlighted. The VS Code extension is 0.3.0.
 - zed: the extension uses the grammar that reads the type after `as`, and is 0.3.0. ([b111341])
 - cli: the first `braceml check` of a project that uses vitest and has tests says to add `.braceml-check` to `test.exclude`, since vitest doesn't read `.gitignore` and runs the copied tests too (WP17).
+- core, svelte, html, react, angular, astro: `@const x = $derived(…)` (or `$derived.by`, `$state`, `$state.raw`) prints Svelte 5.56's `{const x = …}` declaration tag; the other targets report the rune as an error (WP19).
 
 ### Changed
 
@@ -30,6 +31,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core: `@props` goes on to the next line while a bracket is open or when a line ends with a comma. Before, a trailing comma was dropped, so a line that follows one now joins the list.
 - cli: `braceml fmt` reads the project's Prettier configuration (`useTabs`, `tabWidth` and `printWidth`), as the Prettier plugin does, so it no longer rewrites tabs to spaces in a project that indents with tabs (WP17).
 - cli: the steps `braceml migrate` prints for you to finish by hand say to replace a `svelte-check` script with `braceml check`, and to add `@braceml/prettier-plugin` when the project uses Prettier (WP17).
+- convert: `braceml migrate` converts `{const x = $derived(…)}`; `{let …}` and a `{const}` without a rune are still refused, with what to write (WP19).
 - cli, convert: `braceml migrate` says to turn off ESLint's `svelte/valid-compile` and unused-variable rules for `.svelte` files when `eslint-plugin-svelte` is used, and tells a lower-case member component such as `<tool.icon />` to be bound to an upper-case name with `{@const Icon = tool.icon}`, not to use the deprecated `<svelte:component>` (WP18).
 
 ### Fixed
@@ -47,6 +49,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - language reference 4.9 (types, optional, several lines), "Checking views" in the server guide, roadmap 17.
 - docs: ESLint and `eslint-plugin-svelte` with BraceML blocks, a lower-case member component, and the `__tests__` folders `braceml migrate` skips (WP18).
+- docs: declaration tags, `.braceml-check` in `.prettierignore` and ESLint ignores, `class=""` on components (WP19).
 
 ## [0.8.1] - 2026-12-18
 

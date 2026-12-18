@@ -326,6 +326,9 @@ div {@attach tooltip(text)} 'Hover me'
 | `{@const y = x * 2}`                       | `@const y = x * 2`               |
 | `{@debug x}`                               | `@debug x`                       |
 
+A `@const` whose initialiser starts with a rune, such as `@const y = $derived(x * 2)`, is written as Svelte 5.56's
+declaration tag `{const y = $derived(x * 2)}`, since `{@const}` rejects a rune (see [language 4.6](language.md)).
+
 ```svelte braceml
 each orders as order (order.id) {
   @const total = order.price * order.quantity
@@ -520,6 +523,8 @@ svelte-check found 1 error and 0 warnings in 1 file
 - In a SvelteKit project it runs `svelte-kit sync` first, so `./$types` resolves.
 - The copy is in `.braceml-check/` in the project. It has its own `.gitignore`, so git
   ignores it, and an unchanged file isn't written again.
+- Add `.braceml-check` to `.prettierignore` and to the `ignores` of your ESLint config: Prettier doesn't read the
+  `.gitignore` inside the folder, so `prettier --check .` would format the copy.
 - If the project uses `vitest`, add `.braceml-check` to its `test.exclude` (`exclude: [...configDefaults.exclude,
   '**/.braceml-check/**']`, `configDefaults` from `vitest/config`): vitest doesn't read `.gitignore`, so it runs the
   tests copied into the folder too. The first run prints this note.

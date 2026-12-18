@@ -355,6 +355,11 @@ Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, `<enhanced:
 `<tool.icon />` (valid Svelte 5) is left as it is. Bind it to an upper-case name in the block around it,
 `{@const Icon = tool.icon}`, and use `<Icon />`. Files under `__tests__` folders are skipped.
 
+Also not converted: `{let …}` declarations in markup, which Svelte allows but BraceML can't write (`@const`
+can't be reassigned), so declare the value in `<script>` instead. A `{const x = …}` without `$derived` or
+`$state` is computed once, which BraceML can't write either: write `{const x = $derived(…)}`, which follows its
+inputs, and migrate again. `{const x = $derived(…)}` itself converts to `@const x = $derived(…)`.
+
 ### Migrating a Vue project
 
 `braceml migrate` also converts the `<template>` of every `.vue` file, in the same way, with
@@ -558,7 +563,7 @@ canvas(
 ```
 
 The class attribute is merged with the selector classes, so `.a class="b"` becomes
-`class="a b"`.
+`class="a b"`. An empty `class=""` is dropped on an element and kept on a component, which receives `class: ''`.
 
 `class={…}` takes what [clsx](https://github.com/lukeed/clsx) takes, in every target: a
 string, an array, or an object whose keys are classes when their values are truthy, nested to
@@ -952,7 +957,15 @@ the block it is in. A `//` comment after it is a comment, as after an element. `
 | `@render row(user)`    | `{@render row(user)}`    | `{row(user)}`               |
 | `@html post.body`      | `{@html post.body}`      | `dangerouslySetInnerHTML`   |
 | `@const total = a + b` | `{@const total = a + b}` | `const total = a + b;`      |
+| `@const t = $derived(a)` | `{const t = $derived(a)}` | error (see below)         |
 | `@debug user`          | `{@debug user}`          | `{console.log({ user })}`   |
+
+On the svelte target, `@const` whose initialiser starts with `$derived(`, `$derived.by(`, `$state(` or
+`$state.raw(` prints Svelte 5.56's declaration tag `{const t = $derived(a)}`, because Svelte rejects `{@const}`
+with a rune. It needs Svelte 5.56 or later. `$state.snapshot` is not one of these runes. A rune that does not
+start the initialiser stays `{@const}`. The other targets report a rune in `@const` as an error and say to write
+`@const name = value` without it. A plain `{const x = e}` in Svelte is computed once and doesn't follow its
+inputs, so it is not what `@const` means.
 
 #### 4.7 switch
 
@@ -1233,6 +1246,8 @@ This target produces Svelte 5 markup.
 - `class={e}` on an element becomes `class={[e]}`, with the selector classes first in the
   array, because Svelte prints a bare `false` as the class `false`. On a component it stays
   `class={e}`.
+- `@const x = $derived(…)` (or `$derived.by`, `$state`, `$state.raw`) prints the declaration tag
+  `{const x = $derived(…)}` (Svelte 5.56 or later); other targets report the rune as an error.
 - Inside `svg`, elements without children are self-closing too (`<path d="…" />`), as SVG
   is usually written. The content of `foreignObject` is HTML, so the HTML rule applies
   there again: `<div></div>`.

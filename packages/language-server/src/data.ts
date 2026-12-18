@@ -79,7 +79,7 @@ export const SPECIALS: Keyword[] = [
   {
     label: 'const',
     snippet: 'const ${1:name} = ${2:value}',
-    doc: 'Declares a constant inside a block. Runs to the end of the line.\n\nSvelte: `{@const name = value}`',
+    doc: 'Declares a constant inside a block. Runs to the end of the line.\n\nSvelte: `{@const name = value}`. On the svelte target `@const x = $derived(…)` prints `{const x = $derived(…)}` (Svelte 5.56).',
   },
   {
     label: 'props',
