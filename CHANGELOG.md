@@ -33,6 +33,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- core, html, react, vue, astro, convert: an empty `class=""` on a component is kept, so the component receives `class: ''` as the original Svelte does; `braceml migrate`'s check notices a component whose empty class went missing (WP19).
 - convert: `braceml migrate` no longer adds or drops the space Svelte keeps between two elements or blocks; a file where BraceML can't keep it is left alone and listed (WP18).
 - cli: `braceml check` on SvelteKit 3 no longer prints Kit's warning that tsconfig.json should extend `$app/tsconfig`.
 - cli: `braceml check` finds `$app/env/private` and `$app/env/public` on SvelteKit 3 with svelte-check 4.8 (WP18).

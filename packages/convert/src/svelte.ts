@@ -366,8 +366,8 @@ function clean(value: N, context: Context): unknown {
   // comments keep no layout
   if (value.type === 'Comment') out.data = String(value.data).replace(/\s+/g, ' ').trim();
   // the target prints `class` before `id`, so attributes are compared in order of name, between spreads
-  // an empty `class=""` is dropped by the target
-  if (Array.isArray(out.attributes)) out.attributes = sortAttributes((out.attributes as N[]).filter((a) => !(a.type === 'Attribute' && a.name === 'class' && Array.isArray(a.value) && a.value.length === 1 && a.value[0].data === '')));
+  // an empty `class=""` is dropped by the target, except on a component, which receives it as a prop
+  if (Array.isArray(out.attributes)) out.attributes = sortAttributes((out.attributes as N[]).filter((a) => !(value.type !== 'Component' && a.type === 'Attribute' && a.name === 'class' && Array.isArray(a.value) && a.value.length === 1 && a.value[0].data === '')));
   return out;
 }
 

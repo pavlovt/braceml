@@ -340,6 +340,8 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
         const directives = rejected.map((a) => `${singleQuote(a.name.slice(6))}: ${a.expression}`).join(', ');
         let staticValue = '';
         let arrayPrinted = false;
+        // `class=""` on a component is a prop it receives as '' (an element prints the same without it)
+        let emptyProp = false;
         if (classIdx !== -1) {
           const attr = attrs[classIdx];
           attrs.splice(classIdx, 1);
@@ -347,7 +349,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
             const value = interpolate(attr.value, ctx, attr.expressionLocs);
             merged.push(target === 'svelte' ? escapeOutsideExpressions(value) : escapeAttr(value));
             staticValue = value;
-          }
+          } else if (attr.kind === 'static' && attr.value === '' && el.component) emptyProp = true;
           else if (attr.kind === 'expression') {
             svelteOnly(ctx, 'An {expression} attribute value', attr.loc.start);
             const expression = copy(attr.expression, attr);
@@ -369,6 +371,7 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           const text = [...el.classes, staticValue].filter(Boolean).join(' ');
           parts.push(`class={[${text ? classLiteral(text) + ', ' : ''}{ ${directives} }]}`);
         } else if (merged.length) parts.push(`class="${merged.join(' ')}"`);
+        else if (emptyProp) parts.push('class=""');
       }
       // a `class` written after a spread stays after it, where it overrides the spread's own
       const classParts = parts.splice(afterId);

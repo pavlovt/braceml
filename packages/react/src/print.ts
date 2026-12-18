@@ -616,7 +616,11 @@ export class JsxPrinter {
       const value = this.spreadValue(spreads, 'className', base.length > 1 ? `[${base.join(', ')}]` : (base[0] ?? null));
       return `className={${this.cx()}(${[value, ...directives].join(', ')})}`;
     }
-    if (items.length === 0) return statics ? `className=${quoteAttr(statics)}` : null;
+    if (items.length === 0) {
+      // `class=""` on a component is a prop it receives as '' (an element renders the same without it)
+      const empty = el.component && attrs.some((a) => 'name' in a && a.name === 'class' && a.kind === 'static' && a.value === '');
+      return statics ? `className=${quoteAttr(statics)}` : empty ? 'className=""' : null;
+    }
     if (text !== null && items.length === 1 && !statics) return `className={${text}}`;
     // cx applies strings, arrays and objects as clsx does, like class={…} in the other targets
     if (statics) items.unshift(singleQuote(statics));

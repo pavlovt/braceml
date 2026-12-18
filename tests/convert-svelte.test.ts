@@ -122,6 +122,20 @@ describe('what real projects needed', () => {
     expect(roundTrip(source).same).toBe(true);
   });
 
+  it('keeps an empty class="" on a component, which the component receives as a prop (WP19)', () => {
+    const source = '<Card class="">x</Card>\n<Tabs.Root class="">y</Tabs.Root>\n';
+    const back = compileSvelteFile(svelteToBraceml(source)!)!.code;
+    expect(back).toContain('<Card class="">');
+    expect(back).toContain('<Tabs.Root class="">');
+    expect(sameSvelteMarkup(source, back)).toBe(true);
+  });
+
+  it('tells a component with an empty class="" from one without, but not an element', () => {
+    expect(sameSvelteMarkup('<Card class="">x</Card>', '<Card>x</Card>')).toBe(false);
+    expect(sameSvelteMarkup('<Card>x</Card>', '<Card class="">x</Card>')).toBe(false);
+    expect(sameSvelteMarkup('<p class="">x</p>', '<p>x</p>')).toBe(true);
+  });
+
   it('refuses a lower-case component name, and says so', () => {
     expect(() => svelteToBraceml('<script>let page = {};</script>\n\n<page.component />\n')).toThrow(/lower-case/);
     expect(() => svelteToBraceml('<script>let tool = {};</script>\n\n<tool.icon />\n')).toThrow(/@const/);

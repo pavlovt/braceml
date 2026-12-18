@@ -984,6 +984,8 @@ class RenderCompiler {
         classAt = props.length;
         if (a.kind === 'expression') classes.push(`$$cls(${this.expr(a.expression, a.loc.start)})`);
         else if (a.value) classes.push(this.stringValue(a.value, a.loc.start));
+        // `class=""` arrives as '', as a prop does in Svelte
+        else if (a.value === '') classes.push('""');
       } else if (a.kind === 'expression') {
         props.push(`${key(a.name, a.loc.start)}: ${this.expr(a.expression, a.loc.start)}`);
       } else {

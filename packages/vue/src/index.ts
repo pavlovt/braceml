@@ -193,6 +193,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       const classes = [...el.classes];
       const classExpressions: string[] = [];
       const classEntries: string[] = [];
+      let emptyClass = false;
       const styles: string[] = [];
       const styleExpressions: string[] = [];
       const styleEntries: string[] = [];
@@ -214,6 +215,8 @@ export function vueDialect(ast: Template): MarkupDialect {
           if (a.kind === 'expression') classExpressions.push(copy(a.expression));
           else if (a.value && hasExpression(a.value)) classExpressions.push(quoted(a.value));
           else if (a.value) classes.push(a.value);
+          // a prop the component receives as '', where an element renders the same without it
+          else if (a.value === '' && el.component) emptyClass = true;
         } else if (a.name.startsWith('class:')) {
           const name = a.name.slice('class:'.length);
           classEntries.push(`${key(name)}: ${a.kind === 'expression' ? copy(a.expression) : a.value === null ? name : quoted(a.value)}`);
@@ -228,6 +231,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       }
 
       if (classes.length) parts.push(`class=${quoteAttr(classes.join(' '))}`);
+      else if (emptyClass) parts.push('class=""');
       const classBinding = binding(classExpressions, classEntries);
       if (classBinding) parts.push(`:class=${quoteAttr(classBinding)}`);
       // Vue merges a spread's style with the element's, the later one winning. As in Svelte, a style written

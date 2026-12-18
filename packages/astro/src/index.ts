@@ -344,7 +344,11 @@ class AstroPrinter extends JsxPrinter {
       const value = this.spreadValue(spreads, 'class', own.length > 1 ? `[${own.join(', ')}]` : (own[0] ?? null));
       return `class:list={[${[value, ...(entries.length ? [`{ ${entries.join(', ')} }`] : [])].join(', ')}]}`;
     }
-    if (!items.length && !entries.length) return statics ? `class=${quoteAttr(statics)}` : null;
+    if (!items.length && !entries.length) {
+      // `class=""` on a component is a prop it receives as '' (an element renders the same without it)
+      const empty = el.component && el.attributes.some((a) => 'name' in a && a.name === 'class' && a.kind === 'static' && a.value === '');
+      return statics ? `class=${quoteAttr(statics)}` : empty ? 'class=""' : null;
+    }
     if (statics) items.unshift(singleQuote(statics));
     if (entries.length) items.push(`{ ${entries.join(', ')} }`);
     return `class:list={[${items.join(', ')}]}`;
