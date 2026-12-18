@@ -1485,7 +1485,7 @@ Found while porting Vikunja (Vue, 255 SFCs) with the local build 0.7.0. The full
   `.gitignore`, but runners and linters still read it. Fix: `check` cleans up after itself, or the docs say how to exclude
   the folder in `vitest.config`.
 
-### 29 What `migrate` still leaves, and which model fixes it. In progress (29.1 steps 1, 2, 3, 5 and 6 done; 4, 7, 8 and 29.2 not started)
+### 29 What `migrate` still leaves, and which model fixes it. Done 2026-12-19 (385 files left as they were, now 165; see "After 29" below)
 
 Measured on 2026-12-18 with the local build (0.8.1, commit `fbd817e`): `braceml migrate --dry-run` on the twelve trial
 packages. The React ones were run from their commit before the migration, because a file that was converted in part
@@ -1540,6 +1540,16 @@ No syntax changes.
   (MUI `Select`, `Tabs`) sees instead of the element. So the key must be safe to read first, and the `.map` converts
   only inside a lower-case element. In the trials that left 3 trees freed (Actual 2, Saleor 1) of 13: the other 10
   sit in a component. A looser rule, for components known not to read their children, would free about 10 more.
+- Step 4 (done): the Angular `@if` object literal, `let last = $last` (as an `@const`), also `$first`, `$even`, `$odd`
+  and `$count`.
+- Step 7 (done): React comments in more places, and a line break inside the `${…}` of a template literal. 20 trees
+  freed. Left: `<style>` with expression children, and NextChat `chat.tsx:1785`.
+- Step 8 (done): Vue comment between `v-if` branches, `v-for` with `v-if`, Angular `track` of the index alias, an empty
+  `class=""`, `<svelte:options>` (Vue, Angular, Svelte); on the React side a `<Fragment key="a">` with a string key
+  and a component named `_Chat` (bound to `const Chat = _Chat;`). An empty fragment and a list item without a key stay
+  JSX on purpose: `null` is not the same element as `<></>`, and a made-up key changes the code. Actual's
+  `AccountAutocomplete` converts its Fragment but stops on the next refusal (a keyed Fragment with one child in a
+  `.map`).
 
 #### 29.2 Language or target additions (about 65)
 
@@ -1565,6 +1575,28 @@ older than it: the snippet path prints the text inside `<template #x>` on its ow
 `<Comp><template #x>a <b>b</b> c</template></Comp>` loses the spaces at the edges of the text, and `sameVueMarkup`
 trims the fragment edges, so it does not see it (see 29.4).
 
+Step 10 (done): the React target keeps a `// @ts-expect-error` or `@ts-ignore` written in a `tag(` … `)` group, on its
+own line above the attribute after it, with each attribute of that element on a line of its own and a text child on
+the line below. `migrate` converts a tree with such a directive when it covers the same code in the compiled copy
+(`directiveTargets` in `react-same.ts` compares what starts on the covered line), and refuses it otherwise. 12 of the 18
+trees convert (Actual 10 to 4, Saleor 8 to 2). The Opus review found two ways a directive covered more code in the
+copy than in the original, both silent for `@ts-ignore`: a child printed on the covered line, and a template literal
+over lines joined onto it. Both are fixed and tested with real `tsc`.
+
+Step 11 (done): a block body whose children mix text with other nodes prints on one line, in every markup target, as
+an element's children do. Core `MarkupContext.printBody`, used by the Svelte, Vue, Angular and html-render block
+printers; the Svelte converter reads a mixed block body like an element's children; the Vue converter refuses only
+the template root. chat-ui 6 to 3 left, repl 2 to 1, Vikunja 7 to 5 (6 of the estimated 9 freed); Immich's 3 spacing
+files stay refused (two elements with no space and no text, a different case). This changes the output of templates
+people already have: the whole body, nested elements included, loses the space that line breaks gave it. By each
+framework's own compiler 505 Svelte, 168 of 169 Vue and 345 of 346 Angular migrated templates keep their page; two
+change (Vikunja `LinkSharing.vue`, a space before `&nbsp;`; Super Productivity `onboarding-hint`, a space around `·`).
+The Opus review also found that Vue and Angular lost the edge spaces of a nested block body and the round-trip check
+called it the same: `sameVueMarkup` and `sameAngularMarkup` now keep a block body's edge spaces in a line with text,
+and the converters write them. A no-break space is no longer taken for whitespace in the three checks.
+
+Step 12 (done): `<component :is="x">` becomes `component is={x}`; the Vue target already knew `component`.
+
 #### 29.3 What stays (about 135)
 
 - **React logic inside the tree, about 111.** Calls with JSX in their arguments (52), `.map` with a `switch` or other
@@ -1579,9 +1611,32 @@ trims the fragment edges, so it does not see it (see 29.4).
 - **About 3 expressions over several lines** with a `//` comment or a template literal over lines in a place that is
   one line.
 
-After 29.1, and again after 29.2: Haiku, low, re-runs the twelve dry migrations and reports the grouped counts.
+#### 29.4 Open, found on the way
 
-Done when: the dry runs show what 29.3 lists, or each difference has a reason here.
+- Vue snippet path: `<Comp><template #x>a <b>b</b> c</template></Comp>` loses the spaces at the edges of the text,
+  and `sameVueMarkup` does not see it (it trims the fragment edges). Older than 29.
+- The same gap for the edges of an element's children in Vue and Angular: `<span> · </span>` becomes `span '·'`, while
+  both frameworks keep a space there.
+- Svelte drops the space at the end of a block body (`{#if i<n}, {/if}` prints `,`), unlike html, Vue and React. Listed
+  as a known difference in `same-data.test.ts`.
+- A keyed Fragment with one child in a `.map` stays JSX (`each` prints no Fragment around one node).
+- The step 6 rule could be looser for components known not to read their children (about 10 more trees).
+
+#### After 29 (2026-12-19, dry runs of the same twelve packages)
+
+| Framework | Before | After | What is left |
+|---|---|---|---|
+| React (Actual web 72, Saleor 105, NextChat 5, Actual lib 2) | 184 | 128 | calls with JSX in arguments, `.map` with statements, render props (29.3), 6 `@ts-expect-error` trees, `<style>` with expressions (4), JSX inside a string (6), `.map` without a key (4) |
+| Angular (Super Productivity, Zitadel) | 108 | 15 | 11 duplicate attributes in the source, `qrcode`, a few others |
+| Vue (Vikunja) | 70 | 5 | 3 unknown elements (`draggable`, `reminders`), 2 multi-line statements |
+| Svelte (Immich, chat-ui, svelte.dev app, repl, site-kit) | 23 | 17 | Immich spacing (3), `pre` (4), `<enhanced:img>` (3), lower-case components, `{const}` |
+| All | 385 | 165 | |
+
+No dry run shows "does not compile back". The 165 are mostly 29.3: the React ones are code the template can't hold.
+The plan estimated 250 freed (185 + 65); 220 are. Step 6 freed 3 of the 19 estimated (a safe rule), step 11 freed 6 of
+9, step 9 34 of 33, step 10 12 of 18.
+
+Done when: the dry runs show what 29.3 lists, or each difference has a reason here. Met on 2026-12-19.
 
 ### Still open from the audit
 
