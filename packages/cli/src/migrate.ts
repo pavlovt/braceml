@@ -243,6 +243,18 @@ async function reactConverter(result: MigrateResult): Promise<Convert> {
 
 /** What to add to the project by hand, as `migrate` doesn't edit its configuration. */
 export function setupSteps(root: string): string[] {
+  const manifest = existsSync(join(root, 'package.json')) ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) : {};
+  const deps = { ...manifest.dependencies, ...manifest.devDependencies };
+  const steps = frameworkSteps(root);
+  // svelte-check can't read a BraceML block, so the project's check script fails after the migration
+  if (projectKind(root) === 'svelte' && 'svelte-check' in deps) {
+    steps.splice(-1, 0, "In package.json scripts: replace svelte-check with braceml check (npm install -D @braceml/cli); svelte-check can't read BraceML blocks");
+  }
+  if ('prettier' in deps) steps.splice(-1, 0, "npm install -D @braceml/prettier-plugin and add it last in Prettier's plugins");
+  return steps;
+}
+
+function frameworkSteps(root: string): string[] {
   const find = (...names: string[]) => names.find((f) => existsSync(join(root, f)));
   if (projectKind(root) === 'react') {
     const config = find('vite.config.js', 'vite.config.mjs', 'vite.config.ts') ?? 'vite.config';

@@ -17,6 +17,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 - cli: the first `braceml check` of a project that uses vitest and has tests says to add `.braceml-check` to `test.exclude`, since vitest doesn't read `.gitignore` and runs the copied tests too (WP17).
 
+### Changed
+
+- cli: the steps `braceml migrate` prints for you to finish by hand say to replace a `svelte-check` script with `braceml check`, and to add `@braceml/prettier-plugin` when the project uses Prettier (WP17).
+
 ### Fixed
 
 - convert: `braceml migrate` converts a Svelte file that starts with a comment, such as `<!-- @component -->`, before its `<script>`; the comment stays where it is (WP17).

@@ -338,7 +338,9 @@ worse. It stops on a working tree with uncommitted changes (use `--dry-run` to l
 so the result is one change to review.
 
 It doesn't edit your configuration. When it has converted files it prints what to add: install
-`@braceml/svelte`, put `braceml()` in `preprocess` before `vitePreprocess()`, and run
+`@braceml/svelte`, put `braceml()` in `preprocess` before `vitePreprocess()`, replace a
+`svelte-check` script with `braceml check` (`svelte-check` can't read a BraceML block), add
+`@braceml/prettier-plugin` to Prettier's plugins when the project uses Prettier, and run
 `braceml agents`.
 
 A comment before the `<script>` (such as `<!-- @component -->`) or after the last `<style>` stays

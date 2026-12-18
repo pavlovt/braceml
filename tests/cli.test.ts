@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import { describe, expect, it } from 'vitest';
-import { unifiedDiff } from '../packages/cli/src/migrate.js';
+import { setupSteps, unifiedDiff } from '../packages/cli/src/migrate.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const run = (...args: string[]) =>
@@ -254,6 +254,30 @@ describe('braceml migrate', () => {
     const { status, stderr } = run('migrate', dir);
     expect(status).toBe(1);
     expect(stderr).toContain('No Svelte project');
+  });
+});
+
+describe('what braceml migrate says to do by hand', () => {
+  function steps(devDependencies: Record<string, string>): string {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-steps-'));
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ devDependencies }));
+    return setupSteps(dir).join('\n');
+  }
+
+  it('replaces svelte-check with braceml check, and adds the Prettier plugin when Prettier is used', () => {
+    const text = steps({ svelte: '^5', 'svelte-check': '^4', prettier: '^3' });
+    expect(text).toContain('replace svelte-check with braceml check');
+    expect(text).toContain('@braceml/prettier-plugin');
+  });
+
+  it('says nothing about them in a project without svelte-check or Prettier', () => {
+    const text = steps({ svelte: '^5' });
+    expect(text).not.toContain('svelte-check');
+    expect(text).not.toContain('prettier-plugin');
+  });
+
+  it('adds the Prettier plugin in every kind of project', () => {
+    for (const framework of ['react', 'vue']) expect(steps({ [framework]: '*', prettier: '^3' })).toContain('@braceml/prettier-plugin');
   });
 });
 
