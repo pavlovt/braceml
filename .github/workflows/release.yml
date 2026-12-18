@@ -73,9 +73,12 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      # as in ci.yml: pnpm links a package's command only if its file exists, and one test runs the built extension
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter braceml-vscode build
       - run: pnpm test
       - run: pnpm typecheck
-      - run: pnpm build
       - name: Format check
         run: pnpm exec prettier --check .github
       # changeset packs with `pnpm pack`, which turns workspace:^ dependencies into real versions

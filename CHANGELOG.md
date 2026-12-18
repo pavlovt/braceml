@@ -413,6 +413,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Infrastructure
 
+- ci: the release job builds before it tests, reinstalls and builds the VS Code extension, as `ci.yml` does. Its tests read the built packages, and it failed on the first run after the Version Packages merge (audit 12-18 WP1).
 - ci: `ci.yml` and `playground.yml` pin `actions/checkout` and `actions/setup-node` at v7, as `release.yml` does, and `actions/deploy-pages` at v5.0.1 (audit 12-18 WP13).
 - ci: `actions/upload-pages-artifact` is at v5, as `deploy-pages` is (audit 12-18 WP13).
 - dependencies: the VS Code extension uses `vscode-languageclient` 12 (its `minimatch` 11 is the fixed one, and it is bundled into the extension), and the root `pnpm.overrides` takes `postcss-selector-parser` under `@tailwindcss/typography` to 6.1.5+. `pnpm audit` went from 11 advisories (1 high, 7 moderate, 3 low) to 8 (1 high, 4 moderate, 3 low); `--prod` from 5 to 3. What is left: `@sveltejs/kit` 2.x (fixed only in 3.1.1+) in `examples/sveltekit`, and `css-what` 7 under Astro's `svgo` (fixed only in 8.1.0) (audit 12-18 WP12).
