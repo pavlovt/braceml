@@ -80,7 +80,8 @@ function binding(expressions: string[], entries: string[]): string | null {
 function plainEntry(ctx: MarkupContext, a: Attribute): string | null {
   if (!('name' in a)) return null;
   const name = a.name.startsWith(':') ? a.name.slice(1) : a.name;
-  if (!/^[A-Za-z][\w-]*$/.test(name) || /^(on[a-z]+|key|ref|is)$/.test(name)) return null;
+  // a directive (`v-if`, `v-show`, …) is not a prop: inside the object Vue would pass it on as one and drop it
+  if (!/^[A-Za-z][\w-]*$/.test(name) || /^(on[a-z]+|key|ref|is)$/.test(name) || name.startsWith('v-')) return null;
   if (a.kind === 'expression') return `${key(name)}: ${copyAt(ctx, a.expression, a.expressionLoc)}`;
   if (a.kind !== 'static') return null;
   if (a.value === null) return a.name === name ? `${key(name)}: ''` : null;

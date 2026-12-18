@@ -5,3 +5,4 @@
 <div {...a} {...b}></div>
 <div {...a} title="x" {...b} :id="y"></div>
 <div {...a} {...b} class="k" :class="c" style="color: red" :style="s" style:top="0"></div>
+<div {...a} v-if="ok" v-show="s" {...b}></div>
