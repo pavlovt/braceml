@@ -29,6 +29,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - convert: `braceml migrate` converts a React `.map` inside an HTML element whose callback returns a condition (`c ? <a key={k}/> : <b key={k}/>`, `c && <a key={k}/>`) or starts with `if (c) return null;` guards, to `each` with an `if` inside, when every element it renders has the same key and the key is safe to read for the items that render nothing (29.1)
 - convert: `braceml migrate` converts an Angular `@if ({ a: x | async }; as v)` (the object literal goes in parentheses) and a `@for` header with `let last = $last` (also `$first`, `$even`, `$odd`, `$count`), which becomes an `@const` line first in the loop (29.1)
 - convert: `braceml migrate` converts a comment between the branches of a Vue `v-if` chain, a `v-for` on the same element as `v-if`, `v-else-if` or `v-else` (an `each` inside the `if`), an Angular `@for` with `track i; let i = $index`, an empty Angular `class=""`, and a Svelte file with `<svelte:options>` above or below the markup (29.1)
+- convert: React: a blank `//` line in a comment no longer makes the comments after it "lost", a comment before the expression of an attribute value and above a `const` of a `.map` or a render prop is kept, a `//` comment inside an expression in a text becomes a multi-line `'''` text, and a line break inside the `${…}` of a template literal is joined unless joining changes the code. 20 trees of the trials are converted (29.1)
 
 ### Changed
 

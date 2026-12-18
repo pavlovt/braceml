@@ -203,7 +203,8 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 | a `.map` inside an HTML element that returns `c ? <a key={k}/> : <b key={k}/>` or `c && <a key={k}/>`, or has `if (c) return null;` guards before its `return` | `each` with an `if` inside, the key on the `each` |
 | `const` lines before the `return` of a `.map` or a render prop | `@const` |
 | a function as the only child of a component (a render prop) | `snippet children(…)` |
-| comments between attributes or above a branch | `//` lines |
+| comments between attributes, above a branch, or above a `const` of a `.map` or a render prop (not one at the end of the line of a statement) | `//` lines |
+| a comment line before the expression of an attribute value (one after it stays JSX), or a comment inside an expression in a text | copied as written; a text with a comment is a multi-line `'''` text |
 | ``href={`/users/${id}`}`` | `href="/users/{id}"`, unless the string needs escapes |
 
 An import of `Fragment` that nothing reads any more is removed.
@@ -223,14 +224,19 @@ another expression that contains JSX (a call with JSX in its arguments, a `.map`
 `switch`, a third parameter, a `const` after a guard or any other statement), a list item without a `key`, a `.map` whose
 branches don't all have the same `key`, a `.map` with a condition or guards that is a child of a component or at
 the root of a tree (see below), a key that the items rendering nothing would read (`if (!x) return null; … key={x.id}`), text inside `<script>` or `<style>`, a lower-case member of something that
-is not an import, such as `<props.icon>`, a comment with no place in a template, or a `@ts-expect-error` or `@ts-ignore` comment, which only
-works on code.
+is not an import, such as `<props.icon>`, a comment with no place in a template (between `messages` and `.map(…)` of a call chain, or above an item that is not in braces), a string with a line break in it inside a text, an
+`if` or an `each` (a template literal whose `${…}` has the line break is joined, unless joining changes the code, which the compile-back check finds), or a `@ts-expect-error` or `@ts-ignore`
+comment, which only works on code.
+
+The text of `<style>` stays JSX: `<style>{css}</style>` has an expression, and in BraceML the text of `style` is raw,
+so `{css}` there would print as it is. A `//` comment in an expression in a text keeps the text as JSX when the text has a
+space at its start or end, which a multi-line text can't keep.
 
 An `eslint-disable`, `oxlint-disable`, `biome-ignore` or `prettier-ignore` comment doesn't keep a tree as JSX. The linter and
 the formatter don't read a template, so they have nothing to report there. The comment stays in the
 template, as a `//` line, where there is a place for it, and is dropped where there is none.
 
-`@ts-expect-error` and `@ts-ignore` inside an attribute value or a spread don't keep a tree as JSX: the
+`@ts-expect-error` and `@ts-ignore` inside the expression of an attribute value or a spread don't keep a tree as JSX: the
 value is copied as written, comment and all. `braceml check` reads them there; `tsc` alone doesn't look
 inside a template.
 

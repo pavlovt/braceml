@@ -1,4 +1,4 @@
-import { formatTemplates, parse as parseBraceml } from '@braceml/core';
+import { formatTemplates, parse as parseBraceml, walkCode } from '@braceml/core';
 import {
   callbackChoice,
   children,
@@ -58,6 +58,8 @@ const EVENTS = new Map(
 );
 EVENTS.set('onDoubleClick', 'ondblclick');
 
+const LINE_COMMENT = 'A line comment inside an expression is not supported there';
+
 /** comments that the type checker reads, which it can't in a template */
 const DIRECTIVE = /@ts-(expect-error|ignore)/;
 
@@ -86,6 +88,14 @@ function commentLines(comment: N): string[] {
   return lines.map((line) => line.trim()).filter(Boolean).map((line) => `// ${line}`);
 }
 
+/** the text of a comment that is a `{…}` child, without the marks around it */
+const jsxCommentText = (comment: string) => {
+  const text = comment.trim();
+  return (text.startsWith('/*') ? text.replace(/^\/\*|\*\/$/g, '') : text.replace(/^\/\//, '')).trim();
+};
+/** a comment child as it is written, with no spaces when it is empty */
+const jsxCommentChild = (text: string) => (text ? `/* ${text} */` : '/**/');
+
 /**
  * Why the comments around a tree keep it as JSX, or null. A comment inside it must be in the
  * template, each in a place of its own.
@@ -108,9 +118,11 @@ function commentProblem(source: string, comments: N[], root: N, template: string
       return { offset: comment.start, reason: 'A @ts-expect-error or @ts-ignore comment only works on code' };
     }
     if (!inside) continue;
+    // a blank line (`//` alone) has nothing to lose, and looking for it would take a `//` of another comment
+    if (commentLines(comment).length === 0) continue;
     const raw = source.slice(comment.start, comment.end);
     // a `{/* … */}` child is written again with one space inside
-    const rewritten = `/* ${raw.replace(/^\/\*|\*\/$|^\/\//g, '').trim()} */`;
+    const rewritten = `/* ${jsxCommentText(raw)} */`;
     if (!found(raw) && !found(rewritten) && !commentLines(comment).every(found) && !LINT_DIRECTIVE.test(comment.value)) {
       return { offset: comment.start, reason: 'A comment in this tree would be lost' };
     }
@@ -169,29 +181,61 @@ class Converter {
 
   /** an expression for a text or a block header, which are on one line */
   private oneLine(node: N): string {
-    const text = this.slice(node);
+    return this.joined(this.slice(node), node).trim();
+  }
+
+  /**
+   * `text` with each line break outside a literal as a space. A string and a template literal are copied as
+   * they are, and fail when they hold a line break; a line break inside the `${…}` of a template is code, so
+   * it is joined.
+   */
+  private joined(text: string, node: N): string {
+    const literals: { kind: string; start: number; end: number; holes: [number, number][] }[] = [];
+    const scan = walkCode(text, 0, () => {}, { literal: (kind, start, end, holes) => void literals.push({ kind, start, end, holes }) });
+    if (scan.unclosed) this.fail('A string over several lines is not supported there', node);
     let out = '';
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (c === '"' || c === "'" || c === '`') {
-        let j = i + 1;
-        while (j < text.length && text[j] !== c) j += text[j] === '\\' ? 2 : 1;
-        const literal = text.slice(i, j + 1);
-        if (literal.includes('\n')) this.fail('A string over several lines is not supported there', node);
-        out += literal;
-        i = j;
-      } else if (c === '/' && text[i + 1] === '/') {
-        this.fail('A line comment inside an expression is not supported there', node);
-      } else if (c === '\n' || c === '\r' || c === '\t') {
-        while (/\s/.test(text[i + 1] ?? 'x')) i++;
-        out = out.trimEnd();
-        // a method chain written over lines stays one chain: `users.filter(…)`
-        if (!/^(\?\.|\.[^.\d]|\))/.test(text.slice(i + 1)) && !out.endsWith('(')) out += ' ';
+    /** the code between two literals */
+    const code = (from: number, to: number) => {
+      for (let i = from; i < to; i++) {
+        const c = text[i];
+        if (c === '\n' || c === '\r' || c === '\t') {
+          while (i + 1 < to && /\s/.test(text[i + 1])) i++;
+          out = out.trimEnd();
+          // a method chain written over lines stays one chain: `users.filter(…)`
+          if (!/^(\?\.|\.[^.\d]|\))/.test(text.slice(i + 1)) && !out.endsWith('(')) out += ' ';
+        } else {
+          out += c;
+        }
+      }
+    };
+    let at = 0;
+    for (const { kind, start, end, holes } of literals) {
+      code(at, start);
+      at = end;
+      if (kind === 'comment' && text.startsWith('//', start)) this.fail(LINE_COMMENT, node);
+      if (kind === 'comment') code(start, end);
+      else if (kind === 'template' && holes.length) {
+        // the text between the holes is copied, the code in them is joined
+        let from = start;
+        for (const [open, close] of holes) {
+          this.copied(text.slice(from, open), node);
+          out += text.slice(from, open) + this.joined(text.slice(open, close), node).trim();
+          from = close;
+        }
+        this.copied(text.slice(from, end), node);
+        out += text.slice(from, end);
       } else {
-        out += c;
+        this.copied(text.slice(start, end), node);
+        out += text.slice(start, end);
       }
     }
-    return out.trim();
+    code(at, text.length);
+    return out;
+  }
+
+  /** a literal or the text of a template, which a line break would change */
+  private copied(text: string, node: N): void {
+    if (/[\r\n]/.test(text)) this.fail('A string over several lines is not supported there', node);
   }
 
   /** an element or a fragment as the lines of the nodes it is */
@@ -275,12 +319,26 @@ class Converter {
     if (fn.body.directives.length || last?.type !== 'ReturnStatement' || !last.argument) return null;
     const statements = fn.body.body.slice(0, -1);
     if (statements.some((s: N) => s.type !== 'VariableDeclaration' || s.kind !== 'const' || s.declare || hasJsx(s))) return null;
-    return { consts: this.constLines(statements), value: last.argument };
+    // the comments before the `return` are the last lines of the consts, above the tree
+    const above = this.above(statements.at(-1)?.end ?? fn.body.start, last.argument.start, statements.length > 0);
+    return { consts: [...this.constLines(statements, fn.body.start), ...above], value: last.argument };
   }
 
-  /** `const` statements as `@const` lines */
-  private constLines(statements: N[]): string[] {
-    return statements.map(({ declarations }) => `@const ${this.oneLine({ start: declarations[0].start, end: declarations.at(-1).end })}`);
+  /** the comments above a node, which fail when one is at the end of the line of the statement before it */
+  private above(from: number, to: number, afterStatement: boolean): string[] {
+    const first = this.comments.find((c) => c.start >= from && c.end <= to);
+    if (afterStatement && first && !/\n/.test(this.src.slice(from, first.start))) {
+      throw new UnsupportedError('A comment in this tree would be lost', first.start);
+    }
+    return this.between(from, to);
+  }
+
+  /** `const` statements as `@const` lines, each after the comments that were above it */
+  private constLines(statements: N[], from: number): string[] {
+    return statements.flatMap(({ declarations, start }, i) => [
+      ...this.above(i === 0 ? from : statements[i - 1].end, start, i > 0),
+      `@const ${this.oneLine({ start: declarations[0].start, end: declarations.at(-1).end })}`,
+    ]);
   }
 
   /** a render prop as `snippet children(…)`, which compiles to the same function */
@@ -315,8 +373,12 @@ class Converter {
     }
     if (value.type === 'JSXExpressionContainer') {
       // a quoted `style` would become an object
-      const quoted = name === 'style' ? null : this.quotedValue(value.expression);
-      return quoted ? `${name}=${quoted}` : `${name}={${this.withEntities(value.expression)}}`;
+      const e = value.expression;
+      // a comment before or after the expression is in the braces, which are copied as they are
+      // (one after it would swallow the closing brace)
+      const aside = this.comments.some((c) => c.start >= value.start && c.end <= e.start);
+      const quoted = name === 'style' || aside ? null : this.quotedValue(e);
+      return quoted ? `${name}=${quoted}` : `${name}={${this.withEntities(e, aside ? { start: value.start + 1, end: value.end - 1 } : e)}}`;
     }
     return this.fail(`The value of '${written}' is not supported`, a);
   }
@@ -325,12 +387,12 @@ class Converter {
    * The source of an expression. BraceML reads it as JavaScript, where a quote in the text of JSX
    * opens a string, so a quote there is written as the entity JSX reads back as the same character.
    */
-  private withEntities(e: N): string {
+  private withEntities(e: N, range: { start: number; end: number } = e): string {
     const texts = jsxTexts(e).filter((t) => /['"`]/.test(this.slice(t)));
-    let out = this.slice(e);
+    let out = this.src.slice(range.start, range.end);
     for (const t of texts.sort((a, b) => b.start - a.start)) {
       const raw = this.slice(t).replace(/['"`]/g, (q) => ({ '"': '&quot;', "'": '&apos;', '`': '&#96;' })[q]!);
-      out = out.slice(0, t.start - e.start) + raw + out.slice(t.end - e.start);
+      out = out.slice(0, t.start - range.start) + raw + out.slice(t.end - range.start);
     }
     return out;
   }
@@ -357,8 +419,7 @@ class Converter {
     const out: string[] = [];
     let run: Part[] = [];
     const flush = () => {
-      const text = this.textLine(run);
-      if (text) out.push(text);
+      out.push(...this.textLine(run, nodes[0]));
       run = [];
     };
     // two strings side by side are two texts, or, with no space between them, the second is in `{…}`
@@ -378,7 +439,7 @@ class Converter {
         const e = node.expression;
         // `{' '}` and the like are text; a string with these characters means something else as text
         if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) add(e.value);
-        else run.push({ expression: this.oneLine(e) });
+        else run.push(this.textPart(e));
       } else {
         flush();
         if (node.type === 'JSXExpressionContainer') out.push(...this.expression(node));
@@ -390,8 +451,29 @@ class Converter {
     return out;
   }
 
-  private textLine(parts: Part[]): string {
-    if (parts.length === 0) return '';
+  /**
+   * An expression for a text. When it has a `//` comment it keeps its lines, and the text is a multi-line
+   * one: the lines after the first lose the indentation they all have, which is only layout in code.
+   */
+  private textPart(e: N): Part {
+    try {
+      return { expression: this.oneLine(e) };
+    } catch (error) {
+      if (!(error instanceof UnsupportedError) || error.message !== LINE_COMMENT) throw error;
+    }
+    const text = this.slice(e);
+    // a line break inside a string or a template literal would change with the indentation
+    const unsafe = (kind: string, start: number, end: number) => kind !== 'comment' && /[\r\n]/.test(text.slice(start, end));
+    const scan = walkCode(text, 0, () => {}, { literal: (kind, start, end) => unsafe(kind, start, end) });
+    if (scan.unclosed || scan.end < text.length) this.fail('A string over several lines is not supported there', e);
+    const [first, ...rest] = text.split(/\r?\n/);
+    const base = Math.min(...rest.filter((line) => line.trim()).map((line) => line.length - line.trimStart().length));
+    return { expression: [first, ...rest.map((line) => line.slice(Math.min(base, line.length - line.trimStart().length)).trimEnd())].join('\n') };
+  }
+
+  /** a run of text as a quoted text, or as a multi-line one when an expression has lines. Empty for no text */
+  private textLine(parts: Part[], at?: N): string[] {
+    if (parts.length === 0) return [];
     // BraceML keeps one plain space at each end of a text; more, or other spaces, are an expression
     const edge = (index: number, pattern: RegExp) => {
       const part = parts[index];
@@ -403,7 +485,14 @@ class Converter {
     edge(0, /^\s+/);
     edge(parts.length - 1, /\s+$/);
     const body = parts.map((p) => ('text' in p ? escapeBackslashes(p.text) : `{${escapeBackslashes(p.expression)}}`)).join('');
-    return body ? quoteText(body) : '';
+    if (!body) return [];
+    if (!body.includes('\n')) return [quoteText(body)];
+    // a space at the edge of a multi-line text has no place in it, and `'''` ends it
+    const [head, tail] = [parts[0], parts[parts.length - 1]];
+    if (('text' in head && /^\s/.test(head.text)) || ('text' in tail && /\s$/.test(tail.text)) || body.includes("'''")) {
+      this.fail(LINE_COMMENT, at ?? { start: 0 });
+    }
+    return ["'''", ...body.split('\n'), "'''"];
   }
 
   /** a `{…}` child that holds JSX, or only a comment */
@@ -412,9 +501,9 @@ class Converter {
     if (e.type === 'JSXEmptyExpression') {
       const comment = this.src.slice(container.start + 1, container.end - 1).trim();
       if (!comment) return [];
-      const text = comment.replace(/^\/\*|\*\/$/g, '').replace(/^\/\//, '').trim();
+      const text = jsxCommentText(comment);
       if (text.includes('*/')) this.fail('This comment is not supported', container);
-      return [`/* ${text} */`];
+      return [jsxCommentChild(text)];
     }
     return this.block(e) ?? this.fail(whyJsx(e), container);
   }
@@ -454,7 +543,7 @@ class Converter {
       const fallback = this.branch(e.right);
       if (!fallback) return null;
       const name = this.oneLine(e.left);
-      const shown = indent([this.textLine([{ expression: name }])]);
+      const shown = indent(this.textLine([{ expression: name }]));
       return [`if ${name}${e.operator === '??' ? ' != null' : ''} {`, ...shown, '} else {', ...indent(fallback), '}'];
     }
     return this.each(e);
@@ -465,8 +554,8 @@ class Converter {
     if (isJsx(e)) return this.tree(e);
     if (isNothing(e)) return [];
     if (hasJsx(e)) return this.block(e);
-    if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) return [this.textLine([{ text: e.value }])];
-    return [this.textLine([{ expression: this.oneLine(e) }])];
+    if (e.type === 'StringLiteral' && e.value && !/[<>{}&\n\r]/.test(e.value)) return this.textLine([{ text: e.value }]);
+    return this.textLine([this.textPart(e)], e);
   }
 
   private each(e: N): string[] | null {
@@ -494,7 +583,7 @@ class Converter {
       const choice = this.choice(parsed.choice, parsed.consts, index);
       if (!choice) return null;
       ({ key, lines: inner } = choice);
-      consts = this.constLines(parsed.consts);
+      consts = this.constLines(parsed.consts, fn.body.start);
     } else {
       const body = returned!.value;
       const opening = body.openingElement;

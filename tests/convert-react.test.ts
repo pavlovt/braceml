@@ -740,6 +740,67 @@ describe('comments in a tree', () => {
     expect(reasons('// oxlint-disable-next-line\n    <b/>')).toEqual([]);
   });
 
+  // 29.1 step 7
+  it('can have a blank line, which has nothing to lose', () => {
+    const jsx = '<button\n      // first\n      //\n      // second\n      type="button"\n    />';
+    expect(template(jsx)).toBe('button(\n  // first\n  // second\n  type="button"\n)');
+  });
+
+  it('are kept as a JSX comment child that starts with //', () => {
+    expect(template('<div>{/*// about b\n      //   and more */}<b/></div>')).toBe('div {\n  /* // about b\n  //   and more */\n  b\n}');
+    // a line comment child loses its `//`, as it did
+    expect(template('<div>{// about b\n    }<b/></div>')).toBe('div {\n  /* about b */\n  b\n}');
+  });
+
+  it('are kept before the expression of an attribute value', () => {
+    const jsx = '<b title={\n      // why\n      on ? "a" : "b"\n    } />';
+    const { left, same, code } = roundTrip(component(jsx));
+    expect({ left, same }).toEqual({ left: [], same: true });
+    expect(code).toContain('// why');
+    // a directive for the type checker is still refused there: it needs the next step
+    expect(reasons('<b title={\n      // @ts-expect-error\n      on ? "a" : "b"\n    } />')).toEqual([
+      'A @ts-expect-error or @ts-ignore comment only works on code',
+    ]);
+  });
+
+  it('after the expression of an attribute value, or at the end of the line of a const, keep the tree as JSX', () => {
+    const lost = ['A comment in this tree would be lost'];
+    // the closing brace would end up inside the comment
+    expect(reasons("<b title={on ? 'a' : 'b' // after\n    } />")).toEqual(lost);
+    // above the next const it would read as a note about that one
+    expect(reasons('<ul>{items.map((x) => {\n      const y = x; // y is x\n      const z = y;\n      return <li key={y}>{z}</li>;\n    })}</ul>')).toEqual(lost);
+    expect(reasons('<ul>{items.map((x) => {\n      const y = x; // y is x\n      return <li key={y}>{y}</li>;\n    })}</ul>')).toEqual(lost);
+  });
+
+  it('writes an empty comment child without spaces', () => {
+    expect(template('<div>{/**/}<b/></div>')).toBe('div {\n  /**/\n  b\n}');
+  });
+
+  it('are kept above a const of a callback and before its return', () => {
+    const jsx = '<ul>{items.map((x) => {\n      // why y\n      const y = x;\n      // and why the item\n      return <li key={y}>{y}</li>;\n    })}</ul>';
+    const { left, same, code } = roundTrip(component(jsx));
+    expect({ left, same }).toEqual({ left: [], same: true });
+    expect(code).toContain('// why y\n');
+    expect(code).toContain('// and why the item');
+    const render = roundTrip(component('<Box>{(x) => {\n      // why z\n      const z = x;\n      return <b>{z}</b>;\n    }}</Box>'));
+    expect({ left: render.left, same: render.same }).toEqual({ left: [], same: true });
+    expect(render.code).toContain('// why z');
+  });
+
+  it('are kept in the expression of a text, which is then a multi-line text', () => {
+    const jsx = '<p>{fn({\n      // why\n      a: 1,\n    })}</p>';
+    expect(template(jsx)).toBe("p {\n  '''\n    {fn({\n      // why\n      a: 1,\n    })}\n    '''\n}");
+    // with text around it, and in a condition
+    const mixed = '<p>Hi {fn({\n      // why\n      a: 1,\n    })}, there</p>';
+    expect(template(mixed)).toContain("Hi {fn({\n");
+    const either = roundTrip(component('<p>{on ? <b/> : fn({\n      // why\n      a: 1,\n    })}</p>'));
+    expect({ left: either.left, same: either.same }).toEqual({ left: [], same: true });
+    // a string over several lines would change when the text is indented
+    expect(reasons('<p>{fn({\n      // why\n      a: `x\ny`,\n    })}</p>')).toEqual(['A string over several lines is not supported there']);
+    // a space at the edge of the text has no place in it
+    expect(reasons('<p>Hi {fn({\n      // why\n      a: 1,\n    })} </p>')).toEqual(['A line comment inside an expression is not supported there']);
+  });
+
   it('keep the tree as JSX when the type checker reads them', () => {
     const directive = ['A @ts-expect-error or @ts-ignore comment only works on code'];
     expect(reasons('// @ts-expect-error\n    <b/>')).toEqual(directive);
@@ -796,6 +857,16 @@ describe('the JSX inside a tree that stays', () => {
     expect(same).toBe(true);
     expect(parts).toBe(1);
     expect(code).toContain('// why');
+  });
+});
+
+describe('an expression over several lines with a template literal', () => {
+  it('is joined when the line break is in a ${…}, and not when it is in the string', () => {
+    const inHole = roundTrip(component('<p>{`${name} / ${\n      items[0]\n    } / x`}</p>'));
+    expect({ left: inHole.left, same: inHole.same }).toEqual({ left: [], same: true });
+    expect(inHole.code).toContain('${items[0]}');
+    const inString = roundTrip(component('<p>{`a\nb`}</p>'));
+    expect(inString.left.map((l) => l.reason)).toEqual(['A string over several lines is not supported there']);
   });
 });
 
