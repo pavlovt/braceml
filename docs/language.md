@@ -443,6 +443,7 @@ the AST:
 | `react`  | `@braceml/react`  | available |
 | `angular`| `@braceml/angular`| available |
 | `vue`    | `@braceml/vue`    | available |
+| `astro`  | `@braceml/astro`  | available |
 
 ### 1. Lexical rules
 

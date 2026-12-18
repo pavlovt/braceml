@@ -6,7 +6,9 @@ The plan for the findings in [audit.md](audit.md), checked against the code on 2
 
 All work packages WP1–WP31 are done and committed on main: 118 commits from `2262f04` to `d13f951`. `pnpm test`:
 50 files, 1,798 tests pass. `pnpm typecheck` is clean. The WP7, WP13 and WP15 work was reviewed by Opus and the
-review findings were fixed. Nothing has been pushed, tagged or published; the release is still to do (see Open).
+review findings were fixed. Everything up to `84a27b2` was pushed on 2026-12-17; the later commits of the second audit
+(`84a27b2`..main) are local and not pushed. Nothing is tagged or published; the release is still to do (see Open).
+The second audit (2026-12-17) and its fix plan are in [audit-2026-12-17-plan.md](audit-2026-12-17-plan.md).
 
 Commits per phase, oldest first. Phases 3 to 6 are interleaved, so their ranges overlap:
 
@@ -47,17 +49,20 @@ Measured (WP31): the `errors.ts` line index takes about 70 ms for 4,000 errors, 
 Open (not done, found along the way):
 
 - React and Astro place `class:` and `style:` directives next to a spread with `afterSpread`, which differs from Svelte.
-  Fixing it needs a runtime merge in JSX; that is its own work package.
+  Fixing it needs a runtime merge in JSX; that is its own work package. Still open: WP14 of `audit-2026-12-17-plan.md`.
 - Vue: `div {...o} :style="s" style:color="red"` prints two `:style`, and two spreads print two `v-bind` (pre-existing).
+  The duplicate `:style` is fixed in `a6bd6bf` (B9 of the second audit); two spreads still print two `v-bind`.
 - `compileHtml` (markup printer) prints `class:on` and `style:x` as Svelte syntax.
 - The `recoverable()` dedupe in `parser.ts` is O(k²). Measured: 20,000 errors took 780 ms (10,000 took 180 ms). Fixed with a Set: 118 ms (WP18).
 - `errors.ts` rebuilds its line index when two large sources alternate (`Mirror.position`). It only matters with thousands of diagnostics. Measured: 5,000 alternating lookups in two 1.2 MB sources took 1.5 s. Fixed by keeping two indexes: under 1 ms (WP18).
 - Unused import `splitEachHeader` at `packages/cli/src/preview-data.ts:8`. Removed (WP18).
 - A BOM or a leading blank line before Astro frontmatter.
-- A language-server diagnostic for an unclosed template block.
+- A language-server diagnostic for an unclosed template block. Done in `8ef66f8` (WP15 of `audit-2026-12-17-plan.md`).
 - The `Mirror.sync` test failed once in a full run and then passed twice. Possible flake in the tests for `packages/cli` or `tests/vscode-forward.test.ts`. Measured (WP18): 50 runs of the `Mirror` tests in `tests/check.test.ts` alone and 50 more in parallel with `tests/vscode-forward.test.ts`, 0 failures; not reproduced, no change.
-- `braceml check` has no `--allow-unknown-tags` or `--markdown` flags, though `Mirror` accepts both.
+- `braceml check` has no `--allow-unknown-tags` or `--markdown` flags, though `Mirror` accepts both. `--allow-unknown-tags`
+  is done in `b1b98b6` (WP16 of `audit-2026-12-17-plan.md`). `check` also takes `--markdown` now (`packages/cli/src/index.ts:503`).
 - `editors/zed/extension.toml` still pins an old grammar `rev`. Bump it to the commit after `b3358d8` once pushed.
+  Done in `8dfe66f` (WP19 of `audit-2026-12-17-plan.md`).
 - The stale `editors/vscode/braceml-vscode-0.1.0.vsix` is git-ignored and local only. Delete it by hand.
 - Markdown `{…}` inside a code span in `md` text is unmapped in source maps (decision D4 of WP17).
 - A quote inside `{…}` in a text is not read in `context.ts` (language server) the way the parser's `braceEndOnLine` reads it.
