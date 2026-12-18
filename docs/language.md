@@ -617,7 +617,7 @@ img({src} {alt} loading=lazy)
 | `input type=text`            | No body: void or empty element. |
 | `div {}`                     | Explicit empty element (easy-html style). |
 
-Elements and blocks nest up to 200 levels deep, in `{ }` bodies and `>` chains alike; a node at level 201 is an error.
+Elements and blocks nest up to 200 levels deep, in `{ }` bodies and `>` chains alike; a node at level 201 is an error. A template literal in an expression also nests up to 200 levels.
 
 #### 2.5 Doctype
 

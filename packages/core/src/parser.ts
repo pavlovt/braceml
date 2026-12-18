@@ -23,7 +23,7 @@ import { BraceMLError } from './errors.js';
 import { findTopLevelWord, splitEachHeader, splitTopLevel } from './headers.js';
 import { applyFilters, expressionRanges, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
-import { braceClose, skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
+import { braceClose, MAX_NESTING, skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -54,9 +54,6 @@ const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'defer'
 const DEFER_BRANCHES = ['placeholder', 'loading', 'error'] as const;
 const CONTINUATION_KEYWORDS = new Set(['else', 'then', 'catch']);
 const SPECIAL_KINDS = new Set(['render', 'html', 'const', 'debug', 'props', 'preview']);
-
-/** how deep elements and blocks may nest; the parser, the formatter and the printers recurse once a level */
-const MAX_NESTING = 200;
 
 const TAG_START = /[A-Za-z]/;
 const TAG_CHAR = /[A-Za-z0-9:_-]/;

@@ -28,7 +28,7 @@ const documents: Record<string, (source: string) => { document: TextDocument; li
   }),
 };
 
-describe.each(Object.entries(documents))('%s', (_, make) => {
+describe.each(Object.entries(documents))('%s', (name, make) => {
   it(`has no diagnostics at ${LIMIT} levels`, () => {
     const { document } = make(nested(LIMIT));
     expect(getDiagnostics(document)).toEqual([]);
@@ -42,6 +42,14 @@ describe.each(Object.entries(documents))('%s', (_, make) => {
         [`Nesting is deeper than ${LIMIT} levels`, DiagnosticSeverity.Error, { line: line + LIMIT, character: 0 }],
       ]);
     }
+  });
+
+  // a backtick would end the tagged template of a .jsx file
+  it.skipIf(name === 'react')('a template literal nested past the limit is one diagnostic, and not at the limit', () => {
+    const tl = (n: number) => '`${'.repeat(n) + 'x' + '}`'.repeat(n);
+    expect(getDiagnostics(make(`p title={${tl(LIMIT)}} 'x'\n`).document)).toEqual([]);
+    const messages = getDiagnostics(make(`p title={${tl(3000)}} 'x'\n`).document).map((d) => d.message);
+    expect(messages).toEqual([`Nesting is deeper than ${LIMIT} levels`]);
   });
 
   it(`completion, hover, symbols and folding work at ${LIMIT} levels and don't throw past the limit`, () => {

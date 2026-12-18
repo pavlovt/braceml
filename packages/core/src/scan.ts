@@ -26,6 +26,8 @@ export interface WalkOptions {
   literal?(kind: LiteralKind, start: number, end: number, holes: [number, number][]): boolean | void;
 }
 
+/** how deep elements, blocks and template literals may nest */
+export const MAX_NESTING = 200;
 const UNTERMINATED = 'Unterminated string in expression';
 const REGEX_AFTER = new Set([
   'return',
@@ -94,13 +96,14 @@ function stringEnd(code: string, i: number, to: number): number {
 }
 
 /** Scans the template literal whose backtick is at `i`: `end` is after its closing backtick; fills `holes`. */
-function templateEnd(code: string, i: number, to: number, holes: [number, number][]): CodeScan {
+function templateEnd(code: string, i: number, to: number, holes: [number, number][], level: number): CodeScan {
+  if (level > MAX_NESTING) return { end: to, depth: 0, unclosed: { offset: i, reason: `Nesting is deeper than ${MAX_NESTING} levels` } };
   for (let j = i + 1; j < to; j++) {
     const c = code[j];
     if (c === '\\') j++;
     else if (c === '`') return { end: j + 1, depth: 0 };
     else if (c === '$' && code[j + 1] === '{' && j + 1 < to) {
-      const hole = walkCode(code, j + 2, (k, depth) => code[k] === '}' && depth === 0, { to });
+      const hole = walk(code, j + 2, (k, depth) => code[k] === '}' && depth === 0, { to }, level);
       if (hole.unclosed) return hole;
       if (hole.end >= to) break;
       holes.push([j + 2, hole.end]);
@@ -119,13 +122,24 @@ function templateEnd(code: string, i: number, to: number, holes: [number, number
  * Returns where `visit` or `literal` returned true, or `to` with the final depth. `unclosed` is set when a
  * string, template literal or comment doesn't end before `to`; `end` is then where that literal starts, and
  * `unclosed.offset` the place that is not closed, which for a template literal whose `${…}` hole holds the
- * unclosed string is the inner quote, not the backtick.
+ * unclosed string is the inner quote, not the backtick. Template literals nest up to MAX_NESTING levels;
+ * a deeper one is `unclosed`, with the reason "Nesting is deeper than 200 levels".
  */
 export function walkCode(
   code: string,
   from: number,
   visit: (i: number, depth: number) => boolean | void,
   options: WalkOptions = {},
+): CodeScan {
+  return walk(code, from, visit, options, 0);
+}
+
+function walk(
+  code: string,
+  from: number,
+  visit: (i: number, depth: number) => boolean | void,
+  options: WalkOptions,
+  level: number,
 ): CodeScan {
   const to = Math.min(options.to ?? code.length, code.length);
   let depth = 0;
@@ -144,7 +158,7 @@ export function walkCode(
       if (end === -1) return { end: i, depth, unclosed: { offset: i, reason: UNTERMINATED } };
     } else if (c === '`') {
       kind = 'template';
-      const t = templateEnd(code, i, to, holes);
+      const t = templateEnd(code, i, to, holes, level + 1);
       if (t.unclosed) return { end: i, depth, unclosed: t.unclosed };
       end = t.end;
     } else if (c === '/' && next === '/') {

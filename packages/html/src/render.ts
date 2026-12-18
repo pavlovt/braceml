@@ -396,7 +396,8 @@ class RenderCompiler {
   /** Checks that `code` is valid JavaScript, reporting at `offset` if not. */
   private check(code: string, offset: number, what: string): void {
     try {
-      new AsyncFunction(code);
+      // inside a function, so that it is parsed as lazily as the render function, which a deep array overflows later
+      new AsyncFunction(`async function $$check() {\n${code}\n}`);
     } catch (err) {
       this.fail(`Invalid JavaScript in ${what}: ${(err as Error).message}`, offset);
     }

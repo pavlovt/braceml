@@ -102,3 +102,44 @@ describe("a chain of '>'", () => {
     expectLimitError(() => parse(chain(LIMIT + 1)), 1, 1 + 'div > '.length * LIMIT);
   });
 });
+
+describe('template literals and arrays in an expression (audit S12, B13)', () => {
+  const tl = (n: number) => '`${'.repeat(n) + 'x' + '}`'.repeat(n);
+  const arr = (n: number) => '['.repeat(n) + "'a'" + ']'.repeat(n);
+  const src = (expression: string) => `p title={${expression}} 'x'\n`;
+
+  it(`parses and formats ${LIMIT} nested template literals`, () => {
+    expect(() => parse(src(tl(LIMIT)))).not.toThrow();
+    expect(() => format(src(tl(LIMIT)))).not.toThrow();
+  });
+
+  it('reports a template literal nested deeper, once', () => {
+    for (const n of [LIMIT + 1, 3000]) {
+      const source = src(tl(n));
+      expect(() => parse(source)).toThrow(BraceMLError);
+      expect(() => format(source)).toThrow(BraceMLError);
+      if (n === LIMIT + 1) expectLimitError(() => parse(source), 1, 610);
+      const errors: BraceMLError[] = [];
+      parse(source, { errors });
+      expect(errors.map((e) => e.reason)).toEqual([`Nesting is deeper than ${LIMIT} levels`]);
+    }
+    const object = `p title={${'{a:`${'.repeat(3000) + 'x' + '}`}'.repeat(3000)}} 'x'\n`;
+    const errors: BraceMLError[] = [];
+    parse(object, { errors });
+    expect(errors.map((e) => e.reason)).toEqual([`Nesting is deeper than ${LIMIT} levels`]);
+  });
+
+  it('falls back to literal text in quoted text, which does not throw', () => {
+    expect(() => parse(`p '{${tl(3000)}}'\n`)).not.toThrow();
+  });
+
+  it('the html renderer reports a deep array at the element, not as a RangeError', () => {
+    expect(compileHtmlFunction(`p class={${arr(200)}} 'x'\n`)()).toBe('<p class="a">x</p>\n');
+    try {
+      expect(compileHtmlFunction(`p class={${arr(2000)}} 'x'\n`, { filename: 'v.braceml' })()).toContain('<p');
+    } catch (e) {
+      expect(e).toBeInstanceOf(BraceMLError);
+      expect([(e as BraceMLError).filename, (e as BraceMLError).line, (e as BraceMLError).column]).toEqual(['v.braceml', 1, 3]);
+    }
+  });
+});
