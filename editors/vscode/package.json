@@ -189,7 +189,7 @@
     "publish": "vsce publish --no-dependencies"
   },
   "dependencies": {
-    "vscode-languageclient": "^11.0.0"
+    "vscode-languageclient": "^12.0.0"
   },
   "devDependencies": {
     "@types/vscode": "^1.91.0",
