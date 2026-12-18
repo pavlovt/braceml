@@ -1459,6 +1459,113 @@ The section is "Running an audit" in `docs/audit-plan.md`. The second half of "d
 files and 1381 unused-variable reports). A processor would lint the compiled copy and map the messages back. Size it after
 the Immich trial.
 
+### 28 Bugs from the Vue and Angular trials. Not started
+
+Found while porting Vikunja (Vue, 255 SFCs) with the local build 0.7.0. The full log, with the repro of each, is
+`BUGS-vue-angular.md` in the re-runes trials folder (`D:\work\re-runes-trials`). Each fix gets a fixture.
+
+- **28.1 `braceml migrate` of the published CLI reads Svelte projects only (bug).** `@braceml/cli@0.7.0` stops with "No
+  Svelte project … found", so the Vue and Angular migrators, which the local build has, are not published, and
+  `docs/vue.md` and `docs/language.md` promise what the published CLI does not do. Known for React since the NextChat
+  trial. Fix: publish a release that has them. Repro: `pnpm dlx @braceml/cli@0.7.0 migrate src --dry-run` in a Vue project.
+- **28.2 `migrate` joins a multi-line arrow-function body onto one line (bug).** An `@click` handler of two statements on
+  separate lines with no `;` (`LinkSharing.vue`) became `() => { linkIdToDelete = s.id showDeleteModal = true }`, and
+  `vite build` failed with "Missing semicolon" and no file name. The round-trip check compares templates "ignoring layout
+  whitespace", so it cannot see that a newline was a statement separator. Fix: keep the newlines inside expressions, or add `;`
+  where a newline separated statements, and make the check parse the expression. Also: the Vue build error names no `.vue`
+  file; see whether `braceml check` can.
+- **28.3 28 of 255 SFCs fail the round-trip check (to investigate).** "The BraceML does not compile back to the same
+  template": each may be a limit of the Vue target or a converter bug, and none has been looked at. The list is in
+  `vikunja-braceml-local-dry.log` in the trials folder. The other skips there are limits: 26 multi-line expressions with
+  a string or a comment, 15 `<slot>` fallbacks or unsupported slots, 4 `<component :is>`, 4 snippets not directly under a
+  component, 3 `v-else` after a non-`v-if`, 2 `<transition>`, and slot names such as `page-link` that cannot be snippet
+  names. 157 files converted and 98 left as they were.
+- **28.4 `braceml check` leaves `.braceml-check/` where test runners find it (minor).** `vitest run src/stores` without
+  `--dir ./src` also ran `.braceml-check/src/stores/*.test.ts` and reported 7 failing files. The folder has its own
+  `.gitignore`, but runners and linters still read it. Fix: `check` cleans up after itself, or the docs say how to exclude
+  the folder in `vitest.config`.
+
+### 29 What `migrate` still leaves, and which model fixes it. Not started
+
+Measured on 2026-12-18 with the local build (0.8.1, commit `fbd817e`): `braceml migrate --dry-run` on the twelve trial
+packages. The React ones were run from their commit before the migration, because a file that was converted in part
+counts as "BraceML already" in a second run. The logs are in `dry-2026-12-18` in the trials' logs folder
+(`D:\work\braceml-trials\logs`), with `classify.cjs`, which sorts the React leftovers by the shape of the code.
+
+| Framework | Trials | Left as they were |
+|---|---|---|
+| React | Actual, Saleor, NextChat | 184 trees, in about 2,600 converted files |
+| Angular | Super Productivity, Zitadel | 108 of 454 templates |
+| Vue | Vikunja | 70 of 239 files with a template |
+| Svelte | Immich, chat-ui, svelte.dev | 23 of about 612 files |
+
+That is 385 in all. A file names only its first refusal, so a fixed file may show a second one. The "fixes" columns
+below are estimates from reading the leftovers and the converter: nothing is implemented. Since 28.3 was written, the
+28 round-trip failures of Vikunja are gone, and so is Svelte's `{const x = $derived(…)}` (Immich: 53 left, now 9).
+
+Each step names the model and the effort that does it, and runs on an agent with those. The steps run one after
+another. Each fix starts with a fixture or a test that fails.
+
+#### 29.1 Converter only (about 185)
+
+No syntax changes.
+
+| Step | Case | Left | Fixes | Implement | Review |
+|---|---|---|---|---|---|
+| 1 | The report groups the leftovers by reason, with counts (`packages/cli/src/migrate.ts`) | 0 | 0 | Sonnet, low | none |
+| 2 | An expression over several lines with a string or a comment (Vue, Angular) | 88 | ~85 | Sonnet, high | Opus, medium |
+| 3 | An unknown lower-case element: Angular selectors with no dash, a Vue component written in lower case | 25 | 25 | Sonnet, medium | none |
+| 4 | Angular `@if ({…}; as x)`, `let last = $last`, `{metric}` | 13 | 13 | Sonnet, medium | none |
+| 5 | React `animated.div`; a quote in the text of JSX in an attribute | 21 | 21 | Sonnet, medium | none |
+| 6 | A React `.map` that returns a condition, or has an `if (…) return null` guard | 19 | 19 | Sonnet, high | Opus, medium |
+| 7 | React comments, and strings over several lines | 21 | ~13 | Sonnet, medium | none |
+| 8 | Vue `v-else-if` order, `v-for` with `v-if`; small Svelte and React cases | 19 | ~10 | Sonnet, medium | none |
+
+- Step 1 is first, so that every later check is one command.
+- Step 2: the language already takes `attr={…}`, an `if` head and an `each` head over several lines, so the converter
+  keeps the lines there. In text it joins them when `walkCode` shows that no line break is inside a string or a
+  comment, instead of refusing on any quote (`oneLine` in `packages/convert/src/shared.ts`). The round-trip check is the
+  safety net and 28.2 came from this code, hence the review.
+- Step 3: `--allow-unknown-tags` for `migrate` and `build` (B7 in `BUGS-vue-angular.md`), or the selectors read from the
+  project's components. In Vue, the name the component is imported by.
+- Step 4: `if ({ a: b }); as x {` and `@const last = $last` compile today, so only the converter changes.
+- Step 5: `const AnimatedDiv = animated.div` at module level; the quote as `&quot;` or `&apos;`.
+- Step 6: `each` with an `if` inside. The key on each branch and the "0 renders" change make a wrong conversion easy to
+  miss, hence the review.
+
+#### 29.2 Language or target additions (about 65)
+
+Each needs agreement before it starts. Steps 9 and 11 change the syntax, or the output of templates people already
+have, so Opus plans them first.
+
+| Step | Case | Fixes | Plan | Implement | Review |
+|---|---|---|---|---|---|
+| 9 | Vue slots: fallback content (8), slot props with other names (14), slot names with a dash (5), conditional or nested slot templates (6) | 33 | Opus, high | Sonnet, high | Opus, high |
+| 10 | `// @ts-expect-error` kept by the React target, above the next node of the compiled copy | 18 | Opus, medium | Sonnet, high | Opus, medium |
+| 11 | A block prints children written on one line with no space between them, as an element does | 9 | Opus, high | Sonnet, high | Opus, high |
+| 12 | Vue `component is={x}` passed through | 4 | none | Sonnet, medium | none |
+
+For step 9, one syntax may cover most: `name: alias` in snippet parameters and in the arguments of `@render`, as
+`@props` already has.
+
+#### 29.3 What stays (about 135)
+
+- **React logic inside the tree, about 111.** Calls with JSX in their arguments (52), `.map` with a `switch` or other
+  statements (26), render props with side effects (12) and others (21). A tagged template can't hold another backtick
+  template, so a callback that returns markup can't be in one. The JSX inside is converted already; the tree around
+  it stays JSX and works. About 38 of the 52 calls could be converted by moving the callback to a `const` above the
+  `return`. Not planned: it invents names and moves code away from its use. If wanted: Opus, high, for the plan and
+  Sonnet, high, for the work.
+- **The same attribute twice in Angular, 9.** An error in the source. Fix it by hand, then migrate.
+- **Svelte, 12.** `{const}` without `$derived` is computed once and `@const` is not (4), `<enhanced:img>` is read by
+  another tool before BraceML runs (4), and text in `pre` and `textarea` would lose its whitespace (4).
+- **About 3 expressions over several lines** with a `//` comment or a template literal over lines in a place that is
+  one line.
+
+After 29.1, and again after 29.2: Haiku, low, re-runs the twelve dry migrations and reports the grouped counts.
+
+Done when: the dry runs show what 29.3 lists, or each difference has a reason here.
+
 ### Still open from the audit
 
 The items of the earlier audits are done (see [audit-plan.md](audit-plan.md)). What is open is listed in
@@ -1503,3 +1610,7 @@ fixes of the third audit.
     first.
 20. 26.1 and 26.2, then 26.3 to 26.5; 26.6 to 26.10 in any release. They change no language or API. (done, except that the next audit has to follow 26.10)
 21. The third audit's fixes, then the trials: audit-2026-12-18-plan.md, in the order of its Order section.
+22. 28.2 first (it breaks a build and the check cannot see it), then 28.1 with the next release, 28.3 (look at each
+    of the 28 files), and 28.4 in any release.
+23. 29.1 in the order of its steps: step 1 makes every later check one command, and step 2 is the largest group. Then
+    29.2, one step at a time, each after it is agreed.
