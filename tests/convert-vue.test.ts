@@ -197,3 +197,25 @@ describe('a line break that separates statements in an expression', () => {
     expect(roundTrip(template('<p v-if="a\n  && b">x</p>')).same).toBe(true);
   });
 });
+
+describe('a component event is written so that it compiles back to the same listener', () => {
+  it('keeps a camelCase, kebab-case and namespaced event as Vue writes it', () => {
+    for (const event of ['pageChanged', 'page-changed', 'update:modelValue', 'update:model-value', 'Click']) {
+      for (const tag of ['Pager', 'div']) {
+        const { braceml, same } = roundTrip(template(`<${tag} @${event}="x = $event"></${tag}>`));
+        expect(braceml).not.toContain(`on${event}`);
+        expect(same, `${tag} @${event}: ${braceml}`).toBe(true);
+      }
+    }
+  });
+
+  it('still writes a lower-case event as onclick', () => {
+    const { braceml, same } = roundTrip(template('<Pager @click="go" /><button @click="go">x</button>'));
+    expect(braceml).toContain('onclick={go}');
+    expect(same).toBe(true);
+  });
+
+  it('is told apart by sameVueMarkup from a prop of another name', () => {
+    expect(sameVueMarkup(template('<Pager @pageChanged="x" />'), template('<Pager :onpageChanged="x" />'))).toBe(false);
+  });
+});

@@ -211,7 +211,9 @@ class Converter {
       if (!p.arg) return `{...${this.oneLine(p.exp.content, el)}}`;
       if (p.arg.isStatic && /^[A-Za-z][\w-]*$/.test(p.arg.content)) return `${p.arg.content}={${this.oneLine(p.exp.content, el)}}`;
     }
-    if (p.name === 'on' && p.exp && p.arg?.isStatic && !p.modifiers.length && /^[A-Za-z]+$/.test(p.arg.content)) {
+    // only a lower-case name: the target prints `onclick={fn}` as `@click`, and `onpageChanged` as the prop `:onpageChanged`,
+    // which is not the `onPageChanged` that `@pageChanged` is. Any other event stays as Vue writes it.
+    if (p.name === 'on' && p.exp && p.arg?.isStatic && !p.modifiers.length && /^[a-z]+$/.test(p.arg.content)) {
       return `on${p.arg.content}={${this.oneLine(p.exp.content, el)}}`;
     }
     if (p.name === 'model' && p.exp && !p.arg && !p.modifiers.length) return `bind:value={${this.oneLine(p.exp.content, el)}}`;
