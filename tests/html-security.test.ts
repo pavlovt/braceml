@@ -54,6 +54,19 @@ describe('names that data gives', () => {
   });
 });
 
+describe('a dynamic element', () => {
+  it('refuses script and style, in any case, and says where', () => {
+    for (const tag of ['script', 'style', 'SCRIPT', 'Style']) {
+      expect(() => render("svelte:element this={tag} '{body}'", { tag, body: 'alert(1)' })).toThrow(/write the element by name.*\(.*1:/s);
+    }
+  });
+
+  it('prints h2 and a custom element', () => {
+    expect(render("svelte:element this={tag} 'x'", { tag: 'h2' })).toBe('<h2>x</h2>\n');
+    expect(render("svelte:element this={tag} 'x'", { tag: 'my-card' })).toBe('<my-card>x</my-card>\n');
+  });
+});
+
 describe('escaping', () => {
   it('escapes every {expr} in text and in attributes, and prints @html as it is', () => {
     const x = '<img src=x onerror=alert(1)>';

@@ -57,8 +57,9 @@ function $$attrs(list, cls, sty) {
   if (sty) out.set('style', $$attr('style', $$style([[null, rs], ...sty]) || null));
   return [...out.values()].join('');
 }
-function $$tag(v) {
-  if (typeof v !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(v)) throw new Error('svelte:element: ' + JSON.stringify(v) + ' is not a valid tag name');
+function $$tag(v, at) {
+  if (typeof v !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(v)) throw new Error('svelte:element: ' + JSON.stringify(v) + ' is not a valid tag name (' + at + ')');
+  if (/^(script|style)$/i.test(v)) throw new Error('svelte:element: ' + v + ' is not allowed as a dynamic tag, write the element by name (' + at + ')');
   return v;
 }
 function $$void(t) { return /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i.test(t); }
@@ -609,7 +610,7 @@ class RenderCompiler {
     const tag = `$$tag${this.uid++}`;
     const rest = { ...el, attributes: el.attributes.filter((a) => a !== at) };
     this.block('{', () => {
-      this.emit(`const ${tag} = $$tag(${this.expr(at.expression, at.loc.start)});`);
+      this.emit(`const ${tag} = $$tag(${this.expr(at.expression, at.loc.start)}, ${JSON.stringify(this.where(el.loc.start))});`);
       this.printTag(rest, depth, { code: tag }, null, tag);
     });
   }

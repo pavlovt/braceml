@@ -95,6 +95,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- html: `svelte:element this={tag}` refuses `script` and `style` (any case) with an error at the element, as a browser doesn't decode entities in them; write them by name. `docs/server.md` says what a dynamic tag and a tag written in text trust (audit 12-18 WP3).
 - react, astro: `class:` and `style:` next to a spread are added to the spread's `className` and `style` (`class` in Astro), as in Svelte,
   not to the element's own only: `{...props} class:on={x}` keeps `props.className`, and the element's own class is used only when the
   spread has none. The output reads the spread twice, so a spread that is not a name or a member chain next to a directive is an error.

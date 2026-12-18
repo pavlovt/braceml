@@ -351,6 +351,11 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
 - A spread `{...o}` prints the own keys of `o`. A key that is not a valid attribute name (a space, a quote, `<`,
   `>`, `/`, `=`, a control character), a function and an `on…` event handler are dropped, so data can't open a tag or
   add a handler.
+- The tag of a dynamic element, `svelte:element this={tag}`, must look like a tag name, and `script` and `style` (in any
+  case) are refused with an error: write those elements by name, since a browser doesn't decode entities in them.
+  Any other tag from data is printed, so don't let a visitor choose it freely: pick it from a fixed list.
+- Escaping makes a value safe as text and as a quoted attribute value, not as a tag or attribute name: `p '<{tag}>'`
+  prints `<img src=x onerror=alert(1)>` for that value, because the `<` and `>` are the author's text.
 - A name in a template is looked up as an own property of the data or the globals, never of `Object.prototype`:
   `{constructor}` and `{__proto__}` print nothing unless the data has them.
 - A view or a component is read from inside the views directory, after links are resolved with `realpathSync`.
