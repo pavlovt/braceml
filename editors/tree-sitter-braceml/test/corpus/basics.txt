@@ -362,3 +362,30 @@ div.md:flex.w-1/2.-mt-2.p-[3px]#a:b 'x'
       (string_start)
       (string_content)
       (string_end))))
+
+==================
+Comment after a special tag
+==================
+
+@const x = 1 // it's
+p > @html raw // it's trusted
+@const y = 2 /* it's */ + 3
+
+---
+
+(source_file
+  (special_tag
+    (special_name)
+    (line_expr))
+  (comment)
+  (element
+    (selector
+      (tag_name))
+    (chain
+      (special_tag
+        (special_name)
+        (line_expr))))
+  (comment)
+  (special_tag
+    (special_name)
+    (line_expr)))

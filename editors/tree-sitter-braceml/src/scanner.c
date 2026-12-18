@@ -184,6 +184,26 @@ static bool scan_line_expr(TSLexer *l) {
     if (c == '(' || c == '[' || c == '{') depth++;
     else if (c == ')' || c == ']' || c == '}') depth--;
     next(l);
+    // a `//` ends the expression, like readLineExpression() in the parser; a `/* */` is part of it
+    if (c == '/' && l->lookahead == '/') break;
+    if (c == '/' && l->lookahead == '*') {
+      next(l);
+      int32_t before = 0;
+      bool closed = false;
+      while (!l->eof(l)) {
+        int32_t d = l->lookahead;
+        next(l);
+        if (before == '*' && d == '/') {
+          closed = true;
+          break;
+        }
+        before = d;
+      }
+      if (!closed) break;
+      l->mark_end(l);
+      any = true;
+      continue;
+    }
     if (!is_space(c)) {
       l->mark_end(l);
       any = true;
