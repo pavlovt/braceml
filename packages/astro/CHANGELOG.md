@@ -1,5 +1,12 @@
 # @braceml/astro
 
+## 0.8.1
+
+### Patch Changes
+
+- @braceml/core@0.8.1
+  - @braceml/react@0.8.1
+
 ## 0.8.0
 
 ### Minor Changes
