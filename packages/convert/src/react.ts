@@ -1,5 +1,26 @@
 import { formatTemplates, parse as parseBraceml } from '@braceml/core';
-import { children, cookJsxText, hasJsx, isBlank, isFragmentImport, isJsx, isName, isNothing, orEmpty, parseFile, RUNTIME, typeArguments } from './react-jsx.js';
+import {
+  callbackChoice,
+  children,
+  type Choice,
+  cookJsxText,
+  decides,
+  hasJsx,
+  isBlank,
+  isFragmentImport,
+  isJsx,
+  isName,
+  isNothing,
+  keyIsSafe,
+  keyOf,
+  orEmpty,
+  parseFile,
+  renders,
+  RUNTIME,
+  turned,
+  typeArguments,
+  withoutKey,
+} from './react-jsx.js';
 import { quoteText, UnsupportedError } from './shared.js';
 
 export { cookJsxText } from './react-jsx.js';
@@ -121,6 +142,8 @@ type Part = { text: string } | { expression: string };
 /** One JSX tree as lines of BraceML. */
 class Converter {
   ands = 0;
+  /** whether the children being written belong to an HTML element, or a fragment in one */
+  private host = false;
   /** the members this tree writes as an upper-case name, each as the name it got */
   usedAliases = new Map<string, string>();
 
@@ -235,7 +258,10 @@ class Converter {
     const head = grouped ? [`${written}(`, ...indent(commented ? lines : parts), ')'] : [[written, ...parts].join(' ')];
 
     const fn = component ? renderProp(node) : null;
+    const outer = this.host;
+    this.host = !component;
     const body = fn ? this.snippetChildren(fn) : this.siblings(node.children);
+    this.host = outer;
     const last = head.length - 1;
     if (body.length === 0) return head;
     if (body.length === 1 && /^['"]/.test(body[0])) return [...head.slice(0, last), `${head[last]} ${body[0]}`];
@@ -247,13 +273,14 @@ class Converter {
     if (fn.body.type !== 'BlockStatement') return { consts: [], value: fn.body };
     const last = fn.body.body.at(-1);
     if (fn.body.directives.length || last?.type !== 'ReturnStatement' || !last.argument) return null;
-    const consts: string[] = [];
-    for (const statement of fn.body.body.slice(0, -1)) {
-      if (statement.type !== 'VariableDeclaration' || statement.kind !== 'const' || statement.declare || hasJsx(statement)) return null;
-      const { declarations } = statement;
-      consts.push(`@const ${this.oneLine({ start: declarations[0].start, end: declarations.at(-1).end })}`);
-    }
-    return { consts, value: last.argument };
+    const statements = fn.body.body.slice(0, -1);
+    if (statements.some((s: N) => s.type !== 'VariableDeclaration' || s.kind !== 'const' || s.declare || hasJsx(s))) return null;
+    return { consts: this.constLines(statements), value: last.argument };
+  }
+
+  /** `const` statements as `@const` lines */
+  private constLines(statements: N[]): string[] {
+    return statements.map(({ declarations }) => `@const ${this.oneLine({ start: declarations[0].start, end: declarations.at(-1).end })}`);
   }
 
   /** a render prop as `snippet children(…)`, which compiles to the same function */
@@ -457,27 +484,88 @@ class Converter {
     const [item, index] = fn.params;
     if (index && index.type !== 'Identifier') return null;
     const returned = this.returned(fn);
-    if (!returned || !isJsx(returned.value)) return null;
+    const parsed = returned && isJsx(returned.value) ? null : callbackChoice(fn);
+    if (!parsed && (!returned || !isJsx(returned.value))) return null;
 
-    const body = returned.value;
-    const opening = body.openingElement;
-    const key = opening?.attributes.find((a: N) => a.type === 'JSXAttribute' && a.name.name === 'key');
-    if (key?.value?.type !== 'JSXExpressionContainer') this.fail('A list item needs a key={…} to become each', body);
-    const name = this.name(opening.name);
-    const rest = opening.attributes.filter((a: N) => a !== key);
-    const fragment = name === 'Fragment' || name === 'React.Fragment';
-    // a keyed Fragment is what each prints around several nodes
-    if (fragment && (rest.length || body.children.filter((c: N) => c.type !== 'JSXText' || cookJsxText(c.value)).length < 2)) return null;
-    // a key after a spread would override it, which the printed order would change
-    if (opening.attributes.slice(0, opening.attributes.indexOf(key)).some((a: N) => a.type === 'JSXSpreadAttribute')) return null;
+    let key: N;
+    let consts: string[];
+    let inner: string[];
+    if (parsed) {
+      const choice = this.choice(parsed.choice, parsed.consts, index);
+      if (!choice) return null;
+      ({ key, lines: inner } = choice);
+      consts = this.constLines(parsed.consts);
+    } else {
+      const body = returned!.value;
+      const opening = body.openingElement;
+      key = keyOf(body);
+      if (key?.value?.type !== 'JSXExpressionContainer') this.fail('A list item needs a key={…} to become each', body);
+      const name = this.name(opening.name);
+      const rest = opening.attributes.filter((a: N) => a !== key);
+      const fragment = name === 'Fragment' || name === 'React.Fragment';
+      // a keyed Fragment is what each prints around several nodes
+      if (fragment && (rest.length || body.children.filter((c: N) => c.type !== 'JSXText' || cookJsxText(c.value)).length < 2)) return null;
+      // a key after a spread would override it, which the printed order would change
+      if (opening.attributes.slice(0, opening.attributes.indexOf(key)).some((a: N) => a.type === 'JSXSpreadAttribute')) return null;
+      consts = returned!.consts;
+      inner = fragment ? this.siblings(body.children) : this.element(body, name, rest);
+    }
 
     const list = this.oneLine(collection);
     // `each` ends the list at its own ` as `
     let head = `each ${/\s(as|satisfies)\s/.test(list) ? `(${list})` : list} as ${this.oneLine(item)}`;
     if (index) head += `, ${this.oneLine(index)}`;
     head += ` (${this.oneLine(key.value.expression)})`;
-    const inner = fragment ? this.siblings(body.children) : this.element(body, name, rest);
-    return [`${head} {`, ...indent([...returned.consts, ...inner]), '}'];
+    return [`${head} {`, ...indent([...consts, ...inner]), '}'];
+  }
+
+  /**
+   * What a list callback with a condition or a guard becomes: the key every element it renders has, which
+   * goes on the `each`, and the elements in `if` blocks. Null when it is not a choice with a key.
+   */
+  private choice(choice: Choice, consts: N[], index: N | undefined): { key: N; lines: string[] } | null {
+    if (!decides(choice)) return null;
+    const elements = renders(choice);
+    const keys = elements.map(keyOf);
+    const missing = keys.findIndex((k) => k?.value?.type !== 'JSXExpressionContainer');
+    if (missing !== -1) this.fail('A list item needs a key={…} to become each', elements[missing]);
+    const texts = keys.map((k) => this.oneLine(k.value.expression));
+    if (texts.some((text) => text !== texts[0])) this.fail('Every element a list item renders needs the same key={…} to become each', elements[0]);
+    // a key after a spread would override it, which the printed order would change
+    const spread = elements.some((e, i) => e.openingElement.attributes.slice(0, e.openingElement.attributes.indexOf(keys[i])).some((a: N) => a.type === 'JSXSpreadAttribute'));
+    if (spread) this.fail('A key after a spread would override it, which the order each prints would change', elements[0]);
+    if (!keyIsSafe(keys[0].value.expression, consts, choice, index?.name)) {
+      this.fail(
+        'The key={…} of a list item that renders nothing for some items would be read for them too: it stays JSX unless it is the index, a const, or a property of something the first test already reads a property of',
+        elements[0],
+      );
+    }
+    // the Fragment that holds the key is a child of the parent in place of the elements
+    if (!this.host) this.fail('A .map that returns a condition becomes a Fragment around an if, which a component that reads its children would see: it is converted only inside an HTML element', elements[0]);
+    return { key: keys[0], lines: this.choiceLines(choice) };
+  }
+
+  /** a choice as `if` blocks, with `else if` for a second test where the first has nothing else */
+  private choiceLines(choice: Choice): string[] {
+    if (choice === null) return [];
+    if ('jsx' in choice) return this.tree(withoutKey(choice.jsx));
+    const out: string[] = [];
+    for (let current: Choice = choice, first = true; current && 'test' in current; first = false) {
+      if (current.and) this.ands++;
+      const { test, not, yes, no } = turned(current);
+      const text = this.oneLine(test);
+      const plain = /^(Identifier|Member|OptionalMember|Call|OptionalCall)/.test(test.type);
+      // a test that is itself a `? :` would swallow the `? :` it is printed in
+      const head = not ? (plain ? `!${text}` : `!(${text})`) : /^(Conditional|Assignment|ArrowFunction|Sequence|Yield)/.test(test.type) ? `(${text})` : text;
+      out.push(`${first ? '' : '} else '}if ${head} {`, ...indent(this.choiceLines(yes)));
+      if (no && 'test' in no) {
+        current = no;
+        continue;
+      }
+      if (no) out.push('} else {', ...indent(this.choiceLines(no)));
+      break;
+    }
+    return [...out, '}'];
   }
 }
 
@@ -492,7 +580,10 @@ function whyJsx(e: N): string {
     return 'A function as a child stays JSX unless it is an arrow function and the only child of a component';
   }
   if (e.type === 'CallExpression' || e.type === 'OptionalCallExpression') {
-    if (e.callee.property?.name === 'map') return 'A .map whose callback has statements other than const, or returns a condition, stays JSX';
+    if (e.callee.property?.name === 'map') {
+      if (e.arguments[0]?.params?.length > 2) return 'A .map whose callback has a third parameter stays JSX: each has the item and the index';
+      return 'A .map whose callback has a statement other than const lines and `if (…) return` guards, or returns something other than JSX, null or a condition of them, stays JSX';
+    }
     if (e.arguments.some(hasJsx)) return 'A call with JSX in its arguments, such as renderCollection(…), stays JSX';
   }
   return "JSX inside '{…}' in a form the converter doesn't convert";

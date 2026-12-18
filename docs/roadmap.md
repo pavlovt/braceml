@@ -1533,8 +1533,13 @@ No syntax changes.
   project's components. In Vue, the name the component is imported by.
 - Step 4: `if ({ a: b }); as x {` and `@const last = $last` compile today, so only the converter changes.
 - Step 5: `const AnimatedDiv = animated.div` at module level; the quote as `&quot;` or `&apos;`.
-- Step 6: `each` with an `if` inside. The key on each branch and the "0 renders" change make a wrong conversion easy to
-  miss, hence the review.
+- Step 6 (done, but 3 trees instead of the 19 estimated): `each` with an `if` inside. The key on each branch and the "0
+  renders" change make a wrong conversion easy to miss, hence the review. It found two real problems, both shown by
+  rendering: the key was read for items that render nothing (`if (!x) return null; … key={x.id}` threw for a null
+  item), and `each … { if … }` prints a Fragment around the element, which a component that reads its children
+  (MUI `Select`, `Tabs`) sees instead of the element. So the key must be safe to read first, and the `.map` converts
+  only inside a lower-case element. In the trials that left 3 trees freed (Actual 2, Saleor 1) of 13: the other 10
+  sit in a component. A looser rule, for components known not to read their children, would free about 10 more.
 
 #### 29.2 Language or target additions (about 65)
 

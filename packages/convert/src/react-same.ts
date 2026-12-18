@@ -1,5 +1,25 @@
 /** `sameReactCode`: whether a converted module renders what the original did. */
-import { cookJsxText, hasJsx, isBlank, isFragmentImport, isJsx, isName, isNothing, orEmpty, parseFile, RUNTIME, typeArguments } from './react-jsx.js';
+import {
+  callbackChoice,
+  type Choice,
+  cookJsxText,
+  decides,
+  hasJsx,
+  isBlank,
+  isFragmentImport,
+  isJsx,
+  isName,
+  isNothing,
+  keyIsSafe,
+  keyOf,
+  orEmpty,
+  parseFile,
+  renders,
+  RUNTIME,
+  turned,
+  typeArguments,
+  withoutKey,
+} from './react-jsx.js';
 import { sortBetween } from './shared.js';
 
 type N = any;
@@ -118,10 +138,47 @@ function normalize(value: N): unknown {
     return normalize({ ...value, body: body.body[0].argument });
   }
   const map = mapCall(value);
-  if (map) return { Map: normalize(map[0]), fn: normalize(map[1]) };
+  if (map) return { Map: normalize(map[0]), fn: normalizeCallback(map[1]) };
+  return normalizeFields(value);
+}
+
+/** a node's fields normalized, with the normal form of some given instead */
+function normalizeFields(value: N, given: Record<string, unknown> = {}): Record<string, unknown> {
   const out: Record<string, unknown> = {};
-  for (const [key, v] of Object.entries(value)) if (!POSITION_KEYS.has(key)) out[key] = normalize(v as N);
+  for (const [key, v] of Object.entries(value)) if (!POSITION_KEYS.has(key)) out[key] = key in given ? given[key] : normalize(v as N);
   return out;
+}
+
+/** the test of a choice: with `!` before it when the choice was turned round, see `turned` */
+const testOf = (test: N, not: boolean) => normalize(not ? { type: 'UnaryExpression', operator: '!', prefix: true, argument: test } : test);
+
+function normalizeChoice(choice: Choice): unknown {
+  if (choice === null) return null;
+  if ('jsx' in choice) return normalizeBranch(withoutKey(choice.jsx));
+  const { test, not, yes, no } = turned(choice);
+  return { If: testOf(test, not), then: normalizeChoice(yes), else: normalizeChoice(no) };
+}
+
+/**
+ * The callback of a `.map` that returns a condition or has guards, with the same key on every element it
+ * renders, is what `each` prints: the key on a Fragment around the condition, with the elements without it.
+ * Any other callback is read as it is.
+ */
+function normalizeCallback(fn: N): unknown {
+  const parsed = fn.type === 'ArrowFunctionExpression' ? callbackChoice(fn) : null;
+  if (!parsed || !decides(parsed.choice)) return normalize(fn);
+  const keys = renders(parsed.choice).map(keyOf);
+  const [first] = keys;
+  const written = (key: N) => JSON.stringify(normalizeAttributes([key]));
+  if (!first || keys.some((key) => !key || written(key) !== written(first))) return normalize(fn);
+  // the key above the condition is read for the items that render nothing too, so it must be safe to
+  const index = fn.params[1]?.type === 'Identifier' ? fn.params[1].name : undefined;
+  const value = first.value?.type === 'JSXExpressionContainer' ? first.value.expression : first.value;
+  if (!value || !keyIsSafe(value, parsed.consts, parsed.choice, index)) return normalize(fn);
+  const keyed = { J: '', attributes: normalizeAttributes([first]), children: [{ E: normalizeChoice(parsed.choice) }] };
+  if (!parsed.consts.length) return normalizeFields(fn, { body: keyed });
+  const block = normalizeFields(fn.body, { body: [...parsed.consts.map(normalize), { type: 'ReturnStatement', argument: keyed }] });
+  return normalizeFields(fn, { body: block });
 }
 
 /** the list of `[...(xs ?? [])]`, `xs ?? []` or `xs`, which each loops over the same way */

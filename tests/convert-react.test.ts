@@ -103,7 +103,7 @@ describe('reactToBraceml', () => {
 
   it('leaves the JSX it cannot express, with its place and the reason', () => {
     const source = [
-      'export const A = ({ xs }) => <ul>{xs.map((x) => { if (!x) return null; return <li key={x}>{x}</li>; })}</ul>;',
+      'export const A = ({ xs }) => <ul>{xs.map((x) => { let y = x; return <li key={y}>{x}</li>; })}</ul>;',
       'export const B = () => <p>fine</p>;',
       'export const C = ({ xs }) => <ul>{xs.map((x) => <li>{x}</li>)}</ul>;',
       'export const D = () => <motion.div />;',
@@ -123,7 +123,7 @@ describe('reactToBraceml', () => {
     const why = (jsx: string) => roundTrip(component(jsx)).left[0]?.reason;
     expect(why('<ul>{(x) => <li />}</ul>')).toContain('A function as a child');
     expect(why('<ul>{render(items, (x) => <li />)}</ul>')).toContain('A call with JSX in its arguments');
-    expect(why('<ul>{on && items.map((x) => (x ? <li key={x} /> : null))}</ul>')).toContain('A .map whose callback');
+    expect(why('<ul>{on && items.map((x) => { let y = x; return <li key={y} />; })}</ul>')).toContain('A .map whose callback');
     expect(why('<ul>{[<li key="a" />]}</ul>')).toContain('in a form');
     expect(why('<Box>{(x) => { let y = x; return <li>{y}</li>; }}</Box>')).toContain('A render prop');
   });
@@ -335,8 +335,227 @@ describe('fallbacks and Array.from', () => {
   });
 });
 
+describe('a map that returns a condition or has a guard', () => {
+  const list = (callback: string) => `<ul>{items.map(${callback})}</ul>`;
+  const reason = (callback: string) => {
+    const { left, same } = roundTrip(component(list(callback)));
+    expect(same).toBe(true);
+    return left.map((l) => l.reason);
+  };
+
+  it('writes a condition with the same key on both branches as an if inside each', () => {
+    expect(template(list('(item) => item.off ? <b key={item.id}>x</b> : <i key={item.id}>y</i>'))).toBe(
+      "ul {\n  each items as item (item.id) {\n    if item.off {\n      b 'x'\n    } else {\n      i 'y'\n    }\n  }\n}",
+    );
+    expect(template(list('(x) => x.a ? <b key={x.id} /> : x.b ? <i key={x.id} /> : <u key={x.id} />'))).toContain(
+      '    if x.a {\n      b\n    } else if x.b {\n      i\n    } else {\n      u\n    }',
+    );
+  });
+
+  it('leaves a condition whose branches have other keys, or none', () => {
+    expect(reason('(item) => item.off ? <b key={item.id} /> : <i key={item.name} />')).toEqual([expect.stringContaining('same key')]);
+    expect(reason('(item) => item.off ? <b key={item.id} /> : <i />')).toEqual([expect.stringContaining('needs a key')]);
+  });
+
+  it('lets a branch render nothing', () => {
+    expect(template(list('(x) => x.a ? <b key={x.id} /> : null'))).toContain('    if x.a {\n      b\n    }\n');
+    expect(template(list('(x) => x.a ? null : <b key={x.id} />'))).toContain('    if !x.a {\n      b\n    }\n');
+    expect(template(list('(x) => x.a ? <b key={x.id} /> : undefined'))).toContain('    if x.a {\n      b\n    }\n');
+    expect(template(list('(x) => x.a ? <b key={x.id} /> : false'))).toContain('    if x.a {\n      b\n    }\n');
+    expect(template(list('(x) => x.a ? <b key={x.id} /> : <></>'))).toContain('    if x.a {\n      b\n    }\n');
+  });
+
+  it('writes && as if, and counts it', () => {
+    const { code, ands, left, same } = roundTrip(component(list('(x) => x.n && <b key={x.id} />')));
+    expect(left).toEqual([]);
+    expect(same).toBe(true);
+    expect(ands).toBe(1);
+    expect(code).toContain('if x.n {');
+    expect(roundTrip(component(list('(x) => x.a ? <b key={x.id} /> : x.n && <i key={x.id} />'))).ands).toBe(1);
+    // a test that is a `? :` would take the one it is printed in
+    expect(template(list('(x) => (x.a ? x.b : x.c) && <b key={x.id} />'))).toContain('if (x.a ? x.b : x.c) {');
+    expect(template(list('(x) => { if (x.a ? x.b : x.c) return null; return <b key={x.id} />; }'))).toContain('if !(x.a ? x.b : x.c) {');
+  });
+
+  it('writes a guard that returns null as an if over what is left', () => {
+    expect(template(list('(x) => { if (!x.visible) return null; return <li key={x.id}>{x.name}</li>; }'))).toBe(
+      "ul {\n  each items as x (x.id) {\n    if x.visible {\n      li '{x.name}'\n    }\n  }\n}",
+    );
+    expect(template(list('(x) => { if (x.hidden) return null; return <li key={x.id} />; }'))).toContain('if !x.hidden {');
+    expect(template(list('(x) => { if (x.hidden) { return null; } return <li key={x.id} />; }'))).toContain('if !x.hidden {');
+    expect(template(list('(x) => { if (x.a || x.b) return null; return <li key={x.id} />; }'))).toContain('if !(x.a || x.b) {');
+    expect(template(list('(x) => { if (!(x.a && x.b)) return null; return <li key={x.id} />; }'))).toContain('if x.a && x.b {');
+    expect(template(list('(x) => { if (x.a === 1) return; return <li key={x.id} />; }'))).toContain('if !(x.a === 1) {');
+    expect(template(list('(x) => { if (!x.a) return null; if (x.b) return undefined; return <li key={x.id} />; }'))).toContain(
+      'if x.a {\n      if !x.b {\n        li\n      }\n    }',
+    );
+  });
+
+  it('writes a guard that returns something as if and else', () => {
+    expect(template(list('(x) => { if (x.a) return <b key={x.id} />; return <i key={x.id} />; }'))).toContain(
+      '    if x.a {\n      b\n    } else {\n      i\n    }',
+    );
+    expect(template(list('(x) => { if (x.a) return <b key={x.id} />; if (x.b) return <i key={x.id} />; return null; }'))).toContain(
+      '    if x.a {\n      b\n    } else if x.b {\n      i\n    }\n',
+    );
+    expect(reason('(x) => { if (x.a) return <b key={x.id} />; return <i key={x.name} />; }')).toEqual([expect.stringContaining('same key')]);
+  });
+
+  it('takes the key of a Fragment, and the index parameter', () => {
+    expect(template(list('(x, i) => x.a ? <Fragment key={i}><b /><i /></Fragment> : <u key={i} />'))).toBe(
+      'ul {\n  each items as x, i (i) {\n    if x.a {\n      b\n      i\n    } else {\n      u\n    }\n  }\n}',
+    );
+  });
+
+  it('keeps the const lines before the guard as @const', () => {
+    const code = template(list('(x) => { const id = x.id; if (!x.a) return null; return <li key={id} />; }'));
+    expect(code).toContain('    @const id = x.id\n    if x.a {');
+  });
+
+  // the key moves above the `if`, so it is read for the items that render nothing too
+  it('converts a key that is safe to read first, when some items render nothing', () => {
+    for (const callback of [
+      '(x) => { if (x.hidden) return null; return <li key={x.id} />; }',
+      '(x) => x.a ? <li key={x.id} /> : null',
+      '(x, i) => x.a ? <li key={i} /> : null',
+      '(x) => x.a ? <li key={`${x.id}-a`} /> : null',
+      '(x) => x.user.a && <li key={x.user.id} />',
+      '(x) => { const w = map.get(x.i); if (!w) return null; return <li key={x.i} />; }',
+      '(x) => { const id = x.id; if (!x.a) return null; return <li key={id} />; }',
+    ]) {
+      expect(reason(callback), callback).toEqual([]);
+    }
+  });
+
+  it('leaves a key that the items which render nothing would read: it throws or is undefined', () => {
+    const why = expect.stringContaining('would be read for them too');
+    for (const callback of [
+      '(x) => { if (!x) return null; return <li key={x.id} />; }',
+      '(x) => x ? <li key={x} /> : null',
+      '(x) => x.user && <li key={x.user.id} />',
+      '(x) => { if (!x.id) return null; return <li key={x.id} />; }',
+      '(x) => { const u = look(x); if (!u) return null; return <li key={u.id} />; }',
+      '(x) => { const id = x.id; if (!id) return null; return <li key={id} />; }',
+      '(x) => x.a ? <li key={f(x)} /> : null',
+      '(x) => { if (y) return null; if (x.hidden) return null; return <li key={x.id} />; }',
+      '(x) => x.a ? <li key={x.id + x.user.id} /> : null',
+    ]) {
+      expect(reason(callback), callback).toEqual([why]);
+    }
+    // every item renders something, so the key is read for each one in the original too
+    expect(reason('(x) => x ? <li key={x.id} /> : <b key={x.id} />')).toEqual([]);
+    // the original renders `[null, { id: 1 }]` as one item; as each it would throw for the null
+    expect(roundTrip(component(list('(x) => { if (!x) return null; return <li key={x.id}>a</li>; }'))).converted).toBe(0);
+  });
+
+  it('converts a condition that makes a Fragment only inside an HTML element', () => {
+    const callback = '(x) => x.a ? <Option key={x.id} value={x.v} /> : null';
+    const why = expect.stringContaining('only inside an HTML element');
+    const left = (jsx: string) => roundTrip(component(jsx)).left.map((l) => l.reason);
+    expect(left(`<Select>{items.map(${callback})}</Select>`)).toEqual([why]);
+    expect(left(`<ul>{on && items.map(${callback})}</ul>`)).toEqual([]);
+    expect(left(`<ul><>{items.map(${callback})}</></ul>`)).toEqual([]);
+    expect(left(`<ul><Select>{items.map(${callback})}</Select></ul>`)).toEqual([why]);
+    expect(left(`<Select>{(x) => <ul>{items.map(${callback})}</ul>}</Select>`)).toEqual([]);
+    // one element and no condition needs no Fragment, so any parent will do
+    expect(left('<Select>{items.map((x) => <Option key={x.id} />)}</Select>')).toEqual([]);
+  });
+
+  it('says why a key after a spread stays JSX', () => {
+    expect(reason('(x) => x.a ? <i {...x} key={x.id} /> : null')).toEqual([expect.stringContaining('after a spread')]);
+  });
+
+  it('leaves what is not a condition or a guard', () => {
+    const more = 'a statement other than const, or a guard';
+    for (const callback of [
+      '(x, i, all) => x.a ? <b key={x.id} /> : null',
+      '(x) => { console.log(x); if (!x.a) return null; return <b key={x.id} />; }',
+      '(x) => { if (!x.a) return null; const id = x.id; return <b key={id} />; }',
+      '(x) => { let id = x.id; if (!x.a) return null; return <b key={id} />; }',
+      '(x) => { if (x.a) { id = 1; } return <b key={x.id} />; }',
+      '(x) => { if (x.a) return <b key={x.id} />; else return <i key={x.id} />; }',
+      '(x) => { switch (x.a) { case 1: return <b key={x.id} />; default: return null; } }',
+      '(x) => x.a ? <b key={x.id} /> : "none"',
+      '(x) => x.a ? render(x) : <b key={x.id} />',
+      '(x) => x.a ? (x.b ? null : null) : <b key={x.id} />',
+      '(x) => x.a ?? <b key={x.id} />',
+    ]) {
+      expect(reason(callback), more + ': ' + callback).toEqual([expect.stringContaining('A .map whose callback')]);
+    }
+  });
+
+  it('renders what the original did', () => {
+    const load = (code: string) => {
+      const js = transformSync(code, { loader: 'jsx', format: 'cjs', jsx: 'transform' }).code;
+      const module = { exports: {} as { default: (props: object) => React.ReactElement } };
+      new Function('module', 'exports', 'require', 'React', js)(module, module.exports, () => React, React);
+      return module.exports.default;
+    };
+    const source = [
+      "import { Fragment } from 'react';",
+      'export default function List({ items }) {',
+      '  return (',
+      '    <ul>',
+      '      {items.map((x) => (x.off ? <li key={x.id} className="off">{x.name}</li> : <li key={x.id}>{x.name} <b>{x.n}</b></li>))}',
+      '      {items.map((x) => { const upper = x.name.toUpperCase(); if (x.hidden) return null; return <li key={x.id}>{upper}</li>; })}',
+      '      {items.map((x, i) => { if (!x.name) return; if (x.off) return <Fragment key={i}><dt>{x.id}</dt><dd>{i}</dd></Fragment>; return <dd key={i}>{x.name}</dd>; })}',
+      '      {items.map((x) => x.n && <li key={x.id}>{x.n}</li>)}',
+      '    </ul>',
+      '  );',
+      '}',
+      '',
+    ].join('\n');
+    const { back, same, left, ands } = roundTrip(source);
+    expect(left).toEqual([]);
+    expect(ands).toBe(1);
+    expect(same).toBe(true);
+    const items = [
+      { id: 1, name: 'a', n: 3 },
+      { id: 2, name: 'b', off: true, hidden: true },
+      { id: 3, name: '', n: 0 },
+      { id: 4, name: 'd', hidden: true, off: false, n: 2 },
+    ];
+    // the `0` of `x.n && …` is the one change, which the count in the report is for
+    const markup = (code: string, shown: object[]) => renderToStaticMarkup(React.createElement(load(code), { items: shown } as object));
+    const withoutZero = items.filter((x) => x.n !== 0);
+    expect(markup(back, withoutZero)).toBe(markup(source, withoutZero));
+    expect(markup(back, items)).not.toBe(markup(source, items));
+  });
+});
+
 describe('sameReactCode', () => {
   const same = (a: string, b: string) => sameReactCode(a, b, 'a.jsx');
+
+  it('reads the key of a condition or a guard on the Fragment around it', () => {
+    const condition = 'x = xs.map((x) => x.a ? <p key={x.id} /> : <b key={x.id} />)';
+    expect(same(condition, 'x = xs.map((x) => <Fragment key={x.id}>{x.a ? <p /> : <b />}</Fragment>)')).toBe(true);
+    expect(same(condition, 'x = xs.map((x) => <Fragment key={x.id}>{x.b ? <p /> : <b />}</Fragment>)')).toBe(false);
+    expect(same(condition, 'x = xs.map((x) => <Fragment key={x.name}>{x.a ? <p /> : <b />}</Fragment>)')).toBe(false);
+    expect(same(condition, 'x = xs.map((x) => <Fragment key={x.id}>{x.a ? <b /> : <p />}</Fragment>)')).toBe(false);
+    expect(same(condition, 'x = xs.map((x) => <Fragment>{x.a ? <p /> : <b />}</Fragment>)')).toBe(false);
+    expect(same(condition, 'x = xs.map((x) => <p key={x.id} />)')).toBe(false);
+    expect(same(condition, 'x = xs.map((x) => x.a ? <p key={x.id} /> : <b key={x.name} />)')).toBe(false);
+    const guard = 'x = xs.map((x) => { if (x.a) return null; return <p key={x.id} />; })';
+    expect(same(guard, 'x = xs.map((x) => <Fragment key={x.id}>{!x.a ? <p /> : null}</Fragment>)')).toBe(true);
+    expect(same(guard, 'x = xs.map((x) => <Fragment key={x.id}>{x.a ? <p /> : null}</Fragment>)')).toBe(false);
+    expect(same(guard, 'x = xs.map((x) => <Fragment key={x.id}>{!x.b ? <p /> : null}</Fragment>)')).toBe(false);
+    expect(same('x = xs.map((x) => { if (!x.a) return null; return <p key={x.id} />; })', 'x = xs.map((x) => <Fragment key={x.id}>{x.a ? <p /> : null}</Fragment>)')).toBe(true);
+    expect(same('x = xs.map((x) => x.a && <p key={x.id} />)', 'x = xs.map((x) => <Fragment key={x.id}>{x.a ? <p /> : null}</Fragment>)')).toBe(true);
+    const consts = 'x = xs.map((x) => { const y = x.y; if (!x.a) return null; return <p key={y} />; })';
+    expect(same(consts, 'x = xs.map((x) => { const y = x.y; return <Fragment key={y}>{x.a ? <p /> : null}</Fragment>; })')).toBe(true);
+    expect(same(consts, 'x = xs.map((x) => { const y = x.z; return <Fragment key={y}>{x.a ? <p /> : null}</Fragment>; })')).toBe(false);
+    expect(same(consts, 'x = xs.map((x) => <Fragment key={x.y}>{x.a ? <p /> : null}</Fragment>)')).toBe(false);
+  });
+
+  it('does not read a key above a condition that guards it', () => {
+    // the original never reads `x.id` for a null `x`, the Fragment does
+    const guard = 'x = xs.map((x) => { if (!x) return null; return <p key={x.id} />; })';
+    expect(same(guard, 'x = xs.map((x) => <Fragment key={x.id}>{x ? <p /> : null}</Fragment>)')).toBe(false);
+    expect(same('x = xs.map((x) => x.user && <p key={x.user.id} />)', 'x = xs.map((x) => <Fragment key={x.user.id}>{x.user ? <p /> : null}</Fragment>)')).toBe(false);
+    // every item renders something there
+    expect(same('x = xs.map((x) => x ? <p key={x.id} /> : <b key={x.id} />)', 'x = xs.map((x) => <Fragment key={x.id}>{x ? <p /> : <b />}</Fragment>)')).toBe(true);
+    expect(same('x = xs.map((x) => x.a ? <p key={x.id} /> : null)', 'x = xs.map((x) => <Fragment key={x.id}>{x.a ? <p /> : null}</Fragment>)')).toBe(true);
+  });
 
   it('ignores what renders the same', () => {
     expect(same('x = a && <p/>', 'x = a ? <p></p> : null')).toBe(true);

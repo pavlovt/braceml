@@ -200,6 +200,7 @@ run it on a clean working tree and review the diff. Tests and stories (`*.test.*
 | `a && <x/>`, `c ? <a/> : <b/>` | `if` |
 | `a ?? <x/>`, `a \|\| <x/>`, where `a` is a name such as `item.title` | `if` over `a` |
 | a keyed `.map` or `Array.from` | `each` |
+| a `.map` inside an HTML element that returns `c ? <a key={k}/> : <b key={k}/>` or `c && <a key={k}/>`, or has `if (c) return null;` guards before its `return` | `each` with an `if` inside, the key on the `each` |
 | `const` lines before the `return` of a `.map` or a render prop | `@const` |
 | a function as the only child of a component (a render prop) | `snippet children(…)` |
 | comments between attributes or above a branch | `//` lines |
@@ -218,8 +219,10 @@ a callback's `return`, an argument, a branch of `a ? b : c`, an attribute's valu
 styles, `{items.map((x) => { …; return braceml`…`; })}`. A child of an element can't be one, and stays.
 
 A tree stays JSX, and is listed with its line, when it holds something the converter doesn't write:
-another expression that contains JSX (a call with JSX in its arguments, a callback with `if` or `let`),
-a list item without a `key`, text inside `<script>` or `<style>`, a lower-case member of something that
+another expression that contains JSX (a call with JSX in its arguments, a `.map` callback with a `let`, a
+`switch`, a third parameter, a `const` after a guard or any other statement), a list item without a `key`, a `.map` whose
+branches don't all have the same `key`, a `.map` with a condition or guards that is a child of a component or at
+the root of a tree (see below), a key that the items rendering nothing would read (`if (!x) return null; … key={x.id}`), text inside `<script>` or `<style>`, a lower-case member of something that
 is not an import, such as `<props.icon>`, a comment with no place in a template, or a `@ts-expect-error` or `@ts-ignore` comment, which only
 works on code.
 
@@ -238,6 +241,18 @@ Check these in the diff:
 - `xs.map(…)` becomes `each`, which renders nothing for `null` or `undefined` instead of throwing,
   and loops over any iterable. A `map` method of your own that doesn't return a list needs to stay
   JSX.
+- A `.map` with a condition or guards becomes `each xs as x (k) { if … }`, which prints a keyed `Fragment` around the
+  `if`: the key moves from the elements to that Fragment, which is a child of the parent in their place. A component
+  that looks at the type or the props of each child, such as a Select, a Tabs or a Menu, would see the Fragment, and
+  every item that renders nothing as a child. So this is converted only when the `.map` is a child of an HTML element
+  (lower-case, or a fragment in one, also through `if`). Under a component, or at the root of a tree, it stays JSX,
+  whatever the component is: the converter can't know which ones read their children. A `.map` of one element with no
+  condition needs no Fragment and converts anywhere.
+- The key moves above the `if`, so it is read for the items that render nothing as well. When some item renders nothing,
+  a key is converted only if it is the index, a `const`, or a property of something the first test (or a `const`)
+  already reads a property of, and no test reads it as a value: `x.hidden` before `x.id` is fine; `!x`, `x.user &&` or
+  `!x.id` before `x.id`, and a call in the key, stay JSX.
+- `c && <x key={k}/>` counts in the `&&` conditions of the report, and `0` is no longer rendered there.
 - An import only a converted tree used, such as `Fragment`, is now unused.
 
 Then do the setup the command prints. Read [Type-checking and unused

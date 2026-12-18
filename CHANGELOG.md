@@ -26,6 +26,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - core, svelte, html, react, angular, astro: `@const x = $derived(…)` (or `$derived.by`, `$state`, `$state.raw`) prints Svelte 5.56's `{const x = …}` declaration tag; the other targets report the rune as an error (WP19).
 
 - cli: `braceml migrate` and `braceml build` take `--allow-unknown-tags`, and in an Angular project `migrate`, `build` and `check` accept the selectors with no dash that the project's own `@Component`s declare (`<collapsible>`); `migrate` says to use the flag when it leaves files for an unknown element. `allowUnknownTags` in `core` and `angular` can also be a list of names (29.1)
+- convert: `braceml migrate` converts a React `.map` inside an HTML element whose callback returns a condition (`c ? <a key={k}/> : <b key={k}/>`, `c && <a key={k}/>`) or starts with `if (c) return null;` guards, to `each` with an `if` inside, when every element it renders has the same key and the key is safe to read for the items that render nothing (29.1)
 
 ### Changed
 
