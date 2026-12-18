@@ -350,8 +350,9 @@ It doesn't edit your configuration. When it has converted files it prints what t
 A comment before the `<script>` (such as `<!-- @component -->`) or after the last `<style>` stays
 where it is.
 
-Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, `<enhanced:img>`, a
-`<script>` between the markup and `each` without `as`. A lower-case member component such as
+Not converted yet: text in `pre` and `textarea`, `<enhanced:img>`, a
+`<script>` between the markup and `each` without `as`. A `<svelte:options>` above or below the markup stays in the file
+as it is, next to the `<template>` block; one between the markup is left, and so is the file. A lower-case member component such as
 `<tool.icon />` (valid Svelte 5) is left as it is. Bind it to an upper-case name in the block around it,
 `{@const Icon = tool.icon}`, and use `<Icon />`. Files under `__tests__` folders are skipped.
 
@@ -364,14 +365,16 @@ inputs, and migrate again. `{const x = $derived(…)}` itself converts to `@cons
 
 `braceml migrate` also converts the `<template>` of every `.vue` file, in the same way, with
 Vue's own compiler (`vue/compiler-sfc`) to read it. `v-if`, `v-else-if` and `v-else` become `if`
-blocks and `v-for` becomes `each`, with its `:key` as the key. `<template #row="{ item }">` in a
+blocks and `v-for` becomes `each`, with its `:key` as the key. A `v-for` on the same element as `v-if`, `v-else-if` or
+`v-else` becomes an `each` inside the `if`, which is what Vue 3 does (it reads the condition first). A comment between
+two branches moves to the start of the next branch, where Vue puts it too. `<template #row="{ item }">` in a
 component becomes `snippet row(item)` and `<slot name="row" v-bind="{ item }" />` becomes
 `@render row(item)`. `@click="go"` becomes `onclick={go}`, `v-model="x"` becomes
 `bind:value={x}`, and other attributes (`v-show`, `@click.once`, `v-model:title`, `#slot`) stay as
 Vue writes them. It prints that you need `@braceml/vue/vite` in `vite.config`, before `vue()`.
 
 A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, `<component :is>`, a
-`v-for` on the same element as `v-if`, a slot with props that aren't `{ a, b }`, a literal `{` or `}`
+a `<template v-if #slot>` (a slot template with a condition), a slot with props that aren't `{ a, b }`, a literal `{` or `}`
 in text, a text right next to an element or a block with no space between them (`{{ t }}<br>`) in a `<template v-if>`, `<template v-for>`, a slot or at the top of the template, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). The text case is a limit of the language: a block body prints one node per line, which Vue reads as a space, and only an element prints its children on one line. Put a space or a line break between the two, or both in an element, and migrate again. A Vue `each … else` isn't
 produced, because the Vue target prints a long `v-if` for it.
 
@@ -391,7 +394,8 @@ to a new `x.component.braceml` next to it, with Angular's own template parser to
 `#ref`) pass through, and `{{ e }}` becomes `{e}`. A `let last = $last` (or `$first`, `$even`, `$odd`, `$count`)
 in a `@for` header becomes an `@const last = $last` line first in the loop, which Angular reads as `@let`. A condition that starts
 with an object literal, `@if ({ a: x | async }; as v)`, is written with that literal in parentheses, which a template can't
-start without.
+start without. `track i` with `let i = $index` is `track $index`, which Angular reads the same, so it is converted; an empty
+`class=""` sets no class and is left out.
 
 Only files named `*.component.html` are converted, because that is what `braceml build` compiles;
 an Angular 20 project that names its templates `app.html` has nothing converted. A file stays as

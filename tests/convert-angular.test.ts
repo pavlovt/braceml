@@ -270,3 +270,26 @@ describe('a line break between statements in an event handler', () => {
     expect(roundTrip('<button (click)="a = 1;\n  b = 2">x</button>').same).toBe(true);
   });
 });
+
+describe('@for that tracks the index by its alias, and an empty class attribute', () => {
+  it('converts `track i; let i = $index`, which is `track $index`', () => {
+    const source = '@for (col of cols; track i; let i = $index) {\n  <p>{{ col }}</p>\n}\n';
+    expect(roundTrip(source).same).toBe(true);
+    // the key of a loop that tracks something else is kept
+    expect(roundTrip('@for (col of cols; track col; let i = $index) {\n  <p>{{ i }}</p>\n}\n').same).toBe(true);
+  });
+
+  it('does not take `track i` for the index when `i` is something else', () => {
+    expect(sameAngularMarkup('@for (a of b; track i; let k = $index) { x }', '@for (a of b; track $index; let k = $index) { x }')).toBe(false);
+  });
+
+  it('leaves out an empty class attribute, which sets no class, and keeps one with a class', () => {
+    for (const markup of ['<span class="">x</span>', "<span class=' '>x</span>", '<span class>x</span>']) {
+      const { braceml, same } = roundTrip(`${markup}\n`);
+      expect(same, markup).toBe(true);
+      expect(braceml).not.toContain('class');
+    }
+    expect(roundTrip('<span class="a">x</span>\n').braceml).toContain('class="a"');
+    expect(sameAngularMarkup('<span class="a">x</span>', '<span>x</span>')).toBe(false);
+  });
+});

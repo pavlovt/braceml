@@ -274,7 +274,9 @@ class Converter {
       const m = re.exec(text);
       if (!m) break;
       const [all, name, value] = m;
-      if (value === undefined) out.push(name);
+      if (name === 'class' && (value === undefined || /^(["']?)\s*\1$/.test(value))) {
+        // `class=""` sets no class, and the target leaves it out
+      } else if (value === undefined) out.push(name);
       else if (/^[\[(*#@]/.test(name) || !value.includes('{{')) out.push(all.trim());
       else if (name.startsWith('attr.')) out.push(`${name.slice(5)}=${this.interpolated(value, offset + m.index)}`);
       else out.push(`${name}=${this.interpolated(value, offset + m.index)}`);
@@ -302,6 +304,8 @@ class Converter {
     return `${quote || '"'}${out}${quote || '"'}`;
   }
 }
+
+const emptyClass = (a: N): boolean => a?.constructor?.name === 'TextAttribute' && a.name === 'class' && !String(a.value ?? '').trim();
 
 const LOOP_VARIABLES = new Set(['$first', '$last', '$even', '$odd', '$count']);
 
@@ -348,7 +352,9 @@ export function normalizeAngularMarkup(source: string): unknown {
     if (seen.has(value)) return '[cycle]';
     seen.add(value);
     if (Array.isArray(value)) {
-      const items = value.map((v) => clean(v, '', keep));
+      // `class=""` sets no class: the target leaves it out, and so does the converter
+      const list = key === 'attributes' ? value.filter((a: N) => !emptyClass(a)) : value;
+      const items = list.map((v) => clean(v, '', keep));
       // the target prints `class` before `id`
       if (ORDERLESS.has(key)) items.sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)));
       return keep ? items : tidy(items);
@@ -371,6 +377,10 @@ export function normalizeAngularMarkup(source: string): unknown {
       out.value = (value as N).value.source.trim();
     }
     if (type === 'ForLoopBlock') {
+      // `track i; let i = $index` tracks the index, as `track $index` does (Angular reads the alias of `$index` as `$index`)
+      const track = (value as N).trackBy?.source?.trim();
+      const indexNames = ((value as N).contextVariables as N[]).filter((v) => v.value === '$index').map((v) => v.name);
+      if (track === '$index' || (indexNames.includes(track) && track !== (value as N).item?.name)) out.trackBy = { $: 'TrackIndex' };
       const aliases = (out.contextVariables as N[]).filter((v) => v.name !== v.value && LOOP_VARIABLES.has(v.value));
       out.contextVariables = (out.contextVariables as N[]).filter((v) => !aliases.includes(v));
       out.children = [...aliases.map((v) => ({ $: 'LoopAlias', name: v.name, value: v.value })), ...(out.children as unknown[])];

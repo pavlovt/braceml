@@ -74,7 +74,6 @@ describe('svelteToBraceml', () => {
   });
 
   it('reports what it does not convert', () => {
-    expect(() => svelteToBraceml('<svelte:options runes />\n<p>x</p>')).toThrow(UnsupportedError);
     expect(() => svelteToBraceml('<pre>\n  keeps\n</pre>')).toThrow('whitespace');
     expect(() => svelteToBraceml('<p>x</p><script>a</script><p>y</p>')).toThrow('between the markup');
   });
@@ -304,5 +303,19 @@ describe('a line break that separates statements in a special tag', () => {
 
   it('still joins a line break that continues the expression', () => {
     expect(svelteToBraceml('{@html f(\n  a,\n  b,\n)}\n')).toContain('@html f( a, b, )');
+  });
+});
+
+describe('<svelte:options>', () => {
+  it('stays where it is, above the template', () => {
+    const source = '<svelte:options css="injected" />\n\n<script lang="ts">\n  let { title } = $props();\n</script>\n\n<div class="card"><p>{title}</p></div>\n';
+    const { braceml, same } = roundTrip(source);
+    expect(same).toBe(true);
+    expect(braceml.startsWith('<svelte:options css="injected" />\n')).toBe(true);
+    expect(braceml).toContain('<template lang="braceml">');
+  });
+
+  it('is refused when it is between the markup, where it would end up inside the template', () => {
+    expect(() => svelteToBraceml('<p>a</p>\n<svelte:options runes />\n<p>b</p>\n')).toThrow('<svelte:options>');
   });
 });

@@ -120,18 +120,27 @@ class Converter {
       flush(false);
       if (node.type === ELEMENT && dir(node, 'if')) {
         // the v-if, the v-else-if and the v-else that follow it
+        // (a comment between two branches is the first node of the next one, in Vue: it is moved there, or dropped)
         const branches = [node];
+        const leads: string[][] = [[]];
         let end = i;
+        let comments: N[] = [];
         for (let k = i + 1; k < list.length; k++) {
           if (isBlank(list[k])) continue;
           const next = list[k];
+          if (next.type === COMMENT) {
+            comments.push(next);
+            continue;
+          }
           if (next.type !== ELEMENT || !(dir(next, 'else-if') || dir(next, 'else'))) break;
           branches.push(next);
+          leads.push(comments.flatMap((c) => this.node(c, inComponent)));
+          comments = [];
           end = k;
           if (dir(next, 'else')) break;
         }
         i = end;
-        out.push(this.ifChain(branches));
+        out.push(this.ifChain(branches, leads));
         continue;
       }
       out.push(this.node(node, inComponent));
@@ -157,15 +166,17 @@ class Converter {
     return this.element(node, new Set());
   }
 
-  private ifChain(branches: N[]): string[] {
+  private ifChain(branches: N[], leads: string[][]): string[] {
     const out: string[] = [];
     branches.forEach((el, i) => {
-      if (dir(el, 'for')) this.fail("'v-for' together with 'v-if' on one element is not supported", el);
       const d = dir(el, i === 0 ? 'if' : dir(el, 'else-if') ? 'else-if' : 'else');
       const test = d.exp ? this.oneLine(d.exp.content, el) : '';
       if (i === 0) out.push(`if ${test} {`);
       else out.push(d.name === 'else' ? '} else {' : `} else if ${test} {`);
-      out.push(...this.branchBody(el, new Set([d])).map((l) => (l ? `  ${l}` : l)));
+      // Vue 3 reads the v-if before the v-for of the same element, so the v-for runs inside the branch
+      const each = dir(el, 'for');
+      const body = each ? this.eachBlock(el, each, d) : this.branchBody(el, new Set([d]));
+      out.push(...[...leads[i], ...body].map((l) => (l ? `  ${l}` : l)));
     });
     out.push('}');
     return out;
@@ -179,12 +190,13 @@ class Converter {
     return this.nodes(el.children, true, true);
   }
 
-  private eachBlock(el: N, d: N): string[] {
-    if (dir(el, 'if')) this.fail("'v-for' together with 'v-if' on one element is not supported", el);
+  /** `condition` is the `v-if`, `v-else-if` or `v-else` of the same element, which the caller has written as an `if` */
+  private eachBlock(el: N, d: N, condition?: N): string[] {
+    if (!condition && (dir(el, 'if') || dir(el, 'else-if') || dir(el, 'else'))) this.fail("'v-for' together with 'v-if' on one element is not supported", el);
     const parsed = d.forParseResult;
     if (!parsed?.value) this.fail('This v-for is not supported', el);
     if (parsed.index) this.fail("A third alias in 'v-for' is not supported", el);
-    const skip = new Set<N>([d]);
+    const skip = new Set<N>(condition ? [d, condition] : [d]);
     const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key' && p.arg.isStatic && !p.modifiers.length);
     if (key) skip.add(key);
     if (key && !key.exp?.content.trim()) this.fail("':key' needs an expression", el);
@@ -333,7 +345,7 @@ function sortedProps(props: N[]): unknown[] {
 }
 
 /** `keep` is true inside `pre` and `textarea`, where whitespace is content */
-function normalizeElement(el: N, keep: boolean): unknown {
+function normalizeElement(el: N, keep: boolean, lead: unknown[] = []): unknown {
   const conditional = ['if', 'else-if', 'else'].map((n) => dir(el, n)).find(Boolean);
   const each = dir(el, 'for');
   const rest = (skip: N[]) => el.props.filter((p: N) => !skip.includes(p));
@@ -344,8 +356,8 @@ function normalizeElement(el: N, keep: boolean): unknown {
     isTemplate(el) && el.props.every((p: N) => skip.includes(p)) ? fragment(el.children, keep) : [normalizeElement({ ...el, props: rest(skip) }, keep)];
 
   if (conditional) {
-    if (each) return wrap('if', conditional, (skip) => [normalizeElementWith(el, skip, each, keep)]);
-    return wrap('if', conditional, withoutDirectives);
+    if (each) return wrap('if', conditional, (skip) => [...lead, normalizeElementWith(el, skip, each, keep)]);
+    return wrap('if', conditional, (skip) => [...lead, ...withoutDirectives(skip)]);
   }
   if (each) return normalizeElementWith(el, [], each, keep);
   if (el.tagType === SLOT) return { slot: sortedProps(el.props), children: fragment(el.children, keep) };
@@ -366,7 +378,26 @@ function normalizeElementWith(el: N, skip: N[], each: N, keep: boolean): unknown
 /** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
 function fragment(nodes: N[], keep: boolean): unknown[] {
   const out: N[] = [];
+  // a comment between two branches of a v-if chain is the first node of the next branch
+  const lead = new Map<N, unknown[]>();
+  const moved = new Set<N>();
+  nodes.forEach((n, i) => {
+    if (n.type !== ELEMENT || !(dir(n, 'if') || dir(n, 'else-if'))) return;
+    const comments: N[] = [];
+    for (const next of nodes.slice(i + 1)) {
+      if (isBlank(next)) continue;
+      if (next.type === COMMENT) comments.push(next);
+      else {
+        if (next.type === ELEMENT && (dir(next, 'else-if') || dir(next, 'else'))) {
+          lead.set(next, comments.map((c) => ({ comment: space(c.content) })));
+          comments.forEach((c) => moved.add(c));
+        }
+        break;
+      }
+    }
+  });
   for (const n of nodes) {
+    if (moved.has(n)) continue;
     if (n.type === TEXT || n.type === INTERPOLATION) {
       const part = n.type === TEXT ? { text: keep ? n.content : n.content.replace(/\s+/g, ' ') } : { text: `{{${normalizeExpression(n.content.content)}}}` };
       const previous = out[out.length - 1];
@@ -375,7 +406,7 @@ function fragment(nodes: N[], keep: boolean): unknown[] {
       continue;
     }
     if (n.type === COMMENT) out.push({ comment: space(n.content) });
-    else if (n.type === ELEMENT) out.push(normalizeElement(n, keep));
+    else if (n.type === ELEMENT) out.push(normalizeElement(n, keep, lead.get(n)));
   }
   if (keep) return out.map((n) => (n.trimmable ? { text: n.text } : n));
   const edge = (i: number, trim: 'trimStart' | 'trimEnd') => {

@@ -23,7 +23,6 @@ export function svelteToBraceml(source: string, options: SvelteConvertOptions = 
   // Svelte's parser can't read a BraceML block, so a file that has one is skipped before it is parsed
   if (/<template\b[^>]*\blang=["']braceml["']/.test(source)) return null;
   const ast: N = parse(source, { modern: true });
-  if (ast.options) throw new UnsupportedError("'<svelte:options>' stays where it is; move it by hand", ast.options.start);
   const nodes: N[] = ast.fragment.nodes;
   const content = nodes.filter((n) => !(n.type === 'Text' && !n.data.trim()));
   const blocks: N[] = [ast.instance, ast.module, ast.css].filter(Boolean);
@@ -39,6 +38,10 @@ export function svelteToBraceml(source: string, options: SvelteConvertOptions = 
 
   const first = content[0];
   const last = content[content.length - 1];
+  // `<svelte:options>` is not part of the markup that is compared: above or below it, it stays as it is, in the text around the template
+  if (ast.options && ast.options.start > first.start && ast.options.start < last.end) {
+    throw new UnsupportedError("'<svelte:options>' between the markup is not supported; move it above the markup by hand", ast.options.start);
+  }
   for (const block of blocks) {
     if (block.start > first.start && block.start < last.end) {
       throw new UnsupportedError('A <script> or <style> block between the markup is not supported', block.start);

@@ -92,7 +92,6 @@ describe('vueToBraceml', () => {
   it('reports what it does not convert', () => {
     expect(() => vueToBraceml(template('<pre>\n  keeps\n</pre>'))).toThrow('whitespace');
     expect(() => vueToBraceml(template('<component :is="tag" />'))).toThrow(UnsupportedError);
-    expect(() => vueToBraceml(template('<p v-if="a" v-for="x in xs">x</p>'))).toThrow("'v-for' together with 'v-if'");
     expect(() => vueToBraceml(template('<p v-else>x</p>'))).toThrow('must follow');
     expect(() => vueToBraceml(template('<p>a { b</p>'))).toThrow('brace');
     expect(() => vueToBraceml(template('<Card><template #x="props">a</template></Card>'))).toThrow('slot props');
@@ -366,5 +365,41 @@ describe('text right next to an element in a block body', () => {
     ]) {
       expect(roundTrip(template(markup)).same, markup).toBe(true);
     }
+  });
+});
+
+describe('a comment between the branches of a v-if chain, and v-for on a branch', () => {
+  it('converts a comment between v-if and v-else-if or v-else: Vue puts it in the next branch', () => {
+    const markup = '<p v-if="a">a</p>\n<!-- second -->\n<p v-else-if="b">b</p>\n<!-- last -->\n<p v-else>c</p>';
+    const { braceml, same } = roundTrip(template(markup));
+    expect(same).toBe(true);
+    expect(braceml).toContain('else if b {');
+  });
+
+  it('keeps a comment after the chain where it is', () => {
+    const { braceml, same } = roundTrip(template('<p v-if="a">a</p>\n<!-- after -->\n<p>b</p>'));
+    expect(same).toBe(true);
+    expect(braceml.indexOf('after')).toBeGreaterThan(braceml.indexOf('}'));
+  });
+
+  it('still refuses a v-else that follows no v-if', () => {
+    expect(() => vueToBraceml(template('<p>a</p>\n<!-- c -->\n<p v-else>b</p>'))).toThrow("must follow an element with 'v-if'");
+    expect(() => vueToBraceml(template('<p v-if="a">a</p>\ntext\n<p v-else>b</p>'))).toThrow(UnsupportedError);
+  });
+
+  it('writes v-if with v-for, and v-else with v-for, as an if around an each', () => {
+    for (const markup of [
+      '<li v-for="x in xs" :key="x" v-if="ok">{{ x }}</li>',
+      '<p v-if="a">a</p>\n<button v-for="(x, i) in xs" v-else :key="x" @click="go(i)">{{ x }}</button>',
+      '<template v-if="a"><i>x</i></template>\n<template v-for="x in xs" v-else-if="b" :key="x"><b>{{ x }}</b></template>',
+    ]) {
+      const { braceml, same } = roundTrip(template(markup));
+      expect(same, braceml).toBe(true);
+      expect(braceml).toMatch(/if [\s\S]*each/);
+    }
+  });
+
+  it('leaves a slot template with a v-if: the target takes a snippet only as a direct child of a component', () => {
+    expect(() => vueToBraceml(template('<Card><template v-if="a" #hint><i>x</i></template></Card>'))).toThrow('A <template> with a directive and other attributes is not supported');
   });
 });
