@@ -36,6 +36,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert: `braceml migrate`'s check no longer refuses a Vue file only because slot props are written `{toggle, open}` and compile back as `{ toggle, open }` (WP23).
 - convert: `braceml migrate` keeps a Vue event that is not all lower case (`@pageChanged`, `@update:modelValue`) as Vue writes it, instead of `onpageChanged={…}`, which compiles to a prop `:onpageChanged` that is not the `onPageChanged` listener (WP23).
 - convert: `braceml migrate` no longer joins a multi-line arrow function or event handler whose line breaks separate statements into one line that does not parse (`() => { a = 1 b = true }`); a Vue or Svelte file with one is left as it is and listed, and the Vue round-trip check sees the break (WP22).
 - cli: `braceml check --watch` on SvelteKit 3 writes the types of `$app/env/*` again, and copies them to the checked copy, when `src/env.ts` changes (WP22).

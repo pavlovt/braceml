@@ -272,6 +272,15 @@ export function normalizeVueMarkup(source: string): unknown {
 
 const space = (s: string) => s.replace(/\s+/g, ' ').trim();
 
+const SHORTHAND_OBJECT = /^\{\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*\}$/;
+
+/** `{a,b}` and `{ a, b }`, the slot props of a template or the object of a `v-bind`, are one value; other expressions only lose extra whitespace */
+function expression(p: N): string {
+  const text = normalizeExpression(p.exp.content);
+  const names = (p.name === 'slot' || (p.name === 'bind' && !p.arg)) && SHORTHAND_OBJECT.exec(text);
+  return names ? `{ ${names[1].replace(/\s*,\s*/g, ', ')} }` : text;
+}
+
 function prop(p: N): unknown {
   if (p.type === ATTRIBUTE) return { attr: p.name, value: p.value?.content ?? '' };
   const parsed = p.forParseResult;
@@ -279,7 +288,7 @@ function prop(p: N): unknown {
     dir: p.name,
     arg: p.arg ? { content: p.arg.content, isStatic: p.arg.isStatic } : null,
     // a v-for is compared by its parts: the target writes parentheses the source may not have
-    exp: p.exp && !parsed ? normalizeExpression(p.exp.content) : null,
+    exp: p.exp && !parsed ? expression(p) : null,
     modifiers: p.modifiers.map((m: N) => m.content ?? m),
     each: parsed ? [parsed.source, parsed.value, parsed.key, parsed.index].map((x: N) => (x ? normalizeExpression(x.content) : null)) : null,
   };

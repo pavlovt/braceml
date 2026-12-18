@@ -219,3 +219,25 @@ describe('a component event is written so that it compiles back to the same list
     expect(sameVueMarkup(template('<Pager @pageChanged="x" />'), template('<Pager :onpageChanged="x" />'))).toBe(false);
   });
 });
+
+describe('slot props written without the spaces the target prints', () => {
+  it('round trips #name="{a, b}" on a component and v-bind="{a,b}" on a slot', () => {
+    const source = template(
+      '<Popup><template #trigger="{toggle, open}"><button @click="toggle">{{ open }}</button></template><template #row="{item,index}"><i>{{ item }}</i></template></Popup>\n<slot name="x" v-bind="{a,b}" />',
+    );
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('snippet trigger(toggle, open)');
+    expect(same).toBe(true);
+  });
+
+  it('compares the names, not the spaces', () => {
+    const slot = (props: string) => template(`<Popup><template #t="${props}"><i /></template></Popup>`);
+    expect(sameVueMarkup(slot('{toggle, open}'), slot('{ toggle, open }'))).toBe(true);
+    expect(sameVueMarkup(slot('{toggle,open}'), slot('{ toggle , open }'))).toBe(true);
+    expect(sameVueMarkup(slot('{a, b}'), slot('{a, c}'))).toBe(false);
+    expect(sameVueMarkup(slot('{a, b}'), slot('{b, a}'))).toBe(false);
+    const outlet = (props: string) => template(`<slot name="x" v-bind="${props}" />`);
+    expect(sameVueMarkup(outlet('{a,b}'), outlet('{ a, b }'))).toBe(true);
+    expect(sameVueMarkup(outlet('{a, b}'), outlet('{a, c}'))).toBe(false);
+  });
+});
