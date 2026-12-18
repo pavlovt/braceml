@@ -48,6 +48,7 @@ describe('svelteToBraceml', () => {
       '{@render row(1)}',
       '{@html h}',
       '{#if a}{@const q = 1}<b>{q}</b>{/if}',
+      '{#each xs as x}{const t = $derived(x.a)}<b>{t}</b>{/each}',
       '{@debug a, b}',
       '<!-- note -->',
       '<svelte:element this={tag} class="a">x</svelte:element>',
@@ -104,6 +105,20 @@ describe('what real projects needed', () => {
     expect(braceml).toContain('@const total = items.length + 1');
     expect(braceml).toContain('@render row( total, "x" )');
     expect(same).toBe(true);
+  });
+
+  it('converts a declaration tag with a rune to @const, and joins one that Svelte wrote over several lines', () => {
+    const source = '{#each xs as x}\n  {const t = $derived(\n    x.a +\n      1\n  )}\n  {const { id } = $derived.by(() => x), s = $state({ on: false })}\n  <b>{t}{id}{s.on}</b>\n{/each}\n';
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('@const t = $derived( x.a + 1 )');
+    expect(braceml).toContain('@const { id } = $derived.by(() => x), s = $state({ on: false })');
+    expect(same).toBe(true);
+  });
+
+  it('refuses a declaration tag it cannot write, and says what to do', () => {
+    expect(() => svelteToBraceml('{#each xs as x}{let t = $state(x)}<b>{t}</b>{/each}')).toThrow("'{let …}' declarations in markup are not supported");
+    expect(() => svelteToBraceml('{#each xs as x}{const t = x.a}<b>{t}</b>{/each}')).toThrow("'{const x = …}' without $derived is computed once");
+    expect(() => svelteToBraceml('{#each xs as x}{const t = x.a, u = $derived(x)}<b>{t}</b>{/each}')).not.toThrow();
   });
 
   it('does not put sibling components on one line', () => {

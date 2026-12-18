@@ -1,4 +1,4 @@
-import { formatTemplates } from '@braceml/core';
+import { constRune, formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
 import { elementLines, losesWhitespace, sortBetween, textLine, UnsupportedError } from './shared.js';
 
@@ -175,9 +175,21 @@ class Converter {
         return [`@debug ${node.identifiers.map((i: N) => this.slice(i)).join(', ')}`];
       default:
         if (node.fragment && node.attributes) return this.element(node);
-        if (node.type === 'DeclarationTag') return this.fail("'{const x = $derived(…)}' declarations in markup are not supported", node);
+        if (node.type === 'DeclarationTag') return this.declarationTag(node);
         return this.fail(`'${node.type}' is not supported`, node);
     }
+  }
+
+  /** `{const x = $derived(…)}` is an `@const`; `{let …}`, and `{const …}` without a rune, which is computed once, are not */
+  private declarationTag(node: N): string[] {
+    const declaration = this.oneLine(node.declaration).replace(/^const\s+/, '');
+    if (node.declaration.kind === 'let') {
+      return this.fail("'{let …}' declarations in markup are not supported: '@const' can't be reassigned. Declare it in <script>", node);
+    }
+    if (!constRune(declaration)) {
+      return this.fail("'{const x = …}' without $derived is computed once, which BraceML can't write. Write '{const x = $derived(…)}', which follows its inputs, and migrate again", node);
+    }
+    return [`@const ${declaration}`];
   }
 
   private body(fragment: N, preserve: boolean): string[] {
