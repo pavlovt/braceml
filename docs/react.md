@@ -297,6 +297,10 @@ itself in git. In a workspace (pnpm, npm or yarn), a linked package the project 
 templates gets a `.braceml-check/` of its own, which the project's copy reads; errors in its
 templates are reported at its own files.
 
+If the project uses `vitest`, add `.braceml-check` to its `test.exclude` (`exclude: [...configDefaults.exclude,
+'**/.braceml-check/**']`, `configDefaults` from `vitest/config`): vitest doesn't read `.gitignore`, so it runs the
+tests copied into the folder too. The first run prints this note.
+
 For `tsc`, `` braceml`…` `` has the type of a JSX element, so it goes where JSX does. A template that
 starts with `if` or `each` can render `null`, which only `braceml check` sees.
 

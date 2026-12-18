@@ -40,6 +40,8 @@ function dependencies(dir: string): Record<string, string> | null {
   return { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
 }
 
+const TEST_FILE = /\.(test|spec)\.[cm]?[jt]sx?$/;
+
 /** what kind of project `dir` is, or null when it is none braceml check knows */
 export function projectKind(dir: string): ProjectKind | null {
   if (existsSync(join(dir, 'angular.json'))) return 'angular';
@@ -335,6 +337,11 @@ export function check(root: string, options: CheckOptions = {}): Promise<number>
   if (kind === 'svelte') svelteKitSync(root);
   const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags);
   mirror.sync();
+  if (mirror.created && 'vitest' in (dependencies(root) ?? {}) && [...mirror.files.keys()].some((rel) => TEST_FILE.test(rel))) {
+    log(
+      "Note: vitest also runs the tests copied into .braceml-check/. Unless test.include leaves it out, add it to test.exclude: exclude: [...configDefaults.exclude, '**/.braceml-check/**'] (configDefaults from 'vitest/config').",
+    );
+  }
   mirror.link();
   if (options.watch) for (const copy of [mirror, ...mirror.linked]) copy.watch();
   const tool = kind === 'svelte' ? 'svelte-check' : kind === 'vue' ? 'vue-tsc' : 'tsc';

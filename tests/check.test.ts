@@ -168,6 +168,24 @@ describe('braceml check in a workspace', () => {
   }, 120_000);
 });
 
+describe('braceml check and vitest', () => {
+  const files = (deps: object) => ({ 'package.json': JSON.stringify({ name: 'v', private: true, type: 'module', devDependencies: deps }), 'src/a.ts': 'export const a = 1;\n', 'src/a.test.ts': 'export {};\n' });
+
+  it('says once that vitest runs the copied tests too', async () => {
+    const dir = project('vitest-note', files({ vitest: '*' }));
+    const first = await run(dir);
+    expect(first.output).toContain("'**/.braceml-check/**'");
+    expect(first.output).toContain('configDefaults.exclude');
+    expect((await run(dir)).output).not.toContain('.braceml-check/**');
+  }, 120_000);
+
+  it('says nothing without vitest or without tests', async () => {
+    expect((await run(project('vitest-none', files({})))).output).not.toContain('.braceml-check/**');
+    const { 'src/a.test.ts': _, ...noTests } = files({ vitest: '*' });
+    expect((await run(project('vitest-no-tests', noTests))).output).not.toContain('.braceml-check/**');
+  }, 120_000);
+});
+
 describe('braceml check in a Vue project', () => {
   const item = [
     '<script setup lang="ts">',

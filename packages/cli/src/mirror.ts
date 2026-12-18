@@ -115,6 +115,8 @@ export class Mirror implements SourceMapper {
   /** the copies of the linked workspace packages with BraceML that this project imports, and theirs */
   readonly linked: Mirror[] = [];
   private readonly skip: Set<string>;
+  /** true when this run made the folder, so that a note about it is printed once */
+  readonly created: boolean;
 
   constructor(
     readonly root: string,
@@ -128,6 +130,7 @@ export class Mirror implements SourceMapper {
   ) {
     this.skip = isLinked ? SKIP_LINKED : SKIP;
     this.dir = join(root, MIRROR);
+    this.created = !existsSync(this.dir);
     mkdirSync(this.dir, { recursive: true });
     writeFileSync(join(this.dir, '.gitignore'), '# written by braceml check\n*\n');
   }

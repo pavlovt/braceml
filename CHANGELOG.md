@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Added
+
+- cli: the first `braceml check` of a project that uses vitest and has tests says to add `.braceml-check` to `test.exclude`, since vitest doesn't read `.gitignore` and runs the copied tests too (WP17).
+
 ### Fixed
 
 - convert: `braceml migrate` converts a Svelte file that starts with a comment, such as `<!-- @component -->`, before its `<script>`; the comment stays where it is (WP17).

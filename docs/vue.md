@@ -469,6 +469,9 @@ vue-tsc found 1 error and 0 warnings in 1 file
   `vue-tsc` on plain templates. Props declared with `defineProps<{ … }>()` are checked
   where the component is used.
 - The copy is in `.braceml-check/` in the project, with its own `.gitignore`.
+- If the project uses `vitest`, add `.braceml-check` to its `test.exclude` (`exclude: [...configDefaults.exclude,
+  '**/.braceml-check/**']`, `configDefaults` from `vitest/config`): vitest doesn't read `.gitignore`, so it runs the
+  tests copied into the folder too. The first run prints this note.
 - In a workspace (pnpm, npm or yarn), a package your project imports through a link in `node_modules`
   that has BraceML templates gets a `.braceml-check/` of its own, and the project's copy reads that
   one. Errors in its templates are reported at its own files.
