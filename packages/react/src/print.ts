@@ -584,6 +584,15 @@ export class JsxPrinter {
     return name;
   }
 
+  /** what a `class:name` directive tests: `{expr}`, the name when there is no value, one `{expr}` in quotes as that expression, any other text as a string */
+  protected directiveTest(a: Attribute & { name: string }, name: string): string {
+    if (a.kind === 'expression') return this.within(a.expression, a.expressionLoc);
+    if (a.kind !== 'static' || a.value === null) return name;
+    const parts = splitInterpolation(a.value);
+    if (parts.length === 1 && parts[0].kind === 'expression') return this.within(parts[0].value, a.expressionLocs?.[0]);
+    return a.value.includes('{') ? interpolate(this.marked(a.value, a.expressionLocs)) : singleQuote(a.value);
+  }
+
   protected printClass(el: ElementNode, attrs: Attribute[], spreads: SpreadAttribute[] | null = null): string | null {
     const items: string[] = [];
     // the same, split into what `class=` gives and what the `class:` directives give
@@ -605,7 +614,7 @@ export class JsxPrinter {
         }
       } else if (a.name.startsWith('class:')) {
         const name = a.name.slice('class:'.length);
-        const test = a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : name;
+        const test = this.directiveTest(a, name);
         const directive = `${test} && ${singleQuote(name)}`;
         items.push(directive);
         directives.push(directive);

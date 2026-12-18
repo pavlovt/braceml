@@ -334,7 +334,7 @@ class AstroPrinter extends JsxPrinter {
         else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
       } else if (a.name.startsWith('class:') && a.name !== 'class:list') {
         const name = a.name.slice('class:'.length);
-        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : name}`);
+        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${this.directiveTest(a, name)}`);
       }
     }
     if (spreads) {
