@@ -475,6 +475,24 @@ These come from how Svelte's tools read a file:
   `braceml check`, which type-checks templates too.
 - Completion and hover in expressions need the VS Code extension, which asks the Svelte
   extension about a compiled copy. Other editors get none.
+- ESLint can't read BraceML blocks: `eslint-plugin-svelte` reports `svelte/valid-compile` ("Expected token }") and
+  `no-unused-vars` for names used only in a template. Turn those rules off for `.svelte` files and let `braceml check`
+  report compile and type errors:
+
+```js
+// eslint.config.js
+export default [
+  // …
+  {
+    files: ['**/*.svelte'],
+    rules: {
+      'svelte/valid-compile': 'off',
+      'no-unused-vars': 'off',
+      '@typescript-eslint/no-unused-vars': 'off',
+    },
+  },
+];
+```
 
 ## Type-checking
 

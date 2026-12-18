@@ -44,6 +44,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Docs
 
 - language reference 4.9 (types, optional, several lines), "Checking views" in the server guide, roadmap 17.
+- docs: ESLint and `eslint-plugin-svelte` with BraceML blocks, a lower-case member component, and the `__tests__` folders `braceml migrate` skips (WP18).
 
 ## [0.8.1] - 2026-12-18
 

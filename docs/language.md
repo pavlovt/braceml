@@ -351,7 +351,9 @@ A comment before the `<script>` (such as `<!-- @component -->`) or after the las
 where it is.
 
 Not converted yet: text in `pre` and `textarea`, `<svelte:options>`, `<enhanced:img>`, a
-`<script>` between the markup and `each` without `as`.
+`<script>` between the markup and `each` without `as`. A lower-case member component such as
+`<tool.icon />` (valid Svelte 5) is left as it is. Bind it to an upper-case name in the block around it,
+`{@const Icon = tool.icon}`, and use `<Icon />`. Files under `__tests__` folders are skipped.
 
 ### Migrating a Vue project
 
@@ -520,6 +522,7 @@ After a component name, a `.` followed by an upper-case letter continues the nam
 that starts with an upper-case letter must go in a `class` attribute. The svelte, react and
 vue targets print member components as written, and html render functions call
 `Tabs.Root` from the data. Angular uses selectors, so it reports them as for any component.
+A lower-case member such as `x.icon` is read as an HTML tag name, not a member, so write `@const Icon = x.icon` and then `Icon`.
 
 A component can take TypeScript type arguments, written right after its name, with no space, and
 before any `#`, `.` or `(`: `List<User> items={users}`, `Table.Root<Row<{ id: number }>>.wide`.

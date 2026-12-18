@@ -1453,6 +1453,12 @@ Done when: the section exists and the next audit's report follows it.
 
 The section is "Running an audit" in `docs/audit-plan.md`. The second half of "done when" waits for the next audit.
 
+### 27 An ESLint processor for BraceML blocks. Not started
+
+`eslint-plugin-svelte` can't read `<template lang="braceml">` (section 24.5, chat-ui trial: `svelte/valid-compile` in 138
+files and 1381 unused-variable reports). A processor would lint the compiled copy and map the messages back. Size it after
+the Immich trial.
+
 ### Still open from the audit
 
 The items of the earlier audits are done (see [audit-plan.md](audit-plan.md)). What is open is listed in
