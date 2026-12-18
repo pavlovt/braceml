@@ -21,7 +21,8 @@ describe('svelteToBraceml', () => {
       '',
       '<div class="card {big ? "big" : ""}" {id} onclick={() => name = "y"} bind:value={name} {...rest} disabled>',
       '  Hello {name}! <b>bold</b> and <a href="/x">link</a>.',
-      '  <input type="text" /><p>Text</p>',
+      '  <input type="text" />',
+      '  <p>Text</p>',
       '</div>',
       '',
       '<style>',
@@ -201,5 +202,18 @@ describe('whitespace Svelte keeps between nodes', () => {
 
   it('keeps the space between elements in svg text', () => {
     expect(sameSvelteMarkup('<svg><text><tspan>a</tspan><tspan>b</tspan></text></svg>', '<svg><text><tspan>a</tspan>\n<tspan>b</tspan></text></svg>')).toBe(false);
+  });
+});
+
+describe('the space inside an element BraceML prints inline', () => {
+  it('keeps a line break between two blocks inside text', () => {
+    const source = '<span>You{#if a}x{/if}\n{#if b}<i>y</i>{/if}</span>\n';
+    const { braceml, same } = roundTrip(source);
+    expect(compileSvelteFile(braceml)!.code).toContain('{/if} {#if b}');
+    expect(same).toBe(true);
+  });
+
+  it('keeps a line break between two elements inside an element with text', () => {
+    expect(roundTrip('<p>a <b><i>x</i>\n<i>y</i></b></p>\n').same).toBe(true);
   });
 });

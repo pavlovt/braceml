@@ -100,6 +100,9 @@ class Converter {
   /** inside `pre` or `textarea`, where whitespace is content in every nested element */
   private preserve = false;
 
+  /** inside an element that BraceML prints on one line, where a line break between two nodes is a space */
+  private inline = false;
+
   private fail(message: string, node: { start: number }): never {
     throw new UnsupportedError(message, node.start);
   }
@@ -114,7 +117,7 @@ class Converter {
     let run: { raw: string; parts: string[] } | null = null;
     const flush = (end: boolean): void => {
       if (!run) return;
-      const text = textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
+      const text = textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw, this.inline);
       if (text) out.push([text]);
       run = null;
     };
@@ -279,15 +282,26 @@ class Converter {
 
     const children: N[] = el.fragment.nodes;
     const outer = this.preserve;
+    const outerInline = this.inline;
     this.preserve = outer || PRESERVE.has(el.name);
+    this.inline = outerInline || PRESERVE.has(el.name) || hasText(children);
     let groups: string[][];
     try {
       groups = this.groups(children, true, true, this.preserve);
     } finally {
       this.preserve = outer;
+      this.inline = outerInline;
     }
     return elementLines(attributes, el.name, groups, children.some((n) => n.type === 'Text' || n.type === 'ExpressionTag'), this.bodyless);
   }
+}
+
+/**
+ * True when BraceML gets a text child from these nodes, which makes it print the element on one line: an expression,
+ * a text, or a space between two nodes. A space at an edge is dropped.
+ */
+function hasText(children: N[]): boolean {
+  return children.some((n, i) => n.type === 'ExpressionTag' || (n.type === 'Text' && (n.data.trim() !== '' || (!n.data.includes('\n') && i > 0 && i < children.length - 1))));
 }
 
 /** The markup of two .svelte files with positions, quote styles and layout whitespace left out. */

@@ -55,10 +55,13 @@ export function sortBetween<T>(items: T[], isBarrier: (item: T) => boolean, key:
 
 const MAX_ONE_LINE = 80;
 
-/** A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. */
-export function textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string): string {
+/**
+ * A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. `inline` is true inside an element
+ * BraceML prints on one line, where a line break between two nodes is a space.
+ */
+export function textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string, inline = false): string {
   // whitespace-only runs between nodes are layout when they contain a line break, and a space otherwise
-  if (!raw.trim() && !raw.includes('{')) return /\n/.test(raw) || atStart || atEnd ? '' : quoteText(' ');
+  if (!raw.trim() && !raw.includes('{')) return atStart || atEnd || (/\n/.test(raw) && !inline) ? '' : quoteText(' ');
   let body = parts.map((p) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) ? ' ' : m))).join('');
   if (atStart) body = body.trimStart();
   if (atEnd) body = body.trimEnd();
