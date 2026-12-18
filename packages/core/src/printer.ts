@@ -29,6 +29,8 @@ export interface MarkupContext {
   copy(text: string, from: number, to?: number): string;
   pad(depth: number): string;
   printNodes(nodes: Node[], depth: number): string[];
+  /** a block's body: on one line when its children mix text with other nodes, as an element's are */
+  printBody(nodes: Node[], depth: number): string[];
   /** prints an element, with `extra` attributes before its own */
   printElement(el: ElementNode, depth: number, extra?: string[]): string[];
 }
@@ -131,6 +133,12 @@ class MarkupPrinter implements MarkupContext {
 
   pad(depth: number): string {
     return this.inline ? '' : this.indentUnit.repeat(depth);
+  }
+
+  printBody(nodes: Node[], depth: number): string[] {
+    if (this.inline || !mixedContent(nodes)) return this.printNodes(nodes, depth);
+    const line = this.pad(depth) + this.printInline(nodes, depth);
+    return this.opts.track ? markLines([line], nodes[0].loc.start) : [line];
   }
 
   /** children printed on one line, with exactly the whitespace their text contains */
@@ -260,15 +268,15 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
             if (i === 0) out.push(`${pad}{#if ${copyAt(ctx, b.test!, b.testLoc)}}`);
             else if (b.test !== null) out.push(`${pad}{:else if ${copyAt(ctx, b.test, b.testLoc)}}`);
             else out.push(`${pad}{:else}`);
-            out.push(...ctx.printNodes(b.children, depth + 1));
+            out.push(...ctx.printBody(b.children, depth + 1));
           });
           out.push(`${pad}{/if}`);
           return out;
         }
         case 'Each': {
           svelteOnly(ctx, "'each' block", node.loc.start);
-          const out = [`${pad}{#each ${copyAt(ctx, node.header, node.headerLoc)}}`, ...ctx.printNodes(node.children, depth + 1)];
-          if (node.fallback) out.push(`${pad}{:else}`, ...ctx.printNodes(node.fallback, depth + 1));
+          const out = [`${pad}{#each ${copyAt(ctx, node.header, node.headerLoc)}}`, ...ctx.printBody(node.children, depth + 1)];
+          if (node.fallback) out.push(`${pad}{:else}`, ...ctx.printBody(node.fallback, depth + 1));
           out.push(`${pad}{/each}`);
           return out;
         }
@@ -276,29 +284,29 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
           svelteOnly(ctx, "'await' block", node.loc.start);
           const out: string[] = [];
           if (node.pending) {
-            out.push(`${pad}{#await ${copyAt(ctx, node.expression, node.expressionLoc)}}`, ...ctx.printNodes(node.pending, depth + 1));
+            out.push(`${pad}{#await ${copyAt(ctx, node.expression, node.expressionLoc)}}`, ...ctx.printBody(node.pending, depth + 1));
             if (node.then) out.push(`${pad}{:then${node.thenValue ? ' ' + copyAt(ctx, node.thenValue, node.thenValueLoc) : ''}}`);
           } else if (node.then) {
             out.push(`${pad}{#await ${copyAt(ctx, node.expression, node.expressionLoc)} then${node.thenValue ? ' ' + copyAt(ctx, node.thenValue, node.thenValueLoc) : ''}}`);
           } else {
             out.push(`${pad}{#await ${copyAt(ctx, node.expression, node.expressionLoc)} catch${node.catchError ? ' ' + copyAt(ctx, node.catchError, node.catchErrorLoc) : ''}}`);
           }
-          if (node.then) out.push(...ctx.printNodes(node.then, depth + 1));
+          if (node.then) out.push(...ctx.printBody(node.then, depth + 1));
           if (node.catch) {
             if (node.pending || node.then) out.push(`${pad}{:catch${node.catchError ? ' ' + copyAt(ctx, node.catchError, node.catchErrorLoc) : ''}}`);
-            out.push(...ctx.printNodes(node.catch, depth + 1));
+            out.push(...ctx.printBody(node.catch, depth + 1));
           }
           out.push(`${pad}{/await}`);
           return out;
         }
         case 'Key':
           svelteOnly(ctx, "'key' block", node.loc.start);
-          return [`${pad}{#key ${copyAt(ctx, node.expression, node.expressionLoc)}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/key}`];
+          return [`${pad}{#key ${copyAt(ctx, node.expression, node.expressionLoc)}}`, ...ctx.printBody(node.children, depth + 1), `${pad}{/key}`];
         case 'Defer':
           return ctx.fail(`'defer' block is not supported by the '${target}' target. It is Angular's`, node.loc.start);
         case 'Snippet':
           svelteOnly(ctx, "'snippet' block", node.loc.start);
-          return [`${pad}{#snippet ${copyAt(ctx, node.signature, node.signatureLoc)}}`, ...ctx.printNodes(node.children, depth + 1), `${pad}{/snippet}`];
+          return [`${pad}{#snippet ${copyAt(ctx, node.signature, node.signatureLoc)}}`, ...ctx.printBody(node.children, depth + 1), `${pad}{/snippet}`];
       }
     },
 

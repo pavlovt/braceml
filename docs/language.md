@@ -172,9 +172,10 @@ label {
 }
 ```
 
-The output has exactly the spaces inside the quotes. When an element's children mix text
-with other nodes, the html and svelte targets print them on one line, so this sentence
-gets no space before the period:
+The output has exactly the spaces inside the quotes. When the children of an element, or of
+a block such as `if` or `each`, mix text with other nodes, every target prints them on one
+line (the block's own tags stay on their own lines), so this sentence gets no space before
+the period:
 
 ```svelte braceml
 p {
@@ -195,6 +196,29 @@ that print on one line and fits within 100 characters:
 ```svelte braceml
 p { 'No closing tags, and ' strong 'text is always quoted' '.' }
 ```
+
+A block body works the same way. This prints `Signed in as <strong>Ann</strong>.` on one
+line, with no space before the period:
+
+```svelte braceml
+if signedIn {
+  'Signed in as '
+  strong '{user}'
+  '.'
+}
+```
+
+```svelte
+{#if signedIn}
+  Signed in as <strong>{user}</strong>.
+{/if}
+```
+
+The whole body goes on that one line, nested elements and blocks included, as it does inside such an
+element. So `if a { 'x' div { b '1' i '2' } }` prints `x<div><b>1</b><i>2</i></div>`: the `div`, which
+has only elements in it, no longer gets the space that line breaks gave it in Svelte and the html target
+(Vue and Angular already dropped it). A body with no text keeps one node per line. A file written
+before this, with a text right against an element in a block body, may print one space less.
 
 ### Tailwind
 
@@ -356,6 +380,12 @@ as it is, next to the `<template>` block; one between the markup is left, and so
 `<tool.icon />` (valid Svelte 5) is left as it is. Bind it to an upper-case name in the block around it,
 `{@const Icon = tool.icon}`, and use `<Icon />`. Files under `__tests__` folders are skipped.
 
+Also not converted: two elements, or an element and a block, written with no space and no text between them
+(`<span>a</span><span>b</span>`), and a text right against an element at the top of the markup, outside any element or
+block. BraceML prints them on separate lines, which Svelte reads as a space. Put a space or a line break between them,
+or both in an element, and migrate again. This applies only outside a line that mixes text: `<p>Hi <b>a</b><i>b</i></p>`
+converts, because BraceML prints that element's children on one line, with no space between the two elements.
+
 Also not converted: `{let …}` declarations in markup, which Svelte allows but BraceML can't write (`@const`
 can't be reassigned), so declare the value in `<script>` instead. A `{const x = …}` without `$derived` or
 `$state` is computed once, which BraceML can't write either: write `{const x = $derived(…)}`, which follows its
@@ -383,7 +413,7 @@ disabled={p <= 1} { … }` or `template #page-link="{ page }" { … }`.
 `v-if`, `v-for`, children and slot templates, and the Vue target prints it back as `<component :is="x">`.
 
 A file stays as it is, and is listed, when it uses text in `pre` or `textarea`, a literal `{` or `}`
-in text, a text right next to an element or a block with no space between them (`{{ t }}<br>`) in a `<template v-if>`, `<template v-for>`, a slot or at the top of the template, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). The text case is a limit of the language: a block body prints one node per line, which Vue reads as a space, and only an element prints its children on one line. Put a space or a line break between the two, or both in an element, and migrate again. A Vue `each … else` isn't
+in text, a text right next to an element or a block with no space between them (`{{ t }}<br>`) at the top of the template, or `<transition>`, `<teleport>` or `<suspense>` (BraceML wants them as `Transition`, `Teleport` and `Suspense`; rename them first). The text case is a limit of the language: the top of the template prints one node per line, which Vue reads as a space, and only an element, a block body or a slot prints children that mix text with other nodes on one line. Put a space or a line break between the two, or both in an element, and migrate again. A Vue `each … else` isn't
 produced, because the Vue target prints a long `v-if` for it.
 
 An expression written over several lines (an object in `:style`, a ternary in `{{ … }}`, a `v-if` or `v-for`) is joined into one
@@ -1141,9 +1171,9 @@ and for frameworks that use attribute syntax, such as Vue and Angular.
 
 - Control-flow blocks, special tags and `{expr}` attribute values are errors.
 - Void elements are printed without a closing tag (`<input type="email">`).
-- An element whose children mix text with other nodes, and everything inside `pre` and
-  `textarea`, is printed on one line, so the output has only the whitespace the text
-  contains. The svelte target does the same.
+- An element whose children mix text with other nodes, a block body that does, and
+  everything inside `pre` and `textarea`, is printed on one line, nested elements included,
+  so the output has only the whitespace the text contains. The svelte target does the same.
 
 ##### Render functions
 

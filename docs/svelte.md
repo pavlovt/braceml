@@ -212,8 +212,8 @@ For a sentence with inline elements, put the markup in the string:
 p 'Hello <strong>{name}</strong>, welcome.'
 ```
 
-You can also put each piece on its own line, but the line breaks become spaces in the
-page. This renders a space before the comma:
+You can also put each piece on its own line. The quotes decide the spaces, so this prints
+`Hello <strong>…</strong>, welcome.` with no space before the comma:
 
 ```svelte braceml
 p {

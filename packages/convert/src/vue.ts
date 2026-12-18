@@ -1,6 +1,6 @@
 import { formatTemplates } from '@braceml/core';
 import { parse } from 'vue/compiler-sfc';
-import { elementLines, losesWhitespace, normalizeExpression, oneLine, quoteText, sortBetween, textLine, UnsupportedError } from './shared.js';
+import { collapseAscii, elementLines, losesWhitespace, normalizeExpression, oneLine, quoteText, sortBetween, textLine, trimAscii, trimEndAscii, trimStartAscii, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -39,7 +39,9 @@ export function vueToBraceml(source: string, options: VueConvertOptions = {}): s
   const nodes: N[] = template.ast.children;
   if (nodes.length === 0) return null;
 
-  const lines = new Converter().nodes(nodes, true, true);
+  const converter = new Converter();
+  converter.checkRoot(nodes);
+  const lines = converter.nodes(nodes, true, true);
   const start = template.loc.start.offset;
   const end = template.loc.end.offset;
   const body = lines.map((l) => (l ? `  ${l}` : l)).join('\n');
@@ -49,7 +51,15 @@ export function vueToBraceml(source: string, options: VueConvertOptions = {}): s
 
 const dir = (el: N, name: string): N | undefined => el.props.find((p: N) => p.type === DIRECTIVE && p.name === name);
 const isTemplate = (el: N) => el.type === ELEMENT && el.tagType === TEMPLATE;
-const isBlank = (n: N) => n.type === TEXT && !n.content.trim();
+const isBlank = (n: N) => n.type === TEXT && !trimAscii(n.content);
+
+/**
+ * True when BraceML gets a text child from these nodes, which makes it print them on one line: an interpolation, a text,
+ * or a space between two nodes. A space at an edge is dropped.
+ */
+function hasText(children: N[]): boolean {
+  return children.some((n, i) => n.type === INTERPOLATION || (n.type === TEXT && (trimAscii(n.content) !== '' || (!n.content.includes('\n') && i > 0 && i < children.length - 1))));
+}
 
 class Converter {
   /** the lines of elements that have no body, which a text on the same line would become the body of */
@@ -67,37 +77,40 @@ class Converter {
   /** inside `pre` or `textarea`, where whitespace is content in every nested element */
   private preserve = false;
 
-  /** the lines of a body that is not an element's: the root, a `<template>` block or a slot, where BraceML prints one node per line */
-  nodes(list: N[], atStart: boolean, atEnd: boolean, preserve = false, inComponent = false): string[] {
-    if (!(preserve || this.preserve)) this.checkSpaces(list);
-    return this.groups(list, atStart, atEnd, preserve, inComponent).flat();
+  /** inside a line that BraceML prints on one line, where a block body prints with no space added around it */
+  private inline = false;
+
+  /** the lines of a body that is not an element's: the root, a `<template>` block or a slot */
+  nodes(list: N[], atStart: boolean, atEnd: boolean, preserve = false, inComponent = false, keepEdges = false): string[] {
+    return this.groups(list, atStart, atEnd, preserve, inComponent, keepEdges).flat();
   }
 
   /**
-   * A line break between a text and a node is a space in Vue, and BraceML prints the nodes of such a body on separate
-   * lines. So `{{ t }}<br>` there would come back as `{{ t }} <br>`, and BraceML can't write the two with no space
-   * between them outside an element (there it prints the children on one line).
+   * The root of the template prints one node per line, which puts a space between a text and the node next to it.
+   * So `{{ t }}<br>` there would come back as `{{ t }} <br>`, and BraceML can't write the two with no space between
+   * them. A block or slot body that mixes text with other nodes prints on one line, as an element's children do, so
+   * only the root needs this check.
    */
-  private checkSpaces(list: N[]): void {
+  checkRoot(list: N[]): void {
     for (let i = 0; i < list.length; i++) {
       if (list[i].type !== TEXT && list[i].type !== INTERPOLATION) continue;
       let end = i;
       let raw = '';
       for (; end < list.length && (list[end].type === TEXT || list[end].type === INTERPOLATION); end++) raw += list[end].type === TEXT ? list[end].content : '{}';
       if ((i > 0 && /^\S/.test(raw)) || (end < list.length && /\S$/.test(raw))) {
-        this.fail('A text right next to an element or a block, with no space between them, inside a <template> with v-if, v-for or a slot (or at the top of the template) is not supported: BraceML would add a space. Keep the file as it is, or put a space or a line break between them, or both in an element', list[i]);
+        this.fail('A text right next to an element or a block, with no space between them, at the top of the template is not supported: BraceML would add a space. Keep the file as it is, or put a space or a line break between them, or both in an element', list[i]);
       }
       i = end - 1;
     }
   }
 
   /** The lines for each node in a list of siblings. `atStart` and `atEnd` say that the list begins or ends its parent. */
-  private groups(list: N[], atStart: boolean, atEnd: boolean, preserve: boolean, inComponent: boolean): string[][] {
+  private groups(list: N[], atStart: boolean, atEnd: boolean, preserve: boolean, inComponent: boolean, keepEdges = false): string[][] {
     const out: string[][] = [];
     let run: { raw: string; parts: string[] } | null = null;
     const flush = (end: boolean): void => {
       if (!run) return;
-      const text = textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw);
+      const text = textLine(run.parts, out.length === 0 && atStart, end && atEnd, run.raw, false, keepEdges);
       if (text) out.push([text]);
       run = null;
     };
@@ -196,7 +209,14 @@ class Converter {
       return this.element(el, skip);
     }
     if (el.props.some((p: N) => !skip.has(p))) this.fail('A <template> with a directive and other attributes is not supported', el);
-    return this.nodes(el.children, true, true);
+    // in a line with text the body prints on one line, so the spaces at its edges are page content: keep one
+    const outer = this.inline;
+    this.inline = outer || hasText(el.children);
+    try {
+      return this.nodes(el.children, true, true, false, false, outer);
+    } finally {
+      this.inline = outer;
+    }
   }
 
   /** `condition` is the `v-if`, `v-else-if` or `v-else` of the same element, which the caller has written as an `if` */
@@ -225,7 +245,13 @@ class Converter {
     const match = slot.exp ? /^\{\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*\}$/.exec(slot.exp.content.trim()) : null;
     if (el.props.length > 1 || (slot.arg && !slot.arg.isStatic) || !IDENTIFIER.test(name) || (slot.exp && !match)) return this.element(el, new Set());
     const params = match ? match[1].replace(/\s*,\s*/g, ', ') : '';
-    return [`snippet ${name}(${params}) {`, ...this.nodes(el.children, true, true).map((l) => (l ? `  ${l}` : l)), '}'];
+    const outer = this.inline;
+    this.inline = outer || hasText(el.children);
+    try {
+      return [`snippet ${name}(${params}) {`, ...this.nodes(el.children, true, true).map((l) => (l ? `  ${l}` : l)), '}'];
+    } finally {
+      this.inline = outer;
+    }
   }
 
   /**
@@ -290,7 +316,9 @@ class Converter {
 
     const children: N[] = el.children;
     const outer = this.preserve;
+    const outerInline = this.inline;
     this.preserve = outer || PRESERVE.has(el.tag);
+    this.inline = outerInline || this.preserve || hasText(children);
     let groups: string[][];
     try {
       // the Vue target takes a snippet only under an upper-case component: `i18n-t` and `draggable` are components to Vue,
@@ -298,6 +326,7 @@ class Converter {
       groups = this.groups(children, true, true, this.preserve, el.tagType === COMPONENT && /^[A-Z]/.test(el.tag));
     } finally {
       this.preserve = outer;
+      this.inline = outerInline;
     }
     return elementLines(attributes, name, groups, children.some((n) => n.type === TEXT || n.type === INTERPOLATION), this.bodyless);
   }
@@ -355,8 +384,11 @@ function sortedProps(props: N[]): unknown[] {
   return [...first, ...rest].map((item) => item.value);
 }
 
-/** `keep` is true inside `pre` and `textarea`, where whitespace is content */
-function normalizeElement(el: N, keep: boolean, lead: unknown[] = []): unknown {
+/**
+ * `keep` is true inside `pre` and `textarea`, where whitespace is content. `inline` is true when the element sits in a
+ * line that BraceML prints on one line: the body of a block there is printed with no space added, so its edge spaces count.
+ */
+function normalizeElement(el: N, keep: boolean, lead: unknown[] = [], inline = false): unknown {
   const conditional = ['if', 'else-if', 'else'].map((n) => dir(el, n)).find(Boolean);
   const each = dir(el, 'for');
   const rest = (skip: N[]) => el.props.filter((p: N) => !skip.includes(p));
@@ -364,24 +396,24 @@ function normalizeElement(el: N, keep: boolean, lead: unknown[] = []): unknown {
   // `<template v-if>` is its content, and any other element with the directive is that element without it
   const wrap = (kind: string, d: N, inner: (skip: N[]) => unknown[]) => ({ [kind]: prop(d), body: inner([d]) });
   const withoutDirectives = (skip: N[]): unknown[] =>
-    isUnwrapped(el, skip) ? fragment(el.children, keep) : [normalizeElement({ ...el, props: rest(skip) }, keep)];
+    isUnwrapped(el, skip) ? fragment(el.children, keep, inline, inline) : [normalizeElement({ ...el, props: rest(skip) }, keep, [], inline)];
 
   if (conditional) {
-    if (each) return wrap('if', conditional, (skip) => [...lead, normalizeElementWith(el, skip, each, keep)]);
+    if (each) return wrap('if', conditional, (skip) => [...lead, normalizeElementWith(el, skip, each, keep, inline)]);
     return wrap('if', conditional, (skip) => [...lead, ...withoutDirectives(skip)]);
   }
-  if (each) return normalizeElementWith(el, [], each, keep);
-  if (el.tagType === SLOT) return { slot: sortedProps(el.props), children: fragment(el.children, keep) };
-  return { tag: el.tag, props: sortedProps(el.props), children: fragment(el.children, keep || PRESERVE.has(el.tag)) };
+  if (each) return normalizeElementWith(el, [], each, keep, inline);
+  if (el.tagType === SLOT) return { slot: sortedProps(el.props), children: fragment(el.children, keep, inline) };
+  return { tag: el.tag, props: sortedProps(el.props), children: fragment(el.children, keep || PRESERVE.has(el.tag), inline) };
 }
 
 /** an element with `v-for`, and its `:key` as part of the loop */
-function normalizeElementWith(el: N, skip: N[], each: N, keep: boolean): unknown {
+function normalizeElementWith(el: N, skip: N[], each: N, keep: boolean, inline: boolean): unknown {
   const key = el.props.find((p: N) => p.type === DIRECTIVE && p.name === 'bind' && p.arg?.content === 'key');
   const drop = [...skip, each, ...(key ? [key] : [])];
   const body = isUnwrapped(el, drop)
-    ? fragment(el.children, keep)
-    : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) }, keep)];
+    ? fragment(el.children, keep, inline, inline)
+    : [normalizeElement({ ...el, props: el.props.filter((p: N) => !drop.includes(p)) }, keep, [], inline)];
   return { for: prop(each), key: key?.exp ? normalizeExpression(key.exp.content) : null, body };
 }
 
@@ -393,8 +425,12 @@ function isUnwrapped(el: N, skip: N[]): boolean {
   return isTemplate(el) && el.props.every((p: N) => skip.includes(p)) && !el.children.some((c: N) => c.type === ELEMENT && isTemplate(c) && dir(c, 'slot'));
 }
 
-/** Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed. */
-function fragment(nodes: N[], keep: boolean): unknown[] {
+/**
+ * Whitespace runs are one space, blank text is dropped, and the edges of a fragment are trimmed, but not those of a block body
+ * (`edges`) in a line with text, where the body is printed with no space added. `inline` is true when the nodes are in such a line.
+ */
+function fragment(nodes: N[], keep: boolean, inline = false, edges = false): unknown[] {
+  const here = inline || hasText(nodes);
   const out: N[] = [];
   // a comment between two branches of a v-if chain is the first node of the next branch
   const lead = new Map<N, unknown[]>();
@@ -417,22 +453,22 @@ function fragment(nodes: N[], keep: boolean): unknown[] {
   for (const n of nodes) {
     if (moved.has(n)) continue;
     if (n.type === TEXT || n.type === INTERPOLATION) {
-      const part = n.type === TEXT ? { text: keep ? n.content : n.content.replace(/\s+/g, ' ') } : { text: `{{${normalizeExpression(n.content.content)}}}` };
+      const part = n.type === TEXT ? { text: keep ? n.content : collapseAscii(n.content) } : { text: `{{${normalizeExpression(n.content.content)}}}` };
       const previous = out[out.length - 1];
       if (previous?.text !== undefined && previous.trimmable) previous.text += part.text;
       else out.push({ ...part, trimmable: true });
       continue;
     }
     if (n.type === COMMENT) out.push({ comment: space(n.content) });
-    else if (n.type === ELEMENT) out.push(normalizeElement(n, keep, lead.get(n)));
+    else if (n.type === ELEMENT) out.push(normalizeElement(n, keep, lead.get(n), here));
   }
   if (keep) return out.map((n) => (n.trimmable ? { text: n.text } : n));
-  const edge = (i: number, trim: 'trimStart' | 'trimEnd') => {
-    if (out[i]?.trimmable) out[i].text = out[i].text[trim]();
+  const edge = (i: number, trim: (s: string) => string) => {
+    if (!edges && out[i]?.trimmable) out[i].text = trim(out[i].text);
   };
-  edge(0, 'trimStart');
-  edge(out.length - 1, 'trimEnd');
+  edge(0, trimStartAscii);
+  edge(out.length - 1, trimEndAscii);
   return out
-    .filter((n) => !(n.trimmable && !n.text.trim()))
+    .filter((n) => !(n.trimmable && !trimAscii(n.text)))
     .map((n) => (n.trimmable ? { text: n.text } : n));
 }

@@ -624,6 +624,16 @@ class RenderCompiler {
     for (const node of nodes) this.printNode(node, depth);
   }
 
+  /** a block's body: on one line when its children mix text with other nodes, as an element's are */
+  private printBody(nodes: Node[], depth: number): void {
+    if (this.inline || !mixedContent(nodes)) return this.printNodes(nodes, depth);
+    this.emit(`$$out += ${joinParts(this.pad(depth))};`);
+    this.inline++;
+    this.printNodes(nodes, depth);
+    this.inline--;
+    this.emit(`$$out += ${joinParts([{ lit: '\n' }])};`);
+  }
+
   /** the offset of the node being printed, which a check marks its lines with */
   private at = 0;
 
@@ -687,14 +697,14 @@ class RenderCompiler {
       case 'If': {
         const [first, ...others] = node.branches;
         const head = (test: string, loc: { start: number } | undefined) => `if (${this.expr(test, loc?.start ?? node.loc.start)}) {`;
-        if (!others.length) return this.block(head(first.test!, first.testLoc), () => this.printNodes(first.children, depth));
+        if (!others.length) return this.block(head(first.test!, first.testLoc), () => this.printBody(first.children, depth));
         // a labeled block of separate `if`s, not `else if` after `else if`: the JavaScript parser nests each of those one
         // level deeper, and 1,500 of them end in a RangeError
         const label = `$$if${this.uid++}`;
         return this.block(`${label}: {`, () => {
           for (const b of node.branches) {
             this.block(b.test === null ? '{' : head(b.test, b.testLoc), () => {
-              this.printNodes(b.children, depth);
+              this.printBody(b.children, depth);
               if (b.test !== null) this.emit(`break ${label};`);
             });
           }
@@ -713,9 +723,9 @@ class RenderCompiler {
           this.block(`for (let ${i} = 0; ${i} < ${list}.length; ${i}++) {`, () => {
             if (node.pattern) this.emit(`const ${this.copy(node.pattern, header)} = ${list}[${i}];`);
             if (node.index) this.emit(`const ${this.copy(node.index, header)} = ${i};`);
-            this.printNodes(node.children, depth);
+            this.printBody(node.children, depth);
           });
-          if (node.fallback) this.block(`if (${list}.length === 0) {`, () => this.printNodes(node.fallback!, depth));
+          if (node.fallback) this.block(`if (${list}.length === 0) {`, () => this.printBody(node.fallback!, depth));
         });
       }
       case 'Await': {
@@ -732,13 +742,13 @@ class RenderCompiler {
           this.emit(`if (${ok}) {`);
           this.level++;
           if (node.thenValue) this.emit(`const ${node.thenValue} = ${value};`);
-          if (node.then) this.printNodes(node.then, depth);
+          if (node.then) this.printBody(node.then, depth);
           this.level--;
           this.emit('} else {');
           this.level++;
           if (node.catch) {
             if (node.catchError) this.emit(`const ${node.catchError} = ${value};`);
-            this.printNodes(node.catch, depth);
+            this.printBody(node.catch, depth);
           } else {
             this.emit(`throw ${value};`);
           }
@@ -752,7 +762,7 @@ class RenderCompiler {
         // a check keeps the expression, so that its errors are reported
         if (this.opts.check) this.emit(`void ${this.expr(node.expression, node.expressionLoc?.start ?? node.loc.start)};`);
         else this.expr(node.expression, node.loc.start);
-        return this.block('{', () => this.printNodes(node.children, depth));
+        return this.block('{', () => this.printBody(node.children, depth));
       case 'Snippet':
         const signature = jsSignature(node.signature);
         this.check(`function ${signature} {}`, node.loc.start, `'snippet ${node.signature}'`);
@@ -761,7 +771,7 @@ class RenderCompiler {
         const printed = this.opts.check ? this.copy(node.signature, node.signatureLoc?.start ?? node.loc.start) : signature;
         return this.block(`${this.async ? 'async ' : ''}function ${printed} {`, () => {
           this.emit("let $$out = '';");
-          this.printNodes(node.children, 0);
+          this.printBody(node.children, 0);
           this.emit('return $$out;');
         });
     }

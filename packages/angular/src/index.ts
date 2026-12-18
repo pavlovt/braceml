@@ -201,7 +201,7 @@ export function angularDialect(ast: Template): MarkupDialect {
 
     printBlock(node, depth, ctx) {
       const pad = ctx.pad(depth);
-      const body = (nodes: Parameters<MarkupContext['printNodes']>[0]) => ctx.printNodes(nodes, depth + 1);
+      const body = (nodes: Parameters<MarkupContext['printBody']>[0]) => ctx.printBody(nodes, depth + 1);
       switch (node.type) {
         case 'Doctype':
           return unsupported(ctx, "'doctype'", node.loc.start, 'Put it in index.html');
@@ -227,7 +227,7 @@ export function angularDialect(ast: Template): MarkupDialect {
           const out = [`${pad}@switch (${copyAt(ctx, node.subject, node.subjectLoc)}) {`];
           for (const c of node.cases) {
             out.push(c.tests === null ? `${inner}@default {` : `${inner}@case (${copyAt(ctx, c.tests[0], c.testsLoc)}) {`);
-            out.push(...ctx.printNodes(c.children, depth + 2), `${inner}}`);
+            out.push(...ctx.printBody(c.children, depth + 2), `${inner}}`);
           }
           out.push(`${pad}}`);
           return out;

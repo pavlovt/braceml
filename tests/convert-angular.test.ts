@@ -293,3 +293,35 @@ describe('@for that tracks the index by its alias, and an empty class attribute'
     expect(sameAngularMarkup('<span class="a">x</span>', '<span>x</span>')).toBe(false);
   });
 });
+
+describe('the spaces at the edge of a block body in a line with text', () => {
+  // `[ · ]`: the spaces around the dot are page content, and the body prints with none added
+  const source = '<div>@if (a) {\n Step:\n <b>x</b>\n @if (b) {\n ·\n }\n <b>y</b>\n}</div>';
+
+  it('are written in the quotes, so the page is the same', () => {
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("' · '");
+    expect(same).toBe(true);
+    expect(compileAngular(braceml)).toContain('@if (b) { · }');
+  });
+
+  it('are told from a body that has none', () => {
+    const back = (body: string) => `<div>@if (a) {\n  Step: <b>x</b>@if (b) {${body}}<b>y</b>\n}\n</div>\n`;
+    expect(sameAngularMarkup(source, back(' · '))).toBe(true);
+    expect(sameAngularMarkup(source, back('·'))).toBe(false);
+    // in a list with no text the body prints one node per line, and the edges stay trimmed
+    expect(sameAngularMarkup('@if (a) {\n @if (b) {\n ·\n }\n}', '@if (a) {\n @if (b) {·}\n}')).toBe(true);
+  });
+});
+
+describe('a no-break space is not whitespace', () => {
+  const nb = '\u00a0';
+
+  it('is told from no space, and kept by the converter', () => {
+    expect(sameAngularMarkup('<p>&nbsp;y</p>', '<p>y</p>')).toBe(false);
+    expect(sameAngularMarkup(`<p>${nb}y</p>`, '<p>y</p>')).toBe(false);
+    const { braceml, same } = roundTrip(`<p>${nb}y${nb}</p>`);
+    expect(braceml).toContain(`p '${nb}y${nb}'`);
+    expect(same).toBe(true);
+  });
+});

@@ -1,6 +1,6 @@
 import { formatTemplates, skipBalanced } from '@braceml/core';
 import { parseTemplate } from '@angular/compiler';
-import { elementLines, losesWhitespace, oneLine, textLine, UnsupportedError } from './shared.js';
+import { collapseAscii, elementLines, losesWhitespace, oneLine, textLine, trimAscii, trimEndAscii, trimStartAscii, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -38,6 +38,8 @@ class Converter {
   private readonly bodyless = new WeakSet<string[]>();
   /** inside `pre` or `textarea`, where whitespace is content in every nested element */
   private preserve = false;
+  /** inside a line that BraceML prints on one line, where a block body prints with no space added around it */
+  private inline = false;
 
   constructor(private readonly src: string) {}
 
@@ -59,16 +61,16 @@ class Converter {
    * elements or blocks, and the text and comments in the gaps between them. `atStart` says that
    * the region begins its parent's content, and the same for the end.
    */
-  region(children: N[], from: number, to: number): string[] {
-    return this.groups(children, from, to).flat();
+  region(children: N[], from: number, to: number, keepEdges = false): string[] {
+    return this.groups(children, from, to, keepEdges).flat();
   }
 
-  private groups(children: N[], from: number, to: number): string[][] {
+  private groups(children: N[], from: number, to: number, keepEdges = false): string[][] {
     const out: string[][] = [];
     const state: { run: Run | null } = { run: null };
     const flush = (end: boolean): void => {
       if (!state.run) return;
-      const text = textLine(state.run.parts, out.length === 0, end, state.run.raw);
+      const text = textLine(state.run.parts, out.length === 0, end, state.run.raw, false, keepEdges);
       if (text) out.push([text]);
       state.run = null;
     };
@@ -167,7 +169,14 @@ class Converter {
   private body(node: N, children: N[] = node.children): string[] {
     // a `@for` or `@defer` ends at the last of its blocks; `mainBlockSpan` is the first block alone
     const end = node.mainBlockSpan ? node.mainBlockSpan.end.offset - 1 : node.endSourceSpan.start.offset;
-    return this.region(children, node.startSourceSpan.end.offset, end).map((l) => (l ? `  ${l}` : l));
+    // in a line with text the body prints on one line, so the spaces at its edges are page content: keep one
+    const outer = this.inline;
+    this.inline = outer || hasText(children);
+    try {
+      return this.region(children, node.startSourceSpan.end.offset, end, outer).map((l) => (l ? `  ${l}` : l));
+    } finally {
+      this.inline = outer;
+    }
   }
 
   private ifBlock(node: N): string[] {
@@ -253,12 +262,15 @@ class Converter {
     const end = el.endSourceSpan;
     const hasBody = end && end.start.offset > start.start.offset && end.start.offset >= start.end.offset;
     const outer = this.preserve;
+    const outerInline = this.inline;
     this.preserve = outer || /^(pre|textarea)$/.test(tag);
+    this.inline = outerInline || this.preserve || hasText(el.children);
     let groups: string[][] = [];
     try {
       if (hasBody) groups = this.groups(el.children, start.end.offset, end.start.offset);
     } finally {
       this.preserve = outer;
+      this.inline = outerInline;
     }
     const mixed = hasBody && el.children.some((c: N) => TEXTS.has(kind(c)));
     return elementLines(attributes, tag, groups, mixed, this.bodyless);
@@ -305,7 +317,22 @@ class Converter {
   }
 }
 
+/**
+ * True when BraceML gets a text child from these nodes, which makes it print them on one line: an interpolation, a text,
+ * or a space between two nodes. A space at an edge is dropped.
+ */
+function hasText(children: N[]): boolean {
+  return children.some((n: N, i: number) => {
+    const name = kind(n);
+    if (name === 'BoundText') return true;
+    return name === 'Text' && (trimAscii(n.value) !== '' || (!n.value.includes('\n') && i > 0 && i < children.length - 1));
+  });
+}
+
 const emptyClass = (a: N): boolean => a?.constructor?.name === 'TextAttribute' && a.name === 'class' && !String(a.value ?? '').trim();
+
+/** the classes whose `children` are the body of a block, which prints on one line when its line has text */
+const BODIES = new Set(['IfBlockBranch', 'ForLoopBlock', 'ForLoopBlockEmpty', 'SwitchBlockCase', 'SwitchBlockCaseGroup', 'DeferredBlock', 'DeferredBlockPlaceholder', 'DeferredBlockLoading', 'DeferredBlockError']);
 
 const LOOP_VARIABLES = new Set(['$first', '$last', '$even', '$odd', '$count']);
 
@@ -347,29 +374,31 @@ export function normalizeAngularMarkup(source: string): unknown {
   const parsed = parseTemplate(source, 'template.html', { collectCommentNodes: true });
   const seen = new WeakSet<object>();
   // `keep` is true inside `pre` and `textarea`, where whitespace is content
-  const clean = (value: unknown, key = '', keep = false): unknown => {
+  const clean = (value: unknown, key = '', keep = false, inline = false, body = false): unknown => {
     if (value === null || typeof value !== 'object') return value;
     if (seen.has(value)) return '[cycle]';
     seen.add(value);
     if (Array.isArray(value)) {
       // `class=""` sets no class: the target leaves it out, and so does the converter
       const list = key === 'attributes' ? value.filter((a: N) => !emptyClass(a)) : value;
-      const items = list.map((v) => clean(v, '', keep));
+      // the children of an element in a line with text are in such a line themselves
+      const own = inline || (key === 'children' && hasText(list as N[]));
+      const items = list.map((v) => clean(v, '', keep, own));
       // the target prints `class` before `id`
       if (ORDERLESS.has(key)) items.sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)));
-      return keep ? items : tidy(items);
+      return keep ? items : tidy(items, body && inline);
     }
     const type = value.constructor.name;
     // `({ a: 1 })` is `{ a: 1 }`: the converter writes an object literal in parentheses where BraceML needs them
     if (type === 'ParenthesizedExpression' && (value as N).expression?.constructor.name === 'LiteralMap') {
       seen.delete(value);
-      return clean((value as N).expression, key, keep);
+      return clean((value as N).expression, key, keep, inline);
     }
     if (type === 'Element' && /^(pre|textarea)$/.test((value as N).name)) keep = true;
     const out: Record<string, unknown> = { $: type };
     for (const [key, v] of Object.entries(value)) {
       if (DROP.test(key) || typeof v === 'function') continue;
-      out[key] = clean(v, key, keep);
+      out[key] = clean(v, key, keep, inline, BODIES.has(type) && key === 'children');
     }
     if (type === 'LetDeclaration' && LOOP_VARIABLES.has((value as N).value?.source?.trim())) {
       // `@let last = $last;` and `let last = $last` in the `@for` header are the same name for the same value
@@ -392,21 +421,26 @@ export function normalizeAngularMarkup(source: string): unknown {
   return { nodes: clean(parsed.nodes), comments };
 }
 
-/** Whitespace runs are one space, blank text is dropped, and the edges of a list of nodes are trimmed. */
-function tidy(nodes: unknown[]): unknown[] {
+/**
+ * Whitespace runs are one space, blank text is dropped, and the edges of a list of nodes are trimmed, except those of a
+ * block body in a line with text (`edges`), which is printed with no space added: a space at its edge is content.
+ */
+function tidy(nodes: unknown[], edges = false): unknown[] {
   const isText = (n: any) => n && typeof n === 'object' && n.$ === 'Text';
   const isBound = (n: any) => n && typeof n === 'object' && n.$ === 'BoundText';
-  const collapse = (s: string) => s.replace(/\s+/g, ' ');
+  const collapse = collapseAscii;
   for (const n of nodes as any[]) {
     if (isText(n)) n.value = collapse(n.value);
     if (isBound(n) && Array.isArray(n.value?.ast?.strings)) n.value.ast.strings = n.value.ast.strings.map(collapse);
   }
-  // the loop aliases in front of a body are not content: the text after them is at the edge
-  const first: any = nodes.find((n: any) => n?.$ !== 'LoopAlias') ?? nodes[0];
-  const last: any = nodes[nodes.length - 1];
-  if (isText(first)) first.value = first.value.trimStart();
-  if (isText(last)) last.value = last.value.trimEnd();
-  if (isBound(first) && first.value?.ast?.strings) first.value.ast.strings[0] = first.value.ast.strings[0].trimStart();
-  if (isBound(last) && last.value?.ast?.strings) last.value.ast.strings[last.value.ast.strings.length - 1] = last.value.ast.strings[last.value.ast.strings.length - 1].trimEnd();
-  return nodes.filter((n: any) => !(isText(n) && !n.value.trim()));
+  if (!edges) {
+    // the loop aliases in front of a body are not content: the text after them is at the edge
+    const first: any = nodes.find((n: any) => n?.$ !== 'LoopAlias') ?? nodes[0];
+    const last: any = nodes[nodes.length - 1];
+    if (isText(first)) first.value = trimStartAscii(first.value);
+    if (isText(last)) last.value = trimEndAscii(last.value);
+    if (isBound(first) && first.value?.ast?.strings) first.value.ast.strings[0] = trimStartAscii(first.value.ast.strings[0]);
+    if (isBound(last) && last.value?.ast?.strings) last.value.ast.strings[last.value.ast.strings.length - 1] = trimEndAscii(last.value.ast.strings[last.value.ast.strings.length - 1]);
+  }
+  return nodes.filter((n: any) => !(isText(n) && !trimAscii(n.value)));
 }

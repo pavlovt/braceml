@@ -354,20 +354,23 @@ describe('class and style next to v-bind="obj"', () => {
 });
 
 describe('text right next to an element in a block body', () => {
-  const sources = [
-    '<template v-for="(t, k) in xs" :key="k">{{ t }}<br></template>',
-    '<template v-for="(part, i) in parts" :key="i"><wbr v-if="i > 0">{{ part }}</template>',
-    '<template v-if="a">a<b>x</b></template>',
-    '<template v-else-if="a">a<!-- c --></template>',
-    '<Card><template #x="{ a }">{{ a }}<b>x</b></template></Card>',
-    'a<b>x</b>',
-  ];
+  it('is refused at the top of the template with what to do, because the root prints one node per line, which adds a space', () => {
+    for (const markup of ['a<b>x</b>', '{{ t }}<br>', '<b>x</b>a']) {
+      expect(() => vueToBraceml(template(markup)), markup).toThrow(UnsupportedError);
+      expect(() => vueToBraceml(template(markup)), markup).toThrow('at the top of the template');
+      expect(() => vueToBraceml(template(markup)), markup).toThrow('Keep the file as it is');
+    }
+  });
 
-  it('is refused with what to do, because a block body prints one node per line, which adds a space', () => {
-    for (const markup of sources) {
-      const source = template(markup.startsWith('<template v-else-if') ? `<p v-if="b">y</p>${markup}` : markup);
-      expect(() => vueToBraceml(source), markup).toThrow(UnsupportedError);
-      expect(() => vueToBraceml(source), markup).toThrow('Keep the file as it is');
+  it('converts it in a block body or a slot, which print the children of a text on one line, as an element does', () => {
+    for (const markup of [
+      '<template v-for="(t, k) in xs" :key="k">{{ t }}<br></template>',
+      '<template v-for="(part, i) in parts" :key="i"><wbr v-if="i > 0">{{ part }}</template>',
+      '<template v-if="a">a<b>x</b></template>',
+      '<p v-if="b">y</p><template v-else-if="a">a<!-- c --></template>',
+      '<Card><template #x="{ a }">{{ a }}<b>x</b></template></Card>',
+    ]) {
+      expect(roundTrip(template(markup)).same, markup).toBe(true);
     }
   });
 
@@ -515,5 +518,40 @@ describe('vue slots that snippet and @render cannot write', () => {
 
   it('still refuses a <template> that is no slot and has other attributes', () => {
     expect(() => vueToBraceml(template('<div><template v-if="a" class="x"><i /></template></div>'))).toThrow(UnsupportedError);
+  });
+});
+
+describe('the spaces at the edge of a block body in a line with text', () => {
+  // `<b>x</b> · <b>y</b>`: the spaces around the dot are page content, and the body prints with none added
+  const source = template('<div><template v-if="a">Step: <b>x</b>\n<template v-if="b"> · </template>\n<b>y</b></template></div>');
+
+  it('are written in the quotes, so the page is the same', () => {
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain("' · '");
+    expect(same).toBe(true);
+    // the page itself, as Vue compiles it: the dot keeps a space on each side, as in the source
+    const render = (markup: string) => compileTemplate({ source: markup.replace(/^<template>|<\/template>\n$/g, ''), filename: 'x.vue', id: 'x' }).code;
+    expect(render(source)).toContain('_createTextVNode(" · ")');
+    expect(render(transformVue(braceml, 'x.vue')!.code)).toContain('_createTextVNode(" · ")');
+  });
+
+  it('are told from a body that has none', () => {
+    const back = (body: string) => template(`<div><template v-if="a">Step: <b>x</b><template v-if="b">${body}</template><b>y</b></template></div>`);
+    expect(sameVueMarkup(source, back(' · '))).toBe(true);
+    expect(sameVueMarkup(source, back('·'))).toBe(false);
+    // in a list with no text the body prints one node per line, and the edges stay trimmed
+    expect(sameVueMarkup(template('<template v-if="a"><template v-if="b"> · </template></template>'), template('<template v-if="a"><template v-if="b">·</template></template>'))).toBe(true);
+  });
+});
+
+describe('a no-break space is not whitespace', () => {
+  const nb = '\u00a0';
+
+  it('is told from no space, and kept by the converter', () => {
+    expect(sameVueMarkup(template('<p>&nbsp;y</p>'), template('<p>y</p>'))).toBe(false);
+    expect(sameVueMarkup(template(`<p>${nb}y</p>`), template('<p>y</p>'))).toBe(false);
+    const { braceml, same } = roundTrip(template(`<p>${nb}y${nb}</p>`));
+    expect(braceml).toContain(`p '${nb}y${nb}'`);
+    expect(same).toBe(true);
   });
 });

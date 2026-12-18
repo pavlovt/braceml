@@ -120,6 +120,23 @@ describe('svelte source map columns', () => {
     expect(generatedPosition(segments, file.indexOf("'x'"))).toBe(null);
   });
 
+  it('maps each expression in a block body that mixes text with elements, printed on one line', () => {
+    const lines = [
+      '  if e1 {',
+      "    'a {e2} '",
+      "    b title={e3} '{e4}'",
+      "    ' c'",
+      '  }',
+      '  each e5 as e6 {',
+      "    '{e6.n}' i '{e7}'",
+      '  }',
+    ];
+    const mixed = ['<script lang="ts">', '  let x = 1;', '</script>', '', '<template lang="braceml">', ...lines, '</template>', ''].join('\n');
+    const { code, segments } = compileSvelteFile(mixed, { filename: 'App.svelte' })!;
+    expect(code).toContain('a {e2} <b title={e3}>{e4}</b> c\n');
+    sameColumns(mapped(code, segments, mixed, names(7)));
+  });
+
   it('maps an element and an attribute name to the source', () => {
     const { code, segments } = compileSvelteFile(file, { filename: 'App.svelte', allowUnknownTags: true })!;
     const position = (text: string) => {

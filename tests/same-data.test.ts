@@ -29,6 +29,7 @@ type Data = Record<string, unknown>;
 const knownDifferences: Record<string, string> = {
   'class-after-spread/0/vue': 'Vue merges the class of a `v-bind` object with the element\'s own class',
   'class-after-spread/0/react': 'a spread in React gives `className`, so a `class` in it is a second attribute that the page ignores',
+  'block-mixed-text/0/svelte': 'Svelte drops the space at the end of a block body, so `{#if i < n}, {/if}` prints `,`; the html target keeps it',
   'spread-directives/1/vue': 'Vue prints `style=""` when every declaration of a style object is empty',
 };
 
@@ -48,6 +49,15 @@ function normalize(name: string, value: string): string {
 /** The page as a string with no comments, whitespace collapsed and attributes sorted. */
 function canonical(html: string): string {
   const { document } = new JSDOM(`<!DOCTYPE html><body>${html}</body>`).window;
+  // a server renderer may put a comment between two texts (`a<!---->, b`), which is two text nodes, not another page
+  const dropComments = (node: Node) => {
+    for (const child of [...node.childNodes]) {
+      if (child.nodeType === 8) child.remove();
+      else dropComments(child);
+    }
+  };
+  dropComments(document.body);
+  document.body.normalize();
   const out: string[] = [];
   const visit = (node: Node, depth: number) => {
     if (node.nodeType === 3) {

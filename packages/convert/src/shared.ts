@@ -11,6 +11,15 @@ export class UnsupportedError extends Error {
   }
 }
 
+/**
+ * The whitespace of HTML, and of Svelte, Vue and Angular when they trim and collapse text: a space, a tab, a line break
+ * and a form feed. A no-break space is not one of them, and is content: `trim()` and `\s` would take it for a space.
+ */
+export const trimAscii = (s: string): string => s.replace(/^[ \t\r\n\f]+|[ \t\r\n\f]+$/g, '');
+export const trimStartAscii = (s: string): string => s.replace(/^[ \t\r\n\f]+/, '');
+export const trimEndAscii = (s: string): string => s.replace(/[ \t\r\n\f]+$/, '');
+export const collapseAscii = (s: string): string => s.replace(/[ \t\r\n\f]+/g, ' ');
+
 /** A text as a quoted BraceML text, with the quote that needs the fewest escapes. */
 export function quoteText(body: string): string {
   if (!body.includes("'")) return `'${body}'`;
@@ -121,16 +130,17 @@ const MAX_ONE_LINE = 80;
 
 /**
  * A quoted text for a run of text and `{expr}` pieces, or '' when it is only layout. `inline` is true inside an element
- * BraceML prints on one line, where a line break between two nodes is a space.
+ * BraceML prints on one line, where a line break between two nodes is a space. `keepEdges` is true for the body of a
+ * block that sits in a line with text: the body is printed there with no space added, so a space at its edge is content.
  */
-export function textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string, inline = false): string {
+export function textLine(parts: string[], atStart: boolean, atEnd: boolean, raw: string, inline = false, keepEdges = false): string {
   // whitespace-only runs between nodes are layout when they contain a line break, and a space otherwise
-  if (!raw.trim() && !raw.includes('{')) return atStart || atEnd || (/\n/.test(raw) && !inline) ? '' : quoteText(' ');
+  if (!trimAscii(raw) && !raw.includes('{')) return atStart || atEnd || (/\n/.test(raw) && !inline) ? '' : quoteText(' ');
   // an `{expr}` part keeps its spaces, which may be inside a string; a line break in it is still a space
   const collapse = (p: string) => p.replace(/\s+/g, (m) => (/^[ \t\r\n\f]+$/.test(m) && !(p.startsWith('{') && !/[\r\n]/.test(m)) ? ' ' : m));
   let body = parts.map(collapse).join('');
-  if (atStart) body = body.trimStart();
-  if (atEnd) body = body.trimEnd();
+  if (atStart && !keepEdges) body = trimStartAscii(body);
+  if (atEnd && !keepEdges) body = trimEndAscii(body);
   return body ? quoteText(body) : '';
 }
 

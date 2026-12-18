@@ -18,9 +18,7 @@
     <li>{label}</li>
   {/each}
   {#if open}
-    Hello 
-    <strong>{name}</strong>
-     there
+    Hello <strong>{name}</strong> there
   {/if}
   {#key route}
     <Page />

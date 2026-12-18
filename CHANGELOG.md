@@ -37,6 +37,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- core, svelte, vue, angular, html: a block body whose children mix text with other nodes prints the whole body on one line, nested elements included, as the children of such an element do, so the page has exactly the spaces inside the quotes (react already did). Before, `if a { 'x' b 'y' }` showed `x y`, and `if a { 'x' div { b '1' i '2' } }` printed the `div` with a space before it in Svelte and the html target. In the trial projects this changed the page of 2 of 1020 migrated templates, both by one space around a `&nbsp;` or a `·` (29.2)
 - cli: `braceml migrate` groups the files it left as they were by reason, with counts, most frequent first, above the list (29.1).
 - convert: the React converter binds a lower-case member of an import, such as react-spring's `<animated.div>`, to an upper-case name (`const AnimatedDiv = animated.div;`) so it converts, and writes a quote in the text of JSX in an attribute as an entity (`&apos;`, `&quot;`) instead of leaving the tree as JSX (29.1)
 - convert: `braceml migrate` joins an expression written over several lines in a Vue or Angular template (an object in `:style`, a conditional in `{{ … }}`, a `v-if`, `@if` or `@for` header) when no string or template literal has a line break in it, instead of leaving the file as it is for any quote or `//`; a `//` comment, a block comment over lines, a template literal over lines and a line break between statements (also after `++` or `--`) are still refused, and the check that the BraceML compiles back to the same template now compares the whitespace inside a string in a Vue expression exactly (29.1)
@@ -49,6 +50,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
+- convert, cli: `braceml migrate` converts a Svelte or Vue block with text right next to an element (`{#if a}<Icon />OK{/if}`, `{{ t }}<br>` in `<template v-for>`); a Vue file is still refused when this is at the top of the template (29.2)
+- convert: `braceml migrate` keeps the spaces at the edge of a Vue or Angular block body that sits in a line with text (`<template v-if="b"> · </template>` is `' · '`), and refuses a file where they would be lost (29.2)
+- convert: a no-break space is content, not whitespace, in the Svelte, Vue and Angular converters and in the check that the BraceML compiles back to the same markup (`<p>&nbsp;y</p>` is not `<p>y</p>`) (29.2)
 - convert: `braceml migrate` leaves a Vue file as it is, and says why, when a `<template v-if>`, `<template v-for>`, slot or the top of the template has a text right next to an element with no space (`{{ t }}<br>`): BraceML prints a block body one node per line, which would add a space. Put a space between them, or both in an element (WP23).
 - convert: `braceml migrate`'s check no longer refuses a Vue file only because `:class` or `:style` sits after `v-bind="obj"` in the source and before it in the BraceML output; Vue merges them, so their place doesn't matter (WP23).
 - convert: `braceml migrate`'s check no longer refuses a Vue file only because slot props are written `{toggle, open}` and compile back as `{ toggle, open }` (WP23).
@@ -67,6 +71,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- docs: `svelte.md` said the line breaks of a mixed element become spaces; it now says the quotes decide, as `vue.md` and `angular.md` do. `language.md` says a block body prints on one line as an element's children do (29.2).
 - docs: the Vue migration list names text right next to an element in a block body, a limit of the language (WP23).
 - language reference 4.9 (types, optional, several lines), "Checking views" in the server guide, roadmap 17.
 - docs: ESLint and `eslint-plugin-svelte` with BraceML blocks, a lower-case member component, and the `__tests__` folders `braceml migrate` skips (WP18).

@@ -112,7 +112,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       !el.attributes.some((a) => 'name' in a && /^(v-if|v-else|v-else-if|v-for|key|:key)$/.test(a.name));
     if (nodes.length === 1 && only.type === 'Element' && free(only)) return ctx.printElement(only, depth, extra);
     const pad = ctx.pad(depth);
-    return [`${pad}<template ${extra.join(' ')}>`, ...ctx.printNodes(nodes, depth + 1), `${pad}</template>`];
+    return [`${pad}<template ${extra.join(' ')}>`, ...ctx.printBody(nodes, depth + 1), `${pad}</template>`];
   };
 
   const attribute = (ctx: MarkupContext, el: ElementNode, a: Attribute): string | null => {
@@ -349,7 +349,7 @@ export function vueDialect(ast: Template): MarkupDialect {
           const copiedName = copy(name);
           const slot = name === 'children' ? 'default' : copiedName;
           const props = params.length ? `=${quoteAttr(`{ ${params.map(copy).join(', ')} }`)}` : '';
-          return [`${pad}<template #${slot}${props}>`, ...ctx.printNodes(node.children, depth + 1), `${pad}</template>`];
+          return [`${pad}<template #${slot}${props}>`, ...ctx.printBody(node.children, depth + 1), `${pad}</template>`];
         }
 
         case 'Special':

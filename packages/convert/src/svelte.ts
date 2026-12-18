@@ -1,6 +1,6 @@
 import { constRune, formatTemplates } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { elementLines, losesWhitespace, normalizeExpression, sortBetween, textLine, UnsupportedError } from './shared.js';
+import { collapseAscii, elementLines, losesWhitespace, normalizeExpression, sortBetween, textLine, trimAscii, trimEndAscii, trimStartAscii, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -196,8 +196,15 @@ class Converter {
     return [`@const ${declaration}`];
   }
 
+  /** a block body prints on one line when its children mix text with other nodes, as an element's do */
   private body(fragment: N, preserve: boolean): string[] {
-    return this.nodes(fragment.nodes, true, true, preserve);
+    const outer = this.inline;
+    this.inline = outer || hasText(fragment.nodes);
+    try {
+      return this.nodes(fragment.nodes, true, true, preserve);
+    } finally {
+      this.inline = outer;
+    }
   }
 
   private block(head: string, fragment: N): string[] {
@@ -323,7 +330,7 @@ class Converter {
  * a text, or a space between two nodes. A space at an edge is dropped.
  */
 function hasText(children: N[]): boolean {
-  return children.some((n, i) => n.type === 'ExpressionTag' || (n.type === 'Text' && (n.data.trim() !== '' || (!n.data.includes('\n') && i > 0 && i < children.length - 1))));
+  return children.some((n, i) => n.type === 'ExpressionTag' || (n.type === 'Text' && (trimAscii(n.data) !== '' || (!n.data.includes('\n') && i > 0 && i < children.length - 1))));
 }
 
 /** The markup of two .svelte files with positions, quote styles and layout whitespace left out. */
@@ -335,8 +342,8 @@ export function sameSvelteMarkup(a: string, b: string): boolean {
 export function differOnlyInTextSpacing(a: string, b: string): boolean {
   const strip = (key: string, value: unknown) => {
     // a text that is only whitespace is a space in one file and nothing in the other
-    if (Array.isArray(value)) return value.filter((n) => !(n?.type === 'Text' && typeof n.data === 'string' && !n.data.replace(/\s+/g, '')));
-    return key === 'data' && typeof value === 'string' ? value.replace(/\s+/g, '') : value;
+    if (Array.isArray(value)) return value.filter((n) => !(n?.type === 'Text' && typeof n.data === 'string' && !n.data.replace(/[ \t\r\n\f]+/g, '')));
+    return key === 'data' && typeof value === 'string' ? value.replace(/[ \t\r\n\f]+/g, '') : value;
   };
   return JSON.stringify(normalizeSvelteMarkup(a), strip) === JSON.stringify(normalizeSvelteMarkup(b), strip);
 }
@@ -349,7 +356,7 @@ export function spacingDifferenceAt(a: string, b: string): number | null {
   const x = normalizeSvelteMarkup(a, true);
   const y = normalizeSvelteMarkup(b, true);
   const same = (p: unknown, q: unknown) => JSON.stringify(p, withoutAt) === JSON.stringify(q, withoutAt);
-  const isSpace = (n: unknown) => (n as N | undefined)?.type === 'Text' && !(n as N).data.trim();
+  const isSpace = (n: unknown) => (n as N | undefined)?.type === 'Text' && !trimAscii((n as N).data);
   const find = (p: unknown, q: unknown, at: number | null): number | null => {
     if (same(p, q)) return null;
     if (Array.isArray(p) && Array.isArray(q)) {
@@ -456,17 +463,17 @@ function fragment(nodes: N[], context: Context): unknown[] {
       (!context.keep && HOISTED.has(n.type) ? hoisted : out).push(clean(n, context));
       continue;
     }
-    const data = context.keep ? n.data : n.data.replace(/\s+/g, ' ');
+    const data = context.keep ? n.data : collapseAscii(n.data);
     const previous = out[out.length - 1];
-    if (previous?.type === 'Text') previous.data = context.keep ? previous.data + data : (previous.data + data).replace(/\s+/g, ' ');
+    if (previous?.type === 'Text') previous.data = context.keep ? previous.data + data : collapseAscii(previous.data + data);
     // where the text starts, after the whitespace that is not part of the node that sits there
     else out.push({ type: 'Text', data, ...(context.offsets ? { $at: n.start + (n.data.length - n.data.trimStart().length) } : {}) });
   }
   if (context.keep) return out;
-  while (out[0]?.type === 'Text' && !out[0].data.trim()) out.shift();
-  while (out.at(-1)?.type === 'Text' && !out.at(-1).data.trim()) out.pop();
-  if (out[0]?.type === 'Text') out[0].data = out[0].data.trimStart();
-  if (out.at(-1)?.type === 'Text') out.at(-1).data = out.at(-1).data.trimEnd();
+  while (out[0]?.type === 'Text' && !trimAscii(out[0].data)) out.shift();
+  while (out.at(-1)?.type === 'Text' && !trimAscii(out.at(-1).data)) out.pop();
+  if (out[0]?.type === 'Text') out[0].data = trimStartAscii(out[0].data);
+  if (out.at(-1)?.type === 'Text') out.at(-1).data = trimEndAscii(out.at(-1).data);
   const noSpace = (context.svg && !context.inText) || (context.parent !== undefined && NO_SPACE.has(context.parent));
   return [...hoisted, ...out.filter((n) => !(n.type === 'Text' && (n.data === '' || (noSpace && n.data === ' '))))];
 }

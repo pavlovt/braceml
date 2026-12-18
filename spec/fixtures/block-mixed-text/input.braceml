@@ -1,0 +1,14 @@
+// a block body that mixes text with other nodes prints on one line, as an element's children do
+p.status {
+  if signedIn { 'Signed in as ' strong '{user}' '.' } else { span 'Guest' span '!' }
+}
+p.tags {
+  each tags as tag, i (tag) {
+    '{tag}'
+    if i < tags.length - 1 { ', ' }
+  }
+}
+switch level {
+  case 'warn' { b 'Warning' ': check the input' }
+  default { 'All good' }
+}

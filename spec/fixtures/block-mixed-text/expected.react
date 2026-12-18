@@ -1,0 +1,40 @@
+import { Fragment } from 'react';
+
+<>
+  <p className="status">
+    {signedIn ? (
+      <>
+        {'Signed in as '}
+        <strong>{user}</strong>
+        .
+      </>
+    ) : (
+      <>
+        <span>Guest</span>
+        <span>!</span>
+      </>
+    )}
+  </p>
+  <p className="tags">
+    {[...(tags ?? [])].map((tag, i) => (
+      <Fragment key={tag}>
+        {tag}
+        {i < tags.length - 1 ? (
+          <>
+            {', '}
+          </>
+        ) : null}
+      </Fragment>
+    ))}
+  </p>
+  {(level) === ('warn') ? (
+    <>
+      <b>Warning</b>
+      : check the input
+    </>
+  ) : (
+    <>
+      All good
+    </>
+  )}
+</>

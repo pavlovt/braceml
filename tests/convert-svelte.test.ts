@@ -171,12 +171,20 @@ describe('what real projects needed', () => {
   });
 
   it('tells a spacing change from other differences', () => {
-    const source = '{#if a}<b>x</b>OK{/if}\n';
+    // two elements with no space and no text between them: BraceML prints each on its own line
+    const source = '{#if a}<b>x</b><i>y</i>{/if}\n';
     const { braceml } = roundTrip(source);
     const back = compileSvelteFile(braceml)!.code;
     expect(sameSvelteMarkup(source, back)).toBe(false);
     expect(differOnlyInTextSpacing(source, back)).toBe(true);
-    expect(differOnlyInTextSpacing(source, '{#if a}<i>x</i>OK{/if}\n')).toBe(false);
+    expect(differOnlyInTextSpacing(source, '{#if a}<b>x</b><u>y</u>{/if}\n')).toBe(false);
+  });
+
+  it('converts a block body that mixes text with elements, which prints on one line', () => {
+    expect(roundTrip('{#if a}Hello <b>x</b>\n<i>y</i>{/if}\n').same).toBe(true);
+    // text right next to an element in a block body: the quotes decide the spaces, so there is none to add
+    expect(roundTrip('{#if a}<b>x</b>OK{/if}\n').same).toBe(true);
+    expect(roundTrip('{#if a}<Icon />OK{/if}\n').same).toBe(true);
   });
 });
 
@@ -317,5 +325,17 @@ describe('<svelte:options>', () => {
 
   it('is refused when it is between the markup, where it would end up inside the template', () => {
     expect(() => svelteToBraceml('<p>a</p>\n<svelte:options runes />\n<p>b</p>\n')).toThrow('<svelte:options>');
+  });
+});
+
+describe('a no-break space is not whitespace', () => {
+  const nb = '\u00a0';
+
+  it('is told from no space, and kept by the converter', () => {
+    expect(sameSvelteMarkup('<p>&nbsp;y</p>', '<p>y</p>')).toBe(false);
+    expect(sameSvelteMarkup(`<p>${nb}y</p>`, '<p>y</p>')).toBe(false);
+    const { braceml, same } = roundTrip(`<p>${nb}y${nb}</p>\n`);
+    expect(braceml).toContain(`p '${nb}y${nb}'`);
+    expect(same).toBe(true);
   });
 });
