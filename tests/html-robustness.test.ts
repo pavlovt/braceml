@@ -78,3 +78,29 @@ describe('html render with names of Object.prototype', () => {
     expect(render("@props toString = 'dflt'\np '{toString}'", { toString: 'own' })).toBe('<p>own</p>\n');
   });
 });
+
+describe('a long else-if chain or switch in compileHtmlFunction', () => {
+  // the parser and the other targets read 20,000 branches; the JavaScript the html target writes must not nest them
+  const run = async (source: string, data: Record<string, unknown>) => String(await compileHtmlFunction(source)(data));
+
+  it('renders 3,000 else-if branches', async () => {
+    const source = Array.from({ length: 3000 }, (_, i) => `${i === 0 ? 'if' : 'else if'} n === ${i} { p 'b${i}' }`).join(' ');
+    expect(await run(source, { n: 2999 })).toBe('<p>b2999</p>\n');
+    expect(await run(source, { n: 0 })).toBe('<p>b0</p>\n');
+    expect(await run(source, { n: -1 })).toBe('');
+  });
+
+  it('renders 3,000 cases of a switch, and the else and default branches', async () => {
+    const cases = Array.from({ length: 3000 }, (_, i) => `case ${i} { p 'c${i}' }`).join('\n');
+    expect(await run(`switch n {\n${cases}\ndefault { p 'other' }\n}`, { n: 2999 })).toBe('<p>c2999</p>\n');
+    expect(await run(`switch n {\n${cases}\ndefault { p 'other' }\n}`, { n: -1 })).toBe('<p>other</p>\n');
+  });
+
+  it('keeps the else branch, its own scope and the order of tests in a short chain', async () => {
+    const source = ["if a {", "@const t = 'A'", "p '{t}'", "} else if b {", "@const t = 'B'", "p '{t}'", "} else {", "@const t = 'E'", "p '{t}'", '}'].join('\n');
+    expect(await run(source, { a: true, b: true })).toBe('<p>A</p>\n');
+    expect(await run(source, { a: false, b: true })).toBe('<p>B</p>\n');
+    expect(await run(source, { a: false, b: false })).toBe('<p>E</p>\n');
+    expect(await run("if a { p 'x' }", { a: false })).toBe('');
+  });
+});

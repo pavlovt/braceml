@@ -514,14 +514,20 @@ class RenderCompiler {
       case 'Switch':
         return this.printNode(switchToIf(node), depth);
       case 'If': {
-        node.branches.forEach((b, i) => {
-          const head = b.test === null ? 'else {' : `${i === 0 ? 'if' : 'else if'} (${this.expr(b.test, node.loc.start)}) {`;
-          this.emit(i === 0 ? head : `} ${head}`);
-          this.level++;
-          this.printNodes(b.children, depth);
-          this.level--;
+        const [first, ...others] = node.branches;
+        const head = (test: string) => `if (${this.expr(test, node.loc.start)}) {`;
+        if (!others.length) return this.block(head(first.test!), () => this.printNodes(first.children, depth));
+        // a labeled block of separate `if`s, not `else if` after `else if`: the JavaScript parser nests each of those one
+        // level deeper, and 1,500 of them end in a RangeError
+        const label = `$$if${this.uid++}`;
+        return this.block(`${label}: {`, () => {
+          for (const b of node.branches) {
+            this.block(b.test === null ? '{' : head(b.test), () => {
+              this.printNodes(b.children, depth);
+              if (b.test !== null) this.emit(`break ${label};`);
+            });
+          }
         });
-        return this.emit('}');
       }
       case 'Each': {
         const n = this.uid++;
