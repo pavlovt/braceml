@@ -36,7 +36,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Fixed
 
-- tree-sitter: a quote in a `//` comment after a special tag no longer opens a string (WP22).
+- tree-sitter, zed: a quote in a `//` comment after a special tag no longer opens a string (WP22). ([e63826e])
 - core, html, react, vue, astro, convert: an empty `class=""` on a component is kept, so the component receives `class: ''` as the original Svelte does; `braceml migrate`'s check notices a component whose empty class went missing (WP19).
 - convert: `braceml migrate` no longer adds or drops the space Svelte keeps between two elements or blocks; a file where BraceML can't keep it is left alone and listed (WP18).
 - cli: `braceml check` on SvelteKit 3 no longer prints Kit's warning that tsconfig.json should extend `$app/tsconfig`.
@@ -1053,3 +1053,4 @@ The first version. It was not published to npm.
 [f15875b]: https://github.com/pavlovt/braceml/commit/f15875b
 [fa73121]: https://github.com/pavlovt/braceml/commit/fa73121
 [b111341]: https://github.com/pavlovt/braceml/commit/b111341
+[e63826e]: https://github.com/pavlovt/braceml/commit/e63826e
