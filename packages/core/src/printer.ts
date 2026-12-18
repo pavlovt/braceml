@@ -310,18 +310,26 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
       // merge selector classes with a `class` attribute; in Svelte `"` is escaped only outside
       // `{…}`, where Svelte reads JavaScript. The html target has no expressions: it escapes all
       // Svelte reads `class:w-1/2` as `class:w-1` and fails, so such a directive goes into a `class={[…]}` array
-      const rejected: Extract<Attribute, { kind: 'expression' }>[] = [];
+      const rejected: { name: string; expression: string }[] = [];
       if (target === 'svelte') {
+        const hasSpread = attrs.some((a) => a.kind === 'spread');
         for (const a of attrs.splice(0)) {
-          if (a.kind === 'expression' && /^class:.*[\s"'=/>]/.test(a.name)) rejected.push(a);
-          else attrs.push(a);
+          const bad = 'name' in a && a.name.startsWith('class:') && /[\s"'=/>]/.test(a.name);
+          // a quoted value that is one `{expression}` is the same directive
+          const parts = bad && a.kind === 'static' && a.value !== null ? splitInterpolation(a.value) : [];
+          const single = parts.length === 1 && parts[0].kind === 'expression' ? parts[0].value : null;
+          if (bad && (a.kind === 'expression' || single !== null)) {
+            // the spread may hold a `class` that replaces the array this is printed into, and Svelte can't read it
+            if (hasSpread) ctx.fail(`Svelte can't read '${a.name}' next to a spread. Write it in class={…}`, a.loc.start);
+            rejected.push({ name: a.name, expression: a.kind === 'expression' ? copy(a.expression, a) : copyAt(ctx, single!, a.expressionLocs?.[0]) });
+          } else attrs.push(a);
         }
       }
       const classIdx = attrs.findIndex((a) => 'name' in a && a.name === 'class');
       const afterId = parts.length;
       if (el.classes.length || classIdx !== -1 || rejected.length) {
         const merged = el.classes.map(escapeAttr);
-        const directives = rejected.map((a) => `${singleQuote(a.name.slice(6))}: ${copy(a.expression, a)}`).join(', ');
+        const directives = rejected.map((a) => `${singleQuote(a.name.slice(6))}: ${a.expression}`).join(', ');
         let staticValue = '';
         let arrayPrinted = false;
         if (classIdx !== -1) {

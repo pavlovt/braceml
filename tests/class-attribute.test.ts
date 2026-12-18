@@ -23,3 +23,19 @@ describe('selector classes in a class={…} array', () => {
     expect(compileSvelte(`p.a\\b class={x} 'T'`)).toBe(`<p class={['a\\\\b', x]}>T</p>\n`);
   });
 });
+
+describe('a class: directive that Svelte cannot read by its name', () => {
+  it('is an error next to a spread, where the spread\'s class would replace the class array', () => {
+    for (const source of [`p {...o} class:w-1/2={x} 'a'`, `p class:w-1/2={x} {...o} 'a'`, `p {...o} class:w-1/2="{x}" 'a'`]) {
+      expect(() => compileSvelte(source), source).toThrow(/class:w-1\/2.*next to a spread/);
+    }
+  });
+
+  it('is kept next to a spread when Svelte reads its name', () => {
+    expect(compileSvelte(`p {...o} class:on={x} 'a'`)).toBe('<p {...o} class:on={x}>a</p>\n');
+  });
+
+  it('is read from a quoted value that is one expression', () => {
+    expect(compileSvelte(`p class:w-1/2="{x}" 'a'`)).toBe(`<p class={[{ 'w-1/2': x }]}>a</p>\n`);
+  });
+});
