@@ -241,3 +241,21 @@ describe('slot props written without the spaces the target prints', () => {
     expect(sameVueMarkup(outlet('{a, b}'), outlet('{a, c}'))).toBe(false);
   });
 });
+
+describe('class and style next to v-bind="obj"', () => {
+  it('round trips the :class that the target prints before the object', () => {
+    const source = template('<input :id="inputId" ref="r" v-bind="{ ...$attrs, ...b }" :class="c" :disabled="d" @input="h">');
+    expect(roundTrip(source).same).toBe(true);
+    expect(roundTrip(template('<input v-bind="rest" :style="s" class="a">')).same).toBe(true);
+  });
+
+  it('does not move other attributes across v-bind, where the later one wins', () => {
+    const page = (markup: string) => template(`<input ${markup}>`);
+    expect(sameVueMarkup(page('v-bind="o" :class="c"'), page(':class="c" v-bind="o"'))).toBe(true);
+    expect(sameVueMarkup(page('v-bind="o" :style="s"'), page(':style="s" v-bind="o"'))).toBe(true);
+    expect(sameVueMarkup(page('v-bind="o" class="a"'), page('class="a" v-bind="o"'))).toBe(true);
+    expect(sameVueMarkup(page('v-bind="o" :id="i"'), page(':id="i" v-bind="o"'))).toBe(false);
+    expect(sameVueMarkup(page('v-bind="o" :title="i"'), page(':title="i" v-bind="o"'))).toBe(false);
+    expect(sameVueMarkup(page('v-bind="o" :class="c"'), page(':class="d" v-bind="o"'))).toBe(false);
+  });
+});

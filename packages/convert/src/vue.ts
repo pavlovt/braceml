@@ -294,10 +294,22 @@ function prop(p: N): unknown {
   };
 }
 
-/** attributes are compared in order of name, between spreads; the target prints `class` before `id` */
+/** `class` and `style`, which `mergeProps` joins whatever their place next to a `v-bind` object, as `:class` or as `class` */
+const merged = (p: N): boolean =>
+  (p.type === ATTRIBUTE && (p.name === 'class' || p.name === 'style')) ||
+  (p.type === DIRECTIVE && p.name === 'bind' && !!p.arg?.isStatic && (p.arg.content === 'class' || p.arg.content === 'style'));
+
+/**
+ * attributes are compared in order of name, between `v-bind` objects, where a later attribute wins; the target prints
+ * `class` before `id`, and `:class` before the object. `class` and `style` are not overridden by the object: Vue merges
+ * them, so they are compared on their own, ahead of the rest.
+ */
 function sortedProps(props: N[]): unknown[] {
-  const items = props.map((p) => ({ barrier: p.type === DIRECTIVE && p.name === 'bind' && !p.arg, value: prop(p) }));
-  return sortBetween(items, (item) => item.barrier, (item) => JSON.stringify(item.value)).map((item) => item.value);
+  const key = (item: { value: unknown }) => JSON.stringify(item.value);
+  const items = props.map((p) => ({ barrier: p.type === DIRECTIVE && p.name === 'bind' && !p.arg, merged: merged(p), value: prop(p) }));
+  const first = items.filter((item) => item.merged).sort((a, b) => key(a).localeCompare(key(b)));
+  const rest = sortBetween(items.filter((item) => !item.merged), (item) => item.barrier, key);
+  return [...first, ...rest].map((item) => item.value);
 }
 
 /** `keep` is true inside `pre` and `textarea`, where whitespace is content */
