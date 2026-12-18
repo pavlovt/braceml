@@ -283,7 +283,10 @@ each orders() as order (order.id) {
 
 - Angular requires `track`, so an `each` without a key tracks `$index`, which is how the
   other targets key it too. `$index`, `$first`, `$last`, `$even`, `$odd` and `$count` can
-  be used inside the loop.
+  be used inside the loop. To keep one under another name, write `@const last = $last` first in
+  the body; `braceml migrate` does that for `let last = $last`.
+- A condition that starts with `{` is an object literal in `@if ({ a: x | async }; as v)`. Write
+  it in parentheses, `if ({ a: x | async }); as v { }`, so that the `{` doesn't open the children.
 - `@for` can't destructure, so `each rows as [id, name]` and `each rows as { id }` are errors. Write
   `each rows as row` and use `@const` inside the loop.
 - `key x { }` has no Angular form, so it is a loop over one item: `@for ($key of [x]; track $key) { }`.

@@ -70,6 +70,45 @@ describe('angularToBraceml', () => {
     expect(same).toBe(true);
   });
 
+  it('converts an object literal as the condition of an @if, with or without an alias', () => {
+    const source = [
+      '@if ({ isNotActive: (link$ | async), n: 1 }; as idp) {',
+      '  <p>{{ idp.isNotActive }}</p>',
+      '} @else if ({ ok: ok$ | async }.ok) {',
+      '  <p>ok</p>',
+      '}',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('if ({ isNotActive: (link$ | async), n: 1 }); as idp {');
+    expect(same).toBe(true);
+    expect(sameAngularMarkup('@if ({ a: 1 }; as x) { y }', '@if (({ a: 1 }); as x) { y }')).toBe(true);
+    expect(sameAngularMarkup('@if ({ a: 1 }; as x) { y }', '@if (({ a: 2 }); as x) { y }')).toBe(false);
+    expect(sameAngularMarkup('@if (a; as x) { y }', '@if ((a); as x) { y }')).toBe(false);
+  });
+
+  it('converts the loop variables of an @for to @const lines that Angular reads the same', () => {
+    const source = [
+      '@for (key of keys; track $index; let last = $last) {',
+      '  <span>{{ key }}</span>',
+      '  @if (!last) { <i>+</i> }',
+      '}',
+      '@for (a of list; track a; let i = $index, isFirst = $first; let isOdd = $odd) {',
+      '  <b>{{ i }}{{ isFirst }}{{ isOdd }}</b>',
+      '}',
+      '',
+    ].join('\n');
+    const { braceml, same } = roundTrip(source);
+    expect(braceml).toContain('each keys as key {\n  @const last = $last');
+    expect(braceml).toContain('each list as a, i (a) {\n  @const isFirst = $first\n  @const isOdd = $odd');
+    expect(same).toBe(true);
+    // a different loop variable, or another value, is not the same template
+    expect(sameAngularMarkup(source, source.replace('let last = $last', 'let last = $first'))).toBe(false);
+    expect(sameAngularMarkup('@for (a of b; track a; let l = $last) { x }', '@for (a of b; track a) { @let l = $last; x }')).toBe(true);
+    expect(sameAngularMarkup('@for (a of b; track a; let l = $last) { x }', '@for (a of b; track a) { @let m = $last; x }')).toBe(false);
+    expect(sameAngularMarkup('@for (a of b; track a; let l = $last) { x }', '@for (a of b; track a) { x }')).toBe(false);
+  });
+
   it('keeps comments, ng-template, ng-content and svg', () => {
     const source = '<!-- note -->\n<ng-template #t let-x="x"><b>{{ x }}</b></ng-template>\n<ng-content select="a" />\n<svg viewBox="0 0 4 4"><circle [attr.cx]="x" r="2"></circle></svg>\n';
     expect(roundTrip(source).same).toBe(true);
@@ -85,7 +124,6 @@ describe('angularToBraceml', () => {
 
   it('reports what it does not convert', () => {
     expect(() => angularToBraceml('<Foo />')).toThrow('upper-case');
-    expect(() => angularToBraceml('@for (a of b; track a; let i = $index, last = $last) { x }')).toThrow('not supported');
     expect(() => angularToBraceml('<p>{{ a</p>')).toThrow(UnsupportedError);
   });
 

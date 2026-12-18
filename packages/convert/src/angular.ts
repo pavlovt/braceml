@@ -1,4 +1,4 @@
-import { formatTemplates } from '@braceml/core';
+import { formatTemplates, skipBalanced } from '@braceml/core';
 import { parseTemplate } from '@angular/compiler';
 import { elementLines, losesWhitespace, oneLine, textLine, UnsupportedError } from './shared.js';
 
@@ -174,7 +174,7 @@ class Converter {
     const out: string[] = [];
     node.branches.forEach((branch: N, i: number) => {
       const { name, arg } = this.header(branch);
-      out.push(i === 0 ? `if ${arg} {` : name === 'else' ? '} else {' : `} else if ${arg} {`, ...this.body(branch));
+      out.push(i === 0 ? `if ${condition(arg)} {` : name === 'else' ? '} else {' : `} else if ${condition(arg)} {`, ...this.body(branch));
     });
     out.push('}');
     return out;
@@ -188,19 +188,26 @@ class Converter {
     if (!match) this.fail("This '@for' is not supported", at);
     let index = '';
     let key = '';
+    // `let last = $last` is the same as `@let last = $last;` first in the body
+    const consts: string[] = [];
     for (const part of rest) {
       if (part === '') continue;
       if (part.startsWith('track ') || part.startsWith('track\n')) key = part.slice(5).trim();
       else {
-        const variable = /^let\s+([\w$]+)\s*=\s*\$index$/.exec(part);
-        if (!variable) this.fail(`'${part}' in '@for' is not supported; only 'let i = $index' is`, at);
-        index = variable[1];
+        const lets = /^let\s+([\s\S]+)$/.exec(part);
+        for (const one of lets ? splitTop(lets[1], ',') : [part]) {
+          const variable = /^(?:let\s+)?([\w$]+)\s*=\s*(\$[a-z]+)$/.exec(one.trim());
+          if (!variable || !lets) this.fail(`'${part}' in '@for' is not supported; only '$index' and ${[...LOOP_VARIABLES].join(', ')} can be read with 'let'`, at);
+          if (variable[2] === '$index') index = variable[1];
+          else if (LOOP_VARIABLES.has(variable[2])) consts.push(`  @const ${variable[1]} = ${variable[2]}`);
+          else this.fail(`'${one.trim()}' in '@for' is not supported`, at);
+        }
       }
     }
     let head = `each ${match[2].trim()} as ${match[1]}`;
     if (index) head += `, ${index}`;
     if (key && key !== '$index') head += ` (${key})`;
-    const out = [`${head} {`, ...this.body(node)];
+    const out = [`${head} {`, ...consts, ...this.body(node)];
     if (node.empty) out.push('} else {', ...this.body(node.empty));
     out.push('}');
     return out;
@@ -296,6 +303,15 @@ class Converter {
   }
 }
 
+const LOOP_VARIABLES = new Set(['$first', '$last', '$even', '$odd', '$count']);
+
+/** `{ a: 1 }; as x` would open the children block of the `if`: the object literal goes in parentheses */
+function condition(arg: string): string {
+  if (!arg.startsWith('{')) return arg;
+  const end = skipBalanced(arg, 0).end;
+  return `(${arg.slice(0, end)})${arg.slice(end)}`;
+}
+
 /** splits at a separator that isn't inside a string, parentheses, brackets or braces */
 function splitTop(text: string, separator: string): string[] {
   const out: string[] = [];
@@ -337,11 +353,27 @@ export function normalizeAngularMarkup(source: string): unknown {
       if (ORDERLESS.has(key)) items.sort((x, y) => JSON.stringify(x).localeCompare(JSON.stringify(y)));
       return keep ? items : tidy(items);
     }
-    if (value.constructor.name === 'Element' && /^(pre|textarea)$/.test((value as N).name)) keep = true;
-    const out: Record<string, unknown> = { $: value.constructor.name };
+    const type = value.constructor.name;
+    // `({ a: 1 })` is `{ a: 1 }`: the converter writes an object literal in parentheses where BraceML needs them
+    if (type === 'ParenthesizedExpression' && (value as N).expression?.constructor.name === 'LiteralMap') {
+      seen.delete(value);
+      return clean((value as N).expression, key, keep);
+    }
+    if (type === 'Element' && /^(pre|textarea)$/.test((value as N).name)) keep = true;
+    const out: Record<string, unknown> = { $: type };
     for (const [key, v] of Object.entries(value)) {
       if (DROP.test(key) || typeof v === 'function') continue;
       out[key] = clean(v, key, keep);
+    }
+    if (type === 'LetDeclaration' && LOOP_VARIABLES.has((value as N).value?.source?.trim())) {
+      // `@let last = $last;` and `let last = $last` in the `@for` header are the same name for the same value
+      out.$ = 'LoopAlias';
+      out.value = (value as N).value.source.trim();
+    }
+    if (type === 'ForLoopBlock') {
+      const aliases = (out.contextVariables as N[]).filter((v) => v.name !== v.value && LOOP_VARIABLES.has(v.value));
+      out.contextVariables = (out.contextVariables as N[]).filter((v) => !aliases.includes(v));
+      out.children = [...aliases.map((v) => ({ $: 'LoopAlias', name: v.name, value: v.value })), ...(out.children as unknown[])];
     }
     seen.delete(value);
     return out;
@@ -359,7 +391,8 @@ function tidy(nodes: unknown[]): unknown[] {
     if (isText(n)) n.value = collapse(n.value);
     if (isBound(n) && Array.isArray(n.value?.ast?.strings)) n.value.ast.strings = n.value.ast.strings.map(collapse);
   }
-  const first: any = nodes[0];
+  // the loop aliases in front of a body are not content: the text after them is at the edge
+  const first: any = nodes.find((n: any) => n?.$ !== 'LoopAlias') ?? nodes[0];
   const last: any = nodes[nodes.length - 1];
   if (isText(first)) first.value = first.value.trimStart();
   if (isText(last)) last.value = last.value.trimEnd();
