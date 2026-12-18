@@ -158,3 +158,15 @@ describe('vue :key and <slot> with directives', () => {
     expect(roundTrip(template('<slot v-for="n in ns" />')).braceml).toContain('@render children()');
   });
 });
+
+describe('the space inside an element BraceML prints inline (vue)', () => {
+  it('round trips a line break between two v-if elements inside text', () => {
+    const source = template('<p>You<b v-if="a">x</b>\n<b v-if="b">y</b></p>');
+    expect(roundTrip(source).same).toBe(true);
+  });
+
+  it('round trips a line break between two elements inside an element with text', () => {
+    expect(roundTrip(template('<p>a <b><i>x</i>\n<i>y</i></b></p>')).same).toBe(true);
+    expect(roundTrip(template('<p>a <i>x</i> <i>y</i></p>')).same).toBe(true);
+  });
+});

@@ -135,3 +135,14 @@ describe('angular whitespace in pre and textarea', () => {
     expect(sameAngularMarkup('<div> a\n b </div>', '<div>a b</div>')).toBe(true);
   });
 });
+
+describe('the space inside an element BraceML prints inline (angular)', () => {
+  it('round trips a line break between two @if blocks inside text', () => {
+    expect(roundTrip('<p>You@if (a) {<b>x</b>}\n@if (b) {<b>y</b>}</p>').same).toBe(true);
+  });
+
+  it('round trips a line break between two elements inside an element with text', () => {
+    expect(roundTrip('<p>a <b><i>x</i>\n<i>y</i></b></p>').same).toBe(true);
+    expect(roundTrip('<p>a <i>x</i> <i>y</i></p>').same).toBe(true);
+  });
+});
