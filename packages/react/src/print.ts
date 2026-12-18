@@ -670,6 +670,12 @@ export class JsxPrinter {
     return `style={{ ${entries.join(', ')} }}`;
   }
 
+  /** the spreads after the element's own `class=` or `style=`, or all of them without one */
+  protected spreadsAfterOwn(attrs: Attribute[], merged: 'class' | 'style'): SpreadAttribute[] {
+    const ownAt = attrs.findIndex((a) => 'name' in a && a.name === merged);
+    return attrs.filter((a, i): a is SpreadAttribute => a.kind === 'spread' && i > ownAt);
+  }
+
   /**
    * The spreads a `class` or `style` needs to be merged with, which are those after the element's
    * own `class=` or `style=`: a spread before it is overridden, one after it overrides. With
@@ -678,8 +684,7 @@ export class JsxPrinter {
    * twice is an error then. `null` when nothing needs merging.
    */
   protected mergeSpreads(attrs: Attribute[], merged: 'class' | 'style', always = false): SpreadAttribute[] | null {
-    const ownAt = attrs.findIndex((a) => 'name' in a && a.name === merged);
-    const spreads = attrs.filter((a, i): a is SpreadAttribute => a.kind === 'spread' && i > ownAt);
+    const spreads = this.spreadsAfterOwn(attrs, merged);
     const directive = attrs.some((a) => 'name' in a && a.name.startsWith(`${merged}:`) && a.name !== 'class:list');
     if (!spreads.length || (!always && !directive)) return null;
     const unreadable = spreads.find((a) => !SPREAD_NAME.test(a.expression.trim()));

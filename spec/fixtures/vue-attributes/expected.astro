@@ -1,7 +1,7 @@
-<div {...o} :style="s" style={{ color: 'red' }}></div>
+<div {...{ ...o, style: undefined }} style={(($s, $e) => $s && typeof $s === 'object' ? { ...$s, ...Object.fromEntries($e) } : [$s && $s.replace(/;\s*$/, ''), ...$e.map(([$k, $v]) => `${$k.startsWith('--') ? $k : $k.replace(/[A-Z]/g, ($c) => '-' + $c.toLowerCase())}: ${$v}`)].filter(Boolean).join('; '))(Object.getOwnPropertyDescriptor(o ?? {}, 'style')?.value, Object.entries({ color: 'red' }).filter(([, $v]) => $v != null && $v !== false && $v !== ''))} :style="s"></div>
 <div class:list={[{ on: x }]} :class="c"></div>
 <div class:list={['a', { on: x }]} :class="c"></div>
 <div style={{ color: 'red', top: '0' }} :style="s"></div>
 <div {...a} {...b}></div>
 <div {...a} title="x" {...b} :id="y"></div>
-<div {...a} {...b} class="k" :class="c" :style="s" style={{ color: 'red', top: '0' }}></div>
+<div {...{ ...a, class: undefined, style: undefined }} {...{ ...b, class: undefined, style: undefined }} class="k" :class="c" :style="s" style={{ color: 'red', top: '0' }}></div>

@@ -1312,7 +1312,11 @@ See the [Astro guide](astro.md).
   rendered. `key` and `@debug` are errors.
 - Attribute names stay as written. `x="a {e}"` becomes a template literal, because Astro
   doesn't read `{…}` inside quotes. Selector classes, `class={e}` and `class:x` merge into
-  `class:list`, and `style:x` into a `style` object.
+  `class:list`, and `style:x` into a `style` object. Astro keeps the first of two attributes with one name, so
+  on an element a spread's `class` and `style` are taken out of it and the element's own is merged with them as in
+  Svelte: a spread after `class=` replaces it, one before it doesn't, and `class:` and `style:` are added to the
+  result. Merging reads the spread twice, so a spread next to a directive must be a name or a member chain (`{...props}`,
+  `{...a.b}`), or it is an error. A component is printed as written.
 - `@html raw` becomes `<Fragment set:html={raw} />` anywhere, or `set:html` on its parent
   when it is the only child. `doctype html` prints `<!DOCTYPE html>`.
 - `@render children()` and `@render name()` become `<slot />` and `<slot name="name" />`,

@@ -48,8 +48,9 @@ Measured (WP31): the `errors.ts` line index takes about 70 ms for 4,000 errors, 
 
 Open (not done, found along the way):
 
-- React and Astro place `class:` and `style:` directives next to a spread with `afterSpread`, which differs from Svelte.
-  Fixing it needs a runtime merge in JSX; that is its own work package. Still open: WP14 of `audit-2026-12-17-plan.md`.
+- Fixed (WP14 of `audit-2026-12-17-plan.md`, commits "react: class: and style: next to a spread merge …" and "astro: a class or style
+  next to a spread is merged …"): React and Astro placed `class:` and `style:` directives next to a spread with `afterSpread`, which
+  differed from Svelte. They now merge with the spread's `className`/`class` and `style`.
 - Vue: `div {...o} :style="s" style:color="red"` prints two `:style`, and two spreads print two `v-bind` (pre-existing).
   The duplicate `:style` is fixed in `a6bd6bf` (B9 of the second audit); two spreads still print two `v-bind`.
 - `compileHtml` (markup printer) prints `class:on` and `style:x` as Svelte syntax.

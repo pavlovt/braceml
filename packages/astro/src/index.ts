@@ -7,6 +7,8 @@ import type { BraceMLAstroOptions } from './vite.js';
 
 export type { BraceMLAstroOptions };
 
+type SpreadAttribute = Extract<Attribute, { kind: 'spread' }>;
+
 export interface CompileAstroOptions {
   filename?: string;
   /** indentation unit, default two spaces */
@@ -246,21 +248,39 @@ class AstroPrinter extends JsxPrinter {
     ];
   }
 
+  /**
+   * Astro keeps the first of two attributes with one name, so a spread's `class` and `style` are taken out of
+   * the spread and the element's own is printed once, merged with them where Svelte lets the spread win.
+   * A component takes the last of two props, as Svelte does, and is printed as it is written.
+   */
   protected override printAttributes(el: ElementNode, _key: string | null, html: string | null): string {
     const parts: string[] = [];
+    const attrs = el.attributes;
     if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
-    const classes = this.printClassList(el);
-    const classAt = this.afterSpread(el.attributes, 'class');
-    if (classes && !classAt) parts.push(classes);
-    const style = this.printStyle(el, el.attributes);
-    const styleAt = this.afterSpread(el.attributes, 'style');
-    if (style && !styleAt) parts.push(style);
+    const spreading = !el.component && attrs.some((a) => a.kind === 'spread');
+    const classSpreads = spreading ? this.mergeSpreads(attrs, 'class', true) : null;
+    const styleSpreads = spreading ? this.mergeSpreads(attrs, 'style', true) : null;
+    const classes = this.printClassList(el, classSpreads);
+    const style = this.printStyle(el, attrs, styleSpreads);
+    // a spread whose key is read with an expression that can't be read twice is left as it is
+    const stripped = [
+      ...(classes && spreading && (classSpreads || !this.spreadsAfterOwn(attrs, 'class').length) ? ['class'] : []),
+      ...(style && spreading && (styleSpreads || !this.spreadsAfterOwn(attrs, 'style').length) ? ['style'] : []),
+    ];
+    const lastSpread = [...attrs].reverse().find((a) => a.kind === 'spread');
+    const classAt = classSpreads ? null : this.afterSpread(attrs, 'class');
+    if (classes && !classAt && !classSpreads) parts.push(classes);
+    const styleAt = styleSpreads ? null : this.afterSpread(attrs, 'style');
+    if (style && !styleAt && !styleSpreads) parts.push(style);
 
-    for (const a of el.attributes) {
+    for (const a of attrs) {
       if (classes && a === classAt) parts.push(classes);
       if (style && a === styleAt) parts.push(style);
       if (a.kind === 'spread') {
-        parts.push(`{...${this.within(a.expression, a.expressionLoc)}}`);
+        const spread = this.within(a.expression, a.expressionLoc);
+        parts.push(stripped.length ? `{...{ ...${spread}, ${stripped.map((key) => `${key}: undefined`).join(', ')} }}` : `{...${spread}}`);
+        if (a === lastSpread && classes && classSpreads) parts.push(classes);
+        if (a === lastSpread && style && styleSpreads) parts.push(style);
         continue;
       }
       if (a.kind === 'attach') {
@@ -272,6 +292,14 @@ class AstroPrinter extends JsxPrinter {
     }
     if (html !== null) parts.push(`set:html={${html}}`);
     return parts.length ? ' ' + parts.join(' ') : '';
+  }
+
+  /** the directives win over a style that is a string, which is joined with theirs, or an object, which they are added to */
+  protected override mergedStyle(value: string, directives: string[]): string {
+    const kebab = "$k.startsWith('--') ? $k : $k.replace(/[A-Z]/g, ($c) => '-' + $c.toLowerCase())";
+    const body = `$s && typeof $s === 'object' ? { ...$s, ...Object.fromEntries($e) } : [$s && $s.replace(/;\\s*$/, ''), ...$e.map(([$k, $v]) => \`\${${kebab}}: \${$v}\`)].filter(Boolean).join('; ')`;
+    const entries = `Object.entries({ ${directives.join(', ')} }).filter(([, $v]) => $v != null && $v !== false && $v !== '')`;
+    return `style={(($s, $e) => ${body})(${value}, ${entries})}`;
   }
 
   private printAttribute(el: ElementNode, a: Extract<Attribute, { name: string }>): string {
@@ -294,7 +322,7 @@ class AstroPrinter extends JsxPrinter {
   }
 
   /** selector classes, `class` and `class:name` as `class`, or as `class:list` when any is an expression */
-  private printClassList(el: ElementNode): string | null {
+  private printClassList(el: ElementNode, spreads: SpreadAttribute[] | null): string | null {
     const items: string[] = [];
     const entries: string[] = [];
     let statics = el.classes.join(' ');
@@ -308,6 +336,13 @@ class AstroPrinter extends JsxPrinter {
         const name = a.name.slice('class:'.length);
         entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : name}`);
       }
+    }
+    if (spreads) {
+      // the element's own class is used where no spread after it has one
+      const own = statics ? [singleQuote(statics), ...items] : items;
+      if (!own.length && !entries.length) return null;
+      const value = this.spreadValue(spreads, 'class', own.length > 1 ? `[${own.join(', ')}]` : (own[0] ?? null));
+      return `class:list={[${[value, ...(entries.length ? [`{ ${entries.join(', ')} }`] : [])].join(', ')}]}`;
     }
     if (!items.length && !entries.length) return statics ? `class=${quoteAttr(statics)}` : null;
     if (statics) items.unshift(singleQuote(statics));
