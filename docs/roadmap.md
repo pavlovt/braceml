@@ -1105,7 +1105,7 @@ the trial migrations in 24.5 show that it is needed.
 ### 24.5 Trial migrations
 
 Not done: each app takes hours of building and diffing, and every bug it finds is a fix of its own, so
-they are best done one at a time. Immich's end-to-end tests also need a Docker stack.
+they are best done one at a time. Immich's end-to-end tests ran in December 2026 (below).
 
 Three open-source SvelteKit apps, migrated to BraceML in a private fork to find bugs. Every bug
 found becomes a fixture in `spec/fixtures/`. Each one is migrated on SvelteKit 2, then upgraded
@@ -1122,6 +1122,18 @@ starting.
 Done when, per app: the build passes, the app's own tests pass, `braceml check` reports
 nothing the original didn't, and for svelte.dev the prerendered HTML is the same as before,
 whitespace aside.
+
+### 24.5 Immich end-to-end results (December 2026)
+
+Immich's Playwright suites for the web (`pnpm test:web` and `pnpm test:web:maintenance` in `e2e/`, 4 and 10 tests) ran against a
+server built from the original commit (`00a031f`), once with the original web bundle and once with the migrated one
+(`0d48c3c`): 4 of 4 and 10 of 10 passed on both. The server image was built once (32 minutes, of which the Rust part is a
+third), with the web stage of `server/Dockerfile` replaced by a copy of the bundle built on the host, since the Docker build's
+`pnpm install --frozen-lockfile` can't read the tarballs the trial installs BraceML from. The migrated run is the same image
+with a different last layer (80 seconds). `e2e/test-assets` (a submodule of several GB) was not checked out; the web specs
+upload nothing, so an empty `albums` folder satisfied the check in `utils.ts`. A first run of the migrated web failed 6 tests
+with a 404 because it started before the server was healthy; the rerun on a fresh stack passed. The server-side specs
+(`src/specs/server`, which need those assets) were not run: they don't touch the web.
 
 ## 25. React trial migrations
 
@@ -1190,7 +1202,7 @@ Tried on local clones, not forks: Actual v26.12.0 and Saleor Dashboard 3.23.47, 
 | Tests, as before | 861 and 1875 (1 skipped) | 7204 (8 skipped), 47 snapshots |
 | Build | passes | passes |
 | Extracted messages | 3078 of 3079 the same, from `braceml copy-jsx`; the other is the same key with different whitespace (a `Trans` child that is an expression) | the same 5112, from `braceml copy-jsx` |
-| Screenshots | Playwright suite: 204 passed, 12 skipped, none failed; 5 flaky ones passed on a retry, and all 5 are flaky on the original code too (below) | not done: its end-to-end tests need a Saleor server |
+| Screenshots | Playwright suite: 204 passed, 12 skipped, none failed; 5 flaky ones passed on a retry, and all 5 are flaky on the original code too (below) | its own end-to-end suite against a local Saleor 3.23 in Docker: 16 passed, 1 failed, 10 skipped, the same 27 results on the original (`16d1cee`) and on the migrated code (`07271df`); the failure is the same on both (below) |
 | `braceml check --unused` | 5 errors, all there before | 3 errors: 2 there before, 1 `React` import left unused |
 
 Both meet "done when", with one change made in the clones: Saleor's Jest 27 needs the path
@@ -1203,6 +1215,13 @@ Both meet "done when", with one change made in the clones: Saleor's Jest 27 need
 - **Flaky Playwright tests.** `by date range` failed in two runs: it screenshots the filter popover after `blur()`,
   and which of the two date inputs shows the focus ring varies from run to run. The original build gave it as
   flaky in a rerun, and 8 reruns on the migrated build gave 3 flaky and 5 passes.
+- **Saleor's own end-to-end suite.** `pnpm e2e` of Saleor Dashboard 3.23.47 (27 tests, a disposable Saleor 3.23 in Docker) was run
+  on the original (`16d1cee`) and on the migrated code (`07271df`): 16 passed, 1 failed and 10 skipped on both. The failure is
+  `Filtering the product picker by attribute keeps the voucher editor`, which waits for a `Color` option; the open attribute list shows
+  none, on both builds, so it is not the migration. The 10 skipped are the feedback tests, which need PostHog settings. Three things on Windows
+  with Node 26 had nothing to do with BraceML: the harness starts `pnpm` without a shell, Playwright's `trace: on` made every test
+  time out (the run used `--trace off`), and a database restore took over 10 minutes until Postgres ran with `fsync=off`, the
+  slow Docker disk being the cause. The first of these was patched in the clone (`shell: true`), for both runs.
 
 Shipped after the first trial: `ReactElement<any, any>` as the type of the `braceml` tag (before it,
 `ReactNode` gave 43 type errors in Actual and 129 in Saleor), `@braceml/react/jest` (a transform that

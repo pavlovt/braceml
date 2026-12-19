@@ -109,8 +109,8 @@ Status (2026-12-18):
 - WP16: nothing to release; 0.8.1 already carried every changeset.
 - WP17, svelte.dev: done. Three bugs and two papercuts fixed (`braceml check` follows linked workspace packages, a comment before `<script>`, the vitest note, migrate's hints, `fmt` follows Prettier).
 - WP18, chat-ui: done. Whitespace between nodes, `await` without a pending part, `$app/env` on Kit 3, `tsconfig_extends_missing`, hints and docs fixed.
-- WP19, Immich web: done. An empty `class=""` on a component, the spacing refusal's line, and Svelte 5.56 declaration tags (`{const x = $derived(…)}`) fixed; 46 of the 53 files it left are no longer refused for that. Its Docker e2e suite was not run.
-- WP20, Saleor e2e: not run. Docker keeps its data on C:, which has 3.7 GB free; the stack needs about 15 GB. Free the space or move Docker's disk image to D:, then run `pnpm e2e` on `16d1cee` (original) and `07271df` (migrated) in `D:\work\braceml-trials\saleor-dashboard`.
+- WP19, Immich web: done. An empty `class=""` on a component, the spacing refusal's line, and Svelte 5.56 declaration tags (`{const x = $derived(…)}`) fixed; 46 of the 53 files it left are no longer refused for that. Its e2e suites (web 4, maintenance 10) pass on the original and the migrated web (roadmap 24.5, "Immich end-to-end results").
+- WP20, Saleor e2e: done on 2026-12-19. `pnpm e2e` gives 16 passed, 1 failed, 10 skipped on both `16d1cee` and `07271df`, and the failure is the same on both (roadmap 25.4).
 - WP21, typed props: done (`@props title as string`, `braceml check` for server views).
 
 Not planned, with the reason:
