@@ -1,5 +1,30 @@
 # @braceml/react
 
+## 0.9.0
+
+### Minor Changes
+
+- fd7be2b: A file with several errors reports all of them in one run. `braceml <file>`, `braceml build` and `braceml fmt` print every error the parser finds, each with its file, line, column and code frame, 20 at most and then a count of the rest; the exit code is unchanged. The printer still stops at its first error. The Vite plugins of svelte, vue, react and astro throw the first error with the others added to its message as `line:col message` lines. New in `@braceml/core`: `parseAll`, which does this, `withOthers` and `MAX_ERRORS`; a `BraceMLError` has an `others` list.
+- f3a24dc: `lint(ast, source, { target })` and `diagnose(source, { print, target, allowUnknownTags, filename })` in `@braceml/core`, with `formatDiagnostic`, move the editor's warnings out of the language server, which now calls them. Four warnings are new: a capitalised word that is read as an attribute (`p Hello world`: "Text must be quoted"), a valueless attribute right after an unquoted value (`title=My page`) unless it is an HTML boolean attribute, a filter written with a single `|` (`{body | truncate(10)}`; not on the angular target), and `className` or `htmlFor` on a lower-case element on every target but react. `braceml <file>`, `braceml build` and `braceml check` print the warnings of a template that compiles to stderr with file, line, column and a code frame, and the exit code stays 0. The Vite plugins of svelte (a preprocessor: `console.warn`), vue, react and astro (`this.warn`) report them, and `compileSvelteFile`, `transformVue`, `transformAstro`, `transformBraceML` and `compileJsx` take a `warn` option.
+- 1c6a6f1: React: a `// @ts-expect-error` or `@ts-ignore` comment in a `tag(` … `)` group is printed on its own line above the attribute after it, and each attribute of that element on a line of its own, so that `braceml check` has the type checker read it above the same attribute; it is an error above `class`, `style`, `{@attach}` and `bind:this`. `braceml migrate` converts such a comment above an attribute, and a `{/* @ts-expect-error */}` child above an element whose opening tag is on one line, and `sameReactCode` compares what each directive covers in the original and in the compiled code, so a file where one would cover other code stays JSX.
+
+### Patch Changes
+
+- 5008361: An empty `class=""` on a component is kept (`class: ''` in Svelte, Astro, Vue and the html renderer, `className=""` in React), so the component receives the prop, which differs from none when it gives `class` a default. On an element it is still dropped. `braceml migrate`'s check tells a component with an empty class from one without.
+- 7daacba: Parser and printer errors name the BraceML fix for what other languages write: `<div>` and `<!-- -->` (no angle-bracket tags, a comment is `/* */`), Svelte blocks (`{#if x}`, `{:else}`, `{@render f()}`), `for`, `elif` and `render` as a tag, `img {src}` and other void elements, `p 'a' + b`, `p= name`, and text on the line of a void element (`input ' Name'`: put it on its own line). `voidChildrenError` is new in core.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

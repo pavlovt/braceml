@@ -1,5 +1,73 @@
 # @braceml/cli
 
+## 0.9.0
+
+### Minor Changes
+
+- c34a882: `braceml agents --target <name>` (repeatable: html, svelte, react, angular, vue, astro, server) writes only the sections for those targets; without it the targets come from the `@braceml/*` packages in the `package.json` next to AGENTS.md, and none found writes all. It prints a line when a `CLAUDE.md` next to AGENTS.md doesn't have `@AGENTS.md`.
+- 7d08513: `braceml lint [files or folders]` prints the errors and warnings of templates, with no project and no type checker, as text or with `--json`; `-` reads stdin, and `braceml - -t svelte` compiles stdin. `diagnose` takes a `markdown` option.
+- fd7be2b: A file with several errors reports all of them in one run. `braceml <file>`, `braceml build` and `braceml fmt` print every error the parser finds, each with its file, line, column and code frame, 20 at most and then a count of the rest; the exit code is unchanged. The printer still stops at its first error. The Vite plugins of svelte, vue, react and astro throw the first error with the others added to its message as `line:col message` lines. New in `@braceml/core`: `parseAll`, which does this, `withOthers` and `MAX_ERRORS`; a `BraceMLError` has an `others` list.
+- b7e3d18: `braceml fmt` reads the project's Prettier configuration (`useTabs`, `tabWidth` and `printWidth`), as the Prettier plugin does.
+- f3a24dc: `lint(ast, source, { target })` and `diagnose(source, { print, target, allowUnknownTags, filename })` in `@braceml/core`, with `formatDiagnostic`, move the editor's warnings out of the language server, which now calls them. Four warnings are new: a capitalised word that is read as an attribute (`p Hello world`: "Text must be quoted"), a valueless attribute right after an unquoted value (`title=My page`) unless it is an HTML boolean attribute, a filter written with a single `|` (`{body | truncate(10)}`; not on the angular target), and `className` or `htmlFor` on a lower-case element on every target but react. `braceml <file>`, `braceml build` and `braceml check` print the warnings of a template that compiles to stderr with file, line, column and a code frame, and the exit code stays 0. The Vite plugins of svelte (a preprocessor: `console.warn`), vue, react and astro (`this.warn`) report them, and `compileSvelteFile`, `transformVue`, `transformAstro`, `transformBraceML` and `compileJsx` take a `warn` option.
+- 7a091de: `braceml migrate` and `braceml build` take `--allow-unknown-tags`. In an Angular project, `migrate`, `build` and `check` accept the selectors with no dash that the project's own `@Component`s declare (`<collapsible>`). `migrate` says to use the flag when it leaves files for an unknown element. `allowUnknownTags` can also be a list of names.
+- b111341: `@props` takes types (`title as string`), checked by `braceml check` in server projects; a line that ends with a comma continues the list.
+
+### Patch Changes
+
+- 3187e8a: `braceml check` finds `$app/env/private` and `$app/env/public` on SvelteKit 3 with svelte-check 4.8, by copying the `env.d.ts` that `svelte-kit sync` wrote into its copy of the project.
+- dd036cc: `braceml check` on SvelteKit 3 no longer prints Kit's warning that tsconfig.json should extend `$app/tsconfig`.
+- 0cec9ab: `braceml check` compiles the BraceML of linked workspace packages it imports, so their templates no longer show up as parse errors and false type errors.
+- 6d124d8: The first `braceml check` of a project that uses vitest says to add `.braceml-check` to `test.exclude`, since vitest runs the copied tests too.
+- 1416107: `braceml check --watch` on SvelteKit 3 writes the types of `$app/env/*` again when `src/env.ts` changes.
+- 7c26b4a: `braceml migrate` compares the markup as Svelte keeps it, so it no longer adds or drops the space between two elements or blocks. A file where BraceML can't keep that space is left alone and listed.
+- e6b497c: docs: declaration tags, `.braceml-check` in `.prettierignore`
+- 9d09358: docs: ESLint with BraceML blocks, lower-case member components, `__tests__` in migrate
+- cda53a9: `braceml migrate` groups the files it left as they were by reason, with counts, most frequent first, above the per-file list.
+- 85b96dd: `braceml migrate` says to turn off ESLint's `svelte/valid-compile` and unused-variable rules for `.svelte` files when `eslint-plugin-svelte` is used, and tells a lower-case member component such as `<tool.icon />` to be bound to an upper-case name with `{@const Icon = tool.icon}`.
+- 876c61f: The steps `braceml migrate` prints say to replace a `svelte-check` script with `braceml check`, and to add `@braceml/prettier-plugin` when the project uses Prettier.
+- 68ec89d: The `braceml migrate` refusal for a node that sits right against the one before it says the line, as the other refusals do.
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [272c61c]
+- Updated dependencies [6e7b5dc]
+- Updated dependencies [5729a73]
+- Updated dependencies [7c26b4a]
+- Updated dependencies [379a1d0]
+- Updated dependencies [84280fd]
+- Updated dependencies [926dd3a]
+- Updated dependencies [dbe306b]
+- Updated dependencies [732fb0b]
+- Updated dependencies [28e8642]
+- Updated dependencies [fa3f742]
+- Updated dependencies [fbd817e]
+- Updated dependencies [d3769ca]
+- Updated dependencies [f118072]
+- Updated dependencies [6221f99]
+- Updated dependencies [65f6635]
+- Updated dependencies [f34996c]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [85b96dd]
+- Updated dependencies [68ec89d]
+- Updated dependencies [7a091de]
+- Updated dependencies [251585d]
+- Updated dependencies [b061c77]
+- Updated dependencies [1c6a6f1]
+- Updated dependencies [9f9af19]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+  - @braceml/svelte@0.9.0
+  - @braceml/vue@0.9.0
+  - @braceml/angular@0.9.0
+  - @braceml/html@0.9.0
+  - @braceml/convert@0.9.0
+  - @braceml/react@0.9.0
+  - @braceml/astro@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

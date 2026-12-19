@@ -1,5 +1,17 @@
 # @braceml/express
 
+## 0.9.0
+
+### Patch Changes
+
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [5008361]
+- Updated dependencies [7daacba]
+- Updated dependencies [251585d]
+- Updated dependencies [b111341]
+  - @braceml/html@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

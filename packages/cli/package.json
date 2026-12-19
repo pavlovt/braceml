@@ -1,6 +1,6 @@
 {
   "name": "@braceml/cli",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "BraceML - a brace-based HTML template language. Command-line compiler.",
   "keywords": [
     "braceml",
