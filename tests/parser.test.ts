@@ -119,6 +119,103 @@ describe('errors', () => {
   });
 });
 
+describe('inputs that are never right', () => {
+  it("rejects a quote that ends a text before a word, as in 'It's fine'", () => {
+    expect(() => parse("p 'It's fine'")).toThrow("A ' inside '…' text ends it. Write \\' or use a backtick or double-quoted text");
+    expect(() => parse("p 'Don't'")).toThrow("A ' inside '…' text ends it");
+    expect(() => parse('p "Say "hi" now"')).toThrow('A " inside "…" text ends it. Write \\" or use a backtick or single-quoted text');
+    expect(() => parse("li > a href=/ 'It's'")).toThrow("A ' inside '…' text ends it");
+    expect(() => parse("p 'It's 5'")).toThrow("A ' inside '…' text ends it");
+    expect(() => parse("p 'a'1")).toThrow("A ' inside '…' text ends it");
+    const errors: BraceMLError[] = [];
+    parse("p 'It's fine'\nspan 'ok'", { errors });
+    expect(errors.map((e) => `${e.line}:${e.column}`)).toEqual(['1:6']);
+  });
+
+  it('keeps every text that ends its quote properly', () => {
+    for (const ok of [
+      "p 'It\\'s fine'",
+      'p "It\'s fine"',
+      "p `It's fine`",
+      "p '''It's fine'''",
+      "p '{ok ? 'yes' : 'no'}'",
+      "p 'a {b} c'",
+      "p 'x' // note",
+      "p 'x'//note",
+      "p 'x'\nspan 'y'",
+      "div { p 'x' }",
+      "div { p 'x'}",
+      "p 'x'\n",
+      "p 'x'",
+      "ul > li 'x'",
+      "a(href='/' title=\"t\") 'x'",
+      "a href='/'title='t' 'x'",
+      "a title='x'",
+      "p 'Say \"hi\"'",
+    ]) {
+      expect(() => parse(ok), ok).not.toThrow();
+    }
+  });
+
+  it('rejects `each x in y` and `each x of y`', () => {
+    const msg = 'Write `each items as item`';
+    expect(() => parse("each item in items {\n  p 'x'\n}")).toThrow(msg);
+    expect(() => parse("each item of items {\n  p 'x'\n}")).toThrow(msg);
+    expect(() => parse("each (item, i) in items {\n  p 'x'\n}")).toThrow(msg);
+    expect(() => parse("each item, i in items {\n  p 'x'\n}")).toThrow(msg);
+    for (const ok of [
+      "each items as item {\n  p 'x'\n}",
+      "each items {\n  p 'x'\n}",
+      "each items, i {\n  p 'x'\n}",
+      "each Object.keys(o) as k {\n  p 'x'\n}",
+      "each xs as { in: a, of: b } {\n  p 'x'\n}",
+      "each data.of {\n  p 'x'\n}",
+      "each items as item, i (item.id) {\n  p 'x'\n}",
+    ]) {
+      expect(() => parse(ok), ok).not.toThrow();
+    }
+  });
+
+  it('rejects a comma between attributes in a group', () => {
+    const msg = 'Attributes are separated by spaces';
+    expect(() => parse('a(href="/", title="x") \'Home\'')).toThrow(msg);
+    expect(() => parse('a(href="/" , title="x") \'Home\'')).toThrow(msg);
+    expect(() => parse('a(href="/" ,title="x") \'Home\'')).toThrow(msg);
+    expect(() => parse('input(disabled, required)')).toThrow(msg);
+    expect(() => parse('a(\n  href="/",\n  title="x"\n) \'Home\'')).toThrow(msg);
+    expect(() => parse('a(href=/, title=x) \'Home\'')).toThrow(msg);
+    expect(() => parse('input(type=text, name=q)')).toThrow(msg);
+    expect(() => parse('input(type=text,\n  name=q\n)')).toThrow(msg);
+    expect(() => parse('a(href=x,)')).toThrow(msg);
+    for (const ok of ['a(href="/" title="x") \'Home\'', 'a(href="/a,b" title="x, y") \'Home\'', 'a(href=x,y)', 'img(srcset=a.png,b.png sizes=1)', 'a href=x, \'t\'', 'a(\n  href="/"\n  title="x"\n) \'Home\'', "p 'a, b'", 'a(href={f(a, b)})']) {
+      expect(() => parse(ok), ok).not.toThrow();
+    }
+  });
+
+  it('rejects a text right before a word, as in `p { \'Hello\'em \'x\' }`', () => {
+    const msg = "A ' inside '…' text ends it";
+    expect(() => parse("p { 'Hello'em 'x' }")).toThrow(msg);
+    expect(() => parse("p '{a}'b")).toThrow(msg);
+    expect(() => parse("p { 'Hello' em 'x' }")).not.toThrow();
+  });
+
+  it('goes on after the `)` of a group written `tag (`', () => {
+    const errors: BraceMLError[] = [];
+    parse("input (\n  type=text\n  name=q\n)\np 'ok'\nspan {x}", { errors });
+    expect(errors.map((e) => `${e.line}:${e.column} ${e.reason.split('.')[0]}`)).toEqual(["1:7 No space before '('", "6:7 Unknown element 'x'"]);
+  });
+
+  it('rejects a space before the `(` of a multi-line group', () => {
+    const msg = "No space before '('";
+    expect(() => parse('input (\n  type=text\n  name=q\n)')).toThrow(msg);
+    expect(() => parse('input (   \n  type=text\n)')).toThrow(msg);
+    expect(() => parse('input (\n')).toThrow(msg);
+    for (const ok of ['input(\n  type=text\n  name=q\n)', 'p (click)="go()" \'x\'', 'p x=1 (click)="go()"', 'input (click)=go()']) {
+      expect(() => parse(ok, { allowUnknownTags: true }), ok).not.toThrow();
+    }
+  });
+});
+
 describe('lookahead with extra whitespace', () => {
   it('reads switch and spread however far apart the words are', () => {
     const ast = parse("switch    x {\n  case 1 { p 'a' }\n}");

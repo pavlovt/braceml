@@ -40,6 +40,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Changed
 
+- core: four inputs that parsed, mostly into the wrong output, are errors: a text closed by `'` or `"` with a letter or digit right after the quote (`p 'It's fine'`, and also `p { 'Hello'em 'x' }`, where the element touches the text: put a space between them), `each item in items` and `each item of items`, a comma between attributes in a group (`a(href="/", title="x")`, `a(href=/, title=x)`), and `input (` with the group on the next lines. Each message says the fix (roadmap 30 step 3).
 - convert: an empty fragment (`return <></>;`) and a list item without a key stay JSX; `docs/react.md` says why (`null` is not the same element, and a made-up key changes the code) (29.1)
 - core, svelte, vue, angular, html: a block body whose children mix text with other nodes prints the whole body on one line, nested elements included, as the children of such an element do, so the page has exactly the spaces inside the quotes (react already did). Before, `if a { 'x' b 'y' }` showed `x y`, and `if a { 'x' div { b '1' i '2' } }` printed the `div` with a space before it in Svelte and the html target. In the trial projects this changed the page of 2 of 1020 migrated templates, both by one space around a `&nbsp;` or a `·` (29.2)
 - cli: `braceml migrate` groups the files it left as they were by reason, with counts, most frequent first, above the list (29.1).

@@ -469,6 +469,9 @@ class Parser {
   /** runs `fn`; when collecting errors, records a parse error and returns undefined instead of throwing */
   private readonly recorded = new Set<string>();
 
+  /** where skipBrokenNode goes on after an error whose broken node goes past the end of its line, or -1 */
+  private resumeAt = -1;
+
   private recoverable<T>(fn: () => T): T | undefined {
     if (!this.errors) return fn();
     try {
@@ -495,6 +498,9 @@ class Parser {
   private skipBrokenNode(start: number): void {
     let depth = 0;
     let i = start;
+    // `tag (` and its attributes on the next lines: resume after the `)`, not at the next line
+    if (this.resumeAt > start) i = this.resumeAt;
+    this.resumeAt = -1;
     while (i < this.src.length) {
       const c = this.src[i];
       if (c === '\n' && depth === 0) break;
@@ -641,11 +647,12 @@ class Parser {
     }
   }
 
-  private parseText(): TextNode {
+  /** `attribute`: the text is an attribute value, where `a href='/'title='t'` is read as two attributes */
+  private parseText(attribute = false): TextNode {
     const start = this.pos;
     const lang = this.looking(/(html|js|md)(?=['"`])/)?.[1] as TextNode['lang'];
     if (lang) this.pos += lang.length;
-    const node = this.parseQuotedText(start);
+    const node = this.parseQuotedText(start, attribute);
     if (lang) node.lang = lang;
     if (this.rawText) {
       // HTML ends the element at the first closing tag, wherever it is
@@ -675,7 +682,7 @@ class Parser {
     return this.src[i] === '\n' || (this.src[i] === '\r' && this.src[i + 1] === '\n');
   }
 
-  private parseQuotedText(start: number): TextNode {
+  private parseQuotedText(start: number, attribute: boolean): TextNode {
     const quote = this.peek();
     if (quote === '`' && this.opensBlock()) {
       return this.parseBacktickBlock(start);
@@ -698,6 +705,11 @@ class Parser {
         continue;
       }
       if (c === quote) {
+        // `'It's fine'` ends at the second `'`, and `s` would be read as an element
+        if (quote !== '`' && !attribute && /[\p{L}\p{N}]/u.test(this.peek(1))) {
+          const other = quote === "'" ? 'double' : 'single';
+          this.error(`A ${quote} inside ${quote}…${quote} text ends it. Write \\${quote} or use a backtick or ${other}-quoted text`);
+        }
         this.pos++;
         if (quote === '`') this.checkDollarBrace(value, start);
         const expressionLocs = this.expressionLocs(open + 1, this.pos - 1);
@@ -969,6 +981,10 @@ class Parser {
     const header = this.readHeader('each');
     if (!header) this.error("'each' requires an expression", start);
     const headerLoc = this.trimmedLoc(headerAt, this.pos);
+    // `each item in items` is the habit of other languages, and would print `item in items` as the collection
+    if (findTopLevelWord(header, 'as') === -1 && /^(?:\([\w$,\s]*\)|[\w$]+(?:\s*,\s*[\w$]+)?)\s+(?:in|of)\s/.test(header)) {
+      this.error('Write `each items as item`', headerLoc.start, headerLoc.end);
+    }
     const parts = splitEachHeader(header);
     const children = this.parseBlockBody();
     let fallback: Node[] | null = null;
@@ -1252,7 +1268,7 @@ class Parser {
         syntax.body = 'chain';
         break;
       }
-      el.attributes.push(this.parseAttribute());
+      el.attributes.push(this.parseAttribute(grouped));
     }
 
     if (syntax.body !== null) {
@@ -1302,7 +1318,7 @@ class Parser {
     );
   }
 
-  private parseAttribute(): Attribute {
+  private parseAttribute(grouped: boolean): Attribute {
     const start = this.pos;
 
     if (this.startsWith('...')) {
@@ -1329,6 +1345,13 @@ class Parser {
 
     const name = this.readAttributeName();
     if (!name) this.error(`Unexpected character '${this.peek()}' in element head`);
+    if (grouped && (name.startsWith(',') || name.endsWith(','))) this.error('Attributes are separated by spaces, not commas', start, start + name.length);
+    // `input (` and a newline: the group is written `input(`, and the next line would be read as elements
+    if (!grouped && name === '(' && /^[ \t]*(?:\r?\n|$)/.test(this.src.slice(this.pos, this.pos + 200))) {
+      const group = skipBalanced(this.src, start);
+      if (!group.unclosed) this.resumeAt = group.end;
+      this.error("No space before '('. Write the group as `tag(`", start, this.pos);
+    }
 
     if (this.peek() !== '=') {
       // `class:x` and `style:x` without a value read a variable called x
@@ -1346,13 +1369,15 @@ class Parser {
       return { kind: 'expression', name, expression, expressionLoc: this.trimmedLoc(open + 1, this.pos - 1), loc: { start, end: this.pos } };
     }
     if (c === '"' || c === "'") {
-      const text = this.parseText();
+      const text = this.parseText(true);
       return { kind: 'static', name, value: text.value, ...(text.expressionLocs && { expressionLocs: text.expressionLocs }), loc: { start, end: this.pos } };
     }
     const s = this.pos;
     while (!this.eof() && !VALUE_STOP.test(this.peek())) this.pos++;
     const value = this.src.slice(s, this.pos);
     if (!value) this.error(`Expected a value for attribute '${name}'`, s);
+    // `a(href=/, title=x)`: the comma would be part of the value
+    if (grouped && value.endsWith(',')) this.error('Attributes are separated by spaces, not commas', this.pos - 1, this.pos);
     return { kind: 'static', name, value, loc: { start, end: this.pos } };
   }
 

@@ -670,7 +670,10 @@ input.form-control(
 ```
 
 `button (click)="go()"`, with a space before `(`, is an Angular attribute and not a
-group.
+group. A lone `(` at the end of a line (`input (` with the attributes below) is an error, "No space before
+'('": write `input(`. Attributes in a group are separated by spaces or line breaks; a comma (`a(href=/, title=x)`)
+is an error, "Attributes are separated by spaces", also for an unquoted value that ends with a comma
+(`a(href=/, title=x)`). A comma inside a value, `href=/a,b` or `href="/a,b"`, is part of it.
 
 Comments inside a group, `//` or `/* */`, are dropped, and the formatter keeps each where it was. The react
 target keeps one that starts with `@ts-expect-error` or `@ts-ignore` (on one line): it prints it on its own
@@ -719,6 +722,13 @@ SvelteKit, the doctype is in `app.html`.
 
 Text is always quoted: `'...'`, `"..."` or `` `...` ``. To use the same quote inside a string,
 escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
+
+A quote that ends the text with a letter or a digit right after it is an error, since it is almost
+always an apostrophe: `p 'It's fine'` says "A ' inside '…' text ends it. Write \' or use a backtick or
+double-quoted text". A quote followed by a space, a `}`, a `)`, a comment or the end of the line is the
+end of the text, and the quotes inside `{…}` are as described below. A text that is right against the
+element or block after it (`p { 'Hello'em 'x' }`, `p '{a}'b`) used to parse and is an error for the same
+reason: put a space between a text and the element after it.
 
 Text is emitted **as is**, so it may contain entities (`&nbsp;`) and inline markup. In the
 `svelte`, `react`, `angular` and `vue` targets and in html render functions, `{expr}` inside
@@ -949,7 +959,7 @@ if loading {
 The header uses Svelte's syntax: `collection as pattern[, index] [(key)]`. A pattern can be
 a name, an array pattern (`[id, name]`) or an object pattern (`{ id, name }`). A `{` right
 after `as` starts the pattern, which runs to its matching `}`, and the children block is the
-next `{`.
+next `{`. `each item in items` and `each item of items` are errors, "Write `each items as item`".
 
 Without `as`, the block loops over the collection without naming the item:
 `each items, i { }`. The collection may be an array-like object, like in Svelte, and a `{`
