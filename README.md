@@ -377,6 +377,7 @@ npx @braceml/cli page.braceml -t vue
 npx @braceml/cli build src -t angular --watch           # x.component.html per x.component.braceml
 npx @braceml/cli fmt src/App.svelte src/page.braceml   # format in place
 npx @braceml/cli fmt --check src/App.tsx               # for CI
+npx @braceml/cli lint src                              # errors and warnings, no project needed; --json for tools (1-based UTF-16 columns)
 npx @braceml/cli convert page.html -o page.braceml
 npx @braceml/cli preview Card.braceml                  # in a browser, with Card.preview.json
 npx braceml fmt src/*.braceml --sort-classes           # Tailwind order, in an installed project

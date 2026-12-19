@@ -44,7 +44,10 @@ function checkRegion({ source, target }: Region, options: DiagnosticOptions): Co
   return diagnose(source, { allowUnknownTags: options.allowUnknownTags, target, print: printer(target, source, options) });
 }
 
-/** the printer of the target, to find what only it rejects, such as a void element with a body */
+/**
+ * the printer of the target, to find what only it rejects, such as a void element with a body. `braceml lint` has the
+ * same code, in packages/cli/src/lint-command.ts: keep them alike. It also takes `-t html` and a `markdown` option.
+ */
 function printer(target: Region['target'], source: string, options: DiagnosticOptions): (ast: Template) => unknown {
   return (ast) => {
     if (target === 'react') printJsx(ast, { source });

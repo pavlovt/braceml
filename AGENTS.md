@@ -222,6 +222,13 @@ with the project's `tsc`: expressions against these types, and each component ca
 (`--components <dir>` says where components are).
 Text in `script` and `style` is raw: `{x}` there is not an expression.
 
+## Check what you wrote
+
+After writing a template, run `braceml lint <file>` (or `braceml lint <folder>`, or `braceml lint - -t svelte` with
+the template on stdin). It prints every error and warning with `file:line:col` and a code frame, needs no project or
+installed framework, and exits 1 on an error. `--json` prints `[{ file, line, column, endLine, endColumn, severity, message }]`;
+`--fail-on-warnings` also exits 1 on a warning.
+
 ## Common mistakes
 
 - An unquoted text or expression child (`p {x}`). Quote it: `p '{x}'`.

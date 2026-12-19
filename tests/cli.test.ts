@@ -675,3 +675,118 @@ describe('unifiedDiff', () => {
     );
   });
 });
+
+describe('braceml lint', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'braceml-lint-cmd-'));
+  const put = (name: string, text: string) => {
+    mkdirSync(join(dir, name, '..'), { recursive: true });
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
+  };
+  const lint = (args: string[], input?: string) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', 'lint', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      input,
+      env: { ...process.env, NODE_PATH: '' },
+    });
+  const slash = (path: string) => path.replaceAll('\\', '/');
+  const clean = put('clean.braceml', "p 'Hello'\n");
+  const warns = put('warn.braceml', 'div {\n  p Hello world\n}\n');
+  const fails = put('fail.braceml', "div {\n  p 'a'\n");
+
+  it('prints [] for a clean file and exits 0', () => {
+    const { status, stdout } = lint([clean, '--json']);
+    expect(status).toBe(0);
+    expect(JSON.parse(stdout)).toEqual([]);
+  });
+
+  it('prints a warning as JSON, exits 0, and 1 with --fail-on-warnings', () => {
+    const { status, stdout, stderr } = lint([warns, '--json']);
+    expect(status).toBe(0);
+    expect(stderr).toBe('');
+    const [d] = JSON.parse(stdout);
+    expect(Object.keys(d)).toEqual(['file', 'line', 'column', 'endLine', 'endColumn', 'severity', 'message']);
+    expect(d).toMatchObject({ file: slash(warns), line: 2, column: 5, endLine: 2, severity: 'warning' });
+    expect(d.message).toContain('Text must be quoted');
+    expect(lint([warns, '--json', '--fail-on-warnings']).status).toBe(1);
+  });
+
+  it('prints an error as JSON and exits 1', () => {
+    const { status, stdout } = lint([fails, '--json']);
+    expect(status).toBe(1);
+    const found = JSON.parse(stdout);
+    expect(found.length).toBeGreaterThan(0);
+    expect(found[0]).toMatchObject({ file: slash(fails), severity: 'error' });
+  });
+
+  it('reads the template of a .svelte file, with positions in the file', () => {
+    const path = put('a.svelte', "<script>let x = 1;</script>\n\n<template lang=\"braceml\">\n  p Hello world\n</template>\n");
+    const [d] = JSON.parse(lint([path, '--json']).stdout);
+    expect(d).toMatchObject({ file: slash(path), line: 4, column: 5, severity: 'warning' });
+  });
+
+  it('reads stdin with -, as svelte unless -t says otherwise', () => {
+    const { status, stdout } = lint(['-', '--json'], 'p Hello world\n');
+    expect(status).toBe(0);
+    expect(JSON.parse(stdout)).toMatchObject([{ file: '<stdin>', line: 1, column: 3, severity: 'warning' }]);
+    expect(JSON.parse(lint(['-', '-t', 'angular', '--json'], "p '{a | date}'\n").stdout)).toEqual([]);
+    expect(JSON.parse(lint(['-', '-t', 'svelte', '--json'], "p '{a | date}'\n").stdout)).toHaveLength(1);
+  });
+
+  it('walks a folder, skipping node_modules and dot directories', () => {
+    put('walk/node_modules/x.braceml', "p 'a'\ndiv {\n");
+    put('walk/.hidden/x.braceml', "p 'a'\ndiv {\n");
+    put('walk/ok/x.braceml', "p 'a'\n");
+    const { status, stdout } = lint([join(dir, 'walk'), '--json']);
+    expect(status).toBe(0);
+    expect(JSON.parse(stdout)).toEqual([]);
+  });
+
+  it('prints file:line:col and a code frame without --json, and exits 1 on an error', () => {
+    const { status, stdout, stderr } = lint([fails]);
+    expect(status).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(slash(fails));
+  });
+
+  it('exits 1 with --fail-on-warnings for a warning, 0 without', () => {
+    const path = put('w2.braceml', 'p Hello world\n');
+    expect(lint([path]).status).toBe(0);
+    expect(lint([path, '--fail-on-warnings']).status).toBe(1);
+  });
+
+  it('reports a template block that is never closed', () => {
+    const path = put('u.vue', '<template lang="braceml">\n  p {x}\n');
+    const { status, stdout } = lint([path, '--json']);
+    expect(status).toBe(1);
+    expect(JSON.parse(stdout)).toMatchObject([{ severity: 'error', line: 1, column: 1, message: 'The <template lang="braceml"> block is never closed' }]);
+  });
+
+  it('accepts a view that starts with @props for -t html', () => {
+    const path = put('view.braceml', '@props title\nh1 "{title}"\n');
+    expect(lint([path, '-t', 'html']).status).toBe(0);
+  });
+
+  it('names a file under the current folder relative to it, with /', () => {
+    const { stdout } = lint([join(root, 'docs', 'images', 'example.braceml'), '--json', '-t', 'angular']);
+    for (const d of JSON.parse(stdout)) expect(d.file).toBe('docs/images/example.braceml');
+  });
+
+  it('exits 2 for a wrong use', () => {
+    expect(lint([clean, '-t', 'nope']).status).toBe(2);
+    expect(run('fmt', '--json', clean).status).toBe(2);
+    expect(lint([join(dir, 'missing.braceml')]).status).toBe(2);
+  });
+
+  it('compiles stdin with -', () => {
+    const { status, stdout } = spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', '-', '-t', 'svelte'], {
+      cwd: root,
+      encoding: 'utf8',
+      input: "p 'Hi'\n",
+      env: { ...process.env, NODE_PATH: '' },
+    });
+    expect(status).toBe(0);
+    expect(stdout).toBe('<p>Hi</p>\n');
+  });
+});

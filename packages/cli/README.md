@@ -6,6 +6,7 @@ Command-line compiler for [BraceML](https://github.com/pavlovt/braceml), a brace
 npx @braceml/cli page.braceml                       # HTML to stdout
 npx @braceml/cli page.braceml -t svelte -o out.svelte
 npx @braceml/cli build src -t angular --watch       # x.component.html per x.component.braceml
+npx @braceml/cli lint src --json                    # errors and warnings of templates, no project or type checker
 npx @braceml/cli check --watch                      # svelte-check, vue-tsc or ngc on BraceML templates
 npx @braceml/cli migrate src --dry-run              # convert a Svelte, Vue, Angular or React project
 npx @braceml/cli classes src --watch               # class list for Tailwind's @source

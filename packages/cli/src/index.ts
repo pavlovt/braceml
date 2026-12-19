@@ -7,7 +7,7 @@ import { parseArgs, type ParseArgsConfig } from 'node:util';
 import { compileAngular, compileAngularWithMap } from '@braceml/angular';
 import { compileAstro } from '@braceml/astro';
 import { BraceMLError, fileKind, formatTemplates } from '@braceml/core';
-import type { MarkdownConverter } from '@braceml/core';
+import type { LintTarget, MarkdownConverter } from '@braceml/core';
 import { collectClasses, writeClasses } from '@braceml/core/node';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
@@ -19,6 +19,8 @@ import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
 import { formatErrors, lintSource, parseErrors, templateErrors } from './lint.js';
+import { fileTarget, LINT_TARGETS, lintableFiles, lintText } from './lint-command.js';
+import type { LintRecord } from './lint-command.js';
 import { groupReasons, migrate, setupSteps } from './migrate.js';
 import { angularSelectors } from './selectors.js';
 import { startPreview } from './preview.js';
@@ -27,6 +29,8 @@ import { writePreviewData } from './preview-data.js';
 const HELP = `Usage: braceml <file.braceml> [options]
        braceml fmt <files...> [--check]
        braceml build <dir> -t angular [--watch] [--source-map]
+       braceml lint [files or folders]    Report the errors and warnings of templates, without
+                                          a project or a type checker; - reads stdin
        braceml check [dir] [--watch]      Type-check a Svelte, Vue, React, Angular or server
                                           project with svelte-check, vue-tsc, tsc or ngc
        braceml copy-jsx <dir> [-o dir]    Copy a folder with its React templates compiled
@@ -55,6 +59,18 @@ Build options:
   --source-map                       Also write x.component.html.map; the HTML gets no comment
   --allow-unknown-tags               Accept any lower-case tag name (the selectors of the project's own
                                      components are accepted without it)
+
+Lint options:
+  -t, --target <html|svelte|react|angular|vue|astro>
+                                     Read every file as for this target (default: from the file name;
+                                     stdin: svelte)
+  --json                             Print [{ file, line, column, endLine, endColumn, severity, message }]
+                                     and nothing else on stdout; line and column are 1-based, in UTF-16
+                                     code units; file is relative to the current folder when under it,
+                                     with /
+  --fail-on-warnings                 Exit 1 for a warning too
+  --allow-unknown-tags               Accept any lower-case tag name
+  Exit code: 1 for an error, 0 for none or warnings only, 2 for wrong use
 
 Check options:
   --watch                            Check again when a file changes
@@ -101,7 +117,7 @@ Convert options:
   --class-attribute                  Keep classes in a class attribute (for Tailwind)
 
 Markdown:
-  --markdown                         With compile, build, check, copy-jsx and preview: read md texts
+  --markdown                         With compile, build, lint, check, copy-jsx and preview: read md texts
                                      as full Markdown, with @braceml/markdown installed
 
   -h, --help                         Show this help
@@ -134,6 +150,7 @@ const OPTIONS = {
   threshold: { type: 'string' },
   unused: { type: 'boolean' },
   'fail-on-warnings': { type: 'boolean' },
+  json: { type: 'boolean' },
   components: { type: 'string', multiple: true },
   'class-attribute': { type: 'boolean' },
   'dry-run': { type: 'boolean' },
@@ -146,6 +163,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   '<file>': ['target', 'out', 'module', 'components', 'markdown'],
   fmt: ['check', 'sort-classes', 'tailwind-stylesheet', 'tailwind-config'],
   build: ['target', 'watch', 'source-map', 'markdown', 'allow-unknown-tags'],
+  lint: ['target', 'json', 'fail-on-warnings', 'markdown', 'allow-unknown-tags'],
   check: ['watch', 'threshold', 'unused', 'fail-on-warnings', 'markdown', 'allow-unknown-tags', 'components'],
   'copy-jsx': ['out', 'markdown'],
   migrate: ['dry-run', 'allow-unknown-tags'],
@@ -199,7 +217,8 @@ function needDir(dir: string): void {
 
 function read(file: string): string {
   try {
-    return readFileSync(file, 'utf8');
+    // `-` is stdin
+    return readFileSync(file === '-' ? 0 : file, 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') throw new CliError(`Can't read '${file}': file not found.`);
     throw err;
@@ -358,6 +377,50 @@ function compile(file: string, markdown?: MarkdownConverter): number {
 /** a warning goes to stderr, so that the output of a compile stays clean; the exit code is not changed by it */
 function printWarning(message: string): void {
   console.error(`Warning: ${message}\n`);
+}
+
+async function lintCommand(paths: string[]): Promise<number> {
+  const given = (tokens ?? []).some((t) => t.kind === 'option' && t.name === 'target');
+  if (given && !LINT_TARGETS.includes(values.target!)) throw new CliError(`Unknown target '${values.target}'. Use html, svelte, react, angular, vue or astro.`, 2);
+  const override = given ? (values.target as LintTarget) : undefined;
+  const markdown = await markdownConverter(join(paths[0] === '-' ? '.' : paths[0] ?? '.', 'package.json'));
+  const options = { markdown, allowUnknownTags: values['allow-unknown-tags'] };
+  const records: LintRecord[] = [];
+  const printed: string[] = [];
+  const add = (r: ReturnType<typeof lintText>) => {
+    records.push(...r.records);
+    printed.push(...r.printed);
+  };
+  const files: string[] = [];
+  for (const path of paths.length ? paths : ['.']) {
+    if (path === '-') {
+      add(lintText(read('-'), '<stdin>', 'braceml', override ?? 'svelte', options));
+    } else if (!existsSync(path)) {
+      throw new CliError(`Can't read '${path}': file not found.`, 2);
+    } else if (statSync(path).isDirectory()) {
+      files.push(...lintableFiles(path));
+    } else if (fileKind(path)) {
+      files.push(path);
+    } else {
+      throw new CliError(`Can't lint '${path}'. Use a .braceml, .svelte, .vue, .astro, .jsx or .tsx file.`, 2);
+    }
+  }
+  for (const file of files) {
+    const kind = fileKind(file)!;
+    let text: string;
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (err) {
+      const { code, message } = err as NodeJS.ErrnoException;
+      if (!code) throw err;
+      throw new CliError(`Can't read '${file}': ${message.split(', ')[0]}.`, 2);
+    }
+    add(lintText(text, file, kind, override ?? fileTarget(file, kind), options));
+  }
+  if (values.json) console.log(JSON.stringify(records, null, 2));
+  else for (const message of printed) console.error(`${message}\n`);
+  const errors = records.filter((r) => r.severity === 'error').length;
+  return errors || (values['fail-on-warnings'] && records.length) ? 1 : 0;
 }
 
 const UNKNOWN_ELEMENT = /^Unknown element '/;
@@ -586,6 +649,7 @@ function main(): number | Promise<number> {
   const [command, ...rest] = positionals;
   const known = command !== undefined && command !== '<file>' && Object.hasOwn(COMMAND_FLAGS, command);
   if (known || positionals.length === 1) checkFlags(known ? command : '<file>');
+  if (command === 'lint') return lintCommand(rest);
   if (command === 'check' && rest.length <= 1) return checkProject(rest[0]);
   if (command === 'fmt' && rest.length > 0) return formatFiles(rest);
   if (command === 'convert' && rest.length === 1) {
@@ -598,7 +662,7 @@ function main(): number | Promise<number> {
   if (command === 'agents' && rest.length <= 1) return agents(rest[0]);
   if (command === 'build' && rest.length === 1) return markdownConverter(join(rest[0], 'package.json')).then((md) => build(rest[0], md));
   if (command === 'preview' && rest.length === 1) return preview(rest[0]);
-  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'copy-jsx', 'migrate', 'preview'].includes(command)) return markdownConverter(command).then((md) => compile(command, md));
+  if (positionals.length === 1 && !['fmt', 'convert', 'agents', 'build', 'check', 'classes', 'copy-jsx', 'migrate', 'preview', 'lint'].includes(command)) return markdownConverter(command).then((md) => compile(command, md));
   process.stdout.write(HELP);
   return values.help ? 0 : 1;
 }

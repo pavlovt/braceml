@@ -199,6 +199,8 @@ export interface DiagnoseOptions extends Pick<LintOptions, 'target'> {
   /** accept any lower-case tag name, as the project's compiler does */
   allowUnknownTags?: ParseOptions['allowUnknownTags'];
   filename?: string;
+  /** the converter for `md` texts, as the `markdown` option of `parse` */
+  markdown?: ParseOptions['markdown'];
   /**
    * Prints `ast` for the target and throws a BraceMLError for what only the printer rejects, such as a void element
    * with a body. The target's printer goes here: core has none of them.
@@ -214,7 +216,7 @@ export function diagnose(source: string, options: DiagnoseOptions = {}): Diagnos
   const errors: BraceMLError[] = [];
   let ast: Template;
   try {
-    ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, errors });
+    ast = parse(source, { filename: options.filename, markdown: options.markdown, allowUnknownTags: options.allowUnknownTags, errors });
   } catch (err) {
     // an error the parser can't recover from ends the file
     if (!(err instanceof BraceMLError)) throw err;
