@@ -2,6 +2,8 @@
 
 Use [BraceML](https://github.com/pavlovt/braceml) in Svelte 5 and SvelteKit.
 
+For AI coding agents: the BraceML reference is in `node_modules/@braceml/svelte/dist/llms.txt`; `npx @braceml/cli agents` adds it to your AGENTS.md.
+
 ```sh
 npm i -D @braceml/svelte
 ```

@@ -2,6 +2,8 @@
 
 Compile [BraceML](https://github.com/pavlovt/braceml) to Angular 17+ templates.
 
+For AI coding agents: the BraceML reference is in `node_modules/@braceml/angular/dist/llms.txt`; `npx @braceml/cli agents` adds it to your AGENTS.md.
+
 ```sh
 npm i -D @braceml/cli
 npx braceml build src -t angular --watch

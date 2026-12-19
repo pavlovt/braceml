@@ -3,6 +3,8 @@
 An Express view engine for [BraceML](https://github.com/pavlovt/braceml). It works with
 NestJS on its default Express platform too.
 
+For AI coding agents: the BraceML reference is in `node_modules/@braceml/express/dist/llms.txt`; `npx @braceml/cli agents` adds it to your AGENTS.md.
+
 ```sh
 npm i @braceml/express
 ```
