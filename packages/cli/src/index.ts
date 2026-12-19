@@ -16,7 +16,7 @@ import { compileReact } from '@braceml/react/compiler';
 import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
-import { updateAgents } from './agents.js';
+import { claudeNote, detectTargets, filterReference, updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
 import { formatErrors, lintSource, parseErrors, templateErrors } from './lint.js';
 import { fileTarget, LINT_TARGETS, lintableFiles, lintText } from './lint-command.js';
@@ -40,7 +40,8 @@ const HELP = `Usage: braceml <file.braceml> [options]
                                           for Tailwind's @source
        braceml preview <file> [options]   Show a template with sample data in a browser
        braceml convert <file.html> [options]
-       braceml agents [file]              Add the BraceML reference to AGENTS.md
+       braceml agents [file] [--target <name>]
+                                          Add the BraceML reference to AGENTS.md
 
 Compile options:
   -t, --target <html|svelte|react|angular|vue|astro>
@@ -116,6 +117,12 @@ Convert options:
   -o, --out <file>                   Write to a file instead of stdout
   --class-attribute                  Keep classes in a class attribute (for Tailwind)
 
+Agents options:
+  --target <html|svelte|react|angular|vue|astro|server>
+                                     Keep only the sections for this target (repeatable; html is
+                                     server); default: the @braceml packages in the package.json
+                                     next to the file, else all sections
+
 Markdown:
   --markdown                         With compile, build, lint, check, copy-jsx and preview: read md texts
                                      as full Markdown, with @braceml/markdown installed
@@ -170,7 +177,7 @@ const COMMAND_FLAGS: Record<string, string[]> = {
   classes: ['out', 'watch'],
   preview: ['data', 'write-data', 'components', 'css', 'port', 'markdown'],
   convert: ['out', 'class-attribute'],
-  agents: [],
+  agents: ['target'],
 };
 
 function parse() {
@@ -624,10 +631,22 @@ async function preview(file: string): Promise<number> {
 }
 
 function agents(file = 'AGENTS.md'): number {
-  const reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
+  const folder = dirname(resolve(file));
+  const given = (tokens ?? []).flatMap((t) => (t.kind === 'option' && t.name === 'target' && t.value !== undefined ? [t.value] : []));
+  const pkg = join(folder, 'package.json');
+  const targets = given.length ? given : detectTargets(existsSync(pkg) ? readFileSync(pkg, 'utf8') : undefined);
+  let reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
+  try {
+    reference = filterReference(reference, targets);
+  } catch (err) {
+    throw new CliError((err as Error).message, 2);
+  }
   const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
   writeFileSync(file, updateAgents(existing, reference));
   console.log(`${existing === undefined ? 'Created' : 'Updated'} ${file}`);
+  const claude = join(folder, 'CLAUDE.md');
+  const note = claudeNote(existsSync(claude) ? readFileSync(claude, 'utf8') : undefined);
+  if (note) console.log(note);
   return 0;
 }
 

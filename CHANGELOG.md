@@ -19,6 +19,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Added
 
+- cli: `braceml agents --target <name>` (repeatable) keeps only the target sections of the reference; without it the targets come from the `@braceml/*` packages in the `package.json` next to AGENTS.md, and none found keeps all. It also says when a `CLAUDE.md` next to AGENTS.md doesn't have `@AGENTS.md` (roadmap 30 steps 7.1 and 7.3).
 - cli, core: `braceml lint [files or folders]` prints the errors and warnings of templates in .braceml, .svelte, .vue, .astro, .jsx and .tsx files, with no project and no type checker; `-` reads stdin, `-t` sets the target, `--json` prints `[{ file, line, column, endLine, endColumn, severity, message }]`, `--fail-on-warnings` exits 1 on a warning. `braceml - -t svelte` compiles stdin. `diagnose` takes a `markdown` option (roadmap 30 step 6).
 - cli, core, svelte, vue, react, astro: a file with several errors reports all of them in one run. `braceml <file>`, `build` and `fmt` print every parser error with its code frame, 20 at most and then "N more errors"; the Vite plugins throw the first error with the others as `line:col message` lines in its message. `parseAll`, `withOthers` and `MAX_ERRORS` are new in core (roadmap 30 step 2).
 - core, html: `@props` takes a type after a name, `title as string, subtitle? as string, items as Item[] = []`. A typed prop with no `?` and no default is required. The renderer drops the types, so its output is unchanged (roadmap 17, audit 12-18 WP21).

@@ -398,7 +398,10 @@ npx @braceml/cli agents
 
 The reference sits between `<!-- braceml:start -->` and `<!-- braceml:end -->`, so your own
 instructions stay untouched and running the command again updates it. For Claude Code, add
-`@AGENTS.md` to your `CLAUDE.md`. The same text is in [docs/llms.txt](docs/llms.txt).
+`@AGENTS.md` to your `CLAUDE.md` (the command says so when it finds a `CLAUDE.md` without it). The
+reference has a section for each target (Svelte, React, Vue, Angular, Astro, server); the command keeps the ones
+for the `@braceml/*` packages in the `package.json` next to the file, or all of them if it finds none.
+`--target svelte` (repeatable, `html` is `server`) chooses them. The same text is in [docs/llms.txt](docs/llms.txt).
 
 ## Examples
 

@@ -13,6 +13,7 @@ npx @braceml/cli classes src --watch               # class list for Tailwind's @
 npx @braceml/cli preview Card.braceml              # a page with sample data, reloaded on change
 npx braceml fmt src/*.braceml --sort-classes       # format, with Tailwind classes in order
 npx @braceml/cli agents                             # add the BraceML reference to AGENTS.md
+npx @braceml/cli agents --target vue --target server  # only the sections for these targets
 ```
 
 Installed in a project, the command is `braceml`. `--sort-classes` uses the project's
