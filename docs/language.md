@@ -721,7 +721,8 @@ SvelteKit, the doctype is in `app.html`.
 ### 3. Text
 
 Text is always quoted: `'...'`, `"..."` or `` `...` ``. To use the same quote inside a string,
-escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash.
+escape it (`'Don\'t'`), or switch quotes (`"Don't"`). `\\` is a backslash. An apostrophe inside
+`'...'` text is an error, so write `p "It's here"`, `` p `It's here` `` or `p 'It\'s here'`.
 
 A quote that ends the text with a letter or a digit right after it is an error, since it is almost
 always an apostrophe: `p 'It's fine'` says "A ' inside '…' text ends it. Write \' or use a backtick or

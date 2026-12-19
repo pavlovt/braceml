@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Docs
+
+- docs/llms.txt: text may be double-quoted, and an apostrophe in `'…'` text is listed as a common mistake with the three fixes (roadmap 30 step 5).
+
 ### Added
 
 - cli, core, svelte, vue, react, astro: a file with several errors reports all of them in one run. `braceml <file>`, `build` and `fmt` print every parser error with its code frame, 20 at most and then "N more errors"; the Vite plugins throw the first error with the others as `line:col message` lines in its message. `parseAll`, `withOthers` and `MAX_ERRORS` are new in core (roadmap 30 step 2).
