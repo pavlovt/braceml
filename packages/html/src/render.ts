@@ -1,4 +1,4 @@
-import { BraceMLError, commentText, constRuneError, doctype, escapeAttr, extractLineOffsets, isRequired, joinWithMap, markColumn, markCopy, markLines, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, walk, walkCode } from '@braceml/core';
+import { BraceMLError, commentText, constRuneError, doctype, escapeAttr, extractLineOffsets, isRequired, joinWithMap, markColumn, markCopy, markLines, mixedContent, parse, positionAt, parseProps, quoteAttr, splitInterpolation as splitParts, splitSnippetSignature, switchToIf, TYPE_ARGUMENTS_ERROR, typeArgumentsEnd, VOID_ELEMENTS, voidChildrenError, walk, walkCode } from '@braceml/core';
 import type { Props, Segment, TextNode, Attribute, ElementNode, MarkdownConverter, Node, Template } from '@braceml/core';
 
 /**
@@ -813,7 +813,7 @@ class RenderCompiler {
       const end: Part = dynamic ? { code: `($$void(${dynamic}) ? '>' : '></' + ${dynamic} + '>')` } : { lit: isVoid ? '>' : `></${(name as { lit: string }).lit}>` };
       return this.line([...pad, ...open, end]);
     }
-    if (isVoid) this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
+    if (isVoid) this.fail(voidChildrenError(el.name), el.loc.start);
     if (dynamic) this.emit(`if ($$void(${dynamic})) throw new Error('<' + ${dynamic} + '> is a void element and cannot have children');`);
 
     // whitespace inside pre and textarea is content, and text next to other nodes has exactly

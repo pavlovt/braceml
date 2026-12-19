@@ -78,6 +78,11 @@ export const VOID_ELEMENTS = new Set([
   'link', 'meta', 'param', 'source', 'track', 'wbr',
 ]);
 
+/** the error for a void element with children, such as `input ' Name'`, where the text was meant to follow it */
+export function voidChildrenError(name: string): string {
+  return `<${name}> is a void element and cannot have children. If the text should follow it, put it on its own line, as a sibling in the parent's children block`;
+}
+
 export function printMarkup(ast: Template, options: MarkupPrinterOptions): string {
   const printer = new MarkupPrinter(options);
   return printer.printNodes(ast.children, 0).join('\n') + '\n';
@@ -210,7 +215,7 @@ class MarkupPrinter implements MarkupContext {
     }
 
     if (!el.component && VOID_ELEMENTS.has(el.name.toLowerCase())) {
-      this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
+      this.fail(voidChildrenError(el.name), el.loc.start);
     }
 
     // whitespace inside pre and textarea is content, and text next to other nodes has exactly

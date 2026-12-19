@@ -318,7 +318,7 @@ describe('a plugin throws the first error, with the others in its message', () =
   const check = (text: string, firstLine: number) => {
     expect(text).toContain(`:${firstLine}:`);
     expect(text).toContain('Other errors in this file:');
-    expect(text).toContain(`${firstLine + 1}:6 Unknown element 'src'`);
+    expect(text).toContain(`${firstLine + 1}:5 '{src}' opens a children block`);
   };
 
   it('svelte', () => {

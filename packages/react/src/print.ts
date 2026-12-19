@@ -1,4 +1,4 @@
-import { BraceMLError, constRuneError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, interpolate, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS } from '@braceml/core';
+import { BraceMLError, constRuneError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, interpolate, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS, voidChildrenError } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, Node, Segment, SpecialTag, SnippetBlock, Template, TextNode } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -897,7 +897,7 @@ export class JsxPrinter {
       return [`${pad}${open}></${el.name}>`];
     }
 
-    if (isVoid) this.fail(`<${el.name}> is a void element and cannot have children`, el.loc.start);
+    if (isVoid) this.fail(voidChildrenError(el.name), el.loc.start);
 
     const preserve = this.inPre > 0 || /^(pre|textarea)$/i.test(el.name);
     if (preserve) this.inPre++;

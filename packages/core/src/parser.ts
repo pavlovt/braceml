@@ -24,6 +24,7 @@ import { findTopLevelWord, splitEachHeader, splitTopLevel } from './headers.js';
 import { applyFilters, expressionRanges, splitInterpolation } from './interpolation.js';
 import { markdownInline, protectMarkdownCode } from './markdown.js';
 import { braceClose, MAX_NESTING, skipBalanced, typeArgumentsEnd, walkCode } from './scan.js';
+import { VOID_ELEMENTS } from './printer.js';
 import { isKnownTag } from './tags.js';
 
 export interface ParseOptions {
@@ -53,6 +54,28 @@ export interface ParseOptions {
 
 /** An error it throws may have an integer `offset` in the text's span (`loc`), which is where the error is reported. */
 export type MarkdownConverter = (text: TextNode, block: boolean) => Node[];
+
+/** what BraceML writes for a Svelte tag at the start of a node: `{#if x}`, `{:else}`, `{/if}`, `{@render f()}` */
+function svelteBlockHint(m: RegExpExecArray | null): string | null {
+  if (!m) return null;
+  const [, mark, word] = m;
+  const rest = m[3].trim();
+  const form = `${word}${rest ? ` ${rest}` : ''}`;
+  if (mark === '#' && ['if', 'each', 'await', 'key', 'snippet'].includes(word)) return `write \`${form} { }\``;
+  if (mark === ':' && ['else', 'then', 'catch'].includes(word)) return `write \`} ${form} { }\`, after the \`}\` of the block before`;
+  if (mark === '/' && ['if', 'each', 'await', 'key', 'snippet'].includes(word)) return 'a block ends with `}`, there is no closing tag';
+  if (mark === '@' && ['render', 'html', 'const', 'debug'].includes(word)) return `write \`@${form}\`, with no braces`;
+  return null;
+}
+
+/** the BraceML form of a tag of another language, added to the unknown-element error */
+const OTHER_LANGUAGE_TAGS: Record<string, string> = {
+  for: "Iteration is `each items as item { }`.",
+  foreach: "Iteration is `each items as item { }`.",
+  elif: 'Another condition is `else if c { }`.',
+  elseif: 'Another condition is `else if c { }`.',
+  render: 'A snippet is rendered with `@render name(x)`.',
+};
 
 const BLOCK_KEYWORDS = new Set(['if', 'each', 'await', 'key', 'snippet', 'defer']);
 const DEFER_BRANCHES = ['placeholder', 'loading', 'error'] as const;
@@ -616,9 +639,21 @@ class Parser {
     // a `...` placeholder in a children block, as in `ul {` / `...` / `}`
     if (this.looking(/\.\.\.(?![\w$.({[])/)) this.error("Expected an expression after '...'");
     if (TAG_START.test(c) || c === '.' || c === '#') return this.parseElement();
+    const comment = 'A comment is `/* … */` (kept as <!-- -->) or `//` (dropped)';
+    if (c === '<') {
+      if (this.startsWith('<!--')) this.error(`Unexpected character '<'. ${comment}`);
+      this.error(
+        "Unexpected character '<'. BraceML has no angle-bracket tags: write `div.a 'hi'` for <div class=\"a\">hi</div>. " +
+          '`braceml convert` converts HTML',
+      );
+    }
     if (c === '{') {
+      if (this.startsWith('{/*')) this.error(`Unexpected '{'. ${comment}`);
+      const hint = svelteBlockHint(this.looking(/\{\s*([#:/@])\s*([\w]+)([^}\n]*)/));
+      if (hint) this.error(`Unexpected '{'. This is Svelte block syntax: ${hint}`);
       this.error("Unexpected '{'. Text and expressions must be quoted, e.g. '{name}'");
     }
+    if (c === '+') this.error("Unexpected character '+'. Text is joined inside one quote: write 'Total: {total}', not 'Total: ' + total");
     this.error(`Unexpected character '${c}'`);
   }
 
@@ -1126,9 +1161,10 @@ class Parser {
       name = this.src.slice(s, this.pos);
       if (/^[A-Z]/.test(name) && name.includes(':')) this.error("A component name can't contain ':'", s);
       if (!isKnownTag(name) && !this.allowsTag(name)) {
+        const habit = Object.hasOwn(OTHER_LANGUAGE_TAGS, name) ? ` ${OTHER_LANGUAGE_TAGS[name]}` : '';
         this.error(
           `Unknown element '${name}'. Text and expressions must be quoted, e.g. '{${name}}'. ` +
-            `(Custom elements need a hyphen; disable this check with allowUnknownTags.)`,
+            `(Custom elements need a hyphen; disable this check with allowUnknownTags.)${habit}`,
           s,
         );
       }
@@ -1308,8 +1344,9 @@ class Parser {
     const m = this.looking(/\{[ \t]*([a-z_$][\w$]*)[ \t]*\}([^\n]*)/);
     if (!m || isKnownTag(m[1])) return;
     const moreHead = m[2].trim() !== '' && !m[2].trim().startsWith('//');
-    if (this.allowsTag(m[1]) && !moreHead) return;
-    if (!moreHead && !el.attributes.length && !el.component) return;
+    if (this.allowsTag(m[1]) && !moreHead && !VOID_ELEMENTS.has(el.name.toLowerCase())) return;
+    const isVoid = !el.component && VOID_ELEMENTS.has(el.name.toLowerCase());
+    if (!moreHead && !el.attributes.length && !el.component && !isVoid) return;
     const name = m[1];
     const tag = this.src.slice(el.loc.start, el.syntax!.selectorEnd);
     this.error(
@@ -1344,7 +1381,10 @@ class Parser {
     }
 
     const name = this.readAttributeName();
-    if (!name) this.error(`Unexpected character '${this.peek()}' in element head`);
+    if (!name) {
+      const hint = this.peek() === '=' ? ". Text is the body of the element: write p '{name}', not p= name" : '';
+      this.error(`Unexpected character '${this.peek()}' in element head${hint}`);
+    }
     if (grouped && (name.startsWith(',') || name.endsWith(','))) this.error('Attributes are separated by spaces, not commas', start, start + name.length);
     // `input (` and a newline: the group is written `input(`, and the next line would be read as elements
     if (!grouped && name === '(' && /^[ \t]*(?:\r?\n|$)/.test(this.src.slice(this.pos, this.pos + 200))) {
