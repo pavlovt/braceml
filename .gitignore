@@ -1,4 +1,5 @@
 node_modules
+.braceml/eval
 dist
 build
 .svelte-kit

@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Infrastructure
+
+- scripts: `pnpm eval:agent`, an optional eval (not in `pnpm test` or CI) that asks a model through the Anthropic API for about 30 templates per target from docs/llms.txt alone, runs the answers through `braceml lint --json` and reports the pass rate and the most frequent messages; it costs API tokens, and `--dry-run` prints the prompts without a key (roadmap 30 step 8).
+
 ### Docs
 
 - docs/llms.txt: text may be double-quoted, and an apostrophe in `'…'` text is listed as a common mistake with the three fixes (roadmap 30 step 5).

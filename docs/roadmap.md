@@ -1657,7 +1657,7 @@ The plan estimated 250 freed (185 + 65); 220 are. Step 6 freed 3 of the 19 estim
 
 Done when: the dry runs show what 29.3 lists, or each difference has a reason here. Met on 2026-12-19.
 
-### 30 What an AI agent sees when it gets BraceML wrong. Not started
+### 30 What an AI agent sees when it gets BraceML wrong. Done 2026-12-19
 
 Measured on 2026-12-19 with the local build (0.8.1, commit `82d7aa8`): 37 templates written with the habits of Pug,
 Svelte, JSX and Angular, compiled with `braceml <file> -t svelte`. The cases are guesses at likely mistakes, not counts
@@ -1692,7 +1692,7 @@ another. Each fix starts with a test that fails. Every step adds its CHANGELOG l
 | 5 | llms.txt: apostrophes and double-quoted text | Haiku, low | none |
 | 6 | `braceml lint`: syntax only, `--json`, stdin | Sonnet, medium | Opus, low |
 | 7 | `agents --target`, the reference in every package, a hint for `CLAUDE.md` | Sonnet, medium (7.2: Haiku, low) | none |
-| 8 | An eval: a model writes templates with llms.txt only (needs agreement) | Sonnet, high | none |
+| 8 | An optional eval: a model writes templates with llms.txt only (`pnpm eval:agent`, costs API tokens) | Sonnet, high | none |
 
 - Step 1: `lint(ast, source, { target })` moves from the language server to `packages/core/src/lint.ts`. A new
   `diagnose(source, { print, target, allowUnknownTags, filename })` in core parses with `errors`, calls `print(ast)` to
@@ -1761,13 +1761,31 @@ another. Each fix starts with a test that fails. Every step adds its CHANGELOG l
   - 7.2 `llms.txt` in the `files` of every published package, copied at build as the CLI's is, and one line in each
     package README. Mechanical: Haiku, low.
   - 7.3 `braceml agents` prints one line when a `CLAUDE.md` exists without `@AGENTS.md`. It does not edit that file.
-- Step 8 needs agreement, because it calls a model API (a key and a cost): about 30 tasks ("a login form", "a table
-  with sorting") for each target, the model gets llms.txt and nothing else, the answers go through
-  `braceml lint --json`, and the report counts each message. It replaces the guesses above with counts, says which
-  hint to write next, and runs again after a change to llms.txt. A script in `scripts/`, not in CI.
+- Step 8, optional (agreed): `scripts/eval-agent.ts`, with its 30 tasks for each of the six targets in
+  `scripts/eval-agent-tasks.json` ("a login form", "a table with sorting"). It is not part of `pnpm test` or CI. It
+  calls the Anthropic API, so it needs `ANTHROPIC_API_KEY` and **costs API tokens**: the target's part of the reference
+  is about 2,000 tokens of input for each call, a full run is 180 calls (about 400,000 tokens in and 40,000 out;
+  prompt caching of the reference lowers the cost), and the report ends with the tokens used. For each task the model gets the reference of that target (`filterReference`) and the task,
+  nothing else, and answers with the template alone; the answer is written to `<out>/answers/`, goes through the built
+  `braceml lint --json -t <target>`, and the report counts each message with quoted names replaced by `X`.
+
+  ```
+  pnpm --filter @braceml/cli build          # the eval runs the built CLI
+  pnpm eval:agent --dry-run                 # prints the prompts, calls nothing, needs no key
+  pnpm eval:agent --limit 3 --target svelte # a cheap first run: 3 tasks
+  pnpm eval:agent                           # everything; options: --model <id> (default claude-sonnet-5-5),
+                                            # --target <name> (repeatable), --limit <n> per target,
+                                            # --concurrency <n> (default 4), --out <dir> (default .braceml/eval)
+  ```
+
+  `report.md` and `report.json` in `--out` have the pass rate of each target (no error), the 20 most frequent messages
+  with the number of times and answers and one example answer each, and the tokens used; `report.json` also has every
+  answer and message. It replaces the guesses above with counts, says which hint to write next, and is run again after a
+  change to llms.txt. The pure parts (`buildPrompt`, `normaliseMessage`, `summarise`) and the whole pipeline with a fake
+  model are tested in `tests/eval-agent.test.ts`, with no network.
 
 To decide before the first step: whether step 3 may make those four inputs errors; the list of warnings in step 1; the
-name `lint` (the other choice is `check --syntax`); and whether step 8 is wanted.
+name `lint` (the other choice is `check --syntax`); step 8 is wanted, as an optional script.
 
 ### Still open from the audit
 

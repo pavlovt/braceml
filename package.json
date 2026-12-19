@@ -15,6 +15,7 @@
     "fixtures:update": "tsx scripts/update-fixtures.ts",
     "support:update": "tsx scripts/update-support.ts",
     "readme:image": "tsx scripts/render-example.ts",
+    "eval:agent": "tsx scripts/eval-agent.ts",
     "agents:update": "pnpm --filter @braceml/cli build && node packages/cli/dist/index.js agents",
     "typecheck": "tsc --noEmit",
     "changeset": "changeset",
