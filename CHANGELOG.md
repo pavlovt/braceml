@@ -15,6 +15,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Infrastructure
 
+- deps: pnpm overrides raise `css-what` (through `svgo`, from Astro) to 8.1.0 and `cookie` (through SvelteKit 2) to 0.7.2, for three and one Dependabot alerts. The SvelteKit alerts are fixed in 3.1.1; the pnpm lock already has 3.4.1, and only `examples/sveltekit`, which tests SvelteKit 2, stays on 2.70.4, which has no fix.
 - scripts: `pnpm eval:agent`, an optional eval (not in `pnpm test` or CI) that asks a model through the Anthropic API for about 30 templates per target from docs/llms.txt alone, runs the answers through `braceml lint --json` and reports the pass rate and the most frequent messages; it costs API tokens, and `--dry-run` prints the prompts without a key (roadmap 30 step 8).
 
 ### Docs
