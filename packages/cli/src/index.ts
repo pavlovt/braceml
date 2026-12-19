@@ -18,6 +18,7 @@ import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
+import { lintSource } from './lint.js';
 import { groupReasons, migrate, setupSteps } from './migrate.js';
 import { angularSelectors } from './selectors.js';
 import { startPreview } from './preview.js';
@@ -323,17 +324,24 @@ function compile(file: string, markdown?: MarkdownConverter): number {
     console.error('--components works only with --module.');
     return 1;
   }
-  if (values.module) {
-    if (target !== 'html') {
-      console.error('--module works only with the html target.');
-      return 1;
-    }
-    const resolveComponent = values.components ? componentResolver(values.components) : undefined;
-    output(compileHtmlModule(read(file), { filename: file, resolveComponent, markdown }));
-    return 0;
+  if (values.module && target !== 'html') {
+    console.error('--module works only with the html target.');
+    return 1;
   }
-  output(compilers[target](read(file), { filename: file, markdown }));
+  const source = read(file);
+  if (values.module) {
+    const resolveComponent = values.components ? componentResolver(values.components) : undefined;
+    output(compileHtmlModule(source, { filename: file, resolveComponent, markdown }));
+  } else {
+    output(compilers[target](source, { filename: file, markdown }));
+  }
+  lintSource(source, file, target, { markdown }, printWarning);
   return 0;
+}
+
+/** a warning goes to stderr, so that the output of a compile stays clean; the exit code is not changed by it */
+function printWarning(message: string): void {
+  console.error(`Warning: ${message}\n`);
 }
 
 const UNKNOWN_ELEMENT = /^Unknown element '/;
@@ -363,6 +371,7 @@ function buildFile(file: string, allowUnknownTags: boolean | string[], markdown?
     } else {
       writeFileSync(out, compileAngular(source, { filename: file, markdown, allowUnknownTags }));
     }
+    lintSource(source, file, 'angular', { markdown, allowUnknownTags }, printWarning);
     console.log(`Wrote ${out}`);
     return true;
   } catch (err) {
@@ -547,7 +556,7 @@ async function checkProject(dir = '.'): Promise<number> {
     ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
   ];
   const markdown = await markdownConverter(join(root, 'package.json'));
-  return check(root, { watch: values.watch, args, markdown, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'], components: values.components }).catch((err: Error) => {
+  return check(root, { watch: values.watch, args, markdown, warn: printWarning, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'], components: values.components }).catch((err: Error) => {
     throw new CliError(err.message);
   });
 }

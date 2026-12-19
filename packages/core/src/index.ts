@@ -21,4 +21,6 @@ export type { Prop, Props } from './props.js';
 export { fileKind, findTemplates, formatTemplates } from './templates.js';
 export type { FileKind, FindTemplatesOptions, TemplateRegion } from './templates.js';
 export { switchToIf, walk } from './walk.js';
+export { diagnose, formatDiagnostic, lint } from './lint.js';
+export type { Diagnostic, DiagnoseOptions, LintOptions, LintTarget } from './lint.js';
 export { KNOWN_TAGS, isKnownTag } from './tags.js';

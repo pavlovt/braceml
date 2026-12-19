@@ -388,6 +388,7 @@ selectors count as used:
 | `lang`             | `'braceml'` | The `lang` value that marks a template block. |
 | `indent`           | two spaces  | Indentation of the generated markup.          |
 | `allowUnknownTags` | `false`     | Accept any lower-case tag name.               |
+| `warn`             | `console.warn` | Called with each warning about a template that compiles but may not do what it says (`p Hello world`, `title=My page`, a filter written with `|`). |
 
 ```js
 braceml({ allowUnknownTags: true });

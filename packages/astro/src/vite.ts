@@ -1,4 +1,4 @@
-import { findTemplates, joinWithMap, parse } from '@braceml/core';
+import { findTemplates, formatDiagnostic, joinWithMap, lint, parse } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { printAstro } from './index.js';
@@ -12,6 +12,8 @@ export interface BraceMLAstroOptions {
   allowUnknownTags?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: MarkdownConverter;
+  /** called with each warning about a template that compiles but may not do what it says; the plugin passes them to Vite */
+  warn?: (message: string) => void;
 }
 
 /**
@@ -29,6 +31,8 @@ export function transformAstro(code: string, filename: string, options: BraceMLA
     const padded = code.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printAstro(ast, { source: padded, filename, indent: options.indent, track: true });
+    // only a template that compiles is linted, as the editor does
+    if (options.warn) for (const w of lint(ast, padded, { target: 'astro' })) options.warn(formatDiagnostic(w, padded, filename));
     pieces.push({ start: last, end: t.open }, { code: markup.trimEnd(), offsets, segments });
     last = t.close;
   }
@@ -52,11 +56,12 @@ export function braceml(options: BraceMLAstroOptions = {}) {
       // with the same enforce; a hook ordered `pre` runs before it either way
       order: 'pre' as const,
       handler(code: string, id: string) {
+        const self = this as unknown as { warn?(message: string): void };
         const filename = id.split('?')[0];
         // the whole .astro file, with or without a query; Astro's own sub-requests
         // (?astro&type=style…) come from its compiled output, not from this source
         if (!filename.endsWith('.astro') || /[?&]astro(&|=|$)/.test(id) || /[\\/]node_modules[\\/]/.test(filename)) return null;
-        const result = transformAstro(code, filename, options);
+        const result = transformAstro(code, filename, { warn: (message) => (self.warn ? self.warn(message) : console.warn(message)), ...options });
         return result && { code: result.code, map: result.map };
       },
     },

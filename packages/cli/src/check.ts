@@ -17,6 +17,7 @@ import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
 import { Mirror, parseJsonc, SERVER_TSCONFIG, SKIP, type SourceMapper } from './mirror.js';
+import { lintSource } from './lint.js';
 import { angularSelectors } from './selectors.js';
 
 export { MIRROR, Mirror } from './mirror.js';
@@ -36,6 +37,8 @@ export interface CheckOptions {
   allowUnknownTags?: boolean;
   /** server projects: the folders a component `Name` is looked up in, as `Name.braceml`; default: `views/`, or the folder of the file */
   components?: string[];
+  /** called with each warning about a template that compiles but may not do what it says; default: the message on stderr */
+  warn?: (message: string) => void;
 }
 
 function dependencies(dir: string): Record<string, string> | null {
@@ -251,12 +254,14 @@ async function checkTsc(mirror: Mirror, checker: string, report: Report, options
 /** every x.component.braceml under the project, as its BraceML source and the template's source map */
 class AngularTemplates implements SourceMapper {
   readonly compileErrors = new Map<string, BraceMLError>();
+  private readonly linted = new Map<string, string>();
   private readonly maps = new Map<string, { braceml: string; source: string; segments: Segment[][] }>();
 
   constructor(
     readonly root: string,
     private readonly markdown?: MarkdownConverter,
     private readonly allowUnknownTags?: boolean | readonly string[],
+    private readonly warn?: (message: string) => void,
   ) {}
 
   /** writes x.component.html next to each x.component.braceml, as `braceml build` does */
@@ -273,6 +278,11 @@ class AngularTemplates implements SourceMapper {
           const source = readFileSync(path, 'utf8');
           try {
             const { code, segments } = compileAngularWithMap(source, { filename: path, markdown: this.markdown, allowUnknownTags: this.allowUnknownTags });
+            // every template is built again on a change: its warnings are printed once for a source
+            if (this.warn && this.linted.get(path) !== source) {
+              this.linted.set(path, source);
+              lintSource(source, path, 'angular', { markdown: this.markdown, allowUnknownTags: this.allowUnknownTags }, this.warn);
+            }
             const html = path.replace(/\.braceml$/, '.html');
             if (!existsSync(html) || readFileSync(html, 'utf8') !== code) writeFileSync(html, code);
             this.maps.set(relative(this.root, html), { braceml, source, segments });
@@ -349,15 +359,16 @@ async function checkAngular(templates: AngularTemplates, report: Report, options
  */
 export function check(root: string, options: CheckOptions = {}): Promise<number> {
   const log = options.log ?? ((line: string) => console.log(line));
+  const warn = options.warn ?? ((message: string) => console.error(`Warning: ${message}\n`));
   const kind = projectKind(root);
   if (!kind) return Promise.reject(new Error(`'${root}' is not a Svelte, Vue, React, Angular or server project.`));
   if (options.unused && kind !== 'react') return Promise.reject(new Error('--unused is for React projects.'));
   if (kind === 'angular') {
-    const templates = new AngularTemplates(root, options.markdown, options.allowUnknownTags || angularSelectors(root));
+    const templates = new AngularTemplates(root, options.markdown, options.allowUnknownTags || angularSelectors(root), warn);
     return checkAngular(templates, new Report(templates, 'ngc', log), options);
   }
   if (kind === 'svelte') svelteKitSync(root);
-  const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags, false, options.components?.map((dir) => resolve(dir)));
+  const mirror = new Mirror(root, kind, options.markdown, options.unused, options.allowUnknownTags, false, options.components?.map((dir) => resolve(dir)), warn);
   mirror.sync();
   if (mirror.created && 'vitest' in (dependencies(root) ?? {}) && [...mirror.files.keys()].some((rel) => TEST_FILE.test(rel))) {
     log(

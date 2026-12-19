@@ -319,6 +319,46 @@ describe('the copy of a project with a broken template', () => {
   });
 });
 
+describe('the copy of a project with a template that may not do what it says', () => {
+  const T = '<template lang="braceml">';
+  const page = (body: string) => `<script lang="ts">\n  let n = 1;\n</script>\n${T}\n  ${body}\n</template>\n`;
+
+  it('passes the warnings of a template that compiles to `warn`, with the file and position', () => {
+    const dir = project('warn', { 'src/A.svelte': page('p Hello'), 'src/B.svelte': page("p 'Hello'") });
+    const messages: string[] = [];
+    const mirror = new Mirror(dir, 'svelte', undefined, false, false, false, [], (message) => messages.push(message));
+    mirror.sync();
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain('Text must be quoted');
+    expect(messages[0]).toContain(`${join(dir, 'src', 'A.svelte')}:5:5`);
+    expect(mirror.compileErrors.size).toBe(0);
+  });
+
+  it('warns once for a server view that is compiled again, as when another view comes or goes', () => {
+    const dir = project('warn-server', { 'views/a.braceml': 'p Hello\n', 'views/b.braceml': "p 'b'\n" }, 'server');
+    const messages: string[] = [];
+    const mirror = new Mirror(dir, 'server', undefined, false, false, false, [], (message) => messages.push(message));
+    mirror.sync();
+    expect(messages).toHaveLength(1);
+    // what Mirror.watch does for the views when one is added or removed
+    for (const copy of mirror.files.values()) copy.source = '\0';
+    mirror.sync();
+    expect(messages).toHaveLength(1);
+    writeFileSync(join(dir, 'views', 'a.braceml'), 'p Hello world\n');
+    mirror.update(join('views', 'a.braceml'));
+    expect(messages).toHaveLength(2);
+  });
+
+  it('warns once for a file that did not change', () => {
+    const dir = project('warn-once', { 'src/A.svelte': page('p Hello') });
+    const messages: string[] = [];
+    const mirror = new Mirror(dir, 'svelte', undefined, false, false, false, [], (message) => messages.push(message));
+    mirror.sync();
+    mirror.sync();
+    expect(messages).toHaveLength(1);
+  });
+});
+
 describe('the copy of the project: watching and paths', () => {
   it('copies the files of a folder that appears or moves in as a whole', () => {
     const dir = project('watch-folder', { 'src/a.ts': 'export const a = 1;\n' });

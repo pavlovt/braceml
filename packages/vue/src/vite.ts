@@ -1,4 +1,4 @@
-import { findTemplates, joinWithMap, parse, printMarkupTracked } from '@braceml/core';
+import { findTemplates, formatDiagnostic, joinWithMap, lint, parse, printMarkupTracked } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { vueDialect } from './index.js';
@@ -12,6 +12,8 @@ export interface BraceMLPluginOptions {
   allowUnknownTags?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: MarkdownConverter;
+  /** called with each warning about a template that compiles but may not do what it says; the plugin passes them to Vite */
+  warn?: (message: string) => void;
 }
 
 /**
@@ -35,6 +37,8 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
       filename,
       indent: options.indent,
     });
+    // only a template that compiles is linted, as the editor does
+    if (options.warn) for (const w of lint(ast, padded, { target: 'vue' })) options.warn(formatDiagnostic(w, padded, filename));
     const attrs = t.attributes.replace(/\s+/g, ' ').trimEnd();
     pieces.push(
       { start: last, end: t.open },
@@ -66,10 +70,11 @@ export function braceml(options: BraceMLPluginOptions = {}) {
     ...classListHooks(options.classes),
     enforce: 'pre' as const,
     transform(code: string, id: string) {
+      const self = this as unknown as { warn?(message: string): void };
       const filename = id.split('?')[0];
       // only the whole .vue file; Vue's own sub-requests (?vue&type=…) come after this one
       if (!filename.endsWith('.vue') || id.includes('?') || /[\\/]node_modules[\\/]/.test(filename)) return null;
-      const result = transformVue(code, filename, options);
+      const result = transformVue(code, filename, { warn: (message) => (self.warn ? self.warn(message) : console.warn(message)), ...options });
       return result && { code: result.code, map: result.map };
     },
     // the Vue plugin re-reads a changed file for hot updates, so it must see compiled markup too
@@ -78,7 +83,8 @@ export function braceml(options: BraceMLPluginOptions = {}) {
       const read = ctx.read;
       ctx.read = async () => {
         const code = await read();
-        return transformVue(code, ctx.file, options)?.code ?? code;
+        // the transform hook warned about this file already
+        return transformVue(code, ctx.file, { ...options, warn: undefined })?.code ?? code;
       };
     },
   };

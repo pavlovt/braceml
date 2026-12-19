@@ -13,6 +13,7 @@ import { compileSvelteFile } from '@braceml/svelte';
 import { transformBraceML } from '@braceml/react/vite';
 import { transformVue } from '@braceml/vue/vite';
 import type { ProjectKind } from './check.js';
+import { lintSource } from './lint.js';
 
 /**
  * Where the copy goes, in the project root. svelte-check skips every file under
@@ -62,10 +63,11 @@ type Compile = (
   filename: string,
   markdown?: MarkdownConverter,
   allowUnknownTags?: boolean,
+  warn?: (message: string) => void,
 ) => { code: string; segments: Segment[][] } | null;
 const COMPILERS: Record<Exclude<MirrorKind, 'server'>, { files: RegExp; compile: Compile }> = {
-  svelte: { files: /\.svelte$/, compile: (source, filename, markdown, allowUnknownTags) => compileSvelteFile(source, { filename, markdown, allowUnknownTags }) },
-  vue: { files: /\.vue$/, compile: (source, filename, markdown, allowUnknownTags) => transformVue(source, filename, { markdown, allowUnknownTags }) },
+  svelte: { files: /\.svelte$/, compile: (source, filename, markdown, allowUnknownTags, warn) => compileSvelteFile(source, { filename, markdown, allowUnknownTags, warn }) },
+  vue: { files: /\.vue$/, compile: (source, filename, markdown, allowUnknownTags, warn) => transformVue(source, filename, { markdown, allowUnknownTags, warn }) },
   react: { files: /\.[jt]sx$/, compile: compileReactFile },
 };
 
@@ -77,10 +79,11 @@ function compileReactFile(
   filename: string,
   markdown?: MarkdownConverter,
   allowUnknownTags?: boolean,
+  warn?: (message: string) => void,
 ): { code: string; segments: Segment[][] } | null {
   let compiled: ReturnType<typeof transformBraceML>;
   try {
-    compiled = transformBraceML(source, filename, { markdown, allowUnknownTags });
+    compiled = transformBraceML(source, filename, { markdown, allowUnknownTags, warn });
   } catch (err) {
     // JavaScript that doesn't parse is tsc's to report, in the file as it is
     if (err instanceof SyntaxError) return null;
@@ -128,6 +131,8 @@ export class Mirror implements SourceMapper {
   /** the copies of the linked workspace packages with BraceML that this project imports, and theirs */
   readonly linked: Mirror[] = [];
   private readonly skip: Set<string>;
+  /** the source of each server view that was linted */
+  private readonly linted = new Map<string, string>();
   /** true when this run made the folder, so that a note about it is printed once */
   readonly created: boolean;
 
@@ -142,6 +147,8 @@ export class Mirror implements SourceMapper {
     private readonly isLinked = false,
     /** a server project: where a component is looked up; default `views/`, or the folder of the file */
     private readonly components: string[] = [],
+    /** called with each warning about a template that compiles; none without it */
+    private readonly warn?: (message: string) => void,
   ) {
     this.skip = isLinked ? SKIP_LINKED : SKIP;
     this.dir = join(root, MIRROR);
@@ -259,7 +266,13 @@ export class Mirror implements SourceMapper {
     };
     // an Eleventy page starts with front matter, which is data and not BraceML; spaces keep every offset
     if (eleventy !== null) source = source.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, (front) => front.replace(/[^\r\n]/g, ' '));
-    return compileHtmlCheck(source, { filename: from, markdown: this.markdown, allowUnknownTags: this.allowUnknownTags, resolveComponent });
+    const compiled = compileHtmlCheck(source, { filename: from, markdown: this.markdown, allowUnknownTags: this.allowUnknownTags, resolveComponent });
+    // a view compiles again when another view comes or goes: its warnings are printed once for a source
+    if (this.warn && this.linted.get(from) !== source) {
+      this.linted.set(from, source);
+      lintSource(source, from, 'html', { markdown: this.markdown, allowUnknownTags: this.allowUnknownTags }, this.warn);
+    }
+    return compiled;
   }
 
   /**
@@ -359,7 +372,7 @@ export class Mirror implements SourceMapper {
     this.compileErrors.delete(rel);
     if (source !== null) {
       try {
-        const compiled = this.kind === 'server' ? this.compileServer(source, from) : COMPILERS[this.kind].compile(source, from, this.markdown, this.allowUnknownTags);
+        const compiled = this.kind === 'server' ? this.compileServer(source, from) : COMPILERS[this.kind].compile(source, from, this.markdown, this.allowUnknownTags, this.warn);
         if (compiled) {
           output = compiled.code;
           segments = compiled.segments;
@@ -453,7 +466,7 @@ export class Mirror implements SourceMapper {
       let child = known.get(real);
       if (!child) {
         if (!hasTemplates(real, this.kind)) continue;
-        child = new Mirror(real, this.kind, this.markdown, false, this.allowUnknownTags, true);
+        child = new Mirror(real, this.kind, this.markdown, false, this.allowUnknownTags, true, [], this.warn);
         known.set(real, child);
         child.sync();
         child.link(known);

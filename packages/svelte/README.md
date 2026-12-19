@@ -14,6 +14,8 @@ import { braceml } from "@braceml/svelte";
 export default { preprocess: [braceml(), vitePreprocess()] };
 ```
 
+The preprocessor prints warnings about a template that compiles but may not do what it says (such as `p Hello world`, which is not text) with `console.warn`; pass `warn` to handle them yourself.
+
 SvelteKit 3 has no `svelte.config.js`, so pass `preprocess` to the `sveltekit()` plugin:
 
 ```js

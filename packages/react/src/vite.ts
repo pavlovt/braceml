@@ -20,6 +20,8 @@ export interface BraceMLPluginOptions {
   markdown?: MarkdownConverter;
   /** compile `await` to React 19's `<Suspense>` and `use()` (default false) */
   suspense?: boolean;
+  /** called with each warning about a template that compiles but may not do what it says; the plugin passes them to Vite */
+  warn?: (message: string) => void;
 }
 
 interface AstNode {
@@ -95,6 +97,7 @@ export function transformBraceML(code: string, filename: string, options: BraceM
         allowUnknownTags: options.allowUnknownTags,
         markdown: options.markdown,
         suspense: options.suspense,
+        warn: options.warn,
         names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX, Suspense: SUSPENSE, Resolve: RESOLVE },
         track: true,
       });
@@ -151,9 +154,10 @@ export function braceml(options: BraceMLPluginOptions = {}) {
     ...classListHooks(options.classes),
     enforce: 'pre' as const,
     transform(code: string, id: string) {
+      const self = this as unknown as { warn?(message: string): void };
       const filename = id.split('?')[0];
       if (!/\.[jt]sx$/.test(filename) || /[\\/]node_modules[\\/]/.test(filename)) return null;
-      return transformBraceML(code, filename, options);
+      return transformBraceML(code, filename, { warn: (message) => (self.warn ? self.warn(message) : console.warn(message)), ...options });
     },
   };
 }

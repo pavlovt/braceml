@@ -1,4 +1,4 @@
-import { parse } from '@braceml/core';
+import { formatDiagnostic, lint, parse } from '@braceml/core';
 import type { MarkdownConverter } from '@braceml/core';
 import { printJsx } from './print.js';
 import type { JsxOutput, JsxPrinterOptions } from './print.js';
@@ -22,6 +22,8 @@ export interface CompileReactOptions {
    * cache keeps between renders. A `catch` branch is then an error (default false).
    */
   suspense?: boolean;
+  /** called with each warning about a template that compiles but may not do what it says: `lint` from `@braceml/core` */
+  warn?: (message: string) => void;
 }
 
 /** Compiles BraceML to one JSX expression, and reports the helpers it needs. */
@@ -31,7 +33,10 @@ export function compileJsx(
 ): JsxOutput {
   const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   const { filename, indent, names, track, suspense } = options;
-  return printJsx(ast, { source, filename, indent, names, track, suspense });
+  const output = printJsx(ast, { source, filename, indent, names, track, suspense });
+  // only a template that compiles is linted, as the editor does
+  if (options.warn) for (const w of lint(ast, source, { target: 'react' })) options.warn(formatDiagnostic(w, source, filename));
+  return output;
 }
 
 /**

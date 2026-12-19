@@ -35,6 +35,50 @@ describe('braceml CLI with a missing input file', () => {
   });
 });
 
+describe('braceml and a template that compiles into something else than it says', () => {
+  const file = (text: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-lint-'));
+    const path = join(dir, 'a.braceml');
+    writeFileSync(path, text);
+    return path;
+  };
+
+  it('prints the warning to stderr with the file, line, column and a code frame, and exits 0', () => {
+    const path = file("div {\n  p Hello world\n}\n");
+    const { status, stdout, stderr } = run(path, '-t', 'svelte');
+    expect(status).toBe(0);
+    expect(stdout).toBe('<div>\n  <p Hello world></p>\n</div>\n');
+    expect(stderr).toContain(`Warning: Text must be quoted`);
+    expect(stderr).toContain(`(${path}:2:5)`);
+    expect(stderr).toContain('> 2 |   p Hello world');
+    expect(stderr).toContain('^^^^^');
+  });
+
+  it('prints nothing for a valid template', () => {
+    const path = file("p 'Hello world'\n");
+    const { status, stdout, stderr } = run(path, '-t', 'react');
+    expect(status).toBe(0);
+    expect(stdout).not.toBe('');
+    expect(stderr).toBe('');
+  });
+
+  it('warns with the target in mind: a pipe is a filter mistake except in angular', () => {
+    const path = file("p '{body | truncate(10)}'\n");
+    expect(run(path, '-t', 'svelte').stderr).toContain('A filter is written');
+    expect(run(path, '-t', 'angular').stderr).toBe('');
+  });
+
+  it('build prints the warnings of each template, and still writes the file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    writeFileSync(join(dir, 'a.component.braceml'), "div className=x\n");
+    const { status, stderr } = run('build', dir, '-t', 'angular');
+    expect(status).toBe(0);
+    expect(stderr).toContain("Warning: 'className' is the React name");
+    expect(stderr).toContain(`${join(dir, 'a.component.braceml')}:1:5`);
+    expect(existsSync(join(dir, 'a.component.html'))).toBe(true);
+  });
+});
+
 describe('braceml build', () => {
   it('writes x.component.html next to each x.component.braceml', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));

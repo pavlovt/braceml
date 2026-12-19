@@ -1,4 +1,4 @@
-import { findTemplates, joinWithMap, parse, printMarkup, printMarkupTracked } from '@braceml/core';
+import { findTemplates, formatDiagnostic, joinWithMap, lint, parse, printMarkup, printMarkupTracked } from '@braceml/core';
 import type { MappedPiece, MarkdownConverter, Segment, SourceMap } from '@braceml/core';
 
 export interface CompileSvelteOptions {
@@ -24,6 +24,8 @@ export interface BraceMLPreprocessorOptions {
   allowUnknownTags?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: MarkdownConverter;
+  /** called with each warning about a template that compiles but may not do what it says: `lint` from `@braceml/core` */
+  warn?: (message: string) => void;
 }
 
 interface MarkupInput {
@@ -49,7 +51,8 @@ export function braceml(options: BraceMLPreprocessorOptions = {}) {
   return {
     name: 'braceml',
     markup({ content, filename }: MarkupInput) {
-      const result = compileSvelteFile(content, { ...options, filename });
+      // a preprocessor has no way to warn but the console
+      const result = compileSvelteFile(content, { warn: (message) => console.warn(`[braceml] ${message}`), ...options, filename });
       return result ? { code: result.code, map: result.map } : undefined;
     },
   };
@@ -74,6 +77,8 @@ export function compileSvelteFile(
     const padded = content.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
     const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code, offsets, segments } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
+    // only a template that compiles is linted, as the editor does
+    if (options.warn) for (const w of lint(ast, padded, { target: 'svelte' })) options.warn(formatDiagnostic(w, padded, filename));
     // the first line starts at column 0, so trimming only the end keeps the columns of the segments
     pieces.push({ start: last, end: t.open }, { code: code.trimEnd(), offsets, segments });
     last = t.close;
