@@ -1638,6 +1638,118 @@ The plan estimated 250 freed (185 + 65); 220 are. Step 6 freed 3 of the 19 estim
 
 Done when: the dry runs show what 29.3 lists, or each difference has a reason here. Met on 2026-12-19.
 
+### 30 What an AI agent sees when it gets BraceML wrong. Not started
+
+Measured on 2026-12-19 with the local build (0.8.1, commit `82d7aa8`): 37 templates written with the habits of Pug,
+Svelte, JSX and Angular, compiled with `braceml <file> -t svelte`. The cases are guesses at likely mistakes, not counts
+from a model (step 8 measures that). 20 gave an error, 9 are valid BraceML, 1 passes through (`className={cls}`), and 7
+compiled without a message into the wrong output:
+
+| Written | Output |
+|---|---|
+| `p Hello world` | `<p Hello world></p>` |
+| `p 'Hi ${name}'` | `<p>Hi ${name}</p>` |
+| `a(href="/", title="x") 'Home'` | `<a href="/" , title="x">` |
+| `.w-1.5 'x'` | `class="w-1 5"` |
+| `p '{body \| truncate(10)}'` | passed on as a bitwise OR |
+| `each item in items { }` | `{#each item in items}` |
+| `a href=/ title=My page 'x'` | `title="My" page` |
+
+The editor has two things the CLI lacks, and an agent uses the CLI: the warnings (`lint` in
+`packages/language-server/src/diagnostics.ts`, which has the `.w-1.5` one) and every error of a file (the `errors`
+option of `parse`; the CLI prints the first). Several errors also name the wrong fix: `img {src}` says to quote it,
+`input (` says "Unknown element 'type'", and an apostrophe gives a different error for each word (`'It's fine'` is
+"Unterminated string" at the last quote, because `s` is an element; `'Don't'` is "Unknown element 't'").
+
+Each step names the model and the effort that does it, and runs on an agent with those. The steps run one after
+another. Each fix starts with a test that fails. Every step adds its CHANGELOG line and changeset.
+
+| Step | What | Implement | Review |
+|---|---|---|---|
+| 1 | `lint` and `diagnose` in `@braceml/core`, with four new warnings; the CLI and the Vite plugins print them | Sonnet, high | Opus, medium |
+| 2 | Every error of a file in one run | Sonnet, medium | none |
+| 3 | Four inputs that are never right become errors | Sonnet, high | Opus, medium |
+| 4 | Hints that name the right fix (messages only) | Sonnet, medium | none |
+| 5 | llms.txt: apostrophes and double-quoted text | Haiku, low | none |
+| 6 | `braceml lint`: syntax only, `--json`, stdin | Sonnet, medium | Opus, low |
+| 7 | `agents --target`, the reference in every package, a hint for `CLAUDE.md` | Sonnet, medium (7.2: Haiku, low) | none |
+| 8 | An eval: a model writes templates with llms.txt only (needs agreement) | Sonnet, high | none |
+
+- Step 1: `lint(ast, source, { target })` moves from the language server to `packages/core/src/lint.ts`. A new
+  `diagnose(source, { print, target, allowUnknownTags, filename })` in core parses with `errors`, calls `print(ast)` to
+  get the printer's error, then lints; the language server's `diagnose` (diagnostics.ts:46) becomes a call to it and
+  keeps only its switch from target to printer. Both are new public API of core. New warnings:
+  - a valueless attribute that starts with an upper-case letter on a lower-case element (`p Hello world`): "Text must
+    be quoted";
+  - a valueless attribute right after an unquoted value, unless it is an HTML boolean attribute (`title=My page`);
+  - a single `|` before a name in a `{…}` expression, found with `walkCode`, not on the angular target: "A filter is
+    written `body -> truncate(10)`";
+  - `className` or `htmlFor` on a lower-case element, on every target but react.
+
+  Not warned: `'${x}'` in quoted text, because `'${price}'` is a price with a dollar sign (llms.txt covers the habit),
+  and lower-case bare words (`p hello world`), which can't be told from `input disabled required` or Angular's
+  `button mat-button`. Printed, with file, line, column and code frame, by `braceml <file>`, `build` and `check` on
+  stderr (the exit code stays 0) and by the svelte, vue, react and astro plugins (`this.warn` where the plugin has it,
+  `console.warn` in Svelte's preprocessor). Done when: each warning has a test with the nearest valid input beside it;
+  `spec/fixtures`, `examples/` and the migrated trials in `D:\work\braceml-trials` give no warning, or each one is a
+  real mistake listed here; the language server's tests pass unchanged. The review looks for false positives and at the
+  API.
+- Step 2: `compile`, `build` and `fmt` in `packages/cli/src/index.ts` print every error `diagnose` returns, each with
+  its frame, 20 at most and then "N more". A plugin still throws the first error (Vite's overlay shows one) with the
+  others added as `line:col message` lines. The printer stops at its first error, so those still come one at a time.
+  Test: a file with `p {a}` and `img {src}` prints both.
+- Step 3: these compile or mislead today, so the release is a minor one (0.9.0) with a Changed entry:
+  - a text closed by `'` or `"` with a letter or digit right after the quote (`'It's fine'`), in `parseText`
+    (parser.ts:700): "A ' inside '…' text ends it. Write \' or use a backtick or double-quoted text";
+  - an `each` head with no `as` that reads `name in x` or `name of x`: "Write `each items as item`";
+  - an attribute name that is a comma, or starts or ends with one, in a group: "Attributes are separated by spaces";
+  - `tag (` with a space, where the name is a lone `(` at the end of the line: "No space before '('".
+
+  Done when: a test per case in `tests/parser.test.ts`, no fixture output changes, and the migrated trials compile as
+  before. The review looks for valid input that is now an error.
+- Step 4: no input changes between valid and invalid. The language server's code actions (`actions.ts`) match some
+  messages, so a message they match keeps its start.
+
+  | Input | Today | Add |
+  |---|---|---|
+  | `<div>` at the start of a node | Unexpected character '<' | no angle-bracket tags: `div.a 'hi'`; `braceml convert` for HTML |
+  | `<!-- … -->`, `{/* … */}` | Unexpected character | a comment is `/* … */` or `//` |
+  | `{#if x}`, `{:else}`, `{/if}`, `{@render f()}` | Unexpected '{'. Text … must be quoted | the BraceML form of that keyword: `if x { }`, `@render f()` |
+  | `for`, `foreach`, `elif`, `elseif`, `render` as a tag | Unknown element …, quote it | `each items as item`, `else if`, `@render` |
+  | `img {src}` (a void element) | Unknown element 'src' | the message of `checkAttributeShorthand`, which returns early here (parser.ts:1296) |
+  | `p 'Total: ' + total` | Unexpected character '+' | `'Total: {total}'` |
+  | `p= name` | Unexpected character '=' in element head | `p '{name}'` |
+  | `input ' Name'` | `<input>` is a void element … (printer.ts:213, html render.ts:816, react print.ts:900) | text after it goes on its own line |
+
+  `{children}` keeps its hint: on React `'{children}'` is the right fix. Done when: a test per row.
+- Step 5, after step 3 so that the message and the reference agree: rule 4 of `docs/llms.txt` says that double-quoted
+  text works (`p "It's here"`), and "Common mistakes" gets "An apostrophe in '…' text (`p 'It's'`). Write `p "It's"`, a
+  backtick text or `\'`." The same in docs/language.md, which names double-quoted text only in passing (line 732).
+  Then `pnpm agents:update`.
+- Step 6: `braceml lint [files or folders]` runs `diagnose` and no type checker, so it needs no project. The target
+  comes from the file (`.svelte`, `.vue`, `.astro`, `.jsx` and `.tsx` through `findTemplates`; `x.component.braceml` is
+  angular; any other `.braceml` as the language server reads it), and `-t` overrides it. `-` reads stdin, also for
+  `braceml - -t svelte`. `--json` prints `[{ file, line, column, endLine, endColumn, severity, message }]` and nothing
+  else. Exit code 1 on an error, 0 on warnings alone, 1 with `--fail-on-warnings`. llms.txt gets the line that makes
+  it useful: "After writing a template, run `braceml lint <file>`." Tests in `tests/cli.test.ts`. The review looks at
+  the JSON shape and the exit codes, which scripts will depend on.
+- Step 7:
+  - 7.1 `braceml agents --target <name>`, repeatable: the rules, the table and the common mistakes stay, and of the
+    `## In a …` and `## On a server` sections only the named ones. Without the flag the targets come from the
+    project's `package.json` (`@braceml/svelte` is svelte; `@braceml/html`, `express` and `eleventy` are the server);
+    none found means all, as today. A test fails when a `## ` heading of llms.txt is neither shared nor mapped to a
+    target.
+  - 7.2 `llms.txt` in the `files` of every published package, copied at build as the CLI's is, and one line in each
+    package README. Mechanical: Haiku, low.
+  - 7.3 `braceml agents` prints one line when a `CLAUDE.md` exists without `@AGENTS.md`. It does not edit that file.
+- Step 8 needs agreement, because it calls a model API (a key and a cost): about 30 tasks ("a login form", "a table
+  with sorting") for each target, the model gets llms.txt and nothing else, the answers go through
+  `braceml lint --json`, and the report counts each message. It replaces the guesses above with counts, says which
+  hint to write next, and runs again after a change to llms.txt. A script in `scripts/`, not in CI.
+
+To decide before the first step: whether step 3 may make those four inputs errors; the list of warnings in step 1; the
+name `lint` (the other choice is `check --syntax`); and whether step 8 is wanted.
+
 ### Still open from the audit
 
 The items of the earlier audits are done (see [audit-plan.md](audit-plan.md)). What is open is listed in
@@ -1686,3 +1798,5 @@ fixes of the third audit.
     of the 28 files), and 28.4 in any release.
 23. 29.1 in the order of its steps: step 1 makes every later check one command, and step 2 is the largest group. Then
     29.2, one step at a time, each after it is agreed.
+24. 30 in the order of its steps, after its four decisions: step 1 first (2 and 6 use its `diagnose`), 3 before 5,
+    and 8 only if it is agreed.
