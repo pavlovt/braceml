@@ -1,5 +1,5 @@
 import type { Attribute, ElementNode, Loc, Template } from './ast.js';
-import { BraceMLError, codeFrame, positionAt } from './errors.js';
+import { BraceMLError, codeFrame, positionAt, withOthers } from './errors.js';
 import { parse } from './parser.js';
 import type { ParseOptions } from './parser.js';
 import { walkCode } from './scan.js';
@@ -176,6 +176,23 @@ export function lint(ast: Template, source: string, options: LintOptions = {}): 
     });
   });
   return found;
+}
+
+/**
+ * `parse`, except that when the source has several errors the one it throws is the first, with the others in its
+ * message and in `others`. For a Vite plugin, which shows one error.
+ */
+export function parseAll(source: string, options: ParseOptions = {}): Template {
+  const errors: BraceMLError[] = [];
+  let ast: Template | undefined;
+  try {
+    ast = parse(source, { ...options, errors });
+  } catch (err) {
+    if (!(err instanceof BraceMLError)) throw err;
+    errors.push(err);
+  }
+  if (errors.length === 0) return ast!;
+  throw withOthers(errors[0], errors.slice(1));
 }
 
 export interface DiagnoseOptions extends Pick<LintOptions, 'target'> {

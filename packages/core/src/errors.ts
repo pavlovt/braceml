@@ -57,6 +57,23 @@ export function codeFrame(source: string, offset: number, endOffset?: number): s
   return out.join('\n');
 }
 
+/** the most errors of one file that are printed */
+export const MAX_ERRORS = 20;
+
+/**
+ * `first` with the `others` added to its message as `line:col message` lines, 20 errors at most and then a count.
+ * For a Vite plugin, which can only throw one error.
+ */
+export function withOthers(first: BraceMLError, others: BraceMLError[]): BraceMLError {
+  if (others.length === 0) return first;
+  const lines = others.slice(0, MAX_ERRORS - 1).map((e) => `${e.line}:${e.column} ${e.reason}`);
+  const more = others.length - lines.length;
+  if (more > 0) lines.push(`${more} more error${more === 1 ? '' : 's'}`);
+  first.message += `\n\nOther errors in this file:\n${lines.join('\n')}`;
+  first.others = others;
+  return first;
+}
+
 export class BraceMLError extends Error {
   /** the message alone, without the position and code frame */
   readonly reason: string;
@@ -67,6 +84,8 @@ export class BraceMLError extends Error {
   readonly endOffset?: number;
   readonly frame: string;
   readonly filename?: string;
+  /** the other errors of the same file, when the parser found several (see `parseAll`) */
+  others?: BraceMLError[];
 
   constructor(message: string, source: string, offset: number, filename?: string, endOffset?: number) {
     const pos = positionAt(source, offset);

@@ -79,6 +79,77 @@ describe('braceml and a template that compiles into something else than it says'
   });
 });
 
+describe('braceml and a file with several errors', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'braceml-errors-'));
+  const two = join(dir, 'two.braceml');
+  writeFileSync(two, 'div {\n  p {foo}\n  img {src}\n}\n');
+  const many = join(dir, 'many.braceml');
+  writeFileSync(many, Array.from({ length: 23 }, () => 'p {foo}').join('\n') + '\n');
+
+  it.each([['html'], ['svelte'], ['react'], ['angular'], ['vue'], ['astro']])('prints every error, each with a frame, for -t %s', (target) => {
+    const { status, stdout, stderr } = run(two, '-t', target);
+    expect(status).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(`${two}:2:`);
+    expect(stderr).toContain(`${two}:3:`);
+    expect(stderr).toContain('> 2 |');
+    expect(stderr).toContain('> 3 |');
+  });
+
+  it('prints every error with --module', () => {
+    const { status, stderr } = run(two, '--module');
+    expect(status).toBe(1);
+    expect(stderr).toContain(`${two}:2:`);
+    expect(stderr).toContain(`${two}:3:`);
+  });
+
+  it('prints 20 errors at most, and counts the rest', () => {
+    const { status, stderr } = run(many, '-t', 'html');
+    expect(status).toBe(1);
+    expect(stderr).toContain(`${many}:20:`);
+    expect(stderr).not.toContain(`${many}:21:`);
+    expect(stderr).toContain('3 more errors');
+  });
+
+  // fmt accepts any tag, so its errors are others
+  const dup = join(dir, 'dup.braceml');
+  writeFileSync(dup, 'div {\n  a#home id=x\n  b#top id=y\n}\n');
+
+  it('fmt prints every error', () => {
+    const { status, stderr } = run('fmt', dup);
+    expect(status).toBe(1);
+    expect(stderr).toContain(`${dup}:2:`);
+    expect(stderr).toContain(`${dup}:3:`);
+  });
+
+  it('fmt prints every error of a template in a .svelte file', () => {
+    const svelte = join(dir, 'a.svelte');
+    writeFileSync(svelte, '<script>let a;</script>\n\n<template lang="braceml">\n  a#home id=x\n  b#top id=y\n</template>\n');
+    const { status, stderr } = run('fmt', svelte);
+    expect(status).toBe(1);
+    expect(stderr).toContain(`${svelte}:4:`);
+    expect(stderr).toContain(`${svelte}:5:`);
+  });
+
+  it('build prints every error of a template', () => {
+    const b = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    writeFileSync(join(b, 'a.component.braceml'), 'p {foo}\nimg {src}\n');
+    const { status, stderr } = run('build', b, '-t', 'angular');
+    expect(status).toBe(1);
+    expect(stderr).toContain('a.component.braceml:1:');
+    expect(stderr).toContain('a.component.braceml:2:');
+  });
+
+  it('prints one error as before, with the hint for an unknown element', () => {
+    const one = join(dir, 'one.braceml');
+    writeFileSync(one, 'foo-bar\nwidget\n');
+    const { status, stderr } = run(one, '-t', 'html');
+    expect(status).toBe(1);
+    expect(stderr).not.toContain('more error');
+    expect(stderr.match(/Unknown element/g)).toHaveLength(1);
+  });
+});
+
 describe('braceml build', () => {
   it('writes x.component.html next to each x.component.braceml', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));

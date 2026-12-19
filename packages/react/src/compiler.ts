@@ -1,4 +1,4 @@
-import { formatDiagnostic, lint, parse } from '@braceml/core';
+import { formatDiagnostic, lint, parseAll } from '@braceml/core';
 import type { MarkdownConverter } from '@braceml/core';
 import { printJsx } from './print.js';
 import type { JsxOutput, JsxPrinterOptions } from './print.js';
@@ -31,7 +31,7 @@ export function compileJsx(
   source: string,
   options: CompileReactOptions & { names?: JsxPrinterOptions['names']; track?: boolean } = {},
 ): JsxOutput {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+  const ast = parseAll(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   const { filename, indent, names, track, suspense } = options;
   const output = printJsx(ast, { source, filename, indent, names, track, suspense });
   // only a template that compiles is linted, as the editor does

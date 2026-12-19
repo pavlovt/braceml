@@ -1,4 +1,4 @@
-import { findTemplates, formatDiagnostic, joinWithMap, lint, parse } from '@braceml/core';
+import { findTemplates, formatDiagnostic, joinWithMap, lint, parseAll } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { printAstro } from './index.js';
@@ -29,7 +29,7 @@ export function transformAstro(code: string, filename: string, options: BraceMLA
   for (const t of findTemplates(code, 'astro', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .astro file
     const padded = code.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
-    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+    const ast = parseAll(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printAstro(ast, { source: padded, filename, indent: options.indent, track: true });
     // only a template that compiles is linted, as the editor does
     if (options.warn) for (const w of lint(ast, padded, { target: 'astro' })) options.warn(formatDiagnostic(w, padded, filename));

@@ -18,7 +18,7 @@ import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
 import { updateAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
-import { lintSource } from './lint.js';
+import { formatErrors, lintSource, parseErrors, templateErrors } from './lint.js';
 import { groupReasons, migrate, setupSteps } from './migrate.js';
 import { angularSelectors } from './selectors.js';
 import { startPreview } from './preview.js';
@@ -300,7 +300,17 @@ async function formatFiles(files: string[]): Promise<number> {
     }
     const text = read(file);
     const sortClasses = values['sort-classes'] ? await classSorter(file) : undefined;
-    const formatted = formatTemplates(text, kind, { filename: file, sortClasses, ...(await prettierOptions(file)) });
+    let formatted: string;
+    try {
+      formatted = formatTemplates(text, kind, { filename: file, sortClasses, ...(await prettierOptions(file)) });
+    } catch (err) {
+      if (!(err instanceof BraceMLError)) throw err;
+      // the formatter stops at the first error; the parser finds the others
+      const errors = templateErrors(text, kind, file);
+      if (errors.length < 2) throw err;
+      console.error(formatErrors(errors));
+      return 1;
+    }
     if (formatted === text) continue;
     if (values.check) {
       console.log(file);
@@ -329,6 +339,12 @@ function compile(file: string, markdown?: MarkdownConverter): number {
     return 1;
   }
   const source = read(file);
+  // the parser's errors are the same for every target: print them all, and compile only a template with none
+  const errors = parseErrors(source, file, { markdown });
+  if (errors.length > 1) {
+    console.error(formatErrors(errors));
+    return 1;
+  }
   if (values.module) {
     const resolveComponent = values.components ? componentResolver(values.components) : undefined;
     output(compileHtmlModule(source, { filename: file, resolveComponent, markdown }));
@@ -363,6 +379,11 @@ function buildFile(file: string, allowUnknownTags: boolean | string[], markdown?
   const out = file.replace(/\.braceml$/, '.html');
   try {
     const source = readFileSync(file, 'utf8');
+    const errors = parseErrors(source, file, { markdown, allowUnknownTags });
+    if (errors.length > 1) {
+      console.error(formatErrors(errors) + (errors.some((e) => UNKNOWN_ELEMENT.test(e.reason)) ? `\n${UNKNOWN_HINT}` : ''));
+      return false;
+    }
     if (values['source-map']) {
       const { code, map } = compileAngularWithMap(source, { filename: file, markdown, allowUnknownTags });
       writeFileSync(out, code);

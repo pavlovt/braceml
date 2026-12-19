@@ -303,3 +303,37 @@ describe('the plugins warn about a template that compiles', () => {
     expect(messages[0]).toContain('Text must be quoted');
   });
 });
+
+describe('a plugin throws the first error, with the others in its message', () => {
+  const body = 'p {foo}\nimg {src}';
+  const message = (run: () => unknown): string => {
+    try {
+      run();
+    } catch (err) {
+      expect(err).toBeInstanceOf(BraceMLError);
+      return (err as Error).message;
+    }
+    throw new Error('did not throw');
+  };
+  const check = (text: string, firstLine: number) => {
+    expect(text).toContain(`:${firstLine}:`);
+    expect(text).toContain('Other errors in this file:');
+    expect(text).toContain(`${firstLine + 1}:6 Unknown element 'src'`);
+  };
+
+  it('svelte', () => {
+    check(message(() => compileSvelteFile(`<template lang="braceml">\n${body}\n</template>\n`, { filename: 'a.svelte' })), 2);
+  });
+  it('vue', () => {
+    check(message(() => transformVue(`<template lang="braceml">\n${body}\n</template>\n`, 'a.vue')), 2);
+  });
+  it('astro', () => {
+    check(message(() => transformAstro(`<template lang="braceml">\n${body}\n</template>\n`, 'a.astro')), 2);
+  });
+  it('react, with offsets in the file', () => {
+    check(message(() => transformBraceML(`import { braceml } from '@braceml/react';\nexport const A = () => braceml\`\n${body}\n\`;\n`, 'a.jsx')), 3);
+  });
+  it('a single error has no list', () => {
+    expect(message(() => compileSvelteFile('<template lang="braceml">\nimg {src}\n</template>\n', { filename: 'a.svelte' }))).not.toContain('Other errors');
+  });
+});

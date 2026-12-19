@@ -1,5 +1,5 @@
 import { parse } from '@babel/parser';
-import { BraceMLError, joinWithMap } from '@braceml/core';
+import { BraceMLError, joinWithMap, withOthers } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { compileJsx } from './compiler.js';
@@ -103,7 +103,10 @@ export function transformBraceML(code: string, filename: string, options: BraceM
       });
     } catch (err) {
       // an error offset counts the characters of the template without its escapes
-      if (err instanceof BraceMLError) throw new BraceMLError(err.reason, code, inFile(err.offset), err.filename);
+      if (err instanceof BraceMLError) {
+        const mapped = (e: BraceMLError) => new BraceMLError(e.reason, code, inFile(e.offset), e.filename);
+        throw withOthers(mapped(err), (err.others ?? []).map(mapped));
+      }
       throw err;
     }
     uses.Fragment ||= output.uses.Fragment;

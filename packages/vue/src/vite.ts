@@ -1,4 +1,4 @@
-import { findTemplates, formatDiagnostic, joinWithMap, lint, parse, printMarkupTracked } from '@braceml/core';
+import { findTemplates, formatDiagnostic, joinWithMap, lint, parseAll, printMarkupTracked } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { vueDialect } from './index.js';
@@ -30,7 +30,7 @@ export function transformVue(code: string, filename: string, options: BraceMLPlu
   for (const t of findTemplates(code, 'vue', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .vue file
     const padded = code.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
-    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+    const ast = parseAll(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code: markup, offsets, segments } = printMarkupTracked(ast, {
       target: vueDialect(ast),
       source: padded,

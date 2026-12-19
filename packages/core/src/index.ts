@@ -1,5 +1,5 @@
 export * from './ast.js';
-export { BraceMLError, codeFrame, positionAt } from './errors.js';
+export { BraceMLError, MAX_ERRORS, codeFrame, positionAt, withOthers } from './errors.js';
 export type { Position } from './errors.js';
 export { splitEachHeader, splitSnippetSignature } from './headers.js';
 export { parse } from './parser.js';
@@ -21,6 +21,6 @@ export type { Prop, Props } from './props.js';
 export { fileKind, findTemplates, formatTemplates } from './templates.js';
 export type { FileKind, FindTemplatesOptions, TemplateRegion } from './templates.js';
 export { switchToIf, walk } from './walk.js';
-export { diagnose, formatDiagnostic, lint } from './lint.js';
+export { diagnose, formatDiagnostic, lint, parseAll } from './lint.js';
 export type { Diagnostic, DiagnoseOptions, LintOptions, LintTarget } from './lint.js';
 export { KNOWN_TAGS, isKnownTag } from './tags.js';

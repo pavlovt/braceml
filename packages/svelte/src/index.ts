@@ -1,4 +1,4 @@
-import { findTemplates, formatDiagnostic, joinWithMap, lint, parse, printMarkup, printMarkupTracked } from '@braceml/core';
+import { findTemplates, formatDiagnostic, joinWithMap, lint, parse, parseAll, printMarkup, printMarkupTracked } from '@braceml/core';
 import type { MappedPiece, MarkdownConverter, Segment, SourceMap } from '@braceml/core';
 
 export interface CompileSvelteOptions {
@@ -75,7 +75,7 @@ export function compileSvelteFile(
   for (const t of findTemplates(content, 'svelte', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .svelte file
     const padded = content.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
-    const ast = parse(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+    const ast = parseAll(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code, offsets, segments } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
     // only a template that compiles is linted, as the editor does
     if (options.warn) for (const w of lint(ast, padded, { target: 'svelte' })) options.warn(formatDiagnostic(w, padded, filename));
