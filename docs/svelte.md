@@ -479,24 +479,26 @@ These come from how Svelte's tools read a file:
   `braceml check`, which type-checks templates too.
 - Completion and hover in expressions need the VS Code extension, which asks the Svelte
   extension about a compiled copy. Other editors get none.
-- ESLint can't read BraceML blocks: `eslint-plugin-svelte` reports `svelte/valid-compile` ("Expected token }") and
-  `no-unused-vars` for names used only in a template. Turn those rules off for `.svelte` files and let `braceml check`
-  report compile and type errors:
+- `eslint-plugin-svelte` can't read a BraceML block on its own: it reports `svelte/valid-compile` ("Expected token }") and
+  `no-unused-vars` for names used only in a template. Add the processor from `@braceml/svelte/eslint`. It gives ESLint a
+  copy of each `.svelte` file with the blocks compiled to Svelte markup, and moves every message back to its line and
+  column in the BraceML source:
 
 ```js
 // eslint.config.js
+import svelte from 'eslint-plugin-svelte';
+import { processor } from '@braceml/svelte/eslint';
+
 export default [
-  // …
-  {
-    files: ['**/*.svelte'],
-    rules: {
-      'svelte/valid-compile': 'off',
-      'no-unused-vars': 'off',
-      '@typescript-eslint/no-unused-vars': 'off',
-    },
-  },
+  ...svelte.configs.recommended,
+  { files: ['**/*.svelte'], processor },
 ];
 ```
+
+  A BraceML syntax error is reported as an error of the rule `braceml/syntax`, and that file isn't linted. A file with
+  no block is linted as it is. The processor drops auto-fixes (their positions are in the copy), and the copy is
+  linted as a virtual file, so rules that need type information from the project don't see it. If you'd rather not use it, turn `svelte/valid-compile`, `no-unused-vars` and `@typescript-eslint/no-unused-vars` off
+  for `.svelte` files and let `braceml check` report compile and type errors.
 
 ## Type-checking
 

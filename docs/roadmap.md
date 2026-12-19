@@ -1472,11 +1472,12 @@ Done when: the section exists and the next audit's report follows it.
 
 The section is "Running an audit" in `docs/audit-plan.md`. The second half of "done when" waits for the next audit.
 
-### 27 An ESLint processor for BraceML blocks. Not started
+### 27 An ESLint processor for BraceML blocks. Done 2026-12-19
 
 `eslint-plugin-svelte` can't read `<template lang="braceml">` (section 24.5, chat-ui trial: `svelte/valid-compile` in 138
-files and 1381 unused-variable reports). A processor would lint the compiled copy and map the messages back. Size it after
-the Immich trial.
+files and 1381 unused-variable reports). `@braceml/svelte/eslint` lints the compiled copy (`compileSvelteFile`) and maps the messages back with the
+segments of the compile, as `braceml check` does. A syntax error is the rule `braceml/syntax`; fixes are dropped. Tested
+with the processor's functions in `packages/svelte/test/eslint.test.ts`; no run with the real `eslint-plugin-svelte` yet.
 
 ### 28 Bugs from the Vue and Angular trials. Not started
 

@@ -117,7 +117,7 @@ Set up with `preprocess: [braceml(), vitePreprocess()]`, `braceml` from `@bracem
 
 Type-check with `braceml check` (from `@braceml/cli`), not `svelte-check`, which can't read
 BraceML blocks. It runs `svelte-check` on compiled copies and reports errors at the template.
-ESLint can't read BraceML blocks: turn off `svelte/valid-compile` and `no-unused-vars` for `.svelte` files; `braceml check` reports the errors.
+ESLint can't read BraceML blocks: add `processor` from `@braceml/svelte/eslint` to the config of `**/*.svelte` (it lints a compiled copy and maps messages back), or turn off `svelte/valid-compile` and `no-unused-vars` for `.svelte` files; `braceml check` reports the errors.
 
 ## In a .jsx or .tsx file
 
