@@ -20,6 +20,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- docs: fourth audit and security review ([audit-2026-12-20.md](docs/audit-2026-12-20.md)).
 - docs/llms.txt: text may be double-quoted, and an apostrophe in `'…'` text is listed as a common mistake with the three fixes (roadmap 30 step 5).
 
 ### Added
