@@ -83,13 +83,15 @@ async function sorterFor(options: Options): Promise<Sorter | null> {
   };
   const key = JSON.stringify({ ...settings, filepath: settings.filepath && dirname(settings.filepath) });
   if (!sorters.has(key)) {
-    sorters.set(
-      key,
-      import(`${TAILWIND}/sorter`).then(
-        (module: { createSorter(opts: object): Promise<Sorter> }) => module.createSorter(settings),
-        () => null,
-      ),
-    );
+    const created = import(`${TAILWIND}/sorter`)
+      .then((module: { createSorter(opts: object): Promise<Sorter> }) => module.createSorter(settings))
+      // Tailwind is not installed, or its stylesheet or config can't be read: format without sorting. Only a
+      // sorter is kept, so a later format, after the file is fixed, tries again.
+      .catch(() => {
+        sorters.delete(key);
+        return null;
+      });
+    sorters.set(key, created);
   }
   return sorters.get(key)!;
 }
@@ -194,7 +196,7 @@ function markupPrinter(astFormat: string, kind: FileKind, base: AnyPrinter): Any
       const options = embedOptions as ParserOptions;
       const node = path.node;
       const start = isTemplate(node) ? options.locStart(node) : NaN;
-      if (Number.isFinite(start) && BRACEML_TEMPLATE.test(options.originalText.slice(start, start + 200))) return null;
+      if (Number.isFinite(start) && BRACEML_TEMPLATE.test(options.originalText.slice(start, options.locEnd(node)))) return null;
       return currentPrinter(astFormat, base, options).embed?.(path, options) ?? null;
     },
   };

@@ -62,7 +62,7 @@ import { Await } from '@braceml/react';
         )}
       />
       {children}
-      {console.log({ total })}
+      {void console.log({ total })}
       {/* note */}
     </div>
   );

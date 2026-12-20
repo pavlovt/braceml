@@ -107,6 +107,8 @@ export function joinWithMap(
   const generated: Segment[][] = [[]];
   let code = '';
   let column = 0;
+  /** where the last piece copied from the source ended */
+  let copiedTo = -1;
 
   const current = () => generated[generated.length - 1];
   const nextLine = () => {
@@ -119,9 +121,8 @@ export function joinWithMap(
       piece.code.split('\n').forEach((line, i) => {
         if (i > 0) nextLine();
         const offset = piece.offsets[i] ?? null;
-        if (current().length === 0 && column === 0 && offset !== null) {
-          current().push({ column: line.length - line.trimStart().length, offset });
-        }
+        // also on the first line, which can start in the middle of a line: after an indent, or after other code
+        if (offset !== null) current().push({ column: column + line.length - line.trimStart().length, offset });
         for (const s of piece.segments?.[i] ?? []) current().push({ column: column + s.column, offset: s.offset });
         column += line.length;
       });
@@ -132,13 +133,17 @@ export function joinWithMap(
     while (at < piece.end) {
       const newline = source.indexOf('\n', at);
       const end = newline === -1 || newline >= piece.end ? piece.end : newline + 1;
-      if (current().length === 0 && column === 0) current().push({ column: 0, offset: at });
+      // a copy that starts in the middle of a line, after generated code, has a place of its own in the source
+      if (at === piece.start || (current().length === 0 && column === 0)) current().push({ column, offset: at });
       column += end - at;
       if (source[end - 1] === '\n') nextLine();
       at = end;
     }
     code += source.slice(piece.start, piece.end);
+    copiedTo = piece.end;
   }
+  // the line after the last newline has no source to start from but the end of the file
+  if (current().length === 0 && column === 0 && copiedTo === source.length) current().push({ column: 0, offset: copiedTo });
 
   for (const line of generated) line.sort((a, b) => a.column - b.column);
   const starts = lineStarts(source);
@@ -169,12 +174,19 @@ export function joinWithMap(
 /**
  * The source offset of a position in code from joinWithMap (0-based line and column):
  * the nearest segment at or before it, plus the distance from it. Exact inside copied
- * source such as expressions; near the node elsewhere. Null on a line with no mapping.
+ * source such as expressions; near the node elsewhere. Null on a line with no mapping. With `source`, the result
+ * stays on the line of the segment: generated code is often longer than what it comes from (`</li>` from `li`),
+ * and its end would be a place on a later line.
  */
-export function originalOffset(segments: Segment[][], line: number, column: number): number | null {
+export function originalOffset(segments: Segment[][], line: number, column: number, source?: string): number | null {
   const found = segments[line]?.filter((s) => s.column <= column).at(-1) ?? segments[line]?.[0];
   if (!found) return null;
-  return found.offset + Math.max(0, column - found.column);
+  const offset = found.offset + Math.max(0, column - found.column);
+  if (source === undefined) return offset;
+  const newline = source.indexOf('\n', found.offset);
+  let end = newline === -1 ? source.length : newline;
+  if (source[end - 1] === '\r') end--;
+  return Math.min(offset, Math.max(end, found.offset));
 }
 
 /**

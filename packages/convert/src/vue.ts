@@ -242,6 +242,8 @@ class Converter {
    */
   private snippet(el: N, slot: N): string[] {
     const name = slot.arg ? (slot.arg.content === 'default' ? 'children' : slot.arg.content) : 'children';
+    // a slot that is named `children` is not the default one, which `snippet children` is: it stays Vue's own element
+    if (slot.arg?.isStatic && slot.arg.content === 'children') return this.element(el, new Set());
     const match = slot.exp ? /^\{\s*([\w$]+(?:\s*,\s*[\w$]+)*)\s*\}$/.exec(slot.exp.content.trim()) : null;
     if (el.props.length > 1 || (slot.arg && !slot.arg.isStatic) || !IDENTIFIER.test(name) || (slot.exp && !match)) return this.element(el, new Set());
     const params = match ? match[1].replace(/\s*,\s*/g, ', ') : '';
@@ -264,7 +266,11 @@ class Converter {
     let args = '';
     for (const p of el.props) {
       if (skip.has(p)) continue;
-      if (p.type === ATTRIBUTE && p.name === 'name' && p.value) name = p.value.content;
+      if (p.type === ATTRIBUTE && p.name === 'name' && p.value) {
+        // `<slot name="children">` is not the default slot, which `@render children()` is
+        if (p.value.content === 'children') return this.element(el, skip);
+        name = p.value.content;
+      }
       else if (p.type === DIRECTIVE && p.name === 'bind' && !p.arg && p.exp && /^\{\s*[\w$]+(?:\s*,\s*[\w$]+)*\s*\}$/.test(p.exp.content.trim())) {
         args = p.exp.content.trim().slice(1, -1).trim().replace(/\s*,\s*/g, ', ');
       } else return this.element(el, skip);

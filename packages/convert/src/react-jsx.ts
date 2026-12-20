@@ -228,3 +228,54 @@ export function typeArguments(opening: N): N {
 
 /** `xs ?? []` */
 export const orEmpty = (node: N) => node.type === 'LogicalExpression' && node.operator === '??' && node.right.type === 'ArrayExpression' && !node.right.elements.length;
+
+/** a name that a parameter or a declaration binds, and the part of the source where it hides the module's own */
+export type LocalBinding = { name: string; start: number; end: number };
+
+/** the names a pattern binds: `a`, `{ a, b: [c] }`, `a = 1`, `...rest` */
+function patternNames(node: N, out: string[] = []): string[] {
+  if (!node) return out;
+  if (node.type === 'Identifier') out.push(node.name);
+  else if (node.type === 'ObjectPattern') for (const p of node.properties) patternNames(p.type === 'RestElement' ? p.argument : p.value, out);
+  else if (node.type === 'ArrayPattern') for (const e of node.elements) patternNames(e, out);
+  else if (node.type === 'AssignmentPattern') patternNames(node.left, out);
+  else if (node.type === 'RestElement') patternNames(node.argument, out);
+  else if (node.type === 'TSParameterProperty') patternNames(node.parameter, out);
+  return out;
+}
+
+const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ObjectMethod', 'ClassMethod', 'ClassPrivateMethod']);
+const BLOCKS = new Set(['BlockStatement', 'StaticBlock', 'SwitchStatement', 'ForStatement', 'ForInStatement', 'ForOfStatement', 'CatchClause']);
+
+/**
+ * Every binding that is not at the top of the module: a parameter, a `var` (in its function), a `let`, `const`, class or
+ * function declaration (in its block), a catch parameter, and the name of a function or class expression (in itself).
+ * A tag that reads one of these names, inside its range, reads that and not the import or function of the module.
+ */
+export function localBindings(program: N): LocalBinding[] {
+  const out: LocalBinding[] = [];
+  const bind = (names: string[], scope: N | null) => {
+    if (scope) for (const name of names) out.push({ name, start: scope.start, end: scope.end });
+  };
+  const visit = (node: N, fn: N | null, block: N | null): void => {
+    let [f, b] = [fn, block];
+    if (FUNCTIONS.has(node.type)) {
+      bind(node.params.flatMap((p: N) => patternNames(p)), node);
+      if (node.type === 'FunctionDeclaration' && node.id) bind([node.id.name], block);
+      else if (node.id) bind([node.id.name], node);
+      [f, b] = [node, node];
+    } else if (BLOCKS.has(node.type)) {
+      if (node.type === 'CatchClause') bind(patternNames(node.param), node);
+      b = node;
+    } else if (node.type === 'VariableDeclaration') {
+      for (const d of node.declarations) bind(patternNames(d.id), node.kind === 'var' ? fn : block);
+    } else if (node.type === 'ClassDeclaration' && node.id) bind([node.id.name], block);
+    else if (node.type === 'ClassExpression' && node.id) bind([node.id.name], node);
+    for (const child of children(node)) visit(child, f, b);
+  };
+  visit(program, null, null);
+  return out;
+}
+
+/** whether a binding of the name covers the place */
+export const shadowed = (bindings: LocalBinding[], name: string, at: number): boolean => bindings.some((b) => b.name === name && b.start <= at && at < b.end);

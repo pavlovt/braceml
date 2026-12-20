@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, readdirSync, statSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, readdirSync, statSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -11,12 +11,13 @@ import type { LintTarget, MarkdownConverter } from '@braceml/core';
 import { collectClasses, writeClasses } from '@braceml/core/node';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml, compileHtmlModule } from '@braceml/html';
+import type { ComponentResolver } from '@braceml/html';
 import { componentResolver } from '@braceml/html/node';
 import { compileReact } from '@braceml/react/compiler';
 import { transformBraceML } from '@braceml/react/vite';
 import { compileSvelte } from '@braceml/svelte';
 import { compileVue } from '@braceml/vue';
-import { claudeNote, detectTargets, filterReference, updateAgents } from './agents.js';
+import { writeAgents } from './agents.js';
 import { check, findProjectRoot } from './check.js';
 import { formatErrors, lintSource, parseErrors, templateErrors } from './lint.js';
 import { fileTarget, LINT_TARGETS, lintableFiles, lintText } from './lint-command.js';
@@ -352,7 +353,7 @@ async function formatFiles(files: string[]): Promise<number> {
 function compile(file: string, markdown?: MarkdownConverter): number {
   const compilers = { html: compileHtml, svelte: compileSvelte, react: compileReact, angular: compileAngular, vue: compileVue, astro: compileAstro } as const;
   const target = values.target as keyof typeof compilers;
-  if (!(target in compilers)) {
+  if (!Object.hasOwn(compilers, target)) {
     console.error(`Unknown target '${values.target}'. Use html, svelte, react, angular, vue or astro.`);
     return 1;
   }
@@ -372,13 +373,25 @@ function compile(file: string, markdown?: MarkdownConverter): number {
     return 1;
   }
   if (values.module) {
-    const resolveComponent = values.components ? componentResolver(values.components) : undefined;
+    const resolveComponent = values.components ? safeResolver(componentResolver(values.components)) : undefined;
     output(compileHtmlModule(source, { filename: file, resolveComponent, markdown }));
   } else {
     output(compilers[target](source, { filename: file, markdown }));
   }
   lintSource(source, file, target, { markdown }, printWarning);
   return 0;
+}
+
+/** a component resolver whose errors (a name that is a path, a file that leads out of its folder) are the CLI's own, not a crash */
+function safeResolver(resolver: ComponentResolver): ComponentResolver {
+  return (name, importer) => {
+    try {
+      return resolver(name, importer);
+    } catch (err) {
+      if (err instanceof BraceMLError || err instanceof CliError) throw err;
+      throw new CliError((err as Error).message);
+    }
+  };
 }
 
 /** a warning goes to stderr, so that the output of a compile stays clean; the exit code is not changed by it */
@@ -479,23 +492,37 @@ function build(dir: string, markdown?: MarkdownConverter): number {
     return 1;
   }
   needDir(dir);
-  const allow = values['allow-unknown-tags'] || angularSelectors(findProjectRoot(dir) ?? dir);
-  const failed = componentTemplates(dir).filter((file) => !buildFile(file, allow, markdown)).length;
-  if (!values.watch) return failed ? 1 : 0;
+  // the selectors are read again when a component comes in watch mode
+  const allowed = () => values['allow-unknown-tags'] || angularSelectors(findProjectRoot(dir) ?? dir);
+  const failing = new Set(componentTemplates(dir).filter((file) => !buildFile(file, allowed(), markdown)));
+  if (!values.watch) return failing.size ? 1 : 0;
 
   console.log(`Watching ${dir} for changes to .component.braceml files`);
   // one save raises several events: collect the files and build each once
   const changed = new Set<string>();
   let timer: NodeJS.Timeout | undefined;
+  let components = false;
   watch(dir, { recursive: true }, (_event, name) => {
-    const file = name && join(dir, name.toString());
-    if (!file || !COMPONENT_TEMPLATE.test(file) || /(^|[\\/])node_modules[\\/]/.test(file)) return;
-    changed.add(file);
+    const rel = name?.toString();
+    // node_modules and the folders that start with a dot (.git, .braceml-check) are not the project's templates
+    if (!rel || rel.split(/[\\/]/).some((part) => part === 'node_modules' || part.startsWith('.'))) return;
+    // a component that is new, or has a new selector, may be what a template that failed was missing
+    const component = /\.ts$/.test(rel) && !rel.endsWith('.d.ts');
+    if (!COMPONENT_TEMPLATE.test(rel) && !component) return;
+    if (component) components = true;
+    else changed.add(join(dir, rel));
     clearTimeout(timer);
     timer = setTimeout(() => {
-      const files = [...changed];
+      const files = new Set(changed);
+      if (components) for (const file of failing) files.add(file);
       changed.clear();
-      for (const path of files) if (existsSync(path)) buildFile(path, allow, markdown);
+      components = false;
+      const allow = allowed();
+      for (const path of files) {
+        if (!existsSync(path)) failing.delete(path);
+        else if (buildFile(path, allow, markdown)) failing.delete(path);
+        else failing.add(path);
+      }
     }, 50);
   });
   return 0;
@@ -530,7 +557,9 @@ function copyJsx(dir: string, markdown?: MarkdownConverter): number {
   }
   try {
     rmSync(to, { recursive: true, force: true });
-    cpSync(from, to, { recursive: true, filter: (path) => path === from || !COPY_SKIP.includes(basename(path)) });
+    // a link, to a file or to a folder, is left out: the copy holds regular files only, so what is written into it later
+    // (the marker, a compiled template) can't go through one to a file outside `to`, and a link to a folder is not followed
+    cpSync(from, to, { recursive: true, filter: (path) => path === from || (!COPY_SKIP.includes(basename(path)) && !lstatSync(path).isSymbolicLink()) });
     writeFileSync(mark, `${COPY_MARK}\n*\n`);
   } catch (err) {
     const { code, message } = err as NodeJS.ErrnoException;
@@ -631,35 +660,29 @@ async function preview(file: string): Promise<number> {
 }
 
 function agents(file = 'AGENTS.md'): number {
-  const folder = dirname(resolve(file));
   const given = (tokens ?? []).flatMap((t) => (t.kind === 'option' && t.name === 'target' && t.value !== undefined ? [t.value] : []));
-  const pkg = join(folder, 'package.json');
-  const targets = given.length ? given : detectTargets(existsSync(pkg) ? readFileSync(pkg, 'utf8') : undefined);
-  let reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
+  const reference = readFileSync(new URL('./llms.txt', import.meta.url), 'utf8');
   try {
-    reference = filterReference(reference, targets);
+    writeAgents(file, reference, given, console.log);
   } catch (err) {
+    if (!(err as Error).message.startsWith('Unknown target')) throw err;
     throw new CliError((err as Error).message, 2);
   }
-  const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  writeFileSync(file, updateAgents(existing, reference));
-  console.log(`${existing === undefined ? 'Created' : 'Updated'} ${file}`);
-  const claude = join(folder, 'CLAUDE.md');
-  const note = claudeNote(existsSync(claude) ? readFileSync(claude, 'utf8') : undefined);
-  if (note) console.log(note);
   return 0;
 }
 
 async function checkProject(dir = '.'): Promise<number> {
   needDir(dir);
-  const root = findProjectRoot(dir);
+  let root: string | null;
+  try {
+    root = findProjectRoot(dir);
+  } catch (err) {
+    // a package.json that is not JSON
+    throw new CliError((err as Error).message);
+  }
   if (!root) throw new CliError(`No Svelte, Vue, React, Angular or server project (svelte.config.js, angular.json, or a package.json that depends on svelte, vue, react, @braceml/html, @braceml/express or @braceml/eleventy) found in '${dir}' or above it.`);
-  const args = [
-    ...(values.threshold ? ['--threshold', values.threshold] : []),
-    ...(values['fail-on-warnings'] ? ['--fail-on-warnings'] : []),
-  ];
   const markdown = await markdownConverter(join(root, 'package.json'));
-  return check(root, { watch: values.watch, args, markdown, warn: printWarning, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'], components: values.components }).catch((err: Error) => {
+  return check(root, { watch: values.watch, threshold: values.threshold, failOnWarnings: values['fail-on-warnings'], markdown, warn: printWarning, unused: values.unused, allowUnknownTags: values['allow-unknown-tags'], components: values.components }).catch((err: Error) => {
     throw new CliError(err.message);
   });
 }
@@ -687,8 +710,10 @@ function main(): number | Promise<number> {
 }
 
 function fail(err: unknown): void {
-  if (!(err instanceof BraceMLError || err instanceof CliError)) throw err;
-  console.error(err.message);
+  // an error of the file system (a path that is a file where a folder is needed, and the like) is one line, as the other user errors are
+  const fs = err instanceof Error && typeof (err as NodeJS.ErrnoException).syscall === 'string' && /^E[A-Z]+$/.test((err as NodeJS.ErrnoException).code ?? '');
+  if (!(fs || err instanceof BraceMLError || err instanceof CliError)) throw err;
+  console.error((err as Error).message);
   process.exitCode = err instanceof CliError ? err.exitCode : 1;
 }
 

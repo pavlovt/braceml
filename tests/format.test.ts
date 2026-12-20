@@ -8,6 +8,7 @@ import { fileKind, format, formatTemplates, parse } from '@braceml/core';
 import { htmlToBraceml } from '@braceml/convert';
 import { compileHtml } from '@braceml/html';
 import { compileSvelte } from '@braceml/svelte';
+import { shape } from '../packages/core/src/format.js';
 import { compileReact } from '../packages/react/src/compiler.js';
 import plugin from '@braceml/prettier-plugin';
 
@@ -511,5 +512,81 @@ describe('format keeps block comments in a group where they were', () => {
   it('gives the same result when formatted twice', () => {
     const out = format('img(\n  /* the source */\n  src=x\n  alt=y /* the alt */\n)\n');
     expect(format(out)).toBe(out);
+  });
+});
+
+// audit 12-20 WP14
+describe('format keeps the text of an inline backtick text', () => {
+  const treeOf = (source: string) => JSON.stringify(parse(source, { allowUnknownTags: true }).children, (key, value) => (key === 'loc' || key === 'syntax' || /Locs?$/.test(key) ? undefined : value));
+
+  it.each([
+    ['p `hello\nworld`\n', 'p `hello\nworld`\n'],
+    ['div {\n  p `hello\n  world`\n}\n', 'div {\n  p `hello\n  world`\n}\n'],
+    ['div {\n  `hello\n    world`\n}\n', 'div {\n  `hello\n    world`\n}\n'],
+    ['p `a\n\nb`\n', 'p `a\n\nb`\n'],
+  ])('keeps %j exactly', (source, expected) => {
+    const out = format(source);
+    expect(out).toBe(expected);
+    expect(format(out)).toBe(out);
+    expect(treeOf(out)).toBe(treeOf(source));
+  });
+
+  it('still re-indents a backtick block that opens at the end of its line', () => {
+    const out = format('div {\n  p `\n    hello\n    world\n  `\n}\n');
+    expect(out).toBe('div {\n  p `\n      hello\n      world\n    `\n}\n');
+    expect(format(out)).toBe(out);
+  });
+});
+
+describe('format keeps comments in a one-line attribute group', () => {
+  it.each([
+    "div(/* @ts-expect-error */ x={1}) { p 'hi' }",
+    "div(// note\n x={1}) { p 'hi' }",
+    "div(x={1} /* after */) { p 'hi' }",
+    "div(/* only */) { p 'hi' }",
+    "div(/* c */ x={1}) 'hi'",
+    "div(/* c */ x={1}) > p 'hi'",
+    "div(/* c */ x={1}) { p 'hi' strong 'there' }",
+  ])('%j', (source) => {
+    const out = format(source);
+    for (const comment of source.match(/\/\/ note|\/\*[^*]*\*\//g)!) expect(out).toContain(comment);
+    expect(out).toContain('(\n');
+    expect(format(out)).toBe(out);
+  });
+
+  it('keeps an element without a comment on one line', () => {
+    expect(format("div(x={1}) { p 'hi' }")).toBe("div x={1} { p 'hi' }\n");
+  });
+
+  it('compares the comments of attribute groups, so that a loss is an error', () => {
+    const withComment = parse("div(/* c */ x={1}) { p 'hi' }", { allowUnknownTags: true, keepComments: true });
+    const without = parse("div(x={1}) { p 'hi' }", { allowUnknownTags: true, keepComments: true });
+    expect(shape(withComment, false)).not.toBe(shape(without, false));
+    expect(shape(withComment, false)).toBe(shape(withComment, false));
+  });
+});
+
+describe('format keeps a head with a trailing comma in an unquoted value', () => {
+  const long = 'class=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa title=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  const shapeOf = (source: string) => shape(parse(source, { allowUnknownTags: true, keepComments: true }), false);
+
+  it.each([
+    `a href=https://x.com/a,b, ${long} 'x'`,
+    `a ${long} href=https://x.com/a,b,`,
+    `a disabled, ${long} 'x'`,
+    `a ${long} data-x=1, { p 'x' }`,
+  ])('parses to the same tree: %j', (source) => {
+    expect(() => parse(source, { allowUnknownTags: true })).not.toThrow();
+    const out = format(source);
+    expect(format(out)).toBe(out);
+    expect(shapeOf(out)).toBe(shapeOf(source));
+  });
+
+  it('prints the head as it was written', () => {
+    expect(format(`a href=https://x.com/a,b, ${long} 'x'`)).toBe(`a href=https://x.com/a,b, ${long} 'x'\n`);
+  });
+
+  it('still wraps a long head without one', () => {
+    expect(format(`a href=https://x.com/a,b ${long} 'x'`)).toBe(`a(\n  href=https://x.com/a,b\n  ${long.replace(' ', '\n  ')}\n) 'x'\n`);
   });
 });

@@ -16,6 +16,7 @@ import {
   TAG_ATTRIBUTES,
 } from './data.js';
 import { componentProps } from './features.js';
+import { findBindings, parseLenient } from './navigation.js';
 import { regionAt } from './regions.js';
 
 const RETRIGGER = { title: 'Suggest', command: 'editor.action.triggerSuggest' };
@@ -127,8 +128,11 @@ function importedComponents(document: TextDocument): string[] {
   return [...names];
 }
 
+/** `children`, and the snippets of the template, wherever they are declared: generic, or inside a component or an element */
 function snippetNames(source: string): string[] {
   const names = new Set(['children']);
-  for (const m of source.matchAll(/^\s*snippet\s+([\w$]+)\s*\(/gm)) names.add(m[1]);
+  for (const binding of findBindings(parseLenient(source), source)) if (binding.kind === 'snippet') names.add(binding.name);
+  // a snippet that is still being written, with no `{` yet, is not in the tree
+  for (const m of source.matchAll(/^\s*snippet\s+([\w$]+)\s*[(<]/gm)) names.add(m[1]);
   return [...names];
 }

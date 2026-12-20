@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { launchPreview } from '../editors/vscode/src/preview-host.js';
 import type { HostedPreview } from '../editors/vscode/src/preview-host.js';
 
@@ -53,6 +53,32 @@ describe('the preview process', () => {
     expect(reasons).toHaveLength(1);
     expect(reasons[0]).toMatch(/took longer than 0\.5 seconds/);
     preview.refresh(); // nothing happens after it was stopped
+  });
+
+  it('keeps the time limit of a render that is still running when an earlier one is answered', async () => {
+    const { reasons, onStopped } = stops();
+    const realSetTimeout = setTimeout;
+    // the first refresh is answered, the second never is
+    preview = await launchPreview({
+      module: child("globalThis.n = (globalThis.n || 0) + 1; if (globalThis.n === 1) process.send({ type: 'refreshed' }); else while (true) {}"),
+      file: 'a.braceml',
+      unsaved: () => ({}),
+      onStopped,
+      refreshTimeout: 10000,
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      preview.refresh();
+      preview.refresh();
+      await new Promise((r) => realSetTimeout(r, 1000)); // real time: the child answers the first
+      vi.advanceTimersByTime(9999);
+      expect(reasons).toEqual([]);
+      vi.advanceTimersByTime(1);
+      expect(reasons).toHaveLength(1);
+      expect(reasons[0]).toMatch(/took longer than 10 seconds/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('stops a render that uses too much memory, and the host survives', async () => {

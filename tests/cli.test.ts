@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -226,6 +226,17 @@ describe('braceml build', () => {
   });
 });
 
+describe('braceml -t with a name that is an Object.prototype member', () => {
+  it.each(['toString', 'valueOf', 'constructor', '__proto__', 'hasOwnProperty'])('says "Unknown target" for -t %s and prints nothing', (name) => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-target-'));
+    writeFileSync(join(dir, 'page.braceml'), "p 'x'\n");
+    const { status, stdout, stderr } = run(join(dir, 'page.braceml'), '-t', name);
+    expect(stderr.trim()).toBe(`Unknown target '${name}'. Use html, svelte, react, angular, vue or astro.`);
+    expect(status).toBe(1);
+    expect(stdout).toBe('');
+  });
+});
+
 describe('braceml -t astro', () => {
   it('compiles a file to Astro markup', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-astro-'));
@@ -252,6 +263,20 @@ describe('braceml classes', () => {
     expect(run('classes', dir).stdout).toBe('');
   });
 });
+
+/** a file symlink needs a privilege on Windows: the tests that need one run where it can be made */
+const canLink = (() => {
+  const dir = mkdtempSync(join(tmpdir(), 'braceml-canlink-'));
+  try {
+    writeFileSync(join(dir, 'a'), 'x');
+    symlinkSync(join(dir, 'a'), join(dir, 'b'), 'file');
+    return true;
+  } catch {
+    return false;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+})();
 
 describe('braceml copy-jsx', () => {
   const component = "import { braceml } from '@braceml/react';\nexport const Hi = ({ t }) => braceml`\n  h1 '{t(\"greeting\")}'\n`;\n";
@@ -308,6 +333,49 @@ describe('braceml copy-jsx', () => {
     const inner = join(src, 'build');
     expect(run('copy-jsx', inner, '-o', out).status).toBe(0);
     expect(existsSync(join(out, 'big.js'))).toBe(true);
+  });
+
+  // a link in the folder is not carried into the copy: the copy holds regular files only, so nothing it writes goes through one
+  describe('and a link in the folder', () => {
+    function withOutside() {
+      const { src, out } = folder({ 'ui/Hi.jsx': component, 'keys.js': "export const key = 'x';\n" });
+      const outside = mkdtempSync(join(tmpdir(), 'braceml-outside-'));
+      return { src, out, outside };
+    }
+
+    it('does not write through a link to a folder, and leaves it out of the copy', () => {
+      const { src, out, outside } = withOutside();
+      writeFileSync(join(outside, 'Secret.tsx'), component);
+      writeFileSync(join(outside, '.gitignore'), 'keep\n');
+      symlinkSync(outside, join(src, 'linked'), 'junction');
+      const { status } = run('copy-jsx', src, '-o', out);
+      expect(status).toBe(0);
+      expect(readFileSync(join(outside, 'Secret.tsx'), 'utf8')).toBe(component);
+      expect(readFileSync(join(outside, '.gitignore'), 'utf8')).toBe('keep\n');
+      expect(existsSync(join(out, 'linked'))).toBe(false);
+      expect(readFileSync(join(out, 'ui', 'Hi.jsx'), 'utf8')).toContain('<h1>');
+      expect(run('copy-jsx', src, '-o', out).status).toBe(0);
+      expect(readFileSync(join(outside, 'Secret.tsx'), 'utf8')).toBe(component);
+    });
+
+    it.skipIf(!canLink)('does not overwrite the target of a linked .tsx', () => {
+      const { src, out, outside } = withOutside();
+      writeFileSync(join(outside, 'Secret.tsx'), component);
+      symlinkSync(join(outside, 'Secret.tsx'), join(src, 'Linked.tsx'), 'file');
+      expect(run('copy-jsx', src, '-o', out).status).toBe(0);
+      expect(readFileSync(join(outside, 'Secret.tsx'), 'utf8')).toBe(component);
+      expect(existsSync(join(out, 'Linked.tsx'))).toBe(false);
+    });
+
+    it.skipIf(!canLink)('does not overwrite the target of a linked .gitignore, and writes its own marker', () => {
+      const { src, out, outside } = withOutside();
+      writeFileSync(join(outside, 'ignore'), 'keep\n');
+      symlinkSync(join(outside, 'ignore'), join(src, '.gitignore'), 'file');
+      expect(run('copy-jsx', src, '-o', out).status).toBe(0);
+      expect(readFileSync(join(outside, 'ignore'), 'utf8')).toBe('keep\n');
+      expect(lstatSync(join(out, '.gitignore')).isFile()).toBe(true);
+      expect(readFileSync(join(out, '.gitignore'), 'utf8')).toContain('written by braceml copy-jsx');
+    });
   });
 
   it('exits 1 on a template that does not compile', () => {
@@ -789,4 +857,78 @@ describe('braceml lint', () => {
     expect(status).toBe(0);
     expect(stdout).toBe('<p>Hi</p>\n');
   });
+});
+
+describe('errors of the file system are one line (audit 12-20 WP18)', () => {
+  const temp = () => mkdtempSync(join(tmpdir(), 'braceml-wp18-'));
+
+  const oneLine = (r: ReturnType<typeof run>) => {
+    expect(r.status).toBe(1);
+    expect(r.stderr.trim().split('\n')).toHaveLength(1);
+    expect(r.stderr).not.toMatch(/\n\s+at /);
+  };
+
+  it('copy-jsx into a path that is a file is one line and exit 1', () => {
+    const dir = temp();
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'out'), 'x');
+    oneLine(run('copy-jsx', join(dir, 'src'), '-o', join(dir, 'out')));
+  });
+
+  it('preview --write-data on a folder is one line and exit 1', () => {
+    const dir = temp();
+    oneLine(run('preview', dir, '--write-data'));
+  });
+});
+
+describe('braceml build --watch (audit 12-20 WP18)', () => {
+  const watching = async (dir: string, body: (out: () => string) => Promise<void>) => {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', 'build', dir, '-t', 'angular', '--watch'], { cwd: root, env: { ...process.env, NODE_PATH: '' } });
+    let out = '';
+    child.stdout.on('data', (chunk) => (out += chunk));
+    child.stderr.on('data', (chunk) => (out += chunk));
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    try {
+      for (let i = 0; i < 200 && !out.includes('Watching'); i++) await sleep(50);
+      await body(() => out);
+    } finally {
+      child.kill();
+    }
+  };
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i++) await new Promise((r) => setTimeout(r, 100));
+  };
+
+  it('does not build a template in a dot folder', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-watch-'));
+    mkdirSync(join(dir, '.cache'));
+    writeFileSync(join(dir, 'a.component.braceml'), "p 'a'\n");
+    writeFileSync(join(dir, '.cache', 'b.component.braceml'), "p 'b'\n");
+    await watching(dir, async () => {
+      writeFileSync(join(dir, '.cache', 'b.component.braceml'), "p 'b2'\n");
+      writeFileSync(join(dir, 'a.component.braceml'), "p 'a2'\n");
+      await until(() => readFileSync(join(dir, 'a.component.html'), 'utf8').includes('a2'));
+      await new Promise((r) => setTimeout(r, 400));
+      expect(existsSync(join(dir, '.cache', 'b.component.html'))).toBe(false);
+    });
+  }, 30_000);
+
+  it('reads the selector of a component added while watching', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-watch-'));
+    writeFileSync(join(dir, 'a.component.braceml'), "p 'a'\n");
+    await watching(dir, async (out) => {
+      // the template first: it fails, and builds once the component that declares its tag is there
+      writeFileSync(join(dir, 'late.component.braceml'), "collapsible 'x'\n");
+      await until(() => out().includes('Unknown element'));
+      writeFileSync(join(dir, 'collapsible.component.ts'), "@Component({ selector: 'collapsible', template: '' })\nexport class C {}\n");
+      await until(() => existsSync(join(dir, 'late.component.html')));
+      expect(readFileSync(join(dir, 'late.component.html'), 'utf8')).toContain('<collapsible>x</collapsible>');
+      // the component first
+      writeFileSync(join(dir, 'other.component.ts'), "@Component({ selector: 'tabs', template: '' })\nexport class T {}\n");
+      await new Promise((r) => setTimeout(r, 400));
+      writeFileSync(join(dir, 'b.component.braceml'), "tabs 'y'\n");
+      await until(() => existsSync(join(dir, 'b.component.html')));
+      expect(readFileSync(join(dir, 'b.component.html'), 'utf8')).toContain('<tabs>y</tabs>');
+    });
+  }, 40_000);
 });

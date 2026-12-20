@@ -1,9 +1,10 @@
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { compileHtmlFunction, compileHtmlModule } from '@braceml/html';
-import { createRenderer } from '@braceml/html/node';
+import { BraceMLError } from '@braceml/core';
+import { compileHtmlCheck, compileHtmlFunction, compileHtmlModule } from '@braceml/html';
+import { componentResolver, createRenderer } from '@braceml/html/node';
 
 /** Writes `files` to a new directory and returns its path. */
 function project(files: Record<string, string>): string {
@@ -193,5 +194,141 @@ describe('createRenderer and symbolic links', () => {
     const root = project({ 'real/home.braceml': `p 'home'` });
     symlinkSync(join(root, 'real'), join(root, 'alias'), 'junction');
     expect(await createRenderer({ views: join(root, 'alias') }).render('home')).toBe('<p>home</p>\n');
+  });
+});
+
+// a file link needs a privilege on Windows: probe once
+const canLink = (() => {
+  const dir = project({ 'a.txt': 'a' });
+  try {
+    symlinkSync(join(dir, 'a.txt'), join(dir, 'b.txt'), 'file');
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+describe('components and links (audit S3)', () => {
+  it.skipIf(!canLink)('refuses a component file that is a link to a file outside its directory', async () => {
+    const root = project({ 'outside/Secret.braceml': `p 'secret'`, 'views/home.braceml': `Card`, 'views/Card.braceml': `p 'x'` });
+    rmSync(join(root, 'views', 'Card.braceml'));
+    symlinkSync(join(root, 'outside', 'Secret.braceml'), join(root, 'views', 'Card.braceml'), 'file');
+    expect(() => componentResolver(join(root, 'views'))('Card', undefined)).toThrow('outside the components directory');
+    await expect(createRenderer({ views: join(root, 'views') }).render('home')).rejects.toThrow('outside the components directory');
+  });
+
+  it('refuses a name with a path, which leads out of the components directory', () => {
+    const root = project({ 'outside/Secret.braceml': `p 'secret'`, 'views/Card.braceml': `p 'x'` });
+    const resolver = componentResolver(join(root, 'views'));
+    expect(() => resolver('../outside/Secret', undefined)).toThrow('not a component name');
+    expect(() => resolver('..\\outside\\Secret', undefined)).toThrow('not a component name');
+    expect(() => resolver(join(root, 'outside', 'Secret'), undefined)).toThrow('not a component name');
+    expect(resolver('Card', undefined)?.source).toBe(`p 'x'`);
+  });
+
+  it.skipIf(!canLink)('reads a component that is a link to a file inside its directory, and names it by the link', () => {
+    const root = project({ 'views/real/Card.braceml': `p 'card'` });
+    symlinkSync(join(root, 'views', 'real', 'Card.braceml'), join(root, 'views', 'Card.braceml'), 'file');
+    const found = componentResolver(join(root, 'views'))('Card', undefined);
+    expect(found?.source).toBe(`p 'card'`);
+    expect(found?.filename).toBe(join(root, 'views', 'Card.braceml'));
+  });
+
+  it('still reads a member component name, and reports a missing one as not found', () => {
+    const views = project({ 'Tabs.Root.braceml': `p 'root'` });
+    const resolver = componentResolver(views);
+    expect(resolver('Tabs.Root', undefined)?.source).toBe(`p 'root'`);
+    expect(resolver('Tabs.Nope', undefined)).toBeNull();
+  });
+
+  it('reads components from a directory that is a link, or reached through one', async () => {
+    const root = project({ 'real/Card.braceml': `p 'card'`, 'views/home.braceml': `Card` });
+    symlinkSync(join(root, 'real'), join(root, 'alias'), 'junction');
+    expect(await createRenderer({ views: join(root, 'views'), components: join(root, 'alias') }).render('home')).toBe('<p>card</p>\n');
+    expect(componentResolver(join(root, 'alias'))('Card', undefined)?.source).toBe(`p 'card'`);
+  });
+
+  it('says a missing view named by an empty string is not found', async () => {
+    const views = project({ 'home.braceml': `p 'home'` });
+    await expect(createRenderer({ views }).render('')).rejects.toThrow('View not found');
+  });
+
+  it('says a directory is not a view, not EISDIR', async () => {
+    const views = project({ 'dir.braceml/x.braceml': `p 'x'` });
+    const { render, renderFile } = createRenderer({ views });
+    await expect(render('dir')).rejects.toThrow('View not found');
+    await expect(renderFile(views)).rejects.toThrow('View not found');
+  });
+});
+
+// an error of a component resolver has no place of its own: it is thrown again at the tag that uses the component, so that
+// `braceml check`, which rethrows what is not a BraceMLError, and the build report a file and a line (audit 12-20 R1-5)
+describe('an error of a component resolver points at the component tag', () => {
+  const source = "div {\n  Card title=\"t\"\n}";
+  const where = (e: unknown) => [(e as BraceMLError).filename, (e as BraceMLError).line, (e as BraceMLError).column];
+  const throws = () => {
+    throw new Error('Component is outside the components directory');
+  };
+
+  it('is a BraceMLError with the file and the line of the tag, when compiling', () => {
+    let error: unknown;
+    try {
+      compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent: throws });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(BraceMLError);
+    expect((error as BraceMLError).reason).toBe('Component is outside the components directory');
+    expect(where(error)).toEqual(['home.braceml', 2, 3]);
+  });
+
+  it('is one in a component that uses a component, at the tag in that component', () => {
+    const resolveComponent = (name: string) => {
+      if (name === 'Card') return { source: "section {\n  Inner\n}", filename: 'Card.braceml' };
+      throw new Error('no way');
+    };
+    expect(() => compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent })).toThrow(BraceMLError);
+    try {
+      compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent });
+    } catch (e) {
+      expect(where(e)).toEqual(['Card.braceml', 2, 3]);
+    }
+  });
+
+  it('is one for the type check of a view too', () => {
+    let error: unknown;
+    try {
+      compileHtmlCheck(source, { filename: 'home.braceml', resolveComponent: throws });
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(BraceMLError);
+    expect(where(error)).toEqual(['home.braceml', 2, 3]);
+  });
+
+  it('is one for what componentResolver refuses, in a build with components', () => {
+    const views = project({ 'Card.braceml': `p 'x'` });
+    const pathName = (_: string, importer: string | undefined) => componentResolver(views)('../outside/Secret', importer);
+    expect(() => compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent: pathName })).toThrow(BraceMLError);
+    expect(() => compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent: pathName })).toThrow('not a component name');
+  });
+
+  it('leaves an error that already has a place as it is', () => {
+    const own = new BraceMLError('own', 'x', 0, 'other.braceml');
+    try {
+      compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent: () => { throw own; } });
+    } catch (e) {
+      expect(e).toBe(own);
+    }
+    expect.assertions(1);
+  });
+
+  it.skipIf(!canLink)('is one for a component file that is a link out of its directory', () => {
+    const root = project({ 'outside/Secret.braceml': `p 'secret'`, 'views/Card.braceml': `p 'x'` });
+    rmSync(join(root, 'views', 'Card.braceml'));
+    symlinkSync(join(root, 'outside', 'Secret.braceml'), join(root, 'views', 'Card.braceml'), 'file');
+    const resolveComponent = componentResolver(join(root, 'views'));
+    expect(() => compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent })).toThrow(BraceMLError);
+    expect(() => compileHtmlFunction(source, { filename: 'home.braceml', resolveComponent })).toThrow('outside the components directory');
   });
 });

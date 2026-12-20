@@ -366,8 +366,8 @@ This suits serverless functions and edge runtimes without a file system.
 | `allowUnknownTags` | `false`                   | Accept any lower-case tag name.               |
 | `strict`           | `false`                   | Throw on a name that is in neither the data nor the globals. |
 
-The Eleventy plugin takes `components` (default `_includes`), `globals`, `allowUnknownTags`
-and `strict`.
+The Eleventy plugin takes `components` (default `_includes`; each directory is also watched),
+`globals`, `indent`, `allowUnknownTags`, `strict` and `markdown`.
 
 A view name can contain folders (`render('blog/post')`), but it can't leave the views
 directory: `render('../secret')` is an error.
@@ -420,12 +420,26 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
   and fails. If the view name comes from a request, check it against your own list of views.
 - A name in a template is looked up as an own property of the data or the globals, never of `Object.prototype`:
   `{constructor}` and `{__proto__}` print nothing unless the data has them.
+- The names the compiled code uses itself (the ones that start with `$$`, such as `$$ctx` and `$$esc`), `arguments`
+  and `eval` are never read from the data or the globals, with `strict` or without it, in a view and in a component's
+  attributes. `{ "$$ctx": { "pad": "<img src=x onerror=alert(1)>" } }` in the data prints nothing. Nor are
+  `Object`, `Error` and `console`, which the compiled code calls through helpers of its own: `{ "Object": 1 }` in the data
+  doesn't break a view with `@props`.
+- `undefined`, `NaN` and `Infinity` are JavaScript's: a key of that name in the data, the globals or a component's
+  attributes does not change them, with `strict` or without it.
+- A `class` value that holds itself, or has arrays nested more than 1000 deep, is an error that names the file and line, not a
+  stack overflow. Ordinary nested arrays and objects work as they did.
 - A view or a component is read from inside the views directory, after links are resolved with `realpathSync.native`.
   A view name with `../`, an absolute path, and a file reached through a link that leads out are refused. A
   component name is a tag name, which can't hold a path.
 - A component reads its attributes and the renderer's `globals`, not the page's data. In Express, it also reads the
   app and response locals (`res.locals`) by design.
-- A template can read any global of the process, such as `{typeof process}`, because it is code.
+- A template can read any global of the process, such as `{typeof process}`, because it is code. A name in the template
+  is looked up in the data and the globals first, so **a key of the data or the globals shadows JavaScript's own globals**:
+  `process`, `Math`, `JSON`, `Date`, `globalThis` and the rest. `if process.env.NODE_ENV === 'development'` is decided by a
+  data key named `process` when there is one, and `{Math.max(a, b)}` calls the `Math` the data gave. Only the compiled code's own
+  names, `arguments`, `eval`, `undefined`, `NaN` and `Infinity` are never read from the data. So never pass a visitor's
+  object, such as `req.body`, as the data or the globals: pick the keys you need.
 - No check is made of a URL: `href={url}` prints `javascript:…` as it is. Check a URL that a visitor gave before you pass it.
   `javascript:alert(1)` is printed as it is by `a href={url}` and by `[x]({url})` in `md` text too: check the scheme
   yourself (for example, allow only `http:`, `https:` and `mailto:`) before you pass a URL.

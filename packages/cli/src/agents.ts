@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
 const START = '<!-- braceml:start -->';
 const END = '<!-- braceml:end -->';
 
@@ -82,4 +85,22 @@ export function detectTargets(packageJson: string | undefined): string[] {
 export function claudeNote(claudeMd: string | undefined): string | undefined {
   if (claudeMd === undefined || /^@AGENTS\.md\s*$/m.test(claudeMd)) return undefined;
   return "CLAUDE.md doesn't mention AGENTS.md: add '@AGENTS.md' to it for Claude Code.";
+}
+
+/**
+ * Writes the BraceML reference into `file` (AGENTS.md by default), the targets being the ones given, or the ones the
+ * project's package.json depends on, and logs what it did. Throws an Error for an unknown target.
+ */
+export function writeAgents(file: string, reference: string, given: string[], log: (line: string) => void): void {
+  const folder = dirname(resolve(file));
+  const pkg = join(folder, 'package.json');
+  const targets = given.length ? given : detectTargets(existsSync(pkg) ? readFileSync(pkg, 'utf8') : undefined);
+  const existing = existsSync(file) ? readFileSync(file, 'utf8') : undefined;
+  writeFileSync(file, updateAgents(existing, filterReference(reference, targets)));
+  log(`${existing === undefined ? 'Created' : 'Updated'} ${file}`);
+  const claude = join(folder, 'CLAUDE.md');
+  // the file written is CLAUDE.md itself: it can't be asked to import itself
+  const same = (a: string, b: string) => (process.platform === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
+  const note = same(resolve(file), claude) ? undefined : claudeNote(existsSync(claude) ? readFileSync(claude, 'utf8') : undefined);
+  if (note) log(note);
 }

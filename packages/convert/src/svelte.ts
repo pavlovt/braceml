@@ -1,6 +1,6 @@
-import { constRune, formatTemplates } from '@braceml/core';
+import { constRune, formatTemplates, walkCode } from '@braceml/core';
 import { parse } from 'svelte/compiler';
-import { collapseAscii, elementLines, losesWhitespace, normalizeExpression, sortBetween, textLine, trimAscii, trimEndAscii, trimStartAscii, UnsupportedError } from './shared.js';
+import { collapseAscii, elementLines, losesWhitespace, oneLine, sortBetween, textLine, trimAscii, trimEndAscii, trimStartAscii, UnsupportedError } from './shared.js';
 
 export { UnsupportedError };
 
@@ -77,28 +77,7 @@ class Converter {
    * break between two statements would change, so those fail.
    */
   private oneLine(node: { start: number; end: number }): string {
-    const text = this.slice(node);
-    let out = '';
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (c === '"' || c === "'" || c === '`') {
-        let j = i + 1;
-        while (j < text.length && text[j] !== c) j += text[j] === String.fromCharCode(92) ? 2 : 1;
-        const literal = text.slice(i, j + 1);
-        if (literal.includes(String.fromCharCode(10))) this.fail('A string over several lines in a special tag is not supported', node);
-        out += literal;
-        i = j;
-      } else if (c === '/' && text[i + 1] === '/') {
-        this.fail('A line comment in a special tag is not supported', node);
-      } else if (c === String.fromCharCode(10) || c === String.fromCharCode(13) || c === String.fromCharCode(9)) {
-        out = out.trimEnd() + ' ';
-        while (/\s/.test(text[i + 1] ?? 'x')) i++;
-      } else {
-        out += c;
-      }
-    }
-    if (normalizeExpression(text).includes('\n')) this.fail('An expression over several lines where a line break separates statements is not supported', node);
-    return out.trim();
+    return oneLine(this.slice(node), (message) => this.fail(message, node), true);
   }
 
   /** inside `pre` or `textarea`, where whitespace is content in every nested element */
@@ -258,19 +237,8 @@ class Converter {
 
   /** `row(x, { y })` or `row<T>(x: T)`: the source between the name and the `}` that closes the tag */
   private snippetHeader(node: N): string {
-    let depth = 0;
-    let end = node.expression.end;
-    for (; end < this.src.length; end++) {
-      const c = this.src[end];
-      if (c === '"' || c === "'" || c === '`') {
-        for (end++; end < this.src.length && this.src[end] !== c; end += this.src[end] === '\\' ? 2 : 1);
-      } else if (c === '(' || c === '[' || c === '{') depth++;
-      else if (c === ')' || c === ']') depth--;
-      else if (c === '}') {
-        if (depth === 0) break;
-        depth--;
-      }
-    }
+    // the `}` outside every bracket, string, regex and comment closes the tag
+    const end = walkCode(this.src, node.expression.end, (i, depth) => this.src[i] === '}' && depth === 0).end;
     return this.src.slice(node.expression.start, end).trim();
   }
 

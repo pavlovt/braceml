@@ -162,3 +162,23 @@ describe('braceml preview', () => {
     expect(status).toBe(403);
   });
 });
+
+describe('braceml preview --css (audit 12-20 WP17)', () => {
+  it('keeps a stylesheet that holds </style> inside the style element', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-preview-css-'));
+    writeFileSync(join(dir, 'A.braceml'), "p 'Hi'\n");
+    writeFileSync(join(dir, 'site.css'), '/* </style><script>window.hacked = 1</script> */\np::before { content: "</STYLE>" }\np { color: red }\n');
+    const preview = await startPreview({ file: join(dir, 'A.braceml'), css: join(dir, 'site.css') });
+    try {
+      const page = await (await fetch(preview.url)).text();
+      // the one closing tag is the page's own
+      expect(page.match(/<\/style/gi)).toHaveLength(1);
+      expect(page).not.toContain('</style><script>');
+      expect(page).toContain('content: "<\\/STYLE>"');
+      expect(page).toContain('p { color: red }');
+      expect(page).toContain('<p>Hi</p>');
+    } finally {
+      await preview.close();
+    }
+  });
+});

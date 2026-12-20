@@ -58,3 +58,17 @@ it('Await does not warn in production', async () => {
   warn.mockRestore();
   vi.unstubAllEnvs();
 });
+
+it('Await shows the value of a promise that is NaN (audit 12-20 WP22)', async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  let renders = 0;
+  const resolved = (v: unknown) => {
+    renders++;
+    return `ok ${String(v)}`;
+  };
+  await act(async () => root.render(createElement(Await<number>, { promise: NaN as unknown as Promise<number>, pending: 'wait', resolved })));
+  expect(host.textContent).toBe('ok NaN');
+  expect(renders).toBeLessThan(10);
+});

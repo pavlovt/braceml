@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, format, parse } from '@braceml/core';
+import { BraceMLError, diagnose, format, parse } from '@braceml/core';
 import { compileHtmlFunction } from '@braceml/html';
 import { targets } from './targets.js';
 
@@ -141,5 +141,40 @@ describe('template literals and arrays in an expression (audit S12, B13)', () =>
       expect(e).toBeInstanceOf(BraceMLError);
       expect([(e as BraceMLError).filename, (e as BraceMLError).line, (e as BraceMLError).column]).toEqual(['v.braceml', 1, 3]);
     }
+  });
+});
+
+// The audit read the inline Markdown of an `md` text as recursing without a limit, so that `* **` repeated
+// 5000 times would overflow the stack (audit 12-20 S6 case 1). It does not: a marker closes at the first
+// closing marker of its kind, so an element holds no other of its own kind, and the elements of md text nest
+// at most once for each kind (`*`, `_`, `**`, `__`, `~~` and a link) and a code span.
+describe('inline Markdown in an md text (audit 12-20 S6)', () => {
+  const depth = (node: { type: string; children?: unknown[] }): number =>
+    node.type === 'Element' ? 1 + Math.max(0, ...(node.children as { type: string }[]).map(depth)) : 0;
+  /** markers that open in turn and close in reverse, `k` times each */
+  const chain = (markers: string[], k: number): string => {
+    const all = Array.from({ length: k }, () => markers).flat();
+    return all.map((m) => `${m}a `).join('') + '`z`' + [...all].reverse().map((m) => ` a${m}`).join('');
+  };
+  const kinds = ['*', '__', '~~', '_', '**'];
+
+  it.each([
+    ['* **', '* **'.repeat(5000)],
+    ['** *', '** *'.repeat(5000)],
+    ['*a __a ~~a _a **a', chain(kinds, 1000)],
+    ['[*a ](u)', '[*a ](u)'.repeat(5000)],
+  ])("parses and formats %j repeated", (_, text) => {
+    const source = `p md'${text}'\n`;
+    const p = parse(source).children[0] as { type: string; children?: unknown[] };
+    expect(depth(p)).toBeLessThanOrEqual(1 + kinds.length + 2);
+    expect(format(source)).toBe(source);
+    expect(() => compileHtmlFunction(source)()).not.toThrow();
+    // what the language server reports
+    expect(diagnose(source)).toEqual([]);
+  });
+
+  it('nests each kind once', () => {
+    const p = parse(`p md'${chain(kinds, 1)}'\n`).children[0] as { type: string; children?: unknown[] };
+    expect(depth(p)).toBe(1 + kinds.length + 1);
   });
 });

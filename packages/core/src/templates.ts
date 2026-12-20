@@ -2,6 +2,7 @@ import { format } from './format.js';
 import type { FormatOptions } from './format.js';
 import { BraceMLError } from './errors.js';
 import { templateBodyEnd } from './parser.js';
+import { walkCode } from './scan.js';
 
 export type FileKind = 'braceml' | 'svelte' | 'vue' | 'astro' | 'jsx';
 
@@ -33,7 +34,7 @@ export interface FindTemplatesOptions {
   filename?: string;
 }
 
-const JSX_TEMPLATE = /\bbraceml\s*`/g;
+const JSX_TAG = /braceml\s*`/y;
 const CLOSE = '</template>';
 
 /** The kind of file a name refers to, or null if it can't hold BraceML. */
@@ -60,11 +61,14 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
   if (kind === 'jsx') return jsxTemplates(text);
 
   const lang = (options.lang ?? 'braceml').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const tag = /<template\b/y;
-  const langAttr = new RegExp(`^([\\s\\S]*)\\blang=["']${lang}["']([\\s\\S]*)$`);
+  // the name ends at whitespace, `/` or `>`: `<template-card>` is a custom element
+  const tag = /<template(?=[\s/>])/y;
+  // the quotes of the value match, and the name is `lang`, not `data-lang`
+  const langAttr = new RegExp(`^([\\s\\S]*)(?<=\\s)lang=(["'])${lang}\\2([\\s\\S]*)$`);
   // a tag of one case only: `<Script>` is a component and `<style-guide>` a custom element; one that
-  // is not finished (`<script` above a line) ends at the next `<`
-  const raw = /<(script|style|SCRIPT|STYLE)(?=[\s/>])[^<>]*>/y;
+  // is not finished (`<script` above a line) ends at the next `<` outside a quoted value, which may hold
+  // `<` and `>`, as in `generics="T extends Record<string, unknown>"`
+  const raw = /<(script|style|SCRIPT|STYLE)(?=[\s/>])(?:[^<>"']|"[^"]*"|'[^']*')*>/y;
   const ends: Record<string, RegExp> = { '!--': /-->/g, script: /<\/script/gi, style: /<\/style/gi };
   // where a search for an end found none, so that it is not repeated from a later offset
   const none = new Map<RegExp, number>();
@@ -90,7 +94,7 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
     }
     if (gt === Infinity) return null;
     const m = langAttr.exec(text.slice(lt + 9, gt));
-    return m && { end: gt + 1, attributes: m[1] + m[2] };
+    return m && { end: gt + 1, attributes: m[1] + m[3] };
   };
   const regions: TemplateRegion[] = [];
   let budget = 4 * text.length;
@@ -153,41 +157,81 @@ export function findTemplates(text: string, kind: FileKind, options: FindTemplat
 function jsxTemplates(text: string): TemplateRegion[] {
   if (!text.includes('@braceml/react')) return [];
   const regions: TemplateRegion[] = [];
-  for (const match of text.matchAll(JSX_TEMPLATE)) {
-    const line = text.slice(text.lastIndexOf('\n', match.index) + 1, match.index);
-    if (line.includes('//')) continue;
-    const start = match.index + match[0].length;
-    let end = start;
-    // the offsets of the backslashes of the escapes
-    const escapes: number[] = [];
-    while (end < text.length && text[end] !== '`') {
-      if (text[end] === '\\') {
-        if (/[`$\\]/.test(text[end + 1] ?? '')) escapes.push(end);
-        end += 2;
-      } else end++;
-    }
-    // a backslash at the end of the file skips a character that isn't there
-    end = Math.min(end, text.length);
-    const source = text.slice(start, end).replace(/\\([`$\\])/g, '$1');
-    regions.push({
-      start,
-      end,
-      source,
-      open: match.index,
-      close: Math.min(end + 1, text.length),
-      attributes: '',
-      fileOffset(o) {
-        let f = start + o;
-        for (const at of escapes) {
-          if (at < f) f++;
-          else break;
-        }
-        return f;
-      },
-      sourceOffset: (f) => f - start - escapes.filter((at) => at < f).length,
-    });
-  }
+  scanJsx(text, 0, text.length, regions);
   return regions;
+}
+
+/**
+ * The tagged templates in the JavaScript of `text` from `from` to `to`: not those inside a string, a comment,
+ * a regex or the text of a template literal, but those inside its `${…}` holes. A lone quote in JSX text
+ * ends the walk as an unclosed string: it goes on after the quote.
+ */
+function scanJsx(text: string, from: number, to: number, regions: TemplateRegion[]): void {
+  let at = from;
+  while (at < to) {
+    let open = -1;
+    let start = -1;
+    const r = walkCode(
+      text,
+      at,
+      (i) => {
+        if (text[i] !== 'b' || /\w/.test(text[i - 1] ?? '')) return;
+        JSX_TAG.lastIndex = i;
+        const m = JSX_TAG.exec(text);
+        if (!m) return;
+        open = i;
+        start = i + m[0].length;
+        return true;
+      },
+      {
+        to,
+        literal(kind, _start, _end, holes) {
+          if (kind === 'template') for (const [a, b] of holes) scanJsx(text, a, b, regions);
+        },
+      },
+    );
+    if (open === -1) {
+      if (!r.unclosed) return;
+      at = r.end + 1;
+      continue;
+    }
+    const region = jsxRegion(text, open, start);
+    regions.push(region);
+    at = region.close;
+  }
+}
+
+/** The tagged template whose tag starts at `open` and whose body at `start`, read up to the next unescaped backtick. */
+function jsxRegion(text: string, open: number, start: number): TemplateRegion {
+  let end = start;
+  // the offsets of the backslashes of the escapes
+  const escapes: number[] = [];
+  while (end < text.length && text[end] !== '`') {
+    if (text[end] === '\\') {
+      if (/[`$\\]/.test(text[end + 1] ?? '')) escapes.push(end);
+      end += 2;
+    } else end++;
+  }
+  // a backslash at the end of the file skips a character that isn't there
+  end = Math.min(end, text.length);
+  const source = text.slice(start, end).replace(/\\([`$\\])/g, '$1');
+  return {
+    start,
+    end,
+    source,
+    open,
+    close: Math.min(end + 1, text.length),
+    attributes: '',
+    fileOffset(o) {
+      let f = start + o;
+      for (const at of escapes) {
+        if (at < f) f++;
+        else break;
+      }
+      return f;
+    },
+    sourceOffset: (f) => f - start - escapes.filter((at) => at < f).length,
+  };
 }
 
 /** Formats the templates in a file, and leaves everything else alone. */

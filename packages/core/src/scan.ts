@@ -269,12 +269,12 @@ export function braceClose(code: string, open: number, memo: Map<number, number>
   return memo.get(open)!;
 }
 
-const CONST_RUNE = /\s*(\$derived(?:\.by)?|\$state(?:\.raw)?)\s*\(/y;
+const CONST_RUNE = /\s*(\$derived(?:\.by)?|\$state(?:\.raw)?)\s*/y;
 
 /**
  * The rune (`$derived`, `$derived.by`, `$state` or `$state.raw`) that an `@const` declaration gives to one of
  * its top-level declarators as the initialiser, or null. Svelte prints such a declaration as `{const …}`, not
- * `{@const …}`. `$state.snapshot(x)` is not one, and neither is a rune inside a destructuring default or a call.
+ * `{@const …}`. The rune may have type arguments: `$state<Item[]>([])`. `$state.snapshot(x)` is not one, and neither is a rune inside a destructuring default or a call.
  */
 export function constRune(expression: string): string | null {
   let found: string | null = null;
@@ -282,7 +282,15 @@ export function constRune(expression: string): string | null {
     if (depth !== 0 || expression[i] !== '=' || '=!<>'.includes(expression[i - 1] ?? '') || '=>'.includes(expression[i + 1] ?? '')) return;
     CONST_RUNE.lastIndex = i + 1;
     const m = CONST_RUNE.exec(expression);
-    if (m) {
+    if (!m) return;
+    let at = CONST_RUNE.lastIndex;
+    if (expression[at] === '<') {
+      const end = typeArgumentsEnd(expression, at);
+      if (end === -1) return;
+      at = end;
+      while (/\s/.test(expression[at] ?? '')) at++;
+    }
+    if (expression[at] === '(') {
       found = m[1];
       return true;
     }

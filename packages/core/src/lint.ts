@@ -134,6 +134,8 @@ export function lint(ast: Template, source: string, options: LintOptions = {}): 
       if (node.name.includes('-')) return;
       const before = node.attributes[i - 1];
       if (before?.kind !== 'static' || before.value === null || !/^[a-z]+$/.test(name) || VALUELESS.has(name)) return;
+      // in a group, a line break separates attributes: `type=text` and `custom` on two lines are two attributes
+      if (/[\r\n]/.test(source.slice(before.loc.end, attribute.loc.start))) return;
       const equals = before.loc.start + before.name.length;
       if (!source.startsWith('=', equals) || /['"]/.test(source[equals + 1] ?? '')) return;
       warn(
@@ -155,6 +157,9 @@ export function lint(ast: Template, source: string, options: LintOptions = {}): 
     const only = node.children?.length === 1 ? node.children[0] : undefined;
     if (
       only?.type === 'Element' &&
+      // `{.box}` and `{Icon}` are an element with a selector and a component, not an attribute that was meant
+      !only.component &&
+      source.slice(only.loc.start, only.loc.end) === only.name &&
       only.children === null &&
       only.attributes.length === 0 &&
       source[only.loc.start - 1] === '{' &&
@@ -167,11 +172,15 @@ export function lint(ast: Template, source: string, options: LintOptions = {}): 
       );
     }
 
+    // the classes of the selector, in order: each is searched for after the one before it, and only in the selector
+    let from = node.loc.start;
+    const selectorEnd = node.syntax?.selectorEnd ?? node.loc.start;
     node.classes.forEach((name, i) => {
       if (i === 0 || !/^\d/.test(name)) return;
       const text = `${node.classes[i - 1]}.${name}`;
-      const at = source.indexOf(`.${text}`, node.loc.start);
-      if (at === -1) return;
+      const at = source.indexOf(`.${text}`, from);
+      if (at === -1 || at + 1 + text.length > selectorEnd) return;
+      from = at + 1 + node.classes[i - 1].length;
       warn(`This reads as two classes, '${node.classes[i - 1]}' and '${name}'. For a class with a dot, write class="${text}".`, at + 1, at + 1 + text.length);
     });
   });

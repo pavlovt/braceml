@@ -13,6 +13,8 @@ export interface BraceMLPluginOptions {
   strict?: boolean;
   /** reads `md` texts as full Markdown: `markdown()` from `@braceml/markdown` */
   markdown?: CompileHtmlOptions['markdown'];
+  /** indentation unit of the generated markup, default two spaces */
+  indent?: string;
 }
 
 /** the part of Eleventy's configuration API the plugin uses */
@@ -27,6 +29,7 @@ interface EleventyConfig {
       compile(source: string, inputPath: string): (data: Record<string, unknown>) => Promise<string>;
     },
   ): void;
+  addWatchTarget(path: string): void;
 }
 
 /**
@@ -40,6 +43,9 @@ interface EleventyConfig {
  * ```
  */
 export default function braceml(eleventyConfig: EleventyConfig, options: BraceMLPluginOptions = {}): void {
+  const components = options.components ?? eleventyConfig.directories.includes;
+  // a component outside `_includes` is not watched by Eleventy itself
+  for (const dir of Array.isArray(components) ? components : [components]) eleventyConfig.addWatchTarget(dir);
   eleventyConfig.addTemplateFormats('braceml');
   eleventyConfig.addExtension('braceml', {
     outputFileExtension: 'html',
@@ -51,7 +57,8 @@ export default function braceml(eleventyConfig: EleventyConfig, options: BraceML
         allowUnknownTags: options.allowUnknownTags,
         strict: options.strict,
         markdown: options.markdown,
-        resolveComponent: componentResolver(options.components ?? eleventyConfig.directories.includes),
+        indent: options.indent,
+        resolveComponent: componentResolver(components),
       });
       return async (data) => render(data, options.globals);
     },

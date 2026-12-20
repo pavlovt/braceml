@@ -195,14 +195,28 @@ BraceML's `name={expression}` becomes a property binding:
 | `disabled={busy}`             | `[disabled]="busy"`                      |
 | `href="/users/{id}"`          | `href="/users/{{ id }}"`                 |
 | `aria-label={label}`          | `[attr.aria-label]="label"`              |
+| `td colspan={n}`              | `[attr.colspan]="n"`                      |
 | `class={classes}`             | `[class]="classes"`, next to the static classes |
 | `class:active={on}`           | `[class.active]="on"`                    |
+| `class:active="{on}"`         | `[class.active]="on"`                    |
 | `style:color={c}`             | `[style.color]="c"`                      |
 | `style:color=red`             | `[style.color]="'red'"`                  |
 | `circle cx={x}` inside `svg`  | `[attr.cx]="x"`                          |
 
 Names with a dash, and every name inside `svg`, are bound as attributes, because they
-aren't DOM properties.
+aren't DOM properties. So are the HTML attributes that Angular's DOM schema has no property
+of that name for: the property is spelled with capitals (`colspan` is `colSpan`, `maxlength` is
+`maxLength`) or the schema lacks it (`role`, `list`). `[colspan]="n"` on a `td` is the error
+"Can't bind to 'colspan' since it isn't a known property of 'td'", `[attr.colspan]="n"` is
+not. Write the property's own spelling to bind the property (`colSpan={n}` is `[colSpan]="n"`).
+Angular maps `for`, `readonly`, `tabindex` and `formaction` to their properties itself, so
+`label for={id}` stays `[for]="id"`. The input of a directive (`ngModel={x}`, `routerLink={x}`) and
+every input of a component (`app-cell colspan={n}`) stay `[x]`. An attribute binding sets the
+attribute to the string of the value and removes it for `null` or `undefined`, so a boolean
+attribute is `allowfullscreen={on ? '' : null}`.
+
+In `class:name`, the value is the condition: `class:active={on}`, or `class:active="{on}"`
+with the one expression in quotes. Any other quoted value is an error.
 
 `[class]` accepts a string, an object or an array of class names. It doesn't accept
 everything the other targets do: a falsy array entry becomes a class (`"false"`), a nested
@@ -231,6 +245,11 @@ Quoted values of Angular attributes stay exactly as written, so object literals 
 Svelte's event and binding syntax has no meaning in Angular, so it is an error with the
 Angular form in the message: `onclick={save}` suggests `(click)="save($event)"`, and
 `bind:value={v}` suggests `[(ngModel)]="v"`.
+
+On a component (a tag with a dash, such as `app-badge`), `on` followed by the name of a DOM
+event is an event in the same way, but any other name is an input: `app-badge online={x}`
+is `[online]="x"`, and `once={x}` is `[once]="x"`, since `line` and `ce` are no events. On an HTML
+element every `on…={…}` is an error.
 
 ### Components and content projection
 
@@ -294,6 +313,7 @@ each orders() as order (order.id) {
 - A `case` with several values (`case 'a', 'b'`) becomes an `@if` chain, because `@case`
   takes one value.
 - Tags starting with `@` run to the end of the line.
+- `@let` takes one declaration, so `@const x = 1, y = 2` is an error. Write one `@const` for each name.
 
 ### Snippets
 
@@ -312,7 +332,11 @@ ul {
 ```
 
 `@render` matches its arguments to the snippet's parameters by name, so the snippet must
-be in the same template, and its parameters must be plain names. A snippet without
+be in the same template, and its parameters must be plain names. It takes the snippet of that
+name that it sees: one next to it or in a block around it, the innermost first. Angular
+keeps the references of a template (`#row`) in one scope per view, so two snippets of the same
+name in the same view are an error in Angular: give them different names unless they are
+in different blocks (`if` and `else`, say). A snippet without
 arguments can come from anywhere, such as a `TemplateRef` input: `@render header()`
 becomes `<ng-container *ngTemplateOutlet="header" />`.
 
@@ -335,8 +359,10 @@ p i18n '{count, plural, =0 {No items} =1 {One item} other {{{count}} items}}'
 span i18n '{role, select, admin {Administrator} other {User}}'
 ```
 
-A `{…}` whose content starts with a name, a comma and `plural`, `select` or
-`selectordinal` is read as an ICU message. Any other `{…}` is an interpolation.
+A `{…}` whose content is an expression, a comma and `plural`, `select` or `selectordinal` is
+read as an ICU message, such as `{items().length, plural, …}` or `{user?.kind, select, …}`. The comma
+is the first one outside brackets and strings, so Angular reads an expression that holds a
+comma, such as `f(a, b)`, as an error. Any other `{…}` is an interpolation.
 
 ### Not supported
 
@@ -393,7 +419,8 @@ const markup = compileAngular("p 'Hello {name}'"); // <p>Hello {{ name }}</p>
 **`Can't bind to 'ngTemplateOutlet'`.** Add `NgTemplateOutlet` to the component's
 `imports`. A template that uses `@render` with a snippet needs it.
 
-**`Can't bind to 'x' since it isn't a known property`.** The name isn't a DOM property.
+**`Can't bind to 'x' since it isn't a known property`.** The name isn't a DOM property, and BraceML
+didn't know it for an HTML attribute (it binds `colspan`, `role`, `maxlength` and the like as attributes).
 Give it a dash, or bind the attribute yourself: `[attr.x]="value"`.
 
 **`'@for' can't destructure`.** Write `each rows as row` and `@const id = row[0]` inside

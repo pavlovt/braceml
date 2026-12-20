@@ -131,7 +131,7 @@ export function parseProps(expression: string): Props {
       if (!m) throw new Error(`Can't read '${item.text}' in '@props'. Write names, as in 'title, items = [], ...rest'`);
       name = m[2] ?? m[3];
       optional = m[4] !== undefined;
-      if (m[5] === undefined && m[2] !== undefined) throw new Error(`Give '${name}' a name to read it by, as in '${item.text}: value'`);
+      if (m[5] === undefined && m[2] !== undefined) throw new Error(`Give '${name}' a name to read it by, as in "${m[1]}${name}${m[1]}: value"`);
       if (names.has(name)) throw new Error(`'${name}' is declared twice in '@props'`);
       names.add(name);
       if (m[5] !== undefined && TYPE_NAMES.has(m[5])) {
@@ -142,6 +142,7 @@ export function parseProps(expression: string): Props {
     if (item.unclosedType) throw new Error(`Unclosed '<' in the type of '${name}'`);
     if (item.twice) throw new Error(`'${name}' has two types. Write one after 'as', as in 'title as string | number'`);
     if (item.type === '') throw new Error("Write a type after 'as', as in 'title as string'");
+    if (item.default === '') throw new Error(`Write a default after '=', as in '${name} = 0', or remove the '='`);
     if (rest) {
       out.rest = localName;
       if (item.type !== null) out.restType = item.type;

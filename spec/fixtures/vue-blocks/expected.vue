@@ -4,11 +4,13 @@
 </template>
 <p v-else>Signed out</p>
 <ul>
-  <template v-for="([id, label], i) in rows">
-    <li>{{ i }}: {{ label }}</li>
-    <li class="sep"></li>
+  <template v-for="$each in [(v => (a => a.length ? a : v)(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v))))(rows)]">
+    <template v-for="([id, label], i) in $each">
+      <li>{{ i }}: {{ label }}</li>
+      <li class="sep"></li>
+    </template>
+    <li v-if="!(typeof $each === 'number' ? $each : Object($each).length ?? Object($each).size ?? Object.keys(Object($each)).length)">No rows</li>
   </template>
-  <li v-if="!(typeof rows === 'number' ? rows : Object(rows).length ?? Object(rows).size ?? Object.keys(Object(rows)).length)">No rows</li>
 </ul>
 <section :key="route" class="page" v-html="content"></section>
 <component class="box" :is="tag">Dynamic</component>

@@ -495,10 +495,13 @@ export default [
 ];
 ```
 
-  A BraceML syntax error is reported as an error of the rule `braceml/syntax`, and that file isn't linted. A file with
-  no block is linted as it is. The processor drops auto-fixes (their positions are in the copy), and the copy is
-  linted as a virtual file, so rules that need type information from the project don't see it. If you'd rather not use it, turn `svelte/valid-compile`, `no-unused-vars` and `@typescript-eslint/no-unused-vars` off
-  for `.svelte` files and let `braceml check` report compile and type errors.
+  Each BraceML syntax error is reported as an error of the rule `braceml/syntax`, and that file isn't linted. What
+  `braceml lint` warns about in a template (a `|` filter written the Angular way, say) is a warning of the rule
+  `braceml/lint`. A file with no block is linted as it is. The processor drops auto-fixes (their positions are in the
+  copy). ESLint lints the copy under the name of the file, so rules that look at the path see the real one, but what they
+  read is the compiled markup, not the file on disk. If you'd rather not use it, turn `svelte/valid-compile`,
+  `no-unused-vars` and `@typescript-eslint/no-unused-vars` off for `.svelte` files and let `braceml check` report
+  compile and type errors.
 
 ## Type-checking
 

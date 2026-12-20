@@ -38,6 +38,33 @@ describe('classNames', () => {
   });
 });
 
+describe('classNames: unquoted object keys', () => {
+  it('reads the unquoted keys of an object in class={…}', () => {
+    expect(classNames('div class={{ flex: on, hidden: !open }} \'x\'', 'braceml')).toEqual(['flex', 'hidden']);
+    expect(classNames("div class={{ flex: on, 'w-1.5': ok, grid: a ? b : c }} 'x'", 'braceml')).toEqual(['flex', 'grid', 'w-1.5']);
+  });
+
+  it('reads keys of objects nested in arrays, ternaries and clsx-style calls', () => {
+    expect(classNames("p class={['a', on && { flex: x, rounded: y }, [{ grid: z }]]} 'x'", 'braceml')).toEqual(['a', 'flex', 'grid', 'rounded']);
+    expect(classNames("p class={on ? { flex: 1 } : { hidden: 1 }} 'x'", 'braceml')).toEqual(['flex', 'hidden']);
+    expect(classNames("p class={cx(variants[size], { active })} 'x'", 'braceml')).toEqual(['active']);
+  });
+
+  it('counts shorthand keys but not spreads, computed keys, numbers, values or comments', () => {
+    expect(classNames("p class={{ on, ...rest, [k]: 1, 5: x, flex: isOpen, // note: no\n  hidden: y /* z: 1 */ }} 'x'", 'braceml')).toEqual(['flex', 'hidden', 'on']);
+  });
+
+  it('does not read keys of an index expression', () => {
+    expect(classNames("p class={sizes[{ big: 1 }.big]} 'x'", 'braceml')).toEqual([]);
+  });
+
+  it('keeps reading class: directives, quoted values and keys inside a template hole', () => {
+    expect(classNames("p class:on class=\"a b\" 'x'", 'braceml')).toEqual(['a', 'b', 'on']);
+    expect(classNames("p class={`btn ${on ? { flex: 1 } : ''}`} 'x'", 'braceml')).toEqual(['btn', 'flex']);
+    expect(classNames("p class:active={x} class=\"a b\" 'x'", 'braceml')).toEqual(['a', 'active', 'b']);
+  });
+});
+
 describe('the classes option of the Vite plugins', () => {
   it('writes the list when a build starts and when a template changes', async () => {
     const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync } = await import('node:fs');

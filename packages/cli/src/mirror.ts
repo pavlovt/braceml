@@ -258,14 +258,21 @@ export class Mirror implements SourceMapper {
     const eleventy = this.eleventyIncludes();
     const dirs = this.components.length ? this.components : eleventy ? [eleventy] : existsSync(views) ? [views] : null;
     const resolveComponent: ComponentResolver = (name, importer) => {
-      const found = componentResolver(dirs ?? dirname(importer ?? from))(name, importer);
+      let found: ReturnType<ComponentResolver>;
+      try {
+        found = componentResolver(dirs ?? dirname(importer ?? from))(name, importer);
+      } catch (err) {
+        // a name that is a path, or a file that leads out of its folder: the view has an error, which is reported as one
+        if (err instanceof BraceMLError) throw err;
+        throw new BraceMLError((err as Error).message, source, 0, from);
+      }
       if (!found?.filename) return null;
       // the copy has the files of the project, except what is skipped
       const rel = relative(this.root, found.filename);
       return rel.startsWith('..') || isAbsolute(rel) || this.skip.has(rel.split(sep)[0]) ? null : found;
     };
     // an Eleventy page starts with front matter, which is data and not BraceML; spaces keep every offset
-    if (eleventy !== null) source = source.replace(/^---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?=\r?\n|$)/, (front) => front.replace(/[^\r\n]/g, ' '));
+    if (eleventy !== null) source = source.replace(/^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?=\r?\n|$)/, (front) => front.replace(/[^\r\n]/g, ' '));
     const compiled = compileHtmlCheck(source, { filename: from, markdown: this.markdown, allowUnknownTags: this.allowUnknownTags, resolveComponent });
     // a view compiles again when another view comes or goes: its warnings are printed once for a source
     if (this.warn && this.linted.get(from) !== source) {
@@ -282,7 +289,7 @@ export class Mirror implements SourceMapper {
   private eleventyIncludes(): string | null {
     const manifest = join(this.root, 'package.json');
     if (!existsSync(manifest)) return null;
-    const pkg = JSON.parse(readFileSync(manifest, 'utf8'));
+    const pkg = readJson(manifest);
     if (!Object.keys({ ...pkg.dependencies, ...pkg.devDependencies }).includes('@braceml/eleventy')) return null;
     let input = '.';
     for (const name of ['eleventy.config.js', 'eleventy.config.mjs', 'eleventy.config.cjs', '.eleventy.js']) {
@@ -316,11 +323,18 @@ export class Mirror implements SourceMapper {
       this.remove(rel);
       return true;
     }
-    const stat = statSync(from);
+    // a link is not copied, as `sync` reads it: not a file and not a folder. A linked workspace package is not
+    // mirrored here: it has a mirror of its own, which the copy's node_modules links to (see `link`)
+    const stat = lstatSync(from);
+    if (stat.isSymbolicLink()) {
+      if (!this.skip.has(rel) && !SKIP_PATHS.includes(rel)) this.remove(rel);
+      return false;
+    }
     if (stat.isDirectory()) {
       // a watcher reports a folder that appears or moves in, not the files in it
       if (this.skip.has(rel) || SKIP_PATHS.includes(rel)) return false;
-      let changed = false;
+      // a file that this folder took the place of is not a file any more
+      let changed = this.clearFile(rel);
       for (const name of readdirSync(from)) if (this.update(join(rel, name))) changed = true;
       return changed;
     }
@@ -344,6 +358,8 @@ export class Mirror implements SourceMapper {
   write(rel: string, text: Buffer): boolean {
     const from = join(this.root, rel);
     let to = this.copyOf(rel);
+    // a folder of the copy where this file now is is from before the project changed
+    if (lstatSync(to, { throwIfNoEntry: false })?.isDirectory()) this.remove(rel);
     if (rel === 'tsconfig.json' && existsSync(join(this.root, '.svelte-kit', 'types'))) {
       // SvelteKit's generated tsconfig (in .svelte-kit, or in node_modules/$app with Kit 3) may
       // point rootDirs at the project, so `./$types` would not resolve in the copy. Its own
@@ -399,10 +415,29 @@ export class Mirror implements SourceMapper {
       const repointed = repointImports(code, this.root, dirname(from));
       if (repointed !== code) output = repointed;
     }
+    // a file of the copy where a folder of this one has to be is from before the project changed
     if (existsSync(to) && readFileSync(to).equals(Buffer.from(output))) return false;
+    this.clearParents(to);
     mkdirSync(dirname(to), { recursive: true });
     writeFileSync(to, output);
     return true;
+  }
+
+  /** the copy and the record of a file that is a folder now */
+  private clearFile(rel: string): boolean {
+    const to = this.copyOf(rel);
+    const stat = lstatSync(to, { throwIfNoEntry: false });
+    if (!stat || stat.isDirectory()) return false;
+    this.remove(rel);
+    return true;
+  }
+
+  /** removes what is a file in the copy where a folder of `to` has to be */
+  private clearParents(to: string): void {
+    for (let dir = dirname(to); dir !== this.dir && dir.startsWith(this.dir); dir = dirname(dir)) {
+      const stat = lstatSync(dir, { throwIfNoEntry: false });
+      if (stat && !stat.isDirectory()) rmSync(dir, { force: true });
+    }
   }
 
   /** removes a file, or a directory with everything in it */
@@ -456,7 +491,7 @@ export class Mirror implements SourceMapper {
     if (this.kind === 'server') return;
     known.set(realpathSync(this.root), this);
     const manifest = join(this.root, 'package.json');
-    const pkg = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')) : {};
+    const pkg = existsSync(manifest) ? readJson(manifest) : {};
     const names = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies, ...pkg.optionalDependencies });
     const modules = join(this.dir, 'node_modules');
     const wanted = new Map<string, Mirror>();
@@ -526,7 +561,13 @@ function linkedPackage(root: string, name: string): string | null {
     const stat = lstatSync(at, { throwIfNoEntry: false });
     if (stat) {
       if (!stat.isSymbolicLink()) return null;
-      const real = realpathSync(at);
+      // a link whose target is gone is no package
+      let real: string;
+      try {
+        real = realpathSync(at);
+      } catch {
+        return null;
+      }
       return real.split(sep).includes('node_modules') ? null : real;
     }
     if (dirname(dir) === dir) return null;
@@ -544,6 +585,15 @@ function hasTemplates(dir: string, kind: Exclude<MirrorKind, 'server'>): boolean
     }
   }
   return false;
+}
+
+/** a JSON file, or an Error that names it and says what is wrong */
+export function readJson(path: string): any {
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (err) {
+    throw new Error(`Can't read '${path}': ${(err as Error).message.split('\n')[0]}`);
+  }
 }
 
 /** JSON with comments and trailing commas, as tsconfig.json allows */

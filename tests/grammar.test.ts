@@ -391,6 +391,51 @@ describe('TextMate grammar', () => {
     expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
   });
 
+  // audit 12-20 WP24
+  it('highlights a bare #id selector', async () => {
+    const tokens = await tokenize(['#main {', "  .a > #x 'y'", '}', 'p']);
+    expect(tokens).toContainEqual(['#', 'punctuation.definition.entity.braceml']);
+    expect(tokens).toContainEqual(['main', 'entity.other.attribute-name.id.braceml']);
+    expect(tokens).toContainEqual(['x', 'entity.other.attribute-name.id.braceml']);
+    // a # in an unquoted value is not an id
+    const value = await tokenize(['a href=#top']);
+    expect(value.some(([, s]) => s === 'entity.other.attribute-name.id.braceml')).toBe(false);
+  });
+
+  it('opens an attribute group after type arguments and after an arbitrary-value class', async () => {
+    for (const head of ['List<User>(', '.w-[100px](', 'Card.w-[100px](']) {
+      const tokens = await tokenize([head, '  items={us}', '  title="x"', ')', 'p']);
+      expect(tokens.find(([t]) => t === 'items')?.[1], head).toBe('entity.other.attribute-name.braceml');
+      expect(tokens.find(([t]) => t === 'title')?.[1], head).toBe('entity.other.attribute-name.braceml');
+      expect(tokens[tokens.length - 1], head).toEqual(['p', 'entity.name.tag.braceml']);
+    }
+  });
+
+  it('keeps a {…} expression open over lines in triple-quoted and backtick texts', async () => {
+    const triple = await tokenize(["p '''", '  {items.map(x =>', '    x.name)} after', "  '''", 'em']);
+    expect(triple.find(([t]) => t.startsWith('x.name'))?.[1]).toBe('meta.embedded.expression.braceml');
+    expect(triple.find(([t]) => t === 'after')?.[1]).toBe('string.quoted.triple.braceml');
+    expect(triple[triple.length - 1]).toEqual(['em', 'entity.name.tag.braceml']);
+    const tick = await tokenize(['p `', '  {a +', '    b} after', '`', 'em']);
+    expect(tick.find(([t]) => t.startsWith('b'))?.[1]).toBe('meta.embedded.expression.braceml');
+    expect(tick.find(([t]) => t === 'after')?.[1]).toBe('string.quoted.backtick.braceml');
+    expect(tick[tick.length - 1]).toEqual(['em', 'entity.name.tag.braceml']);
+    // an expression never opened-and-forgotten swallows the closing quotes
+    const open = await tokenize(["p '''", '  {oops', "  '''", 'em']);
+    expect(open[open.length - 1]).toEqual(['em', 'entity.name.tag.braceml']);
+    // a one-line text still ends its expression at the end of the line
+    const one = await tokenize(["p 'a {oops", 'em']);
+    expect(one[one.length - 1]).toEqual(['em', 'entity.name.tag.braceml']);
+  });
+
+  it('keeps a multi-line @props default with [ or ( open', async () => {
+    const tokens = await tokenize(['@props items = [', '  1,', '  2', '], cb = fn(', '  a', '), title as string', "p 'x'"]);
+    for (const w of ['2', 'a']) expect(tokens.find(([t]) => t === w)?.[1], w).toBe('meta.embedded.expression.braceml');
+    expect(tokens.find(([t]) => t.endsWith('title'))?.[1]).toBe('meta.embedded.expression.braceml');
+    expect(tokens.find(([t]) => t === 'string')?.[1]).toBe('entity.name.type.braceml');
+    expect(tokens.find(([t]) => t === 'p')?.[1]).toBe('entity.name.tag.braceml');
+  });
+
   it('still reads a plain @props line, with a name called as', async () => {
     const tokens = await tokenize(['@props as, title, class: className = null', "p 'x'"]);
     expect(tokens.some(([, scope]) => scope === 'keyword.operator.type.braceml')).toBe(false);

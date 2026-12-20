@@ -39,10 +39,13 @@ const NAME = "'vue'";
 type Copy = (expression: string) => string;
 const asIs: Copy = (expression) => expression;
 
-/** `{{ expr }}` for each expression in text */
-function text(value: string, copy: Copy): string {
+/**
+ * `{{ expr }}` for each expression in text. A `{{` that is not an expression (an unclosed `{` is literal text) is
+ * written as entities, since Vue would read it as the start of an interpolation; in `v-pre` it is printed as it is.
+ */
+function text(value: string, copy: Copy, verbatim = false): string {
   return splitInterpolation(value)
-    .map((p) => (p.kind === 'expression' ? `{{ ${copy(p.value.trim())} }}` : p.value))
+    .map((p) => (p.kind === 'expression' ? `{{ ${copy(p.value.trim())} }}` : verbatim ? p.value : p.value.replace(/\{\{/g, '&#123;&#123;')))
     .join('');
 }
 
@@ -60,7 +63,26 @@ function literal(value: string, copy: Copy = asIs): string {
 const hasExpression = (value: string) => splitInterpolation(value).some((p) => p.kind === 'expression');
 
 /** an object key, quoted unless it is an identifier */
-const key = (name: string) => (IDENTIFIER.test(name) ? name : `'${name}'`);
+const key = (name: string) => (IDENTIFIER.test(name) ? name : singleQuote(name));
+
+/** the names of the DOM events, without `on`: on a component only these make `onclick={f}` an event (`online={x}` is a prop) */
+const DOM_EVENTS = new Set(
+  (
+    'abort afterprint animationcancel animationend animationiteration animationstart auxclick beforeinput beforematch beforeprint ' +
+    'beforetoggle beforeunload blur cancel canplay canplaythrough change click close command contextlost contextmenu contextrestored ' +
+    'copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange emptied ended error focus ' +
+    'focusin focusout formdata gotpointercapture hashchange input invalid keydown keypress keyup languagechange load loadeddata ' +
+    'loadedmetadata loadstart lostpointercapture message messageerror mousedown mouseenter mouseleave mousemove mouseout mouseover ' +
+    'mouseup offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter pointerleave ' +
+    'pointermove pointerout pointerover pointerrawupdate pointerup popstate progress ratechange rejectionhandled reset resize scroll ' +
+    'scrollend securitypolicyviolation seeked seeking select selectionchange selectstart slotchange stalled storage submit suspend ' +
+    'timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend transitionrun transitionstart ' +
+    'unhandledrejection unload volumechange waiting wheel'
+  ).split(' '),
+);
+
+/** `onclick={f}` is an event; on a component `online={x}` and `onsave={f}` are props, as `on` + a DOM event name is the only event */
+const isEvent = (el: ElementNode, name: string) => /^on[a-z]+$/.test(name) && (!el.component || DOM_EVENTS.has(name.slice(2)));
 
 /** `row(a, b)` as the name and its parameter list */
 function snippetParts(signature: string): [string, string[]] {
@@ -77,11 +99,11 @@ function binding(expressions: string[], entries: string[]): string | null {
 }
 
 /** `name: value` for an attribute that is a plain prop in Vue, to put in the object a `v-bind` takes; null for any other */
-function plainEntry(ctx: MarkupContext, a: Attribute): string | null {
+function plainEntry(ctx: MarkupContext, el: ElementNode, a: Attribute): string | null {
   if (!('name' in a)) return null;
   const name = a.name.startsWith(':') ? a.name.slice(1) : a.name;
   // a directive (`v-if`, `v-show`, …) is not a prop: inside the object Vue would pass it on as one and drop it
-  if (!/^[A-Za-z][\w-]*$/.test(name) || /^(on[a-z]+|key|ref|is)$/.test(name) || name.startsWith('v-')) return null;
+  if (!/^[A-Za-z][\w-]*$/.test(name) || /^(key|ref|is)$/.test(name) || isEvent(el, name) || name.startsWith('v-')) return null;
   if (a.kind === 'expression') return `${key(name)}: ${copyAt(ctx, a.expression, a.expressionLoc)}`;
   if (a.kind !== 'static') return null;
   if (a.value === null) return a.name === name ? `${key(name)}: ''` : null;
@@ -135,7 +157,11 @@ export function vueDialect(ast: Template): MarkupDialect {
       return a.kind === 'static' && a.value !== null ? `${name}=${quoteAttr(a.value)}` : name;
     }
     if (el.name === 'svelte:element' && name === 'this') {
-      return expression !== null ? `:is=${quoteAttr(expression)}` : `is=${quoteAttr(a.kind === 'static' ? (a.value ?? '') : '')}`;
+      if (expression !== null) return `:is=${quoteAttr(expression)}`;
+      const value = a.kind === 'static' ? (a.value ?? '') : '';
+      return a.kind === 'static' && hasExpression(value)
+        ? `:is=${quoteAttr(literal(value, expressionCopier(ctx, value, a.expressionLocs)))}`
+        : `is=${quoteAttr(value)}`;
     }
 
     const colon = name.indexOf(':');
@@ -143,8 +169,18 @@ export function vueDialect(ast: Template): MarkupDialect {
       const prefix = name.slice(0, colon);
       const rest = name.slice(colon + 1);
       if (prefix === 'bind') {
-        const raw = a.kind === 'expression' ? a.expression : rest;
-        const value = expression ?? rest;
+        // `bind:value={v}`, `bind:value="{v}"` and `bind:value="v"` name the variable; `bind:value` alone is the one named like it
+        let raw = a.kind === 'expression' ? a.expression : rest;
+        let value = expression ?? rest;
+        if (a.kind === 'static' && a.value !== null) {
+          const parts = splitInterpolation(a.value);
+          if (parts.length === 1 && parts[0].kind === 'expression') {
+            raw = parts[0].value.trim();
+            value = expressionCopier(ctx, a.value, a.expressionLocs)(raw);
+          } else if (parts.some((p) => p.kind === 'expression')) {
+            ctx.fail(`'${name}' needs a variable, not a text with an expression in it, in the ${NAME} target`, a.loc.start);
+          } else if (a.value.trim()) raw = value = a.value.trim();
+        }
         if (rest === 'this') {
           if (!IDENTIFIER.test(raw)) ctx.fail(`'bind:this' needs a variable name in the ${NAME} target`, a.loc.start);
           return `ref=${quoteAttr(value)}`;
@@ -157,7 +193,7 @@ export function vueDialect(ast: Template): MarkupDialect {
     }
 
     if (expression !== null) {
-      if (/^on[a-z]+$/.test(name)) return `@${name.slice(2)}=${quoteAttr(expression)}`;
+      if (isEvent(el, name)) return `@${name.slice(2)}=${quoteAttr(expression)}`;
       return `:${name}=${quoteAttr(expression)}`;
     }
     if (a.kind !== 'static' || a.value === null) return name;
@@ -180,7 +216,7 @@ export function vueDialect(ast: Template): MarkupDialect {
       if (verbatim.has(node) && hasExpression(value)) {
         ctx.fail(`'{…}' is not supported inside 'v-pre' in the ${NAME} target. Write &#123; and &#125; for braces`, node.loc.start);
       }
-      return text(value, expressionCopier(ctx, value, node.expressionLocs));
+      return text(value, expressionCopier(ctx, value, node.expressionLocs), verbatim.has(node));
     },
 
     innerHtml: (expression, node, ctx) => `v-html=${quoteAttr(copyAt(ctx, expression, node.expressionLoc))}`,
@@ -198,9 +234,21 @@ export function vueDialect(ast: Template): MarkupDialect {
       const styleExpressions: string[] = [];
       const styleEntries: string[] = [];
       const rest: Attribute[] = [];
+      // Vue 3.4's `:class` and `:style` with no value read the variable of that name: `:style` joins another style binding, as Vue rejects two
+      const shorthand: { class?: Attribute; style?: Attribute } = {};
+      // a style between two spreads goes inside the object they print as, so that the later spread still wins over it
+      const spreadAt = el.attributes.flatMap((a, i) => (a.kind === 'spread' ? [i] : []));
+      const betweenSpreads = (a: Attribute) => {
+        const i = el.attributes.indexOf(a);
+        return spreadAt.length > 1 && i > spreadAt[0] && i < spreadAt[spreadAt.length - 1];
+      };
 
       for (const a of el.attributes) {
         if (!('name' in a)) {
+          rest.push(a);
+          continue;
+        }
+        if (/^(?:v-bind)?:style$|^style$/.test(a.name) && (a.kind === 'expression' || a.value) && betweenSpreads(a)) {
           rest.push(a);
           continue;
         }
@@ -208,9 +256,11 @@ export function vueDialect(ast: Template): MarkupDialect {
         const copy = (expression: string) => copyAt(ctx, expression, a.kind === 'static' ? undefined : a.expressionLoc);
         const quoted = (v: string) => literal(v, expressionCopier(ctx, v, a.kind === 'static' ? a.expressionLocs : undefined));
         // Vue's own :class and :style join the same binding, as Vue rejects two of them on one element
-        const own = /^(?:v-bind)?:(class|style)$/.exec(a.name)?.[1];
+        const own = /^(?:v-bind)?:(class|style)$/.exec(a.name)?.[1] as 'class' | 'style' | undefined;
         if (own && (a.kind === 'expression' || a.value)) {
           (own === 'class' ? classExpressions : styleExpressions).push(a.kind === 'expression' ? copy(a.expression) : a.value!);
+        } else if (own && a.kind === 'static' && a.value === null) {
+          shorthand[own] = a;
         } else if (a.name === 'class') {
           if (a.kind === 'expression') classExpressions.push(copy(a.expression));
           else if (a.value && hasExpression(a.value)) classExpressions.push(quoted(a.value));
@@ -228,6 +278,14 @@ export function vueDialect(ast: Template): MarkupDialect {
           const name = a.name.slice('style:'.length);
           styleEntries.push(`${key(name)}: ${a.kind === 'expression' ? copy(a.expression) : value === null ? name : quoted(a.value!)}`);
         } else rest.push(a);
+      }
+
+      for (const [own, a] of Object.entries(shorthand) as ['class' | 'style', Attribute][]) {
+        const [expressions, entries] = own === 'class' ? [classExpressions, classEntries] : [styleExpressions, styleEntries];
+        if (!expressions.length && !entries.length) rest.push(a);
+        // `class` is a reserved word: only Vue's own `:class` can read the variable of that name
+        else if (own === 'class') ctx.fail(`':class' with no value can't join another class binding in the ${NAME} target. Write :class="value"`, a.loc.start);
+        else expressions.unshift(own);
       }
 
       if (classes.length) parts.push(`class=${quoteAttr(classes.join(' '))}`);
@@ -256,7 +314,7 @@ export function vueDialect(ast: Template): MarkupDialect {
         for (const a of el.attributes.slice(el.attributes.indexOf(spreads[0]), el.attributes.indexOf(spreads[spreads.length - 1]) + 1)) {
           if (a.kind === 'spread') entries.push(`...${copyAt(ctx, a.expression, a.expressionLoc)}`);
           else if (rest.includes(a)) {
-            const entry = plainEntry(ctx, a);
+            const entry = plainEntry(ctx, el, a);
             if (!entry) continue;
             entries.push(entry);
           } else continue;
@@ -302,19 +360,25 @@ export function vueDialect(ast: Template): MarkupDialect {
           const alias = index ? `(${pattern}, ${index})` : IDENTIFIER.test(node.pattern || '$item') ? pattern : `(${pattern})`;
           // v-for over an object loops over its values, so an array-like such as `{ length: 3 }` becomes an array
           const list = node.collection.startsWith('{') ? `Array.from(${collection})` : collection;
-          const extra = [`v-for=${quoteAttr(`${alias} in ${list}`)}`];
-          if (keyed !== null) extra.push(`:key=${quoteAttr(keyed)}`);
-          const out = withDirective(ctx, node.children, depth, extra);
-          if (node.fallback) {
-            // the collection starts the header
-            const marked = node.headerLoc ? ctx.copy(node.collection, node.headerLoc.start, node.headerLoc.end) : node.collection;
-            const c = /^[\w$.]+$/.test(node.collection) ? marked : `(${marked})`;
-            // v-for also loops over numbers, iterables and objects, which have no length
-            // Object() is typed any, so vue-tsc accepts reading both names from any kind of collection
-            const size = `typeof ${c} === 'number' ? ${c} : Object(${c}).length ?? Object(${c}).size ?? Object.keys(Object(${c})).length`;
-            out.push(...withDirective(ctx, node.fallback, depth, [`v-if=${quoteAttr(`!(${size})`)}`]));
-          }
-          return out;
+          const extra = (source: string) => {
+            const attributes = [`v-for=${quoteAttr(`${alias} in ${source}`)}`];
+            if (keyed !== null) attributes.push(`:key=${quoteAttr(keyed)}`);
+            return attributes;
+          };
+          if (!node.fallback) return withDirective(ctx, node.children, depth, extra(list));
+          // The collection is read once, into `$each`, and both the loop and the empty check read that: a generator or
+          // another iterator can be walked only once, and an iterable with no length has nothing to count. Only a value
+          // with no `length` or `size` that Array.from makes a non-empty array of is replaced, so an array is not copied.
+          // v-for also loops over numbers, iterables and objects, which have no length
+          // Object() is typed any, so vue-tsc accepts reading these names from any kind of collection
+          const walked = `(v => (a => a.length ? a : v)(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v))))(${list})`;
+          const size = `typeof $each === 'number' ? $each : Object($each).length ?? Object($each).size ?? Object.keys(Object($each)).length`;
+          return [
+            `${pad}<template v-for="$each in [${walked}]">`,
+            ...withDirective(ctx, node.children, depth + 1, extra('$each')),
+            ...withDirective(ctx, node.fallback, depth + 1, [`v-if=${quoteAttr(`!(${size})`)}`]),
+            `${pad}</template>`,
+          ];
         }
 
         case 'Key': {
@@ -362,7 +426,7 @@ export function vueDialect(ast: Template): MarkupDialect {
               const bad = args.find((arg) => !IDENTIFIER.test(arg));
               if (bad) {
                 ctx.fail(
-                  `'@render' arguments must be variable names in the ${NAME} target, because they become slot props of the same name. Use '@const' for '${bad}'`,
+                  `'@render' arguments must be variable names in the ${NAME} target, because they become slot props of the same name. Declare '${bad}' in <script setup> and pass its name`,
                   node.loc.start,
                 );
               }

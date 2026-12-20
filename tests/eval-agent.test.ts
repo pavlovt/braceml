@@ -1,9 +1,9 @@
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { filterReference } from '../packages/cli/src/agents.ts';
-import { buildPrompt, formatReport, normaliseMessage, parseArgs, runEval, summarise, writeReport } from '../scripts/eval-agent.ts';
+import { anthropicModel, buildPrompt, codeSpan, formatReport, normaliseMessage, parseArgs, runEval, summarise, writeReport } from '../scripts/eval-agent.ts';
 import type { Model, Result } from '../scripts/eval-agent.ts';
 
 const reference = readFileSync(new URL('../docs/llms.txt', import.meta.url), 'utf8');
@@ -139,4 +139,58 @@ describe('runEval with a fake model', () => {
     expect(md).toContain('| html | 1 | 1 (100%) | 0 |');
     expect(md).toContain('Tokens: 7 in, 3 out (10 in all).');
   }, 60_000);
+});
+
+describe('eval-agent robustness (audit 12-20 WP26)', () => {
+  const cli = [process.execPath, '--import', 'tsx', 'packages/cli/src/index.ts'];
+
+  it('runs a target given twice once', async () => {
+    expect(parseArgs(['--target', 'html', '--target', 'html']).targets).toEqual(['html']);
+    const out = mkdtempSync(join(tmpdir(), 'braceml-eval-'));
+    let calls = 0;
+    const run = await runEval({ reference, tasks, targets: ['html', 'html'], limit: 2, out, cli }, async () => {
+      calls++;
+      return { text: "p 'ok'", inputTokens: 1, outputTokens: 1 };
+    });
+    expect(calls).toBe(2);
+    expect(run.results).toHaveLength(2);
+  }, 60_000);
+
+  it('keeps the answers already paid for when one model call fails', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'braceml-eval-'));
+    let n = 0;
+    const run = await runEval({ reference, tasks, targets: ['html'], limit: 3, concurrency: 1, out, cli }, async () => {
+      if (++n === 2) throw new Error('socket hang up');
+      return { text: "p 'ok'", inputTokens: 10, outputTokens: 1 };
+    });
+    expect(run.results).toHaveLength(3);
+    expect(run.inputTokens).toBe(20);
+    const failed = run.results.filter((r) => r.diagnostics.some((d) => d.message.includes('socket hang up')));
+    expect(failed).toHaveLength(1);
+    expect(run.summary.targets[0]).toMatchObject({ answers: 3, passed: 2 });
+  }, 60_000);
+
+  it('gives every API call a timeout', async () => {
+    const seen: (AbortSignal | null | undefined)[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      seen.push(init.signal);
+      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'x' }], usage: { input_tokens: 1, output_tokens: 1 } }), { status: 200 });
+    });
+    try {
+      const reply = await anthropicModel('k', 'm')({ system: 's', user: 'u' });
+      expect(reply.text).toBe('x');
+      expect(seen[0]).toBeInstanceOf(AbortSignal);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('writes a message with a backtick or a bar as a code span that holds', () => {
+    expect(codeSpan('plain')).toBe('`plain`');
+    expect(codeSpan('a | b')).toBe('`a | b`');
+    expect(codeSpan('use `x` here')).toBe('`` use `x` here ``');
+    expect(codeSpan('``')).toBe('``` `` ```');
+    const run = { results: [], inputTokens: 0, outputTokens: 0, summary: { targets: [], messages: [{ severity: 'error' as const, message: 'bad `|` here', count: 1, answers: 1, example: { target: 'html', task: 't', answer: 'a' } }] } };
+    expect(formatReport(run, 'm')).toContain('1. error: `` bad `|` here `` (1 times in 1 answers)');
+  });
 });

@@ -30,10 +30,12 @@ describe('compileVue', () => {
     for (const empty of [[], new Set(), {}, 0, null, undefined]) expect(await render(empty)).toBe('<ul><li>none</li></ul>');
   });
 
-  it('parenthesizes the collection in the empty check', () => {
-    expect(vue("each xs.filter(f) as x { p } else { p 'none' }")).toContain(
-      `<p v-if="!(typeof (xs.filter(f)) === 'number' ? (xs.filter(f)) : Object((xs.filter(f))).length ?? Object((xs.filter(f))).size ?? Object.keys(Object((xs.filter(f)))).length)">none</p>`,
-    );
+  it('reads the collection once, in the call that gives the loop and the empty check their value', () => {
+    const out = vue("each xs.filter(f) as x { p } else { p 'none' }");
+    expect(out.match(/xs\.filter\(f\)/g)).toHaveLength(1);
+    expect(out).toContain('(xs.filter(f))]">');
+    expect(out).toContain('<p v-for="x in $each"></p>');
+    expect(out).toContain(`<p v-if="!(typeof $each === 'number' ? $each : Object($each).length ?? Object($each).size ?? Object.keys(Object($each)).length)">none</p>`);
   });
 
   it('prints a style written after a spread, and style directives, after v-bind', async () => {

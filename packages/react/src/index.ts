@@ -80,7 +80,7 @@ export function Await<T>(props: AwaitProps<T>): ReactNode {
   }, [promise]);
 
   // a state left over from the previous promise is still pending for this one
-  if (state.promise !== promise || state.status === 'pending') return pending;
+  if (!Object.is(state.promise, promise) || state.status === 'pending') return pending;
   if (state.status === 'resolved') return resolved ? resolved(state.value) : null;
   return rejected ? rejected(state.error) : null;
 }

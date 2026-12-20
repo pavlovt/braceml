@@ -1,4 +1,4 @@
-import { BraceMLError, constRuneError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, sourceCursor, interpolate, splitInterpolation, splitSnippetSignature, switchToIf, VOID_ELEMENTS, voidChildrenError } from '@braceml/core';
+import { BraceMLError, constRuneError, copyAt, expressionCopier, extractLineOffsets, markCopy, markLines, quoteAttr, singleQuote, skipBalanced, sourceCursor, interpolate, splitInterpolation, splitList, splitSnippetSignature, switchToIf, VOID_ELEMENTS, voidChildrenError, walkCode } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, Node, Segment, SpecialTag, SnippetBlock, Template, TextNode } from '@braceml/core';
 
 export interface JsxPrinterOptions {
@@ -166,6 +166,64 @@ const spellLineBreaks = (value: string) =>
 
 export const isDeclaration = (node: Node) => node.type === 'Snippet' || (node.type === 'Special' && node.kind === 'const');
 
+/**
+ * The lowest precedence of an operator outside brackets in a JavaScript expression: 0 for a comma, 1 for an
+ * assignment, an arrow or `?:`, 2 for `??`, 3 for `||`, and 4 when there is none of them. A `class:` test,
+ * which `&&` is put after, and an `if` test, which `?` is put after, are in parentheses when it is at most
+ * the precedence of that operator, and only then.
+ */
+function lowestOperator(code: string): number {
+  let rank = 4;
+  walkCode(code, 0, (i, depth) => {
+    if (depth > 0) return;
+    const c = code[i];
+    const prev = code[i - 1];
+    const next = code[i + 1];
+    if (c === ',') rank = 0;
+    else if (c === '=') {
+      // `=` and `=>`, not `==`, `!=`, `<=` or `>=`
+      if (next !== '=' && !(prev && '=!<>'.includes(prev))) rank = Math.min(rank, 1);
+    } else if (c === '?') {
+      if (prev === '?') return;
+      if (next === '?') rank = Math.min(rank, 2);
+      // `a?.b` is an optional chain, `a?.5:1` is not
+      else if (next !== '.' || /\d/.test(code[i + 2] ?? '')) rank = Math.min(rank, 1);
+    } else if (c === '|' && next === '|') rank = Math.min(rank, 3);
+  });
+  return rank;
+}
+
+/** `marked`, the text of `code`, in parentheses when `code` has an operator of precedence `rank` or lower outside brackets */
+const grouped = (code: string, marked: string, rank: number) => (lowestOperator(code) <= rank ? `(${marked})` : marked);
+
+/**
+ * Whether `code` is not an operand of `await` as it is: it has an operator outside brackets, so that
+ * `await a ? b : c` is `(await a) ? b : c`. A call, a member chain, `new X()` and a name are operands.
+ */
+function needsAwaitParens(code: string): boolean {
+  let top = '';
+  walkCode(code, 0, (i, depth) => {
+    if (depth === 0) top += code[i];
+  });
+  return /[+\-*/%<>=&|^,:~]|\?(?!\.\D)|(^|\s)(in|instanceof|as|satisfies)\s/.test(top);
+}
+
+/**
+ * `[` when the whole of `code` is one array literal, `{` when it is one object literal, with or without parentheses
+ * around it; null for anything else, such as `[a, b][i]` or `{ ...x }.y`.
+ */
+function literalKind(code: string): '[' | '{' | null {
+  let text = code.trim();
+  for (;;) {
+    const open = text[0];
+    if (open !== '(' && open !== '[' && open !== '{') return null;
+    const r = skipBalanced(text, 0);
+    if (r.unclosed || r.end !== text.length) return null;
+    if (open !== '(') return open;
+    text = text.slice(1, -1).trim();
+  }
+}
+
 /** Splits a style on the `;` that end declarations, not those in `url(…)`, strings or `{…}`. */
 function splitDeclarations(style: string): string[] {
   const out: string[] = [];
@@ -174,12 +232,17 @@ function splitDeclarations(style: string): string[] {
   let start = 0;
   for (let i = 0; i < style.length; i++) {
     const c = style[i];
-    if (quote) {
-      if (c === '\\') i++;
-      else if (c === quote) quote = '';
+    if (quote && c === '\\') i++;
+    else if (c === '{') {
+      // an expression: its strings, template literals and brackets are JavaScript, not CSS
+      const r = skipBalanced(style, i);
+      if (r.unclosed) depth++;
+      else i = r.end - 1;
+    } else if (quote) {
+      if (c === quote) quote = '';
     } else if (c === '"' || c === "'") quote = c;
-    else if (c === '(' || c === '{') depth++;
-    else if ((c === ')' || c === '}') && depth > 0) depth--;
+    else if (c === '(') depth++;
+    else if (c === ')' && depth > 0) depth--;
     else if (c === ';' && depth === 0) {
       out.push(style.slice(start, i));
       start = i + 1;
@@ -313,21 +376,51 @@ export class JsxPrinter {
     const rest = nodes.filter((n) => !isDeclaration(n));
     for (const node of nodes) {
       if (node.type === 'Snippet') out.push(...this.printSnippet(node, depth));
-      else if (node.type === 'Special' && node.kind === 'const') {
-        const rune = constRuneError(node.expression, this.target);
-        if (rune) this.fail(rune, node.loc.start);
-        out.push(`${pad}const ${this.within(node.expression, node.expressionLoc)};`);
-      }
+      else if (node.type === 'Special' && node.kind === 'const') out.push(this.printConst(node, pad));
     }
     const value = key === null ? this.printExpression(rest, depth + 1) : this.printKeyed(rest, depth + 1, key);
     out.push(`${pad}return (`, ...value, `${pad});`);
     return out;
   }
 
+  /** `marked`, the text of the expression `code`, as the operand of `await`: `await a ? b : c` would await `a` */
+  protected awaitOperand(code: string, marked: string): string {
+    return needsAwaitParens(code) ? `(${marked})` : marked;
+  }
+
+  protected printConst(node: SpecialTag, pad: string): string {
+    const rune = constRuneError(node.expression, this.target);
+    if (rune) this.fail(rune, node.loc.start);
+    return `${pad}const ${this.within(node.expression, node.expressionLoc)};`;
+  }
+
+  /**
+   * A component's snippets are props, which are outside the function that holds the `@const`s next to them
+   * as its children, so they would not see them. Such a component is printed inside a function that declares
+   * the `@const`s, around the component without them. `null` for any other element.
+   */
+  protected printWithConsts(el: ElementNode, depth: number, print: (inner: ElementNode, depth: number) => string[]): string[] | null {
+    const children = el.children ?? [];
+    const isConst = (n: Node): n is SpecialTag => n.type === 'Special' && n.kind === 'const';
+    if (!el.component || !children.some((n) => n.type === 'Snippet') || !children.some(isConst)) return null;
+    const pad = this.pad(depth);
+    const inner = this.pad(depth + 1);
+    const rest: ElementNode = { ...el, children: children.filter((n) => !isConst(n)) };
+    return [
+      `${pad}(() => {`,
+      ...children.filter(isConst).map((n) => this.printConst(n, inner)),
+      `${inner}return (`,
+      ...print(rest, depth + 2),
+      `${inner});`,
+      `${pad}})()`,
+    ];
+  }
+
   /** the name, and the arrow function's start: `<T,>` for a generic snippet, which a `.tsx` file needs */
   protected snippetParts(node: SnippetBlock): [string, string, string] {
     const { name, generics, params } = splitSnippetSignature(node.signature);
-    return [name, params, generics === null ? '' : `<${generics},>`];
+    // `<T,>` is how a `.tsx` file tells a generic arrow function from a tag; one written with the comma has it
+    return [name, params, generics === null ? '' : `<${generics.replace(/,\s*$/, '')},>`];
   }
 
   protected printArrow(prefix: string, params: string, nodes: Node[], depth: number, suffix: string, key: string | null = null): string[] {
@@ -385,8 +478,8 @@ export class JsxPrinter {
         return this.fail(`'doctype' is not supported by the '${this.target}' target`, node.loc.start);
       case 'Element': {
         const lines = this.printElement(node, depth);
-        if (!lines[0].trimStart().startsWith('(($Tag) =>')) return lines;
-        // a dynamic tag is an expression, which a child needs in braces
+        if (!lines[0].trimStart().startsWith('(')) return lines;
+        // a dynamic tag, or a component with @const and snippets, is an expression, which a child needs in braces
         return [`${pad}{${lines[0].slice(pad.length)}`, ...lines.slice(1, -1), `${lines[lines.length - 1]}}`];
       }
       case 'Special':
@@ -485,8 +578,13 @@ export class JsxPrinter {
     switch (node.kind) {
       case 'render':
         return `{${this.renderExpression(node)}}`;
-      case 'debug':
-        return node.expression ? `{console.log({ ${this.within(node.expression, node.expressionLoc)} })}` : '{(() => { debugger; })()}';
+      case 'debug': {
+        // `void` makes the call `undefined`, which is a ReactNode; a name is a shorthand property, any other expression a string key
+        if (!node.expression) return '{void (() => { debugger; })()}';
+        const copy = this.cursor(node.expressionLoc);
+        const items = splitList(node.expression).map((item) => (/^[A-Za-z_$][\w$]*$/.test(item) ? copy(item) : `${singleQuote(item)}: ${copy(item)}`));
+        return `{void console.log({ ${items.join(', ')} })}`;
+      }
       case 'html':
         return this.fail(`'@html' must be the only child of an HTML element in the '${this.target}' target`, node.loc.start);
       case 'const':
@@ -504,8 +602,8 @@ export class JsxPrinter {
     const out: string[] = [];
     let hasElse = false;
     node.branches.forEach((b, i) => {
-      if (i === 0) out.push(`${pad}${open}${this.within(b.test!, b.testLoc)} ? (`);
-      else if (b.test !== null) out.push(`${pad}) : ${this.within(b.test, b.testLoc)} ? (`);
+      if (i === 0) out.push(`${pad}${open}${grouped(b.test!, this.within(b.test!, b.testLoc), 1)} ? (`);
+      else if (b.test !== null) out.push(`${pad}) : ${grouped(b.test, this.within(b.test, b.testLoc), 1)} ? (`);
       else {
         out.push(`${pad}) : (`);
         hasElse = true;
@@ -541,8 +639,9 @@ export class JsxPrinter {
     // Svelte also loops over iterables, such as a Map or a Set, and null, which is empty; an array
     // literal is the one case that surely has .map. An object literal, such as `{ length: 3 }`, is an
     // array-like, which only Array.from reads, and is never null
-    const literal = node.collection.startsWith('[');
-    const arrayLike = node.collection.startsWith('{');
+    const kind = literalKind(node.collection);
+    const literal = kind === '[';
+    const arrayLike = kind === '{';
     // React: [...(x ?? [])] reads every iterable and lets TypeScript type the items of a union of arrays
     // or an any, which Array.from(x, fn) can't; Astro keeps Array.from
     const spread = this.target === 'react';
@@ -581,11 +680,12 @@ export class JsxPrinter {
   }
 
   /** what a `class:name` directive tests: `{expr}`, the name when there is no value, one `{expr}` in quotes as that expression, any other text as a string */
-  protected directiveTest(a: Attribute & { name: string }, name: string): string {
-    if (a.kind === 'expression') return this.within(a.expression, a.expressionLoc);
+  protected directiveTest(a: Attribute & { name: string }, name: string, rank = 3): string {
+    // `&&` goes after the test (rank 3, `||` and below in parentheses); an object value needs none but for a comma (rank 0)
+    if (a.kind === 'expression') return grouped(a.expression, this.within(a.expression, a.expressionLoc), rank);
     if (a.kind !== 'static' || a.value === null) return name;
     const parts = splitInterpolation(a.value);
-    if (parts.length === 1 && parts[0].kind === 'expression') return this.within(parts[0].value, a.expressionLocs?.[0]);
+    if (parts.length === 1 && parts[0].kind === 'expression') return grouped(parts[0].value, this.within(parts[0].value, a.expressionLocs?.[0]), rank);
     return a.value.includes('{') ? interpolate(this.marked(a.value, a.expressionLocs)) : singleQuote(a.value);
   }
 
@@ -634,9 +734,9 @@ export class JsxPrinter {
   }
 
   protected printStyle(el: ElementNode, attrs: Attribute[], spreads: SpreadAttribute[] | null = null): string | null {
-    const entries: string[] = [];
-    // what `style=` gives, apart from the `style:` directives after it in `entries`
+    // what `style=` gives, and what the `style:` directives give, which win over it wherever they are written
     const declarations: string[] = [];
+    const directives: string[] = [];
     const property = (name: string) => {
       if (name.startsWith('--')) return singleQuote(name);
       const camel = camelCase(name);
@@ -657,25 +757,23 @@ export class JsxPrinter {
             if (colon === -1) continue;
             declarations.push(`${property(decl.slice(0, colon).trim())}: ${literal(decl.slice(colon + 1).trim())}`);
           }
-          entries.push(...declarations);
         }
       } else if (a.name.startsWith('style:')) {
         found = true;
         const name = a.name.slice('style:'.length);
         if (name.includes('|')) this.fail(`The '|${name.split('|')[1]}' modifier of '${a.name}' is only supported by the svelte target`, a.loc.start);
         const value = a.kind === 'expression' ? this.within(a.expression, a.expressionLoc) : a.value === null ? camelCase(name) : literal(this.marked(a.value, a.expressionLocs));
-        entries.push(`${property(name)}: ${value}`);
+        directives.push(`${property(name)}: ${value}`);
       }
     }
     if (!found) return null;
     if (spreads) {
       const base = whole ?? (declarations.length ? `{ ${declarations.join(', ')} }` : null);
       const value = this.spreadValue(spreads, 'style', base);
-      const directives = entries.slice(declarations.length);
       return directives.length ? this.mergedStyle(value, directives) : `style={${value}}`;
     }
-    if (whole !== null && entries.length === 0) return `style={${whole}}`;
-    if (whole !== null) entries.unshift(`...${whole}`);
+    if (whole !== null && directives.length === 0) return `style={${whole}}`;
+    const entries = whole !== null ? [`...${whole}`, ...directives] : [...declarations, ...directives];
     return `style={{ ${entries.join(', ')} }}`;
   }
 
@@ -807,16 +905,18 @@ export class JsxPrinter {
 
     for (const [i, a] of attrs.entries()) {
       const above = this.directivesBefore(el, i);
+      const isTag = el.name === DYNAMIC_TAG && a.kind !== 'spread' && a.kind !== 'attach' && a.name === 'this';
       if (above.length) {
         // these are printed at another place, or not at all, so the comment would cover other code
         const name = a.kind === 'spread' || a.kind === 'attach' ? null : a.name;
-        if (a.kind === 'attach' || (name !== null && /^(class|style)(:|$)|^bind:this$/.test(name))) {
+        if (a.kind === 'attach' || isTag || (name !== null && /^(class|style)(:|$)|^bind:this$/.test(name))) {
           this.fail(`A @ts-expect-error or @ts-ignore comment can't be above '${name ?? '{@attach}'}' in the '${this.target}' target: it is printed somewhere else`, a.loc.start);
         }
         directives.set(parts.length, above);
       }
       if (className && a === classAt) parts.push(className);
       if (style && a === styleAt) parts.push(style);
+      if (isTag) continue;
       if (a.kind === 'spread') {
         parts.push(`{...${this.within(a.expression, a.expressionLoc)}}`);
         if (a === lastSpread && className && classSpreads) parts.push(className);
@@ -858,7 +958,8 @@ export class JsxPrinter {
     const at = el.attributes.find((a) => a.kind !== 'spread' && a.kind !== 'attach' && a.name === 'this');
     if (!at || at.kind !== 'expression') this.fail("'svelte:element' needs this={tag}", el.loc.start);
     const pad = this.pad(depth);
-    const rest: ElementNode = { ...el, name: DYNAMIC_TAG, attributes: el.attributes.filter((a) => a !== at) };
+    // `this` stays in the attributes, so each comment before an attribute is still found at the attribute's own place; it is not printed
+    const rest: ElementNode = { ...el, name: DYNAMIC_TAG };
     return [`${pad}(($Tag) => (`, ...this.printElement(rest, depth + 1, key), `${pad}))(${this.within(at.expression, at.expressionLoc)})`];
   }
 
@@ -866,6 +967,8 @@ export class JsxPrinter {
     const pad = this.pad(depth);
     if (el.name === 'svelte:element') return this.printDynamicElement(el, depth, key);
     if (el.name.includes(':')) this.fail(`<${el.name}> is not supported by the '${this.target}' target`, el.loc.start);
+    const scoped = this.printWithConsts(el, depth, (inner, at) => this.printElement(inner, at, key));
+    if (scoped) return scoped;
 
     let children = el.children ?? [];
     // a component named like a void element, such as `Input`, is still a component
@@ -877,7 +980,8 @@ export class JsxPrinter {
 
     let html: string | null = null;
     const only = children.filter((n) => n.type !== 'Comment');
-    if (!el.component && only.length === 1 && only[0].type === 'Special' && only[0].kind === 'html') {
+    // a void element has no content, so its `@html` is left a child, which is the error below
+    if (!el.component && !isVoid && only.length === 1 && only[0].type === 'Special' && only[0].kind === 'html') {
       html = this.within(only[0].expression, only[0].expressionLoc);
       children = [];
     }

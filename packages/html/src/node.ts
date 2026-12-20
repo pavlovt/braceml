@@ -8,13 +8,37 @@ export interface CompileHtmlFileOptions extends Omit<RenderOptions, 'filename' |
   components?: string | string[];
 }
 
-/** Resolves `Name` to the first `<dir>/Name.braceml` that exists. */
+const isFile = (file: string): boolean => {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+};
+
+/** true when `target` (real path) is inside `dir` (real path) */
+const inside = (dir: string, target: string): boolean => {
+  const rel = relative(dir, target);
+  return !(rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel));
+};
+
+/**
+ * Resolves `Name` to the first `<dir>/Name.braceml` that exists. A name is a tag name, so it
+ * can't hold a path (`Tabs.Root` is fine, `../x` throws); a file whose real path is outside
+ * the directory it was found in (a link that leads out) throws too, as a view does.
+ */
 export function componentResolver(dirs: string | string[]): ComponentResolver {
   const list = componentDirs(dirs);
   return (name) => {
+    if (/[\\/:\0]/.test(name)) throw new Error(`'${name}' is not a component name: a name can't hold a path`);
     for (const dir of list) {
       const filename = join(dir, `${name}.braceml`);
-      if (existsSync(filename)) return { source: readFileSync(filename, 'utf8'), filename };
+      if (!isFile(filename)) continue;
+      const target = real(filename);
+      if (!inside(real(dir), target)) throw new Error(`Component '${name}' is outside the components directory ${dir}`);
+      // the file that was checked is the one that is read, so a link swapped in between can't lead out; `filename` stays
+      // the path the caller knows the component by, which its cache and its errors use
+      return { source: readFileSync(target, 'utf8'), filename };
     }
     return null;
   };
@@ -112,7 +136,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     const hit = compiled.get(file);
     if (hit && (cache || [...hit.files].every(([f, t]) => stamp(f) === t))) return hit.render;
 
-    if (!existsSync(file)) throw new Error(`View not found: ${file}`);
+    if (!isFile(file)) throw new Error(`View not found: ${file}`);
     const files = new Map([[file, stamp(file)]]);
     const render = compileHtmlFunction(readFileSync(file, 'utf8'), {
       ...compile,
@@ -136,8 +160,7 @@ export function createRenderer(options: RendererOptions): Renderer {
     const path = resolve(file);
     // a link inside the views directory must not lead out of it
     const target = real(path);
-    const rel = relative(real(root), target);
-    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`View '${file}' is outside the views directory ${root}`);
+    if (!inside(real(root), target)) throw new Error(`View '${file}' is outside the views directory ${root}`);
     // the key of the cache: one file, whatever the spelling of its name
     return load(target)(data, { ...globals, ...extra });
   };

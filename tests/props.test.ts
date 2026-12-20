@@ -376,3 +376,36 @@ describe('preview data from the declared types', () => {
     expect(infer('count', "p '{count}'")).toEqual({ count: 'Sample count' });
   });
 });
+
+// audit 12-20 WP15
+describe('@props: an empty default and a quoted name (audit 12-20 WP15)', () => {
+  it.each(['title as string =', 'a =', 'a = , b', 'a = 1, b as number = ', 'a = // note'])('rejects the empty default in %j', (list) => {
+    expect(() => parseProps(list)).toThrow(/Write a default after '='/);
+  });
+
+  it('rejects it in a template, at the list', () => {
+    expect(() => parse("@props title as string =\np '{title}'")).toThrow(/Write a default after '='/);
+  });
+
+  it('still takes a default that starts with a comparison or an arrow', () => {
+    expect(parseProps('a = 1, b = x == 1, c = () => 1').props.map((p) => p.default)).toEqual(['1', 'x == 1', '() => 1']);
+  });
+
+  it('shows a valid way to write a quoted name that has no name to read it by', () => {
+    let message = '';
+    try {
+      parseProps("'data-a' as string");
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toBe(`Give 'data-a' a name to read it by, as in "'data-a': value"`);
+    expect(parseProps("'data-a': dataA as string").props).toEqual([{ name: 'data-a', local: 'dataA', default: null, type: 'string' }]);
+  });
+
+  it('keeps the next line after a comma and a comment in the list, also when it starts with a string', () => {
+    const ast = parse("@props a = 1, // note\n  'data-x': dataX\np '{a}'");
+    expect(ast.children.map((node) => node.type)).toEqual(['Special', 'Element']);
+    const props = ast.children[0] as { expression: string };
+    expect(parseProps(props.expression).props.map((p) => [p.name, p.local])).toEqual([['a', 'a'], ['data-x', 'dataX']]);
+  });
+});

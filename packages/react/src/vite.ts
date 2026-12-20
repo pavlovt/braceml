@@ -1,5 +1,5 @@
 import { parse } from '@babel/parser';
-import { BraceMLError, joinWithMap, withOthers } from '@braceml/core';
+import { BraceMLError, formatDiagnostic, joinWithMap, lint, parseAll, positionAt, withOthers } from '@braceml/core';
 import { classListHooks } from '@braceml/core/node';
 import type { MappedPiece, MarkdownConverter } from '@braceml/core';
 import { compileJsx } from './compiler.js';
@@ -49,7 +49,8 @@ export function transformBraceML(code: string, filename: string, options: BraceM
   if (!code.includes(RUNTIME)) return null;
 
   const plugins: ('jsx' | 'typescript')[] = /\.tsx$/.test(filename) ? ['jsx', 'typescript'] : ['jsx'];
-  const program = parse(code, { sourceType: 'module', plugins }).program as unknown as AstNode;
+  const file = parse(code, { sourceType: 'module', plugins });
+  const program = file.program as unknown as AstNode;
 
   // only the name imported from @braceml/react counts, under any alias
   const tags = new Set<string>();
@@ -97,7 +98,6 @@ export function transformBraceML(code: string, filename: string, options: BraceM
         allowUnknownTags: options.allowUnknownTags,
         markdown: options.markdown,
         suspense: options.suspense,
-        warn: options.warn,
         names: { Fragment: FRAGMENT, Await: AWAIT, cx: CX, Suspense: SUSPENSE, Resolve: RESOLVE },
         track: true,
       });
@@ -108,6 +108,14 @@ export function transformBraceML(code: string, filename: string, options: BraceM
         throw withOthers(mapped(err), (err.others ?? []).map(mapped));
       }
       throw err;
+    }
+    // linted here and not by compileJsx, which would report positions in the template without its escapes
+    if (options.warn) {
+      const ast = parseAll(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+      for (const w of lint(ast, padded, { target: 'react' })) {
+        const start = inFile(w.start);
+        options.warn(formatDiagnostic({ ...w, start, end: inFile(w.end), ...positionAt(code, start) }, code, filename));
+      }
     }
     uses.Fragment ||= output.uses.Fragment;
     uses.Await ||= output.uses.Await;
@@ -131,7 +139,18 @@ export function transformBraceML(code: string, filename: string, options: BraceM
   if (imports.length) {
     // after directives such as 'use client', which only count when nothing comes before them
     const after = (program.directives as AstNode[] | undefined)?.at(-1)?.end;
-    if (after === undefined) pieces.unshift({ code: imports.join(' ') + ' ', offsets: [null] });
+    // and after the comments at the top, where a pragma such as `// @ts-nocheck` only counts when no code comes before it
+    const firstCode = (program.body as AstNode[])[0]?.start ?? code.length;
+    const comment = after === undefined ? (file.comments ?? []).filter((c) => c.end! <= firstCode).at(-1) : undefined;
+    if (comment?.type === 'CommentLine') {
+      // on a line of its own: the next line starts after the comment
+      const next = code.indexOf('\n', comment.end) + 1;
+      const first = pieces[0] as { start: number; end: number };
+      pieces.splice(0, 1, { start: first.start, end: next }, { code: imports.join(' ') + '\n', offsets: [null] }, { start: next, end: first.end });
+    } else if (comment) {
+      const first = pieces[0] as { start: number; end: number };
+      pieces.splice(0, 1, { start: first.start, end: comment.end! }, { code: ' ' + imports.join(' '), offsets: [null] }, { start: comment.end!, end: first.end });
+    } else if (after === undefined) pieces.unshift({ code: imports.join(' ') + ' ', offsets: [null] });
     else {
       const first = pieces[0] as { start: number; end: number };
       pieces.splice(0, 1, { start: first.start, end: after }, { code: `;${imports.join(' ')} `, offsets: [null] }, { start: after, end: first.end });

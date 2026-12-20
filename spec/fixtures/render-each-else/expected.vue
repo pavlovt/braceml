@@ -1,6 +1,8 @@
 <ul>
-  <li v-for="(row, i) in rows" :key="row.id">{{ i }}: {{ row.label }}</li>
-  <li v-if="!(typeof rows === 'number' ? rows : Object(rows).length ?? Object(rows).size ?? Object.keys(Object(rows)).length)" class="empty">Nothing</li>
+  <template v-for="$each in [(v => (a => a.length ? a : v)(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v))))(rows)]">
+    <li v-for="(row, i) in $each" :key="row.id">{{ i }}: {{ row.label }}</li>
+    <li v-if="!(typeof $each === 'number' ? $each : Object($each).length ?? Object($each).size ?? Object.keys(Object($each)).length)" class="empty">Nothing</li>
+  </template>
 </ul>
 <template v-for="group in groups">
   <h2>{{ group.title }}</h2>

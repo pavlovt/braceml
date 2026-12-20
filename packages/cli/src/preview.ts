@@ -104,7 +104,8 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
   // the names a template reads that no sample data gave
   const generated = new Set<string>();
   try {
-    if (css) style = `<style>\n${read(css)}\n</style>\n`;
+    // `</style` ends a style element wherever it is; in CSS `<\/style` means the same text, in a string or a comment
+    if (css) style = `<style>\n${read(css).replace(/<\/(style)/gi, '<\\/$1')}\n</style>\n`;
     const kind = fileKind(file);
     if (!kind) throw new Error(`Can't preview '${file}'. Use a .braceml, .svelte, .vue, .astro, .jsx or .tsx file.`);
     const text = read(file).replace(/\r\n/g, '\n');
@@ -132,7 +133,8 @@ async function build(options: PreviewOptions): Promise<{ html: string; files: st
       for (const [name, value] of Object.entries(inferred.data)) {
         if (Object.hasOwn(out, name)) continue;
         put(name, value);
-        generated.add(name);
+        // a default of @props is the template's own, not made up
+        if (!inferred.defaults?.includes(name)) generated.add(name);
       }
       for (const name of inferred.functions) if (!Object.hasOwn(out, name)) put(name, stub);
       return out;

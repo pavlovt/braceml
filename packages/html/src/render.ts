@@ -20,19 +20,39 @@ function $$attr(name, v) {
   if (v == null || v === false) return '';
   return v === true ? ' ' + name : ' ' + name + '="' + $$esc(v) + '"';
 }
-function $$cls(v) {
+function $$cls(v, at) {
   if (!v) return '';
   if (typeof v === 'string' || typeof v === 'number') return String(v);
-  if (Array.isArray(v)) return v.map($$cls).filter(Boolean).join(' ');
-  if (typeof v === 'object') return Object.keys(v).filter((k) => v[k]).join(' ');
-  return '';
+  if (!Array.isArray(v)) return typeof v === 'object' ? Object.keys(v).filter((k) => v[k]).join(' ') : '';
+  // arrays are walked with a stack of their own, not by calls, so a template can nest what the parser allows (200 levels);
+  // an array that holds itself, or one nested past 1000 levels, is an error with its place and not a stack overflow
+  const fail = (why) => { throw new Error('class: ' + why + ' is not a class' + (at ? ' (' + at + ')' : '')); };
+  const out = [];
+  const up = new Set([v]);
+  const stack = [[v, 0]];
+  while (stack.length) {
+    const top = stack[stack.length - 1];
+    if (top[1] >= top[0].length) { up.delete(top[0]); stack.pop(); continue; }
+    const x = top[0][top[1]++];
+    if (!x) continue;
+    if (Array.isArray(x)) {
+      if (up.has(x)) fail('an array that holds itself');
+      if (stack.length >= 1000) fail('arrays nested more than 1000 deep');
+      up.add(x);
+      stack.push([x, 0]);
+    } else {
+      const c = $$cls(x, at);
+      if (c) out.push(c);
+    }
+  }
+  return out.join(' ');
 }
 function $$style(parts) {
   return parts.filter(([, v]) => v != null && v !== false && v !== '').map(([k, v, i]) => (k === null ? v : k + ': ' + v + (i ? ' !important' : ''))).join('; ');
 }
 const $$g = globalThis;
 ${GET_HELPER}
-function $$attrs(list, cls, sty) {
+function $$attrs(list, cls, sty, at) {
   // [name, printed], [name, '', value] or [props]; a later attribute replaces an earlier one, as in Svelte.
   // class: and style: directives (cls, sty) are added to the class and style that win, which [name, '', value] gives
   const out = new Map();
@@ -48,15 +68,18 @@ function $$attrs(list, cls, sty) {
       if (!Object.hasOwn(props, k)) continue;
       const v = props[k];
       if (typeof v === 'function' || k.startsWith('$$') || /^on[a-z]/i.test(k) || !/^[^\\s"'<>\\/=\\u0000-\\u001f\\u007f]+$/.test(k)) continue;
-      out.set(k, $$attr(k, k === 'class' ? $$cls(v) || null : v));
+      out.set(k, $$attr(k, k === 'class' ? $$cls(v, at) || null : v));
       if (k === 'class') rc = v;
       else if (k === 'style') rs = v;
     }
   }
-  if (cls) out.set('class', $$attr('class', $$cls([rc, cls]) || null));
+  if (cls) out.set('class', $$attr('class', $$cls([rc, cls], at) || null));
   if (sty) out.set('style', $$attr('style', $$style([[null, rs], ...sty]) || null));
   return [...out.values()].join('');
 }
+function $$props(d) { return Object.assign(Object.create(null), d); }
+function $$voidError(t) { return new Error('<' + t + '> is a void element and cannot have children'); }
+function $$debug(v) { console.log(v); }
 function $$tag(v, at) {
   if (typeof v !== 'string' || !/^[a-z][a-z0-9-]*$/i.test(v)) throw new Error('svelte:element: ' + JSON.stringify(v) + ' is not a valid tag name (' + at + ')');
   if (/^(script|style)$/i.test(v)) throw new Error('svelte:element: ' + v + ' is not allowed as a dynamic tag, write the element by name (' + at + ')');
@@ -89,7 +112,8 @@ function $$render(v, what) {
  */
 const STRICT_HELPER = `function $$strict(scope, file) {
   return new Proxy(scope, {
-    has: (t, k) => Object.hasOwn(t, k) || !(Object.hasOwn(globalThis, k) || k === 'arguments' || String(k).startsWith('$$')),
+    // the compiled code's own names, arguments, eval, and JavaScript's undefined, NaN and Infinity are never the data's
+    has: (t, k) => !(k === 'arguments' || k === 'eval' || k === 'undefined' || k === 'NaN' || k === 'Infinity' || String(k).startsWith('$$')) && (Object.hasOwn(t, k) || !Object.hasOwn(globalThis, k)),
     get(t, k) {
       if (k === Symbol.unscopables) return undefined;
       if (Object.hasOwn(t, k)) return t[k];
@@ -101,7 +125,7 @@ const STRICT_HELPER = `function $$strict(scope, file) {
 const RESERVED = new Set(
   ('break case catch class const continue debugger default delete do else enum export extends false finally for ' +
     'function if implements import in instanceof interface let new null package private protected public return ' +
-    'static super switch this throw true try typeof var void while with yield await arguments eval').split(' '),
+    'static super switch this throw true try typeof var void while with yield await arguments eval undefined NaN Infinity').split(' '),
 );
 
 const SVELTE_DIRECTIVE = /^(bind|use|transition|in|out|animate|on|let):/;
@@ -289,6 +313,19 @@ function $$ph(label, depth = 0) {
 function $$get(scope, name) { return Object.hasOwn(scope, name) ? scope[name] : Object.hasOwn($$g, name) ? $$g[name] : $$ph(name); }`;
 
 /**
+ * Asks `resolve` for the component of an element. An error it throws that has no place (a name that holds a path, a file that
+ * is a link out of its directory) is thrown again at the element in the template that uses it.
+ */
+function resolveAt(resolve: ComponentResolver, node: ElementNode, source: string, filename: string | undefined): ResolvedComponent | null | undefined {
+  try {
+    return resolve(node.name, filename);
+  } catch (err) {
+    if (err instanceof BraceMLError) throw err;
+    throw new BraceMLError(err instanceof Error ? err.message : String(err), source, node.loc.start, filename);
+  }
+}
+
+/**
  * Returns `function render($$data) { … }` plus the helpers it uses, as JavaScript source.
  * Components found by `resolveComponent` are compiled into the same source as functions of
  * their own. If any of these templates uses `await`, all of them are async.
@@ -305,7 +342,7 @@ export function compileRender(ast: Template, options: RenderCompileOptions): str
     if (!resolve) return;
     walk(unit.ast, (node) => {
       if (node.type !== 'Element' || !node.component || unit.components.has(node.name)) return;
-      const found = resolve(node.name, unit.filename);
+      const found = resolveAt(resolve, node, unit.source, unit.filename);
       if (!found) return;
       const depKey = found.filename ?? `\0${node.name}`;
       let dep = compiled.get(depKey);
@@ -350,11 +387,12 @@ export function checkPropsName(filename: string | undefined): string {
 const CHECK_HELPERS = `declare function $$esc(v: unknown): string;
 declare function $$str(v: unknown): string;
 declare function $$attr(name: string, v: unknown): string;
-declare function $$cls(v: unknown): string;
+declare function $$cls(v: unknown, at?: string): string;
 declare function $$style(parts: unknown[]): string;
-declare function $$attrs(list: unknown[], cls?: unknown, sty?: unknown): string;
+declare function $$attrs(list: unknown[], cls?: unknown, sty?: unknown, at?: string): string;
 declare function $$tag(v: unknown, at: string): string;
 declare function $$void(t: string): boolean;
+declare function $$voidError(t: string): Error;
 declare function $$get(scope: any, name: string): any;
 declare function $$component(c: any, name: string, data: any, globals: any): any;
 declare function $$render(v: unknown, what: string): string;
@@ -391,7 +429,7 @@ export function compileRenderCheck(ast: Template, options: RenderCheckOptions): 
   if (resolve && options.filename) {
     walk(ast, (node) => {
       if (node.type !== 'Element' || !node.component || components.has(node.name)) return;
-      const found = resolve(node.name, options.filename);
+      const found = resolveAt(resolve, node, options.source, options.filename);
       if (!found?.filename) return;
       let unit = imports.get(found.filename);
       if (!unit) {
@@ -522,7 +560,7 @@ class RenderCompiler {
         .map(({ p, at }) => `\n  ${this.expr(p.default!, at.default!)} ${leadMark(this.copy(p.default!, at.default!))}satisfies (${markCopy(this.opts.source, p.type!, at.type!)});`);
       return { declared, destructure: markLines([`  const { ${entries.join(', ')} } = $$data;\n  const children = $$children!;${defaults.join('')}`], offset)[0] };
     }
-    return { declared, destructure: `  const { ${entries.join(', ')} } = Object.assign(Object.create(null), $$data);` };
+    return { declared, destructure: `  const { ${entries.join(', ')} } = $$props($$data);` };
   }
 
   /** `file:line:column` of an offset, for errors thrown while rendering */
@@ -689,7 +727,7 @@ class RenderCompiler {
             scanNames(node.expression, this.names);
             // a check doesn't need `console`, which a project's `lib` may not have
             if (this.opts.check) return this.emit(`void { ${this.copy(node.expression, node.expressionLoc?.start ?? node.loc.start)} };`);
-            return this.emit(`console.log({ ${node.expression} });`);
+            return this.emit(`$$debug({ ${node.expression} });`);
         }
         return;
       case 'Switch':
@@ -814,7 +852,7 @@ class RenderCompiler {
       return this.line([...pad, ...open, end]);
     }
     if (isVoid) this.fail(voidChildrenError(el.name), el.loc.start);
-    if (dynamic) this.emit(`if ($$void(${dynamic})) throw new Error('<' + ${dynamic} + '> is a void element and cannot have children');`);
+    if (dynamic) this.emit(`if ($$void(${dynamic})) throw $$voidError(${dynamic});`);
 
     // whitespace inside pre and textarea is content, and text next to other nodes has exactly
     // the spaces its quotes contain, so nothing may be added there
@@ -874,7 +912,7 @@ class RenderCompiler {
       } else if (a.name === 'class') {
         place(classItem);
         if (a.kind === 'expression') {
-          classes.push(`$$cls(${this.expr(a.expression, a.loc.start)})`);
+          classes.push(`$$cls(${this.expr(a.expression, a.loc.start)}, ${JSON.stringify(this.where(a.loc.start))})`);
           dynamicClass = true;
         } else if (a.value) {
           classes.push(this.stringValue(a.value, a.loc.start));
@@ -918,8 +956,8 @@ class RenderCompiler {
       const list = items.map((i) =>
         'spread' in i ? `[${i.spread}]` : i.value !== undefined ? `[${JSON.stringify(i.name)}, '', ${i.value}]` : `[${JSON.stringify(i.name)}, ${joinParts(i.parts)}]`,
       );
-      const directives = classDirectives.length || styles.length ? `, ${classDirectives.length ? `[${classDirectives.join(', ')}]` : 'null'}, ${styles.length ? `[${styles.join(', ')}]` : 'null'}` : '';
-      return [{ code: `$$attrs([${list.join(', ')}]${directives})` }];
+      const directives = `, ${classDirectives.length ? `[${classDirectives.join(', ')}]` : 'null'}, ${styles.length ? `[${styles.join(', ')}]` : 'null'}`;
+      return [{ code: `$$attrs([${list.join(', ')}]${directives}, ${JSON.stringify(this.where(el.loc.start))})` }];
     }
     // without one: the id, the class, then the rest as written, with style directives alone last
     const order = [idItem, classItem, ...items.filter((i) => i !== idItem && i !== classItem && (styleAttr || i !== styleItem))];
@@ -995,7 +1033,7 @@ class RenderCompiler {
         this.fail(`'${a.kind === 'attach' ? '{@attach}' : a.name}' is not supported on a component in the html target`, a.loc.start);
       } else if (a.name === 'class') {
         classAt = props.length;
-        if (a.kind === 'expression') classes.push(`$$cls(${this.expr(a.expression, a.loc.start)})`);
+        if (a.kind === 'expression') classes.push(`$$cls(${this.expr(a.expression, a.loc.start)}, ${JSON.stringify(this.where(a.loc.start))})`);
         else if (a.value) classes.push(this.stringValue(a.value, a.loc.start));
         // `class=""` arrives as '', as a prop does in Svelte
         else if (a.value === '') classes.push('""');

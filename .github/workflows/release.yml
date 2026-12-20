@@ -18,6 +18,7 @@ concurrency:
 jobs:
   select-mode:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       mode: ${{ steps.select-mode.outputs.mode }}
       publish-plan-artifact-id: ${{ steps.select-mode.outputs.publish-plan-artifact-id }}
@@ -40,6 +41,7 @@ jobs:
     if: needs.select-mode.outputs.mode == 'version'
     needs: select-mode
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write # commit the version changes
       pull-requests: write # open the Version Packages PR
@@ -59,6 +61,7 @@ jobs:
     if: needs.select-mode.outputs.mode == 'publish'
     needs: select-mode
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     outputs:
       pack-dir-artifact-id: ${{ steps.pack.outputs.pack-dir-artifact-id }}
     permissions:
@@ -90,6 +93,7 @@ jobs:
   publish:
     needs: pack
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write # push the git tags and create the GitHub releases
       id-token: write # npm trusted publishing
@@ -104,7 +108,8 @@ jobs:
           package-manager-cache: false
       # pnpm publish hands the upload to npm, and trusted publishing needs npm 11.5.1 or later
       - run: npm install -g npm@11.21.3 && npm --version
-      - run: pnpm install --frozen-lockfile
+      # no lifecycle scripts here: this job can request an npm identity token
+      - run: pnpm install --frozen-lockfile --ignore-scripts
       - uses: changesets/action/publish@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
         with:
           pack-dir-artifact-id: ${{ needs.pack.outputs.pack-dir-artifact-id }}

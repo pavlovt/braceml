@@ -44,6 +44,8 @@ export function launchPreview(options: HostOptions): Promise<HostedPreview> {
   let closing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const refreshTimeout = options.refreshTimeout ?? 10000;
+  /** refreshes asked for and not yet answered; the time limit holds until all are answered */
+  let pending = 0;
 
   const stop = (reason: string, notify: boolean): void => {
     if (stopped) return;
@@ -53,6 +55,13 @@ export function launchPreview(options: HostOptions): Promise<HostedPreview> {
     if (notify) options.onStopped(reason);
   };
   const seconds = (ms: number) => `${Math.round(ms / 100) / 10} seconds`;
+  const arm = (): void => {
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => stop(`Rendering took longer than ${seconds(refreshTimeout)}, so the preview was stopped. A template or its @preview data may loop for ever or build something huge. Fix it and open the preview again.`, true),
+      refreshTimeout,
+    );
+  };
 
   return new Promise((resolve, reject) => {
     const startTimeout = options.startTimeout ?? 20000;
@@ -80,11 +89,8 @@ export function launchPreview(options: HostOptions): Promise<HostedPreview> {
           refresh() {
             if (stopped) return;
             child.send({ type: 'refresh', unsaved: options.unsaved() });
-            // the first request that is still waiting keeps its deadline
-            timer ??= setTimeout(
-              () => stop(`Rendering took longer than ${seconds(refreshTimeout)}, so the preview was stopped. A template or its @preview data may loop for ever or build something huge. Fix it and open the preview again.`, true),
-              refreshTimeout,
-            );
+            // the oldest request that is still waiting keeps its deadline; each answer starts the next one's
+            if (pending++ === 0) arm();
           },
           close() {
             closing = true;
@@ -99,8 +105,11 @@ export function launchPreview(options: HostOptions): Promise<HostedPreview> {
           },
         });
       } else if (message.type === 'refreshed') {
-        clearTimeout(timer);
-        timer = undefined;
+        if (pending > 0 && --pending > 0) arm();
+        else {
+          clearTimeout(timer);
+          timer = undefined;
+        }
       } else if (message.type === 'error') {
         if (ready) return;
         failed(message.message);

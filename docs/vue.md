@@ -124,7 +124,8 @@ button.btn(
 ) 'Save'
 ```
 
-A `{` in BraceML text always starts an expression. To print literal braces, for example
+A `{` in BraceML text always starts an expression. A `{{` that closes nowhere is printed as the entities
+`&#123;&#123;`, so Vue shows it as it is. To print literal braces, for example
 inside `v-pre`, write the entities: `span v-pre '&#123;&#123; raw &#125;&#125;'` shows
 `{{ raw }}`.
 
@@ -182,6 +183,7 @@ BraceML's own attributes become Vue bindings:
 | `disabled={busy}`             | `:disabled="busy"`                       |
 | `href="/users/{id}"`          | ``:href="`/users/${id}`"``               |
 | `onclick={save}`              | `@click="save"`                          |
+| `online={x}` on a component   | `:online="x"`, a prop                    |
 | `{...props}`                  | `v-bind="props"`                         |
 | `class={c}`                   | `:class="c"`, next to the static classes |
 | `class:on={a}` `class:off={b}`| `:class="{ on: a, off: b }"`             |
@@ -189,6 +191,14 @@ BraceML's own attributes become Vue bindings:
 | `bind:value={v}`              | `v-model="v"` (also `bind:checked`, `bind:group`) |
 | `bind:open={v}` on a component| `v-model:open="v"`                       |
 | `bind:this={el}`              | `ref="el"`                               |
+
+`on` + a lower-case name is an event on an HTML element, whatever the name. On a component it is an event only when
+the rest is the name of a DOM event (`onclick`, `oninput`, `onkeydown`, …); any other name is a prop, so `Badge online={x}`
+passes the prop `online` and `Dialog onsave={f}` the prop `onsave`. For a custom event of a component, write Vue's own
+`@save="f"`.
+
+`bind:value="user.name"` and `bind:value="{user.name}"` mean `bind:value={user.name}`. A `:class` with no value (Vue 3.4's
+shorthand for the variable `class`) can't join `class:` directives or `class={…}`: write `:class="value"`.
 
 Vue's own syntax passes through as you write it, with all its modifiers: `@click.prevent`,
 `@keyup.enter`, `:x.camel`, `:[attr]`, `v-model.trim`, `v-show`, `v-once`, `v-memo`,
@@ -332,9 +342,10 @@ ul {
 }
 ```
 
-- An `each` with an `else` branch checks that the collection is empty with its `length`,
-  its `size` (a `Map` or a `Set`), its keys (an object) or its value (a number), so it
-  evaluates the collection several times; don't put an expensive call there.
+- An `each` with an `else` branch reads the collection once, into `$each`, in a `<template v-for>` that holds the loop and
+  the `else`, and checks that it is empty with its `length`, its `size` (a `Map` or a `Set`), its keys (an object) or its
+  value (a number). A generator, another iterator, or an iterable with no `length` or `size` is made an array first, so it
+  is walked once and the `else` shows only when it gave nothing.
 - Array and object patterns work: `each rows as [id, name]`, `each rows as { id, name }`. For three aliases over an object, write
   `v-for="(value, key, index) in obj"` yourself.
 - A `key` block must hold exactly one element.
@@ -354,7 +365,8 @@ KeepAlive > component :is="view"
 Teleport to=body > .modal 'Saved'
 ```
 
-`component is={view}` prints `<component :is="view">`, and so does `svelte:element this={tag}`.
+`component is={view}` prints `<component :is="view">`, and so does `svelte:element this={tag}`; `svelte:element this="h{level}"`
+prints ``<component :is="`h${level}`">``.
 `braceml migrate` converts `<component :is="view">` to `component is={view}`.
 
 ### Not supported

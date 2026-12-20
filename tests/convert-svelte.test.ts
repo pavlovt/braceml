@@ -339,3 +339,31 @@ describe('a no-break space is not whitespace', () => {
     expect(same).toBe(true);
   });
 });
+
+describe('audit 12-20 WP19: expressions are read with the shared scanner', () => {
+  it('keeps text with quotes next to a {expr} that has quotes (quoteText)', () => {
+    const { braceml, same } = roundTrip(`<p>Don't "hi" {ok ? 'a' : "b"}<span>hi</span></p>\n`);
+    expect(same).toBe(true);
+    expect(braceml).toContain('span');
+  });
+
+  it('joins a special tag with a regex that holds a quote or two slashes', () => {
+    for (const tag of ["{@html a.replace(/'/g,\n  \"x\")}", "{@html a.replace(/\\/\\//g, '')}", '{@html /"/.test(a) ? b : c}']) {
+      const { braceml, same } = roundTrip(`${tag}\n`);
+      expect(braceml).toContain('@html');
+      expect(same).toBe(true);
+    }
+  });
+
+  it('does not keep a block comment over lines in a special tag as the same markup, when its text changes', () => {
+    expect(roundTrip('{@html a /* c\n d */ + b}\n').same).toBe(false);
+  });
+
+  it('finds the end of a snippet header past a regex or a comment with a brace in it', () => {
+    for (const header of ['row(x = /"}/, y)', 'row(x /* } */, y)', "row(x = '}', y)"]) {
+      const { braceml, same } = roundTrip(`{#snippet ${header}}<i>{x}</i>{/snippet}\n`);
+      expect(braceml).toContain(`snippet ${header}`);
+      expect(same).toBe(true);
+    }
+  });
+});

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { type LiteralKind, constRune, constRuneError, skipBalanced, typeArgumentsEnd, walkCode } from '../packages/core/src/scan.js';
+import { compile as svelteCompile } from 'svelte/compiler';
+import { compileReact } from '../packages/react/src/compiler.js';
+import { compileSvelte } from '../packages/svelte/src/index.js';
 
 /** The literals and comments of `code`, as [kind, text]. */
 function literals(code: string): [LiteralKind, string][] {
@@ -9,6 +12,25 @@ function literals(code: string): [LiteralKind, string][] {
 }
 
 describe('walkCode literals', () => {
+  // regexAllowed looks at the characters before `from` in a few cases (a `>`, `+`, `-` or a keyword that is the
+  // first token, and a `.` before it). Callers start after a delimiter (`=`, `{`, `(`, a space), where that makes
+  // no difference: a walk from there reads what a walk of the rest of the text alone reads.
+  it.each([
+    ['x={a / 2 / b} y={/re/.test(s)}', 3],
+    ['x={a / 2 / b} y={/re/.test(s)}', 17],
+    ['f(in / 2 / b)', 2],
+    ['a = in / 2 / b', 3],
+    ['a ={-/x/.y}', 4],
+    ['{>/x/}', 1],
+    ['a=+ /x/y', 2],
+    ['a=. /x/y', 2],
+    ['(+ /x/y, /z/)', 1],
+  ])('reads %j from %i as it reads the rest of the text alone', (code, from) => {
+    const found: [LiteralKind, string][] = [];
+    walkCode(code, from, () => {}, { literal: (kind, start, end) => void found.push([kind, code.slice(start, end)]) });
+    expect(found).toEqual(literals(code.slice(from)));
+  });
+
   it('reads a regex literal holding a quote', () => {
     expect(literals("/'/.test(s)")).toEqual([['regex', "/'/"]]);
   });
@@ -187,6 +209,13 @@ describe('constRune', () => {
     ['a = item.a, b = $derived(item.b)', '$derived'],
     ['a = (x) => x, b = $state(1)', '$state'],
     ['a = $derived(\n  item.a,\n)', '$derived'],
+    ['items = $state<Item[]>([])', '$state'],
+    ['total = $derived<number>(a + b)', '$derived'],
+    ['total = $derived.by<number>(() => a)', '$derived.by'],
+    ['list = $state.raw<Item[]>([])', '$state.raw'],
+    ['m = $state<Map<string, () => void>>(new Map())', '$state'],
+    ['a = x, b = $state<{ a: 1 }>({ a: 1 })', '$state'],
+    ['t = $state <number> (1)', '$state'],
   ])('finds the rune in %j', (code, rune) => {
     expect(constRune(code)).toBe(rune);
   });
@@ -202,6 +231,11 @@ describe('constRune', () => {
     "a = '= $derived(x)'",
     'f = (x = $derived(1)) => x',
     'a = $derivedValue(x)',
+    'a = $state<number>',
+    'a = $state<number(1)',
+    'a = $state < b',
+    'snap = $state.snapshot<X>(x)',
+    'a = f($state<number>(1))',
   ])('finds no rune in %j', (code) => {
     expect(constRune(code)).toBeNull();
   });
@@ -211,5 +245,30 @@ describe('constRune', () => {
       "'$derived' in '@const' is not supported by the 'react' target. Write '@const name = value' without it",
     );
     expect(constRuneError('t = a', 'react')).toBeNull();
+  });
+
+  it('words the error for a rune with type arguments', () => {
+    expect(constRuneError('t = $derived<number>(a)', 'html')).toBe(
+      "'$derived' in '@const' is not supported by the 'html' target. Write '@const name = value' without it",
+    );
+  });
+});
+
+describe('a rune with type arguments in @const', () => {
+  const source = (init: string) => `if true {\n  @const items = ${init}\n  p '{items.length}'\n}\n`;
+
+  it.each(['$state<Item[]>([])', '$derived<number>(a + b)', '$derived.by<number>(() => a)'])(
+    'prints {const …} on the svelte target, which the Svelte compiler accepts: %s',
+    (init) => {
+      const out = compileSvelte(source(init), { filename: 'A.braceml' });
+      expect(out).toContain(`{const items = ${init}}`);
+      expect(out).not.toContain('{@const');
+      svelteCompile(`<script lang="ts">let a = 1, b = 2;\ninterface Item {}</script>\n${out}`, { generate: 'client' });
+    },
+  );
+
+  it('is an error on a target that has no runes', () => {
+    const code = source('$state<Item[]>([])');
+    expect(() => compileReact(code, { filename: 'A.braceml' })).toThrow(/'\$state' in '@const'/);
   });
 });

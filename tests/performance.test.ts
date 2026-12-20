@@ -123,3 +123,68 @@ describe('the result of the search is unchanged', () => {
     expect(time(() => { for (let i = 0; i < 20000; i++) positionAt(i % 2 ? a : b, i * 7); })).toBeLessThan(LIMIT_MS);
   });
 });
+
+// A backtick run with no closing run of its length is text, all of it, and the search goes on after it. Before,
+// it went on one backtick later, so a run of 20000 backticks looked for a closer 20000 times, each to the end
+// of the text: about a second at 20000, quadratic. Runs of different lengths each looked to the end too.
+// The sizes are far past where the old code took seconds; now each takes a few milliseconds (audit 12-20 S6).
+describe('backtick runs without a closing run (audit 12-20 S6)', () => {
+  const text = (value: string): TextNode => ({ type: 'Text', value, loc: { start: 0, end: value.length } });
+  const run = '`'.repeat(100000);
+  /** runs of 1 to 1000 backticks, each with a letter after it: no two have the same length */
+  const lengths = Array.from({ length: 1000 }, (_, k) => '`'.repeat(k + 1) + 'a').join('');
+
+  it('parses an md text with a long backtick run', () => {
+    expect(time(() => parse(`p md'${run}'`))).toBeLessThan(LIMIT_MS);
+  });
+
+  it('reads the inline Markdown of long and of many unclosed backtick runs', () => {
+    expect(time(() => markdownInline(text(run)))).toBeLessThan(LIMIT_MS);
+    expect(time(() => markdownInline(text(lengths)))).toBeLessThan(LIMIT_MS);
+    expect(time(() => markdownInline(text('*a ' + run)))).toBeLessThan(LIMIT_MS);
+    expect(time(() => markdownInline(text('*a ' + lengths)))).toBeLessThan(LIMIT_MS);
+    expect(time(() => protectMarkdownCode(run))).toBeLessThan(LIMIT_MS);
+    expect(time(() => protectMarkdownCode(lengths))).toBeLessThan(LIMIT_MS);
+    expect(time(() => protectMarkdownCode(run, true))).toBeLessThan(LIMIT_MS);
+  });
+
+  it('keeps such a text as written', () => {
+    expect(show(`p md'${run}'`)).toBe(`<p>${run}</p>`);
+    expect(show(`p md'${lengths}'`)).toBe(`<p>${lengths}</p>`);
+  });
+});
+
+// The audit read a slice to the end of the text at each `<`, `[` and backtick as quadratic (audit 12-20 S6
+// case 3). It is not: a slice of a long string costs no copy in V8, and the patterns fail within a few
+// characters. These stay to keep it so.
+describe('many `<` and `[` in an md text (audit 12-20 S6)', () => {
+  const text = (value: string): TextNode => ({ type: 'Text', value, loc: { start: 0, end: value.length } });
+  const M = 100000;
+
+  it.each(['<', '[', '<a x=1 ', "<a x='", '[a](', '[a] '])('reads many %j in linear time', (piece) => {
+    const value = piece.repeat(M / piece.length);
+    expect(time(() => markdownInline(text(value)))).toBeLessThan(LIMIT_MS);
+    expect(time(() => markdownInline(text('*a ' + value)))).toBeLessThan(LIMIT_MS);
+    expect(time(() => markdownInline(text('**a ' + value)))).toBeLessThan(LIMIT_MS);
+  });
+
+  it('parses an md text with many `<` and `[`', () => {
+    expect(time(() => parse(`p md'${'<'.repeat(M)}'`))).toBeLessThan(LIMIT_MS);
+    expect(time(() => parse(`p md'${'['.repeat(M)}'`))).toBeLessThan(LIMIT_MS);
+  });
+});
+
+// Every backtick inside a backtick block looked for the start of its line: a long line of n backticks cost
+// n times the length of the line (audit 12-20 WP15). The line start is now tracked as the text is read.
+describe('a backtick block with a long line of backticks (audit 12-20 WP15)', () => {
+  const B = 100000;
+  it.each(['p', 'p md'])('parses `%s` followed by one line of backticks in linear time', (head) => {
+    const source = `${head}\`\n  x\n  ${'`'.repeat(B)}\n  \`\n`;
+    expect(time(() => parse(source))).toBeLessThan(LIMIT_MS);
+  });
+
+  it('parses a long run of escaped backticks and of lines', () => {
+    expect(time(() => parse(`p \`\n  ${'\\`'.repeat(B / 2)}\n  \`\n`))).toBeLessThan(LIMIT_MS);
+    expect(time(() => parse(`p \`\n${'  a `\n'.repeat(B / 10)}  \`\n`))).toBeLessThan(LIMIT_MS);
+  });
+});

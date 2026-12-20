@@ -1,5 +1,5 @@
 /** What a template does with a value, and a sample value that looks like real data for it. */
-import { typeArgumentsEnd, walkCode } from '@braceml/core';
+import { skipBalanced, typeArgumentsEnd, walkCode } from '@braceml/core';
 
 /** what the template does with a value, as far as it shows */
 export interface Shape {
@@ -121,8 +121,37 @@ function splitTop(text: string, separators: string): string[] {
   return parts.map((part) => part.trim()).filter(Boolean);
 }
 
+/** true when `type` is a function type: `(a: T) => R` or `<T>(a: T) => R`, but not `(() => void)[]` */
+function isFunctionType(type: string): boolean {
+  let at = 0;
+  if (type[0] === '<') {
+    at = typeArgumentsEnd(type, 0);
+    if (at === -1) return false;
+    while (/\s/.test(type[at] ?? '')) at++;
+  }
+  if (type[at] !== '(') return false;
+  const close = skipBalanced(type, at);
+  return !close.unclosed && /^\s*=>/.test(type.slice(close.end));
+}
+
+/** true when the `{` that `type` starts with closes at its last character */
+function isObjectType(type: string): boolean {
+  if (type[0] !== '{') return false;
+  const close = skipBalanced(type, 0);
+  return !close.unclosed && close.end === type.length;
+}
+
 /** one type that is not a union, as a shape, or null when it isn't one of the few written out here */
 function memberShape(type: string): Shape | null {
+  const parts = splitTop(type, '&');
+  if (parts.length > 1) {
+    // an intersection has the fields of each of its types
+    const all = parts.map((p) => memberShape(p));
+    if (all.some((p) => !p)) return null;
+    const joined = shape();
+    for (const p of all) mergeShape(joined, p!);
+    return joined;
+  }
   const s = shape();
   const literal = /^(?:(['"])(.*)\1|(-?\d+(?:\.\d+)?))$/s.exec(type);
   if (literal) {
@@ -133,8 +162,8 @@ function memberShape(type: string): Shape | null {
   if (type === 'string') s.kinds.add('string');
   else if (type === 'number') s.kinds.add('number');
   else if (type === 'boolean' || type === 'true' || type === 'false') s.kinds.add('boolean');
-  else if (/^\(.*\)\s*=>/s.test(type)) s.kinds.add('function');
-  else if (/^\{[\s\S]*\}$/.test(type)) {
+  else if (isFunctionType(type)) s.kinds.add('function');
+  else if (isObjectType(type)) {
     s.kinds.add('object');
     for (const field of splitTop(type.slice(1, -1), ';,\n')) {
       const m = /^(?:readonly\s+)?(?:(['"])(.+?)\1|([\w$]+))\s*\??\s*:\s*([\s\S]+)$/.exec(field);

@@ -16,7 +16,7 @@ import { createInterface } from 'node:readline';
 import { BraceMLError, originalOffset, positionAt } from '@braceml/core';
 import type { MarkdownConverter, Segment } from '@braceml/core';
 import { compileAngularWithMap } from '@braceml/angular';
-import { Mirror, parseJsonc, SERVER_TSCONFIG, SKIP, type SourceMapper } from './mirror.js';
+import { Mirror, parseJsonc, readJson, SERVER_TSCONFIG, SKIP, type SourceMapper } from './mirror.js';
 import { lintSource } from './lint.js';
 import { angularSelectors } from './selectors.js';
 
@@ -26,8 +26,12 @@ export type ProjectKind = 'svelte' | 'vue' | 'react' | 'angular' | 'server';
 
 export interface CheckOptions {
   watch?: boolean;
-  /** extra arguments passed to the checker, such as svelte-check's --threshold error */
+  /** extra arguments passed to the checker as they are; svelte-check takes `--threshold` and `--fail-on-warnings` this way too */
   args?: string[];
+  /** svelte-check's `--threshold`; the other checkers have no warnings to leave out */
+  threshold?: string;
+  /** a warning also fails the check, as svelte-check's `--fail-on-warnings` makes it */
+  failOnWarnings?: boolean;
   log?: (line: string) => void;
   /** reads `md` texts as full Markdown, as the project's build does */
   markdown?: MarkdownConverter;
@@ -43,7 +47,7 @@ export interface CheckOptions {
 
 function dependencies(dir: string): Record<string, string> | null {
   if (!existsSync(join(dir, 'package.json'))) return null;
-  const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  const pkg = readJson(join(dir, 'package.json'));
   return { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies };
 }
 
@@ -108,6 +112,11 @@ class Report {
 
   get failed(): boolean {
     return this.errors > 0;
+  }
+
+  /** true when a warning was reported */
+  get warned(): boolean {
+    return this.warnings > 0;
   }
 
   private print(type: 'Error' | 'Warn', rel: string, line: number, column: number, message: string): void {
@@ -186,6 +195,8 @@ interface SvelteCheckDiagnostic {
 
 async function checkSvelte(mirror: Mirror, report: Report, options: CheckOptions): Promise<number> {
   const args = [bin(mirror.root, 'svelte-check', 'svelte-check', 'svelte-check'), '--workspace', mirror.dir, '--output', 'machine-verbose'];
+  if (options.threshold) args.push('--threshold', options.threshold);
+  if (options.failOnWarnings) args.push('--fail-on-warnings');
   args.push(...(options.args ?? []));
   if (existsSync(join(mirror.dir, 'tsconfig.json'))) args.push('--tsconfig', join(mirror.dir, 'tsconfig.json'));
   if (options.watch) args.push('--watch', '--preserveWatchOutput');
@@ -229,7 +240,8 @@ async function checkTsc(mirror: Mirror, checker: string, report: Report, options
     if (pending) report.add(...pending);
     pending = null;
   };
-  report.start();
+  // in watch mode the checker says "Starting compilation" itself, and the errors of the templates come with that
+  if (!options.watch) report.start();
   const code = await run(mirror.dir, args, (line) => {
     const d = TSC_DIAGNOSTIC.exec(line);
     if (d) {
@@ -248,7 +260,7 @@ async function checkTsc(mirror: Mirror, checker: string, report: Report, options
   flush();
   if (!options.watch) report.summary();
   // tsc exits with 2 when it found errors; braceml check exits with 1, as for svelte-check
-  return code !== 0 || report.failed ? 1 : 0;
+  return code !== 0 || report.failed || (options.failOnWarnings && report.warned) ? 1 : 0;
 }
 
 /** every x.component.braceml under the project, as its BraceML source and the template's source map */
@@ -307,7 +319,7 @@ class AngularTemplates implements SourceMapper {
 
 /** the tsconfig the Angular build uses, from angular.json */
 function angularTsconfig(root: string): string {
-  const config = JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8'));
+  const config = readJson(join(root, 'angular.json'));
   for (const project of Object.values<{ architect?: { build?: { options?: { tsConfig?: string } } } }>(config.projects ?? {})) {
     const tsconfig = project.architect?.build?.options?.tsConfig;
     if (tsconfig) return tsconfig;
@@ -326,16 +338,32 @@ async function checkAngular(templates: AngularTemplates, report: Report, options
     templates.build();
     report.start();
     const other: string[] = [];
+    // the message of a diagnostic goes on over the indented lines after it, up to the blank line before the code frame
+    let pending: [boolean, string, number, number, string] | null = null;
+    let message = false;
+    const flush = () => {
+      if (pending) report.add(...pending);
+      pending = null;
+    };
     const code = await run(templates.root, args, (line) => {
       const text = line.replace(ANSI, '');
       const d = NGC_DIAGNOSTIC.exec(text);
-      if (d) report.add(d[4] === 'error', d[1], Number(d[2]) - 1, Number(d[3]) - 1, `${d[6]} (${d[5].toLowerCase()})`);
-      else if (text.trim()) other.push(text);
+      if (d) {
+        flush();
+        pending = [d[4] === 'error', d[1], Number(d[2]) - 1, Number(d[3]) - 1, `${d[6]} (${d[5].toLowerCase()})`];
+        message = true;
+      } else if (pending && message && /^\s/.test(text) && text.trim()) {
+        pending[4] = pending[4].replace(/ \((?:ts|ng)-?\d+\)$/, (code) => `\n${text.trim()}${code}`);
+      } else {
+        message = false;
+        if (text.trim()) other.push(text);
+      }
     }, true);
+    flush();
     // ngc failed with nothing to point at, such as a tsconfig error: say what it said
     if (code !== 0 && !report.failed) for (const line of other) (options.log ?? console.log)(line);
     report.summary();
-    return code !== 0 || report.failed ? 1 : 0;
+    return code !== 0 || report.failed || (options.failOnWarnings && report.warned) ? 1 : 0;
   };
   if (!options.watch) return once();
 
@@ -358,6 +386,15 @@ async function checkAngular(templates: AngularTemplates, report: Report, options
  * keeps running.
  */
 export function check(root: string, options: CheckOptions = {}): Promise<number> {
+  // what the project's files get wrong (a package.json that is not JSON) is an error of the promise, not a throw
+  try {
+    return checkProject(root, options);
+  } catch (err) {
+    return Promise.reject(err);
+  }
+}
+
+function checkProject(root: string, options: CheckOptions): Promise<number> {
   const log = options.log ?? ((line: string) => console.log(line));
   const warn = options.warn ?? ((message: string) => console.error(`Warning: ${message}\n`));
   const kind = projectKind(root);

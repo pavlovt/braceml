@@ -38,9 +38,11 @@ export function format(input: string, options: FormatOptions = {}): string {
   return output + '\n';
 }
 
-function shape(ast: Template, sortedClasses: boolean): string {
+/** what the formatter must not change: the tree, with the comments of attribute groups, which have no node */
+export function shape(ast: Template, sortedClasses: boolean): string {
   return JSON.stringify(ast, function (this: unknown, key, value) {
-    if (key === 'loc' || key === 'syntax' || /Locs?$/.test(key)) return undefined;
+    if (key === 'syntax') return (value as { groupComments?: string[] } | null)?.groupComments?.length ? { groupComments: value.groupComments } : undefined;
+    if (key === 'loc' || /Locs?$/.test(key)) return undefined;
     if (!sortedClasses) return value;
     if (key === 'classes') return [...(value as string[])].sort();
     // `class="…"` and the strings in `class={…}`
@@ -109,6 +111,8 @@ class Formatter {
     const delimiter = raw.startsWith('`') ? '`' : raw.slice(0, 3);
     if ((delimiter !== "'''" && delimiter !== '"""' && delimiter !== '`') || !raw.includes('\n')) return lang + raw;
     const lines = raw.split('\n');
+    // `p \`a⏎b\`` is an inline text that holds a line break: only a text that opens at the end of its line is a block
+    if (lines[0].slice(delimiter.length).trim()) return lang + raw;
     const indent = lines[lines.length - 1].slice(0, -delimiter.length);
     const inner = this.pad(depth + 1);
     const body = lines.slice(1, -1).map((line) => (line.trim() ? inner + line.slice(indent.length) : ''));
@@ -250,6 +254,8 @@ class Formatter {
     if (el.syntax!.body !== 'block' || !children.length || this.src.slice(el.loc.start, el.loc.end).includes('\n')) return null;
     if (!children.every((c) => c.type === 'Text' || c.type === 'Element')) return null;
     if (el.attributes.some((a) => (a.kind === 'expression' && a.shorthand) || a.kind === 'attach') || el.syntax!.multilineGroup) return null;
+    // a comment in the group needs the group: `div x={1} {` has no place for it
+    if (el.syntax!.groupComments.length) return null;
     const parts = children.map((c) => this.printNode(c, 0).map((line) => line.trimStart()));
     if (parts.some((p) => p.length !== 1)) return null;
     const line = `${this.pad(depth)}${head} { ${parts.map((p) => p[0]).join(' ')} }`;
@@ -299,7 +305,9 @@ class Formatter {
     const oneLine = this.oneLineBlock(el, depth, inline);
     if (oneLine) return [oneLine];
     const firstLine = (inline + suffix).split('\n')[0];
-    const tooWide = attributes.length > 1 && pad.length + firstLine.length > this.width;
+    // an unquoted `href=a,b,` is fine in a head, but a group reads its trailing comma as a separator
+    const commas = attributes.some((a) => /^,|,$/.test(a));
+    const tooWide = attributes.length > 1 && pad.length + firstLine.length > this.width && !commas;
     if (syntax.groupComments.length || (attributes.length && (syntax.multilineGroup || tooWide))) {
       const inner = this.pad(depth + 1);
       const group = this.groupLines(el, attributes).map((line) => inner + line);

@@ -85,16 +85,16 @@ const STATEMENTS = 'An expression over several lines where a line break separate
 /**
  * An expression that was written over several lines, joined into one for a place that is one line: each run of
  * whitespace outside a string becomes one space. A template literal or a string with a line break in it, a `//`
- * comment and a block comment over lines are not joined: they would change, and neither can a line break
+ * comment and (unless `joinBlockComments`) a block comment over lines are not joined: they would change, and neither can a line break
  * that separates two statements, so `fail` reports those. A `//` inside a string is text.
  */
-export function oneLine(expression: string, fail: (message: string) => never): string {
+export function oneLine(expression: string, fail: (message: string) => never, joinBlockComments = false): string {
   if (!/[\r\n]/.test(expression)) return expression.trim();
   const text = expression.trim();
   const { literals, unclosed } = scanLiterals(text);
   const lineBreak = (l: { start: number; end: number }) => /[\r\n]/.test(text.slice(l.start, l.end));
   // a `//` comment would swallow what follows it, and a block comment over lines is not joined
-  if (literals.some((l) => l.kind === 'comment' && (text.startsWith('//', l.start) || lineBreak(l)))) {
+  if (literals.some((l) => l.kind === 'comment' && (text.startsWith('//', l.start) || (!joinBlockComments && lineBreak(l))))) {
     fail('A comment in an expression over several lines is not supported');
   }
   if (unclosed || literals.some((l) => (l.kind === 'template' || l.kind === 'string') && lineBreak(l))) {

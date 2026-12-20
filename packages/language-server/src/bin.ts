@@ -6,7 +6,9 @@ import { getCodeActions } from './actions.js';
 import { getCompletions } from './completion.js';
 import { getDiagnostics } from './diagnostics.js';
 import type { DiagnosticOptions } from './diagnostics.js';
+import { safely } from './guard.js';
 import {
+  InvalidNameError,
   getDefinition,
   getDocumentSymbols,
   getFoldingRanges,
@@ -23,8 +25,12 @@ const documents = new TextDocuments(TextDocument);
 let initial: DiagnosticOptions = {};
 let options: DiagnosticOptions = {};
 
+/** runs a feature for a request: what it throws is logged, and the request answers with `fallback` */
+const guarded = <T>(name: string, fallback: T, fn: () => T, rethrow?: (err: unknown) => boolean): T =>
+  safely(name, fallback, fn, (message) => connection.console.error(message), rethrow);
+
 function validate(document: TextDocument): void {
-  connection.sendDiagnostics({ uri: document.uri, diagnostics: getDiagnostics(document, options) });
+  connection.sendDiagnostics({ uri: document.uri, diagnostics: guarded('Diagnostics', [], () => getDiagnostics(document, options)) });
 }
 
 connection.onInitialize(({ initializationOptions }) => {
@@ -57,47 +63,48 @@ documents.onDidClose(({ document }) => connection.sendDiagnostics({ uri: documen
 
 connection.onCompletion(({ textDocument, position }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getCompletions(document, position) : [];
+  return document ? guarded('Completion', [], () => getCompletions(document, position)) : [];
 });
 
 connection.onHover(({ textDocument, position }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getHover(document, position) : null;
+  return document ? guarded('Hover', null, () => getHover(document, position)) : null;
 });
 
 connection.onDefinition(({ textDocument, position }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getDefinition(document, position) : null;
+  return document ? guarded('Definition', null, () => getDefinition(document, position)) : null;
 });
 
 connection.onReferences(({ textDocument, position, context }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getReferences(document, position, context.includeDeclaration) : [];
+  return document ? guarded('References', [], () => getReferences(document, position, context.includeDeclaration)) : [];
 });
 
 connection.onPrepareRename(({ textDocument, position }) => {
   const document = documents.get(textDocument.uri);
-  return document ? prepareRename(document, position) : null;
+  return document ? guarded('Prepare rename', null, () => prepareRename(document, position)) : null;
 });
 
 connection.onRenameRequest(({ textDocument, position, newName }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getRename(document, position, newName) : null;
+  // a name that is not one is refused to the user; any other error is a bug
+  return document ? guarded('Rename', null, () => getRename(document, position, newName), (err) => err instanceof InvalidNameError) : null;
 });
 
 connection.onDocumentSymbol(({ textDocument }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getDocumentSymbols(document) : [];
+  return document ? guarded('Document symbols', [], () => getDocumentSymbols(document)) : [];
 });
 
 connection.onFoldingRanges(({ textDocument }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getFoldingRanges(document) : [];
+  return document ? guarded('Folding ranges', [], () => getFoldingRanges(document)) : [];
 });
 
 connection.onCodeAction(({ textDocument, context }) => {
   const document = documents.get(textDocument.uri);
-  return document ? getCodeActions(document, context.diagnostics) : [];
+  return document ? guarded('Code actions', [], () => getCodeActions(document, context.diagnostics)) : [];
 });
 
 connection.onDocumentFormatting(({ textDocument, options: { tabSize, insertSpaces } }) => {

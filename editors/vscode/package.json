@@ -161,7 +161,7 @@
       "editor/title": [
         {
           "command": "braceml.openPreview",
-          "when": "resourceScheme == file && resourceLangId == braceml",
+          "when": "resourceScheme == file && resourceExtname =~ /^\\.(braceml|svelte|vue|astro|jsx|tsx)$/",
           "group": "navigation"
         }
       ]

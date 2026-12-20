@@ -235,8 +235,8 @@ npx @braceml/cli classes src --watch
 @source "../.braceml/classes.txt";
 ```
 
-`braceml classes [dir]` writes every selector class, `class` value, string in `class={…}` and
-`class:x` name in the `.braceml` files and in the templates in `.svelte`, `.vue`, `.astro` and
+`braceml classes [dir]` writes every selector class, `class` value, string and object key in
+`class={…}` and `class:x` name in the `.braceml` files and in the templates in `.svelte`, `.vue`, `.astro` and
 `.jsx`/`.tsx` files under `dir` to `.braceml/classes.txt` (`-o` changes the file), and only
 when the list changes. The React, Vue and Astro Vite plugins do the same when you pass
 `braceml({ classes: true })`: they write the list when a build starts and when a template
@@ -745,8 +745,13 @@ double-quoted text, and `\\`.
 In `script` and `style`, as in HTML, text is raw in every target: `{` and `}` are ordinary
 characters, nothing is escaped as HTML, `md'…'` is not compiled and `${x}` in a backtick text is
 left to JavaScript. The quotes and their escapes are as everywhere else, so write `\\` for one
-backslash. The text can't contain the element's own closing tag; in a JavaScript string write
-`<\/script`. To put a value from the data in, use `@html` as the only child, which prints it
+backslash. The text can't contain the element's own closing tag (`</script`, `</style`), also when it is split over
+several texts that print next to each other, even with a comment, `@const`, `@debug` or a `snippet` between them
+(`script { '</scr' 'ipt>' }`); in a JavaScript string write `<\/script`. Before a block, `@render`, `@html` or a
+component, and at the end of a block's body, a text can't end with the start of the closing tag (`<`, `</`, `</s`, …
+`</scrip`), because the tag could be made across it: write the `<` and what follows it in one text. `@render` and
+`@html` print what another file or the data says, and that is not checked. Write the tag in lower case: `sCRIPT` is an
+error, as a browser would read it as `script` and a target would not, while `Script` is a component. To put a value from the data in, use `@html` as the only child, which prints it
 without escaping, or pass it in an attribute such as `data-config={config}`.
 
 ```
@@ -797,7 +802,8 @@ pre > code js`
   its indentation is removed from every line.
 - There is no triple-backtick form.
 - In an `md` text a line may start with a code fence or a code span, so only a backtick with nothing
-  after it but a `}` or a comment closes the text.
+  after it but a `}` or a comment closes the text: another backtick later on that line, as in
+  `` `}` is a brace ``, makes it a code span and the text goes on.
 - `${x}` is an error that suggests `{x}`: without it, a habit from JavaScript would print a `$`
   and then the value. Not in the code of an `md` text, where braces are literal (3.3).
 - A language name works before it (3.2): ``js`…` ``, ``md`…` ``, ``html`…` ``. It works wherever a
@@ -1115,7 +1121,7 @@ Each item reads `name[?] [: local] [as Type] [= default]`:
 
 - `name`: an attribute, read by that name;
 - `name = value`: with an expression used when the attribute isn't passed, which can use the names
-  before it;
+  before it (a `=` with nothing after it is an error);
 - `name: local`, optionally with a default: read by another name, needed for reserved words such as
   `class`, and for names with a hyphen, written `'data-id': id`;
 - `name as Type`: a TypeScript type, which follows the local name when there is one (`class: className

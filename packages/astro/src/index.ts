@@ -70,6 +70,8 @@ const UNSUPPORTED: Record<string, string> = {
 
 const NAME = 'astro';
 
+const isClassList = (a: Attribute): a is Attribute & { name: string } => 'name' in a && a.name === 'class:list';
+
 /** the lines of an expression as a JSX child */
 function braced(lines: string[], pad: string): string[] {
   return [`${pad}{${lines[0].slice(pad.length)}`, ...lines.slice(1, -1), `${lines[lines.length - 1]}}`];
@@ -107,21 +109,29 @@ class AstroPrinter extends JsxPrinter {
 
   protected override readonly target = NAME;
   protected override readonly keyed = false;
-  /** snippets declared in the template; `@render` of any other name renders a slot */
-  private readonly snippets = new Set<string>();
+  /**
+   * The names of the snippets declared in each scope being printed, outermost first: `@render` of one of them
+   * calls the function, and of any other name renders a slot. A component's own snippets are its slots, not these.
+   */
+  private readonly scopes: Set<string>[] = [];
 
   constructor(ast: Template, options: JsxPrinterOptions) {
     super(options);
-    // a component's own snippets become its slots, so `@render` of their names renders a slot
-    const slots = new Set<Node>();
     walk(ast, (node) => {
-      if (node.type === 'Element' && node.component) for (const child of node.children ?? []) slots.add(child);
       if (node.type !== 'Snippet') return;
       const { name, generics } = splitSnippetSignature(node.signature);
       // Astro's compiler reads `<T,>` in markup as a tag
       if (generics !== null) this.fail(`A generic snippet is not supported by the '${NAME}' target. Remove '<…>' from '${name}'`, node.loc.start);
-      if (!slots.has(node)) this.snippets.add(name);
     });
+  }
+
+  protected override printStatements(nodes: Node[], depth: number, key: string | null): string[] {
+    this.scopes.push(new Set(nodes.flatMap((n) => (n.type === 'Snippet' ? [splitSnippetSignature(n.signature).name] : []))));
+    try {
+      return super.printStatements(nodes, depth, key);
+    } finally {
+      this.scopes.pop();
+    }
   }
 
   /** the whole template: markup, with declarations in an expression around the rest */
@@ -151,7 +161,8 @@ class AstroPrinter extends JsxPrinter {
   private printAwait(node: Extract<Node, { type: 'Await' }>, depth: number): string[] {
     const pad = this.pad(depth);
     // Astro awaits a promise in an expression; like html render functions, the pending branch isn't shown
-    const expression = this.within(node.expression, node.expressionLoc);
+    const marked = this.within(node.expression, node.expressionLoc);
+    const expression = this.awaitOperand(node.expression, marked);
     const value = node.thenValue !== null ? this.within(node.thenValue, node.thenValueLoc) : '$value';
     const error = node.catchError !== null ? this.within(node.catchError, node.catchErrorLoc) : '$error';
     const then = node.then ? this.printValue(node.then, depth + 3) : [`${this.pad(depth + 3)}null`];
@@ -179,7 +190,7 @@ class AstroPrinter extends JsxPrinter {
 
   protected override renderExpression(node: SpecialTag): string {
     const call = /^([A-Za-z_$][\w$]*)\s*(\?\.)?\s*\(([\s\S]*)\)$/.exec(node.expression.trim());
-    if (!call || this.snippets.has(call[1])) return this.within(node.expression, node.expressionLoc);
+    if (!call || this.scopes.some((names) => names.has(call[1]))) return this.within(node.expression, node.expressionLoc);
     const [, name, , list] = call;
     // the arguments follow the name, so a name that is also an argument is not taken for it
     const { expressionLoc } = node;
@@ -208,6 +219,8 @@ class AstroPrinter extends JsxPrinter {
     if (el.typeArguments) this.fail(TYPE_ARGUMENTS_ERROR, el.loc.start);
     if (el.name === 'svelte:element') return this.printDynamic(el, depth);
     if (!el.component) return super.printElement(el, depth, key);
+    const scoped = this.printWithConsts(el, depth, (inner, at) => this.printElement(inner, at, key));
+    if (scoped) return scoped;
     // snippets passed to a component become slots, `children` the default one. A snippet with
     // parameters is a function in <template slot>, which Astro.slots.render calls with its
     // arguments; one without is plain content in <Fragment slot>, which <slot> renders
@@ -286,12 +299,17 @@ class AstroPrinter extends JsxPrinter {
       if (a.kind === 'attach') {
         this.fail(`'{@attach}' is not supported by the '${NAME}' target. Astro markup is rendered on the server only. Use a <script> or an island`, a.loc.start);
       }
-      if ((a.name === 'class' || a.name.startsWith('class:')) && a.name !== 'class:list') continue;
+      if (a === this.folded || ((a.name === 'class' || a.name.startsWith('class:')) && a.name !== 'class:list')) continue;
       if (a.name === 'style' || a.name.startsWith('style:')) continue;
       parts.push(this.printAttribute(el, a));
     }
     if (html !== null) parts.push(`set:html={${html}}`);
     return parts.length ? ' ' + parts.join(' ') : '';
+  }
+
+  /** `class:list` is Astro's own attribute, which merges with `class` wherever it is: not a `class:` directive that stays after a spread */
+  protected override afterSpread(attrs: Attribute[], merged: 'class' | 'style'): Attribute | null {
+    return super.afterSpread(merged === 'class' ? attrs.filter((a) => !isClassList(a)) : attrs, merged);
   }
 
   /** the directives win over a style that is a string, which is joined with theirs, or an object, which they are added to */
@@ -321,10 +339,22 @@ class AstroPrinter extends JsxPrinter {
     return `${name}=${quoteAttr(a.value)}`;
   }
 
-  /** selector classes, `class` and `class:name` as `class`, or as `class:list` when any is an expression */
+  /** the `class:list` written on the element when `printClassList` made it a part of its own, which is not printed again */
+  private folded: Attribute | null = null;
+
+  /**
+   * selector classes, `class` and `class:name` as `class`, or as `class:list` when any is an expression. A `class:list`
+   * written on the element is a part of that list, or Astro would get two.
+   */
   private printClassList(el: ElementNode, spreads: SpreadAttribute[] | null): string | null {
+    this.folded = null;
     const items: string[] = [];
     const entries: string[] = [];
+    const written = el.attributes.find((a): a is Attribute & { name: string } => isClassList(a) && (a.kind === 'expression' || (a.kind === 'static' && a.value !== null)));
+    const list = () => {
+      this.folded = written ?? null;
+      return written ? [this.directiveTest(written, 'list', 0)] : [];
+    };
     let statics = el.classes.join(' ');
     for (const a of el.attributes) {
       if (!('name' in a)) continue;
@@ -334,15 +364,15 @@ class AstroPrinter extends JsxPrinter {
         else if (a.value) statics = statics ? `${statics} ${a.value}` : a.value;
       } else if (a.name.startsWith('class:') && a.name !== 'class:list') {
         const name = a.name.slice('class:'.length);
-        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${this.directiveTest(a, name)}`);
+        entries.push(`${/^[A-Za-z_$][\w$]*$/.test(name) ? name : singleQuote(name)}: ${this.directiveTest(a, name, 0)}`);
       }
     }
     if (spreads) {
       // the element's own class is used where no spread after it has one
       const own = statics ? [singleQuote(statics), ...items] : items;
-      if (!own.length && !entries.length) return null;
+      if (!own.length && !entries.length && !written) return null;
       const value = this.spreadValue(spreads, 'class', own.length > 1 ? `[${own.join(', ')}]` : (own[0] ?? null));
-      return `class:list={[${[value, ...(entries.length ? [`{ ${entries.join(', ')} }`] : [])].join(', ')}]}`;
+      return `class:list={[${[value, ...(entries.length ? [`{ ${entries.join(', ')} }`] : []), ...list()].join(', ')}]}`;
     }
     if (!items.length && !entries.length) {
       // `class=""` on a component is a prop it receives as '' (an element renders the same without it)
@@ -351,6 +381,7 @@ class AstroPrinter extends JsxPrinter {
     }
     if (statics) items.unshift(singleQuote(statics));
     if (entries.length) items.push(`{ ${entries.join(', ')} }`);
+    items.push(...list());
     return `class:list={[${items.join(', ')}]}`;
   }
 }

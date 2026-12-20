@@ -1,6 +1,11 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { lintableFiles, lintText } from '../packages/cli/src/lint-command.js';
+import { markdown } from '@braceml/markdown';
 import { describe, expect, it, vi } from 'vitest';
 import { BraceMLError, diagnose, formatDiagnostic, lint, parse, printMarkup } from '@braceml/core';
-import type { LintTarget } from '@braceml/core';
+import type { LintTarget, MarkdownConverter } from '@braceml/core';
 import { braceml as astroPlugin, transformAstro } from '@braceml/astro/vite';
 import { braceml as reactPlugin, transformBraceML } from '@braceml/react/vite';
 import { braceml as sveltePreprocessor, compileSvelteFile } from '@braceml/svelte';
@@ -335,5 +340,91 @@ describe('a plugin throws the first error, with the others in its message', () =
   });
   it('a single error has no list', () => {
     expect(message(() => compileSvelteFile('<template lang="braceml">\nimg {src}\n</template>\n', { filename: 'a.svelte' }))).not.toContain('Other errors');
+  });
+});
+
+describe('braceml lint (lintText), audit 12-20 WP17', () => {
+  const lintHtml = (text: string, options: Parameters<typeof lintText>[4] = {}) => lintText(text, 'v.braceml', 'braceml', 'braceml', options).records;
+  const block = ['@props title', 'article {', "  md'''", '  # Heading', '', '  - one', '  - two', "  '''", '}'].join('\n');
+
+  it('reads block Markdown in a @props template with --markdown', () => {
+    expect(lintHtml(block, { markdown: markdown() })).toEqual([]);
+  });
+
+  it('gives the @props printer the markdown converter too', () => {
+    // without the converter, `{a b}` is read again as an expression, which is invalid
+    const converter: MarkdownConverter = (node) => [{ type: 'Text', value: 'ok', loc: node.loc }];
+    const source = "@props title\narticle {\n  md'''\n  # {a b}\n  '''\n}";
+    expect(lintHtml(source, { markdown: converter })).toEqual([]);
+  });
+
+  it('lets a list of allowUnknownTags through the @props printer too', () => {
+    const source = "@props title\nfoo-bar > span '{title}'\nwidget 'x'";
+    expect(lintHtml(source, { allowUnknownTags: ['widget'] }).map((r) => r.message)).toEqual([]);
+    expect(lintHtml(source).some((r) => /widget/.test(r.message))).toBe(true);
+  });
+});
+
+describe('braceml lint: files and order, audit 12-20 WP17', () => {
+  it('lists the files of a folder in name order and leaves out the folders check and copy-jsx leave out', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'bm-lint-'));
+    try {
+      for (const sub of ['zz', 'aa', 'dist', 'build', 'node_modules/pkg', '.hidden', 'src/deep']) mkdirSync(join(dir, sub), { recursive: true });
+      for (const file of ['zz/z.braceml', 'aa/b.braceml', 'aa/a.braceml', 'dist/d.braceml', 'build/b.braceml', 'node_modules/pkg/n.braceml', '.hidden/h.braceml', 'src/deep/x.vue', 'src/readme.md', 'top.braceml']) {
+        writeFileSync(join(dir, file), "p 'x'\n");
+      }
+      expect(lintableFiles(dir).map((f) => relative(dir, f).replaceAll('\\', '/'))).toEqual(['aa/a.braceml', 'aa/b.braceml', 'src/deep/x.vue', 'top.braceml', 'zz/z.braceml']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('puts the problems of a file in the order of their positions, not the order they were found in', () => {
+    // the unclosed block is found first, but it is on a later line
+    const text = ['<template lang="braceml">', 'img {src}', '</template>', '', '<template lang="braceml">', "p 'x'"].join('\n');
+    const { records, printed } = lintText(text, 'a.svelte', 'svelte', 'svelte');
+    expect(records.length).toBeGreaterThan(1);
+    const lines = records.map((r) => r.line);
+    expect(lines).toEqual([...lines].sort((a, b) => a - b));
+    expect(printed).toHaveLength(records.length);
+    expect(printed[0]).toContain(`:${records[0].line}:`);
+  });
+});
+
+describe('lint: positions and false warnings (audit 12-20 WP15)', () => {
+  it('does not warn on a child that is written with a selector or is a component', () => {
+    expect(warnings('div {.box}')).toEqual([]);
+    expect(warnings('div {#a}')).toEqual([]);
+    expect(warnings('div {div.box}')).toEqual([]);
+    expect(warnings('button {Icon}')).toEqual([]);
+    expect(warnings('Card {Icon}')).toEqual([]);
+  });
+
+  it('still warns on a lower-case tag in braces, where an attribute shorthand was meant', () => {
+    expect(warnings('a {title}')).toEqual([expect.objectContaining({ text: '{title}', message: expect.stringContaining('write title={title}') })]);
+    expect(warnings('div {span}')).toEqual([expect.objectContaining({ text: '{span}' })]);
+  });
+
+  it('points at the class of the selector, not at the same text in the body', () => {
+    const source = "p.w-1.5 'see .w-1.5 here'";
+    expect(warnings(source)).toEqual([expect.objectContaining({ text: 'w-1.5', message: expect.stringContaining("'w-1' and '5'") })]);
+    expect(lint(parse(source), source)[0].start).toBe(2);
+  });
+
+  it('finds each of two equal selectors at its own position', () => {
+    const source = 'div.w-1.5 > p.w-1.5';
+    expect(lint(parse(source), source).map((d) => d.start)).toEqual([4, source.lastIndexOf('w-1.5')]);
+    const twice = lint(parse('p.w-1.5.w-1.5'), 'p.w-1.5.w-1.5').map((d) => d.start);
+    expect(twice).toEqual([2, 8]);
+  });
+
+  it('does not read the next line of a group as a part of an unquoted value', () => {
+    expect(warnings('input(\n  type=text\n  custom\n)')).toEqual([]);
+    expect(warnings('input(\n  title=My\n  page\n)')).toEqual([]);
+  });
+
+  it('still warns on a word after an unquoted value on the same line, also in a group', () => {
+    expect(warnings('p title=My page')).toEqual([expect.objectContaining({ text: 'page' })]);
+    expect(warnings('p(\n  title=My page\n)')).toEqual([expect.objectContaining({ text: 'page' })]);
   });
 });

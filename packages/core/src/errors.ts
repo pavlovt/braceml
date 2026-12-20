@@ -37,7 +37,9 @@ function lineText(source: string, starts: number[], n: number): string {
 }
 
 /** the lines around `offset`, with a caret under it, or `^^^` up to `endOffset` when that is on the same line; tabs are kept so the caret lines up */
-export function codeFrame(source: string, offset: number, endOffset?: number): string {
+export function codeFrame(source: string, requested: number, endOffset?: number): string {
+  // an offset outside the source puts the caret at the start or the end of it, not columns away
+  const offset = Math.max(0, Math.min(requested, source.length));
   const { line, column } = positionAt(source, offset);
   const starts = lineStarts(source);
   const from = Math.max(1, line - 2);

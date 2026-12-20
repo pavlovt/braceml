@@ -18,17 +18,45 @@ const TAG = /^<\/?[A-Za-z][\w:-]*(?:\s+[^\s"'<>\/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'
 const isWord = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 const isSpace = (c: string | undefined) => c === undefined || /\s/.test(c);
 
-/** End of the code span that starts at `i`, as [content start, content end, index after it], or null. */
-function codeSpan(s: string, i: number): [number, number, number] | null {
-  let n = 1;
-  while (s[i + n] === '`') n++;
-  for (let j = i + n; (j = s.indexOf('`', j)) !== -1; ) {
-    let m = 1;
-    while (s[j + m] === '`') m++;
-    if (m === n) return [i + n, j, j + n];
-    j += m;
-  }
-  return null;
+/** The index after the backtick run that starts at `i`. */
+function runEnd(s: string, i: number): number {
+  while (s[i] === '`') i++;
+  return i;
+}
+
+/** The code span that starts at `i`, as [content start, content end, index after it], or null. */
+type CodeSpan = (i: number) => [number, number, number] | null;
+
+/**
+ * The code spans of `s`, as CommonMark reads them: the backtick run that starts at `i` opens a code span
+ * that the next run of the same length closes. With no such run the span is null, and the whole run is
+ * text: the caller goes on after it, at `runEnd`. The runs of `s` are listed once, by length, so that
+ * many runs that never close don't each read to the end.
+ */
+function codeSpans(s: string): CodeSpan {
+  let runs: Map<number, number[]> | undefined;
+  return (i) => {
+    if (!runs) {
+      runs = new Map();
+      for (let j = s.indexOf('`'); j !== -1; j = s.indexOf('`', j)) {
+        const end = runEnd(s, j);
+        let list = runs.get(end - j);
+        if (!list) runs.set(end - j, (list = []));
+        list.push(j);
+        j = end;
+      }
+    }
+    const n = runEnd(s, i) - i;
+    // the first run of length n after this one; any run that starts after it is a whole run
+    const list = runs.get(n) ?? [];
+    let [lo, hi] = [0, list.length];
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (list[mid] < i + n) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo < list.length ? [i + n, list[lo], list[lo] + n] : null;
+  };
 }
 
 /**
@@ -41,6 +69,7 @@ export function protectMarkdownCode(value: string, full = false): string {
   const hide = (s: string) => s.replace(/\{/g, CODE_OPEN).replace(/\}/g, CODE_CLOSE);
   const prose = (s: string): string => {
     const closes = new Map<number, number>();
+    const codeSpan = codeSpans(s);
     let out = '';
     let from = 0;
     for (let i = 0; i < s.length; ) {
@@ -49,8 +78,8 @@ export function protectMarkdownCode(value: string, full = false): string {
         const end = braceClose(s, i, closes);
         i = end === -1 ? i + 1 : end + 1;
       } else if (s[i] === '`') {
-        const span = codeSpan(s, i);
-        if (!span) i++;
+        const span = codeSpan(i);
+        if (!span) i = runEnd(s, i);
         else {
           out += s.slice(from, i) + hide(s.slice(i, span[2]));
           from = i = span[2];
@@ -89,7 +118,7 @@ export function unprotectMarkdownCode(value: string): string {
  * each position this search or an earlier one passed (after `from`, which is judged differently), so that
  * many openers that never close don't each read to the end.
  */
-function findClose(s: string, marker: string, from: number, known: Map<number, number>): number {
+function findClose(s: string, marker: string, from: number, known: Map<number, number>, codeSpan: CodeSpan): number {
   const passed: number[] = [];
   let found = -1;
   for (let j = from; j < s.length; ) {
@@ -102,7 +131,7 @@ function findClose(s: string, marker: string, from: number, known: Map<number, n
       passed.push(j);
     }
     if (s[j] === '\\') j += 2;
-    else if (s[j] === '`') j = codeSpan(s, j)?.[2] ?? j + 1;
+    else if (s[j] === '`') j = codeSpan(j)?.[2] ?? runEnd(s, j);
     else if (s[j] === '<') j += TAG.exec(s.slice(j))?.[0].length ?? 1;
     else if (s.startsWith(marker, j) && j > from && !isSpace(s[j - 1])) {
       const single = marker.length === 1;
@@ -123,9 +152,10 @@ function parseInline(s: string): Inline[] {
   const out: Inline[] = [];
   /** what findClose knows, for each marker */
   const searched = new Map<string, Map<number, number>>();
+  const codeSpan = codeSpans(s);
   const close = (marker: string, from: number): number => {
     if (!searched.has(marker)) searched.set(marker, new Map());
-    return findClose(s, marker, from, searched.get(marker)!);
+    return findClose(s, marker, from, searched.get(marker)!, codeSpan);
   };
   let text = '';
   const flush = () => {
@@ -143,10 +173,12 @@ function parseInline(s: string): Inline[] {
       text += s[i + 1];
       i += 2;
     } else if (c === '`') {
-      const span = codeSpan(s, i);
+      const span = codeSpan(i);
       if (!span) {
-        text += c;
-        i++;
+        // a run that no run of its length closes is text, all of it
+        const end = runEnd(s, i);
+        text += s.slice(i, end);
+        i = end;
         continue;
       }
       let code = s.slice(span[0], span[1]);

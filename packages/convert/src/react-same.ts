@@ -13,10 +13,13 @@ import {
   isNothing,
   keyIsSafe,
   keyOf,
+  localBindings,
+  type LocalBinding,
   orEmpty,
   parseFile,
   renders,
   RUNTIME,
+  shadowed,
   turned,
   typeArguments,
   withoutKey,
@@ -69,11 +72,15 @@ function normalizeChildren(nodes: N[]): unknown[] {
 
 /** the tag a name stands for in the module being normalized, see `memberAlias` */
 let aliasNames = new Map<string, string>();
+/** the bindings that are not at the top of that module: a tag inside one reads that, not the member the alias names */
+let localNames: LocalBinding[] = [];
 
 function normalizeJsx(node: N): { J: string; attributes: unknown[]; children: any[] } {
   const opening = node.openingElement;
   const written = opening ? jsxName(opening.name) : '';
-  const name = aliasNames.get(written) ?? written;
+  const target = aliasNames.get(written);
+  // `AnimatedDiv` is `animated.div` of the module, which a local `animated` around the tag hides
+  const name = target !== undefined && !shadowed(localNames, target.split('.')[0], opening.name.start) ? target : written;
   let attributes: N[] = opening?.attributes ?? [];
   let kids: N[] = node.children;
   // `<X>{f}</X>` is `<X children={f} />` when no spread after it could replace it
@@ -139,7 +146,7 @@ function normalize(value: N): unknown {
     return normalize({ ...value, body: body.body[0].argument });
   }
   const map = mapCall(value);
-  if (map) return { Map: normalize(map[0]), fn: normalizeCallback(map[1]) };
+  if (map) return { Map: map[2] ? { ArrayFrom: normalize(map[0]) } : normalize(map[0]), fn: normalizeCallback(map[1]) };
   return normalizeFields(value);
 }
 
@@ -190,16 +197,31 @@ function listOf(node: N): N {
   return list;
 }
 
-/** `xs.map(f)`, `[...(xs ?? [])].map(f)` or `Array.from(xs ?? [], f)` as each prints it, where `f` renders JSX */
-function mapCall(node: N): [N, N] | null {
+/** `Array.from(xs)`, which reads an array-like such as `{ length: n }` and an iterable */
+const isArrayFrom = (node: N, count: number): boolean =>
+  (node.type === 'CallExpression' || node.type === 'OptionalCallExpression') &&
+  (node.callee.type === 'MemberExpression' || node.callee.type === 'OptionalMemberExpression') &&
+  !node.callee.computed &&
+  node.callee.object.name === 'Array' &&
+  node.callee.property.name === 'from' &&
+  node.arguments.length === count &&
+  node.arguments[0].type !== 'SpreadElement';
+
+/**
+ * `xs.map(f)` or `[...(xs ?? [])].map(f)`, which each prints, or `Array.from(xs, f)` or `[...(Array.from(xs) ?? [])].map(f)`,
+ * where `f` renders JSX: the list, the callback and whether the list is read by `Array.from`. `Array.from(xs, f)` is not
+ * `xs.map(f)`: an array-like, which only `Array.from` reads, is not an iterable, and a Set has no `.map`.
+ */
+function mapCall(node: N): [N, N, boolean] | null {
   if (node.type !== 'CallExpression' && node.type !== 'OptionalCallExpression') return null;
   const callee = node.callee;
   if (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression') return null;
   const [first, second] = node.arguments;
-  if (callee.object.name === 'Array' && callee.property.name === 'from' && second && hasJsx(second)) {
-    return [listOf(first), second];
+  if (isArrayFrom(node, 2) && hasJsx(second)) return [first, second, true];
+  if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) {
+    const list = listOf(callee.object);
+    return isArrayFrom(list, 1) ? [list.arguments[0], first, true] : [list, first, false];
   }
-  if (callee.property.name === 'map' && node.arguments.length === 1 && hasJsx(first)) return [listOf(callee.object), first];
   return null;
 }
 
@@ -240,6 +262,7 @@ function normalizeModule(code: string, filename: string): unknown {
     }
   }
   aliasNames = names;
+  localNames = localBindings(program);
   const fragment = readsFragment(normalize(program.body.filter((node: N) => node.type !== 'ImportDeclaration')));
   // the tag and the helpers a compiled template imports
   program.body = program.body.filter((node: N) => {

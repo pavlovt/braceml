@@ -15,6 +15,8 @@ export interface InferredData {
   data: Record<string, unknown>;
   /** names the template calls: the preview gives each a function */
   functions: string[];
+  /** names in `data` whose value is the default the `@props` gives, not one made up */
+  defaults?: string[];
 }
 
 const KEYWORDS = new Set(
@@ -456,6 +458,18 @@ function scriptConstants(script: string): Record<string, string | number | boole
   return out;
 }
 
+/** the value of a default that is a number, a quoted string, `true`, `false`, `null`, `[]` or `{}`; undefined for any other expression */
+function literalValue(text: string): { value: unknown } | undefined {
+  const s = text.trim();
+  if (/^-?\d+(\.\d+)?$/.test(s)) return { value: Number(s) };
+  const quoted = /^(['"])((?:(?!\1)[^\\\n])*)\1$/.exec(s);
+  if (quoted) return { value: quoted[2] };
+  if (s === 'true' || s === 'false') return { value: s === 'true' };
+  if (s === '[]') return { value: [] };
+  if (s === '{}') return { value: {} };
+  return s === 'null' ? { value: null } : undefined;
+}
+
 /** The names a template reads from its component's data, and a value for each. Never throws. */
 export function inferPreviewData(templates: string[], script = '', options: { filename?: string; markdown?: MarkdownConverter } = {}): InferredData {
   try {
@@ -472,6 +486,9 @@ export function inferPreviewData(templates: string[], script = '', options: { fi
       });
     }
     for (const ast of asts) visit(analysis, ast.children);
+    // props with a default: the renderer uses the default, so nothing is made up over it
+    const defaults = new Map<string, unknown>();
+    const defaulted = new Set<string>();
     // `@props name: local` reads the data's `name` by the local `local`
     for (const ast of asts) {
       const first = ast.children.find((n) => n.type !== 'Comment');
@@ -479,9 +496,18 @@ export function inferPreviewData(templates: string[], script = '', options: { fi
       try {
         for (const p of parseProps(first.expression).props) {
           const found = analysis.roots.get(p.local);
-          // a default says what the prop is better than its type does; a type that isn't read leaves the shape as it is
+          if (p.default !== null) {
+            defaulted.add(p.name);
+            const value = literalValue(p.default);
+            if (found && value !== undefined) defaults.set(p.name, value.value);
+          }
+          // the declared type wins over what the uses of the name suggest; a type that isn't read leaves the shape as it is
           const typed = p.type !== undefined && p.default === null ? typeShape(p.type) : null;
-          if (found && typed) mergeShape(found, typed);
+          if (found && typed) {
+            found.kinds.clear();
+            found.literals.length = 0;
+            mergeShape(found, typed);
+          }
           if (found && p.local !== p.name) {
             analysis.roots.delete(p.local);
             analysis.roots.set(p.name, found);
@@ -495,7 +521,15 @@ export function inferPreviewData(templates: string[], script = '', options: { fi
     const constants = scriptConstants(script);
     const data: Record<string, unknown> = {};
     const functions: string[] = [];
+    const fromDefaults: string[] = [];
     for (const [name, s] of analysis.roots) {
+      if (defaulted.has(name)) {
+        if (defaults.has(name)) {
+          Object.defineProperty(data, name, { value: defaults.get(name), enumerable: true, writable: true, configurable: true });
+          fromDefaults.push(name);
+        }
+        continue;
+      }
       // a callback prop, such as `onselect`, is a function too
       if (s.kinds.has('function') || analysis.functions.has(name) || /^on[a-z]/.test(name)) functions.push(name);
       else {
@@ -504,7 +538,7 @@ export function inferPreviewData(templates: string[], script = '', options: { fi
         Object.defineProperty(data, name, { value, enumerable: true, writable: true, configurable: true });
       }
     }
-    return { data, functions };
+    return { data, functions, defaults: fromDefaults };
   } catch {
     return { data: {}, functions: [] };
   }

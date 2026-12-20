@@ -15,6 +15,17 @@
   (#set! injection.language "javascript")
   (#set! injection.include-children))
 
+; `{...props}` is an object with a spread, so it reads as JavaScript as it is
+((braced_spread) @injection.content
+  (#set! injection.language "javascript")
+  (#set! injection.include-children))
+
+; `{@attach fn}` is not JavaScript with its braces: the code after `@attach` is
+((attach
+   [(js_text) (js_string) (js_template) (js_braces)] @injection.content)
+  (#set! injection.language "javascript")
+  (#set! injection.combined))
+
 ; a text after a language name, as in js'…', html`…` and md'''…''', is that language
 ((text
    (string_start) @_start

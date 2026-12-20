@@ -73,3 +73,24 @@ describe('finding the templates', () => {
     expect(compile1(src)).toBe(`<p>x</p>\n<p>Write <code>{'${T}'}</code></p>\n`);
   });
 });
+
+describe('trailing spaces in a template', () => {
+  const T = '<template lang="braceml">';
+  const compile1 = (src: string) => compileSvelteFile(src, { filename: 'A.svelte' })?.code;
+
+  it('keeps a space the template ends with, when markup follows on the same line', () => {
+    expect(compile1(`${T}'Hello '</template><strong>world</strong>\n`)).toBe('Hello <strong>world</strong>\n');
+    expect(compile1(`${T}\n  'Hello '\n</template><strong>world</strong>\n`)).toBe('Hello <strong>world</strong>\n');
+  });
+
+  it('reaches the Svelte compiler, which renders the space', async () => {
+    const { code } = await preprocess(`${T}'Hello '</template><strong>world</strong>\n`, [braceml()], { filename: 'A.svelte' });
+    expect(compile(code, { filename: 'A.svelte' }).js.code).toContain('Hello <strong>world</strong>');
+  });
+
+  it('drops only the newline the printer ends the template with', () => {
+    expect(compile1(`${T}\n  p 'a'\n</template>\n<p>b</p>\n`)).toBe('<p>a</p>\n<p>b</p>\n');
+    expect(compile1(`${T}\n  p 'a '\n</template>`)).toBe('<p>a </p>');
+    expect(compile1(`${T}</template>\n<p>b</p>\n`)).toBe('\n<p>b</p>\n');
+  });
+});

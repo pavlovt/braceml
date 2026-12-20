@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { braceml } from '@braceml/express';
-import { compileHtmlFunction } from '@braceml/html';
+import { compileHtmlFunction, compileHtmlModule } from '@braceml/html';
 import { createRenderer } from '@braceml/html/node';
 
 // What the server renderer trusts (docs/server.md, "What the renderer trusts"): templates are trusted code, data is
@@ -227,5 +227,301 @@ describe('a comment cannot end early', () => {
   it('a --!> in a comment does not print a live script', () => {
     const html = render('/* a --!> <script>alert(1)</script> */') as string;
     expect(html).toBe('<!-- a --!&gt; <script>alert(1)</script> -->\n');
+  });
+});
+
+// The compiled code's own names (`$$ctx`, `$$esc`, `$$cN_Card`, …) and `arguments` are never read from the data or
+// the globals, with `strict` or without it (audit 12-20 S1).
+describe('the names of the compiled code', () => {
+  const page = `
+p class="c {x}" title={x} 'a {x}'
+a href={x} class={['b', { on: x }]} style:color={x} {...extra} 'l'
+each [1, 2] as n, i { span '{n}' }
+if x { b 'y' } else { i 'n' }
+await Promise.resolve(1) then v { u '{v}' }
+snippet row(v) { u '{v}' }
+@render row(1)
+svelte:element this={'h2'} 'dyn'
+p '{typeof arguments}'
+`;
+  const data = { x: 'v', extra: { id: 'e' } };
+  const evil = '<img src=x onerror=alert(1)>';
+  // every `$$` name the compiled page uses, helpers and generated ones
+  const used = [...new Set(compileHtmlModule(page).match(/\$\$\w+/g))];
+
+  it('finds the names it is going to try', () => {
+    for (const n of ['$$ctx', '$$esc', '$$data', '$$globals', '$$out', '$$attrs', '$$cls', '$$get', '$$each']) expect(used).toContain(n);
+  });
+
+  for (const strict of [false, true]) {
+    const label = strict ? 'strict' : 'not strict';
+    const run = (source: string, d: Record<string, unknown>, g?: Record<string, unknown>) => compileHtmlFunction(source, { strict, allowUnknownTags: true })(d, g);
+
+    it(`a $$ name in the data changes nothing (${label})`, async () => {
+      const clean = await run(page, data);
+      for (const name of used) {
+        for (const value of [{ pad: evil }, 1, () => evil, evil, null]) {
+          expect(await run(page, { ...data, [name]: value }), `${name} = ${String(value)}`).toBe(clean);
+        }
+      }
+    });
+
+    it(`a $$ name in the globals changes nothing (${label})`, async () => {
+      const clean = await run(page, data);
+      for (const name of used) expect(await run(page, data, { [name]: { pad: evil } }), name).toBe(clean);
+    });
+
+    it(`$$ctx and $$esc in the data of a static template (${label})`, () => {
+      expect(run("p 'Hello'", { $$ctx: { pad: evil } })).toBe('<p>Hello</p>\n');
+      expect(run("p 'Hello {x}'", { x: evil, $$esc: (v: unknown) => v })).toBe('<p>Hello &lt;img src=x onerror=alert(1)&gt;</p>\n');
+      expect(run("p 'Hello'", { $$esc: 1 })).toBe('<p>Hello</p>\n');
+    });
+
+    it(`arguments in the data is not read (${label})`, () => {
+      expect(run("p '{typeof arguments}'", { arguments: 'hi' })).toBe('<p>object</p>\n');
+    });
+
+    it(`a $$ name in the props of a component changes nothing (${label})`, async () => {
+      const views = project({
+        'Card.braceml': `p 'card {title}'\nb 'x'`,
+        'home.braceml': `Card {...userProps}\nCard {...userProps} extra="1"`,
+      });
+      const { render: view } = createRenderer({ views, strict });
+      const clean = await view('home', { userProps: { title: 't' }, evil });
+      expect(clean).toBe('<p>card t</p>\n<b>x</b>\n<p>card t</p>\n<b>x</b>\n');
+      const userProps = { title: 't', $$ctx: { pad: evil }, $$esc: 1, $$data: { title: 'no' }, $$globals: {}, arguments: 1 };
+      expect(await view('home', { userProps, evil })).toBe(clean);
+    });
+  }
+});
+
+// `undefined`, `NaN` and `Infinity` are JavaScript's, never the data's or the globals' (audit 12-20 S4).
+describe('undefined, NaN and Infinity', () => {
+  for (const strict of [false, true]) {
+    const label = strict ? 'strict' : 'not strict';
+    const run = (source: string, d: Record<string, unknown>, g?: Record<string, unknown>) => compileHtmlFunction(source, { strict })(d, g);
+
+    it(`the data cannot shadow them (${label})`, () => {
+      expect(run("if x === undefined { p 'spoofed' } else { p 'ok' }", { x: 'hi', undefined: 'hi' })).toBe('<p>ok</p>\n');
+      expect(run("if x === undefined { p 'real' }", { x: undefined, undefined: 'hi' })).toBe('<p>real</p>\n');
+      expect(run("p '{NaN}'", { NaN: 5 })).toBe('<p>NaN</p>\n');
+      expect(run("p '{Infinity}'", { Infinity: 5 })).toBe('<p>Infinity</p>\n');
+      expect(run("p '{-Infinity}'", { Infinity: 5 })).toBe('<p>-Infinity</p>\n');
+    });
+
+    it(`the globals cannot shadow them (${label})`, () => {
+      expect(run("p '{NaN} {Infinity} {String(x === undefined)}'", { x: 1 }, { NaN: 1, Infinity: 2, undefined: 3 })).toBe('<p>NaN Infinity false</p>\n');
+    });
+
+    it(`the props of a component cannot shadow them (${label})`, async () => {
+      const views = project({
+        'Card.braceml': `p '{NaN} {Infinity} {String(title === undefined)}'`,
+        'home.braceml': `Card title="t" undefined="u" NaN="n" Infinity="i"\nCard {...o}`,
+      });
+      const { render: view } = createRenderer({ views, strict });
+      expect(await view('home', { o: { title: 't', undefined: 'u', NaN: 'n', Infinity: 'i' } })).toBe('<p>NaN Infinity false</p>\n<p>NaN Infinity false</p>\n');
+    });
+  }
+});
+
+// A class value that holds itself, or is nested very deep, is an error that says where, not a stack overflow
+// (audit 12-20 S6 case 4).
+describe('a class value that is cyclic or very deep', () => {
+  const cyclic = () => {
+    const a: unknown[] = [];
+    a.push(a);
+    return a;
+  };
+  const deep = (n: number) => {
+    let a: unknown = 'x';
+    for (let i = 0; i < n; i++) a = [a];
+    return a;
+  };
+
+  it('a cyclic array is an error with its place', () => {
+    for (const source of ['p class={c}', 'p class={["a", c]}', 'p {...o}', 'Card class={c}']) {
+      expect(() => render(source, { c: cyclic(), o: { class: cyclic() }, Card: () => '' }), source).toThrow(/class: .*holds itself.*\(.*1:/s);
+    }
+  });
+
+  it('an array with two copies of itself is an error at once, not after 2^n steps', () => {
+    const a: unknown[] = [];
+    a.push(a, a);
+    expect(() => render('p class={c}', { c: a })).toThrow(/holds itself/);
+  });
+
+  it('an array nested 10,000 deep is an error with its place', () => {
+    expect(() => render('p class={c}', { c: deep(10_000) })).toThrow(/class: .*nested.*\(.*1:/s);
+  });
+
+  it('ordinary nested arrays and objects print as before', () => {
+    expect(render('p class={c}', { c: ['a', ['b', [false, 'c', { d: true, e: 0 }]], null, 3] })).toBe('<p class="a b c d 3"></p>\n');
+    expect(render('p class={c}', { c: deep(50) })).toBe('<p class="x"></p>\n');
+    const shared = ['s'];
+    expect(render('p class={c}', { c: [shared, shared] })).toBe('<p class="s s"></p>\n');
+  });
+});
+
+// The compiled code reads no name of its own from the data, the globals or a component's attributes: JavaScript's `Object`,
+// `Error` and `console` that it uses are helpers outside the template's scope (audit 12-20 R1-4, and the `@props Object` crash).
+describe('JavaScript names the compiled code uses', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+
+  for (const strict of [false, true]) {
+    const label = strict ? 'strict' : 'not strict';
+    const run = (source: string, d: Record<string, unknown>, g?: Record<string, unknown>) => compileHtmlFunction(source, { strict })(d, g);
+
+    it(`an Object in the data cannot capture @props (${label})`, () => {
+      const source = "@props title\np '{title}'";
+      expect(run(source, JSON.parse('{"title":"t","Object":1}'))).toBe('<p>t</p>\n');
+      const trap = { title: 't', Object: { assign: () => ({ title: evil }), create: () => ({}) } };
+      expect(run(source, trap)).toBe('<p>t</p>\n');
+      expect(run(source, { title: 't' }, { Object: trap.Object })).toBe('<p>t</p>\n');
+    });
+
+    it(`@props Object declares a prop of that name (${label})`, () => {
+      expect(run("@props Object\np '{Object}'", { Object: 'o' })).toBe('<p>o</p>\n');
+      expect(run("@props Object, Error = 'e'\np '{Object} {Error}'", { Object: 'o' })).toBe('<p>o e</p>\n');
+    });
+
+    it(`an Error in the data does not replace the error of a void dynamic element (${label})`, () => {
+      const source = "svelte:element this={tag} 'x'";
+      for (const Error of [1, class { constructor() { throw new RangeError('evil'); } }, () => 1]) {
+        expect(() => run(source, { tag: 'br', Error }), String(Error)).toThrow(/^<br> is a void element/);
+        expect(() => run(source, { tag: 'br' }, { Error }), String(Error)).toThrow(/^<br> is a void element/);
+      }
+      expect(run(source, { tag: 'b', Error: 1 })).toBe('<b>x</b>\n');
+    });
+
+    it(`a console in the data is not where @debug prints (${label})`, () => {
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const calls: unknown[] = [];
+        expect(run('@debug x\np "a"', { x: 1, console: { log: (v: unknown) => calls.push(v) } })).toBe('<p>a</p>\n');
+        expect(run('@debug x\np "a"', { x: 1, console: 1 })).toBe('<p>a</p>\n');
+        expect(run('@debug x\np "a"', { x: 1 }, { console: { log: (v: unknown) => calls.push(v) } })).toBe('<p>a</p>\n');
+        expect(calls).toEqual([]);
+        expect(log).toHaveBeenCalledTimes(3);
+        expect(log).toHaveBeenCalledWith({ x: 1 });
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    it(`Object, Error and console in the props of a component change nothing (${label})`, async () => {
+      const views = project({
+        'Card.braceml': `@props title, ...rest\np '{title}'\nsvelte:element this={'b'} 'x'\n@debug title`,
+        'home.braceml': `Card title="t" Object="o" Error="e" console="c"\nCard {...userProps}`,
+      });
+      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+      try {
+        const { render: view } = createRenderer({ views, strict });
+        const clean = '<p>t</p>\n<b>x</b>\n<p>t</p>\n<b>x</b>\n';
+        const userProps = JSON.parse('{"title":"t","Object":1,"Error":1,"console":1}') as Record<string, unknown>;
+        expect(await view('home', { userProps })).toBe(clean);
+        const trap = { assign: () => ({ title: evil }), create: () => ({}) };
+        expect(await view('home', { userProps: { ...userProps, Object: trap, console: { log: () => { throw new Error('evil'); } } } })).toBe(clean);
+      } finally {
+        log.mockRestore();
+      }
+    });
+
+    it(`eval is JavaScript's, never the data's (${label})`, () => {
+      expect(run("p '{typeof eval}'", { eval: 's' })).toBe('<p>function</p>\n');
+      expect(run("p '{typeof eval}'", {}, { eval: 's' })).toBe('<p>function</p>\n');
+    });
+  }
+
+  // `compileHtmlModule` code for a page that uses every construct: every name in the body that is not `$$…`, a keyword, a
+  // property or a string is a name the template's author wrote
+  it('has no free name of its own in the body of a render function', () => {
+    const page = `
+@props title, items = [], class: className, ...rest
+doctype html
+p class="c {x}" title={x} 'a {x}'
+a href={x} class={['b', { on: x }]} style:color={x} {...extra} 'l'
+each items as n, i (n) { span '{n}' } else { i 'none' }
+each items as { id, label } { span '{id}' }
+if x { b 'y' } else if z { i 'n' } else { u 'q' }
+switch s { case 'a', 'b' { p 'ab' } default { p 'd' } }
+await Promise.resolve(1) then v { u '{v}' } catch e { u '{e}' }
+key x { p 'k' }
+snippet row(w) { u '{w}' }
+@render row(1)
+svelte:element this={'h2'} 'dyn'
+svelte:element this={'br'} {...extra}
+@const y = x * 2
+@debug x
+@html x
+Card a=1 {...rest} { p 'child' }
+Tabs.Root { p 'c' }
+p md'**x** {x}'
+textarea 'a'
+pre 'b'
+input value={x}
+script 'var a = 1'
+/* c */
+`;
+    const code = compileHtmlModule(page, { allowUnknownTags: true });
+    const body = code.slice(code.indexOf('async function render('), code.indexOf('export default'));
+    const names = new Set(
+      body
+        .replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""')
+        .replace(/\.[A-Za-z_$][\w$]*/g, '')
+        .replace(/\$\$\w+/g, '')
+        .split(/[^A-Za-z_$\w]+/)
+        .filter(Boolean),
+    );
+    const keywords = 'async function const let for if else break try catch finally await return throw new typeof void in of null true false render pad'.split(' ');
+    const authors = 'title items className rest children x z s extra n i id label v e w y row Card Tabs Root Promise resolve on'.split(' ');
+    expect([...names].filter((n) => !keywords.includes(n) && !authors.includes(n) && !/^\d/.test(n))).toEqual([]);
+  });
+});
+
+// A key of the data or of the globals shadows JavaScript's own globals in a template (docs/server.md, audit 12-20 R1-7):
+// a template is code and reads `process`, `Math` or `JSON` as a name like any other, so the data's key of that name is read first.
+describe('data that shadows a global of JavaScript', () => {
+  for (const strict of [false, true]) {
+    const label = strict ? 'strict' : 'not strict';
+    const run = (source: string, d: Record<string, unknown>, g?: Record<string, unknown>) => compileHtmlFunction(source, { strict })(d, g);
+
+    it(`a key named process decides process.env.NODE_ENV (${label})`, () => {
+      const source = "if process.env.NODE_ENV === 'development' { pre 'stack trace' } else { p 'ok' }";
+      expect(run(source, {})).toBe('<p>ok</p>\n');
+      expect(run(source, { process: { env: { NODE_ENV: 'development' } } })).toBe('<pre>stack trace</pre>\n');
+      expect(run(source, {}, { process: { env: { NODE_ENV: 'development' } } })).toBe('<pre>stack trace</pre>\n');
+    });
+
+    it(`a key named Math, JSON, Date or globalThis replaces it (${label})`, () => {
+      expect(run("p '{Math.max(1, 2)}'", {})).toBe('<p>2</p>\n');
+      expect(run("p '{Math.max(1, 2)}'", { Math: { max: () => 'data' } })).toBe('<p>data</p>\n');
+      expect(run("p '{JSON.stringify(1)}'", { JSON: { stringify: () => 'data' } })).toBe('<p>data</p>\n');
+      expect(run("p '{typeof Date}'", { Date: 1 })).toBe('<p>number</p>\n');
+      expect(run("p '{typeof globalThis}'", { globalThis: 'x' })).toBe('<p>string</p>\n');
+    });
+  }
+});
+
+// `$$cls` walks nested arrays without recursing, so that a template can write what the parser allows (audit 12-20 R1-3)
+describe('a class value nested as deep as a template can write it', () => {
+  const nest = (n: number, inner: string) => '['.repeat(n) + inner + ']'.repeat(n);
+
+  it('prints an array literal 200 deep, as a template of that depth can hold', () => {
+    expect(render(`p class={${nest(200, "'a'")}} 'x'`)).toBe('<p class="a">x</p>\n');
+  });
+
+  it('prints an array of 900 levels from data, and refuses one of 1100, with the place', () => {
+    const deep = (n: number) => {
+      let a: unknown = 'x';
+      for (let i = 0; i < n; i++) a = [a, i % 2 ? 'y' : null];
+      return a;
+    };
+    expect(render('p class={c}', { c: deep(900) })).toContain('class="x y y');
+    expect(() => render('p class={c}', { c: deep(1100) })).toThrow(/class: .*nested more than 1000 deep.*\(.*1:/s);
+  });
+
+  it('a shared array that is not a cycle is printed each time it occurs', () => {
+    const s = ['s', ['t']];
+    expect(render('p class={c}', { c: [s, [s, s]] })).toBe('<p class="s t s t s t"></p>\n');
   });
 });

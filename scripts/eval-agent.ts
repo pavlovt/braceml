@@ -174,7 +174,8 @@ function runLint(cli: string[], file: string, target: string): Promise<Diagnosti
 /** Asks the model for every task, lints the answers and summarises. Writes each answer to `out/answers`; the report files are written by `writeReport`. */
 export async function runEval(options: EvalOptions, model: Model): Promise<EvalRun> {
   const cli = options.cli ?? [process.execPath, join(root, 'packages/cli/dist/index.js')];
-  const names = options.targets?.length ? options.targets : Object.keys(options.tasks);
+  // a target given twice would run twice and two workers would write the same answer files
+  const names = [...new Set(options.targets?.length ? options.targets : Object.keys(options.tasks))];
   const jobs: { target: string; task: string; n: number }[] = [];
   for (const target of names) {
     if (!Object.hasOwn(options.tasks, target)) throw new Error(`No tasks for target '${target}'.`);
@@ -190,7 +191,17 @@ export async function runEval(options: EvalOptions, model: Model): Promise<EvalR
   const worker = async () => {
     while (next < jobs.length) {
       const { target, task, n } = jobs[next++];
-      const reply = await model(buildPrompt(options.reference, target, task));
+      const file = join(answers, `${target}-${String(n).padStart(2, '0')}.braceml`);
+      let reply: ModelReply;
+      try {
+        reply = await model(buildPrompt(options.reference, target, task));
+      } catch (err) {
+        // one failed call must not lose the answers already paid for
+        const message = `The model call failed: ${err instanceof Error ? err.message : String(err)}`;
+        results.push({ target, task, answer: '', file, diagnostics: [{ severity: 'error', message }] });
+        options.onProgress?.(++done, jobs.length);
+        continue;
+      }
       inputTokens += reply.inputTokens;
       outputTokens += reply.outputTokens;
       let answer = reply.text.trim();
@@ -200,7 +211,6 @@ export async function runEval(options: EvalOptions, model: Model): Promise<EvalR
         answer = fenced[1];
         extra.push({ severity: 'warning', message: 'The answer is wrapped in a code fence' });
       }
-      const file = join(answers, `${target}-${String(n).padStart(2, '0')}.braceml`);
       writeFileSync(file, answer + '\n');
       const diagnostics = answer ? await runLint(cli, file, target) : [{ severity: 'error' as const, message: 'The answer is empty' }];
       results.push({ target, task, answer, file, diagnostics: [...extra, ...diagnostics] });
@@ -213,7 +223,13 @@ export async function runEval(options: EvalOptions, model: Model): Promise<EvalR
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
-const cell = (s: string) => s.replaceAll('|', '\\|').replaceAll('\n', ' ');
+/** Text as a Markdown code span: the fence is longer than any run of backticks inside, so a backtick can't end it. */
+export function codeSpan(s: string): string {
+  const text = s.replaceAll('\n', ' ');
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length));
+  const fence = '`'.repeat(longest + 1);
+  return longest || /^ .* $/.test(text) ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
+}
 
 /** The report as text for a terminal and as report.md. */
 export function formatReport(run: EvalRun, model: string): string {
@@ -223,7 +239,7 @@ export function formatReport(run: EvalRun, model: string): string {
   lines.push('', `## Top ${Math.min(TOP, summary.messages.length)} messages`, '');
   if (!summary.messages.length) lines.push('No message.');
   summary.messages.slice(0, TOP).forEach((m, i) => {
-    lines.push(`${i + 1}. ${m.severity}: \`${cell(m.message)}\` (${m.count} times in ${m.answers} answers)`);
+    lines.push(`${i + 1}. ${m.severity}: ${codeSpan(m.message)} (${m.count} times in ${m.answers} answers)`);
     lines.push(`   Example, ${m.example.target}, "${m.example.task}":`, '', ...m.example.answer.split('\n').map((l) => `       ${l}`), '');
   });
   lines.push(`Tokens: ${run.inputTokens} in, ${run.outputTokens} out (${run.inputTokens + run.outputTokens} in all).`, '');
@@ -238,11 +254,12 @@ export function writeReport(run: EvalRun, model: string, out: string): void {
 }
 
 /** The Anthropic Messages API with plain fetch; the system text (the reference) is marked cacheable. */
-export function anthropicModel(apiKey: string, model: string): Model {
+export function anthropicModel(apiKey: string, model: string, timeoutMs = 120_000): Model {
   return async ({ system, user }) => {
     for (let attempt = 1; ; attempt++) {
       const res = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
+        signal: AbortSignal.timeout(timeoutMs),
         headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify({
           model,
@@ -292,7 +309,10 @@ export function parseArgs(argv: string[]): Args {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--model') args.model = value(++i);
-    else if (a === '--target') args.targets.push(value(++i));
+    else if (a === '--target') {
+      const t = value(++i);
+      if (!args.targets.includes(t)) args.targets.push(t);
+    }
     else if (a === '--limit') args.limit = count(a, value(++i));
     else if (a === '--concurrency') args.concurrency = count(a, value(++i));
     else if (a === '--out') args.out = value(++i);

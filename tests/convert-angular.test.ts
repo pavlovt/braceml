@@ -325,3 +325,44 @@ describe('a no-break space is not whitespace', () => {
     expect(same).toBe(true);
   });
 });
+
+describe('audit 12-20 WP19', () => {
+  it('keeps text with quotes next to an interpolation that has quotes (quoteText)', () => {
+    const { same } = roundTrip(`<p>Don't "hi" {{ ok ? 'a' : "b" }}<span>hi</span></p>`);
+    expect(same).toBe(true);
+  });
+
+  it('reads an interpolation and a @for header past a string with a ; (Angular rejects a regex with one itself)', () => {
+    expect(roundTrip("<p>{{ a.split(';') }}</p>").same).toBe(true);
+    expect(roundTrip("@for (x of xs.filter(y => y == ';'); track f(';')) {\n  <i>{{ x }}</i>\n}").same).toBe(true);
+  });
+
+  it('round trips [attr.x] and attr.x with the names the target prints as attributes', () => {
+    expect(roundTrip('<td [attr.colspan]="n">x</td>').same).toBe(true);
+    expect(roundTrip('<div [attr.role]="r" [attr.aria-label]="l"></div>').same).toBe(true);
+    expect(roundTrip('<td attr.colspan="{{ n }}">x</td>').same).toBe(true);
+    expect(roundTrip('<div attr.aria-label="x {{ t }}"></div>').same).toBe(true);
+    expect(roundTrip('<app-x attr.aria-label="x {{ t }}"></app-x>').same).toBe(true);
+    expect(roundTrip('<svg><circle attr.cx="{{ x }}" /></svg>').same).toBe(true);
+  });
+
+  it('keeps attr. on a name that is a property too: attr.title is not title', () => {
+    const { braceml, same } = roundTrip('<div attr.title="{{ t }}"></div>');
+    expect(braceml).toContain('attr.title=');
+    expect(same).toBe(true);
+  });
+
+  it('keeps a comment in a textarea as the text it is', () => {
+    const { same } = roundTrip('<textarea><!-- x --></textarea>');
+    expect(same).toBe(true);
+  });
+
+  it('refuses several @case blocks that share one body: the angular target prints a case with several values as an @if', () => {
+    const source = "@switch (a) {\n  @case ('a') @case ('b') {\n    <p>x</p>\n  }\n  @default {\n    <i>y</i>\n  }\n}";
+    expect(() => angularToBraceml(source)).toThrow('Several @case blocks');
+  });
+
+  it("leaves 'track(x.id)' to Angular, which rejects it itself", () => {
+    expect(() => angularToBraceml('@for (x of xs; track(x.id)) {\n  <i>{{ x }}</i>\n}')).toThrow(UnsupportedError);
+  });
+});

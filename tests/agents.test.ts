@@ -1,6 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { SECTION_TARGETS, SHARED_HEADINGS, claudeNote, detectTargets, filterReference, updateAgents } from '../packages/cli/src/agents.js';
+import { SECTION_TARGETS, SHARED_HEADINGS, claudeNote, detectTargets, filterReference, updateAgents, writeAgents } from '../packages/cli/src/agents.js';
 
 const read = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -88,5 +90,51 @@ describe('claudeNote', () => {
     expect(claudeNote('# Notes\n@AGENTS.md\n')).toBeUndefined();
     expect(claudeNote('@AGENTS.md\r\n')).toBeUndefined();
     expect(claudeNote(undefined)).toBeUndefined();
+  });
+});
+
+describe('filterReference with CRLF line endings (audit 12-20 WP18)', () => {
+  const lf = read('docs/llms.txt').replace(/\r\n/g, '\n');
+  const crlf = lf.replace(/\n/g, '\r\n');
+
+  it('filters by target as it does for LF, only the line endings differ', () => {
+    const out = filterReference(crlf, ['vue']);
+    expect(out).toBe(filterReference(lf, ['vue']).replace(/\n/g, '\r\n'));
+    expect(out).toContain('## In a .vue file');
+    expect(out).not.toContain('## In a .svelte file');
+  });
+});
+
+describe('writeAgents (audit 12-20 WP18)', () => {
+  const reference = read('docs/llms.txt');
+  const temp = () => mkdtempSync(join(tmpdir(), 'braceml-agents-'));
+
+  it('braceml agents CLAUDE.md does not say that CLAUDE.md lacks @AGENTS.md', () => {
+    const dir = temp();
+    const lines: string[] = [];
+    writeAgents(join(dir, 'CLAUDE.md'), reference, [], (line) => lines.push(line));
+    expect(lines).toEqual([`Created ${join(dir, 'CLAUDE.md')}`]);
+  });
+
+  it('still says it for AGENTS.md when CLAUDE.md lacks the line', () => {
+    const dir = temp();
+    writeFileSync(join(dir, 'CLAUDE.md'), '# Notes\n');
+    const lines: string[] = [];
+    writeAgents(join(dir, 'AGENTS.md'), reference, [], (line) => lines.push(line));
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain("CLAUDE.md doesn't mention AGENTS.md");
+  });
+
+  it('filters by --target when the reference has CRLF line endings', () => {
+    const dir = temp();
+    writeAgents(join(dir, 'AGENTS.md'), reference.replace(/\r?\n/g, '\r\n'), ['vue'], () => {});
+    const text = readFileSync(join(dir, 'AGENTS.md'), 'utf8');
+    expect(text).toContain('## In a .vue file');
+    expect(text).not.toContain('## In a .svelte file');
+  });
+
+  it('rejects an unknown target before it writes', () => {
+    const dir = temp();
+    expect(() => writeAgents(join(dir, 'AGENTS.md'), reference, ['rails'], () => {})).toThrow(/Unknown target 'rails'/);
   });
 });

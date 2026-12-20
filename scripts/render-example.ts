@@ -85,7 +85,7 @@ async function tokenize(source: string) {
   });
   const grammar = (await registry.loadGrammar('source.braceml'))!;
   let state = vsctm.INITIAL;
-  return source.trimEnd().split('\n').map((line) => {
+  return source.trimEnd().split(/\r?\n/).map((line) => {
     const { tokens, ruleStack } = grammar.tokenizeLine(line, state);
     state = ruleStack;
     return tokens.map((t) => ({ text: line.slice(t.startIndex, t.endIndex), key: colorKey(t.scopes) }));

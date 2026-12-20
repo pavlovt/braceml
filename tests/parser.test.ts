@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, codeFrame, parse, positionAt, splitEachHeader, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
+import { BraceMLError, codeFrame, parse, positionAt, splitEachHeader, walk, splitInterpolation, splitSnippetSignature, type ElementNode, type Loc } from '@braceml/core';
+import { compileHtml } from '@braceml/html';
 import { compileSvelte } from '@braceml/svelte';
 
 describe('errors', () => {
@@ -907,5 +908,65 @@ describe('known tags', () => {
   it('accepts MathML and SVG filter elements', () => {
     expect(() => parse(`math { mrow { mi 'x' msup { mi 'x' mn '2' } } }`)).not.toThrow();
     expect(() => parse('svg { filter { feGaussianBlur stdDeviation=2 } }')).not.toThrow();
+  });
+});
+
+// audit 12-20 WP15
+describe('the end of an md backtick text (audit 12-20 WP15)', () => {
+  const texts = (source: string) => {
+    const out: string[] = [];
+    walk(parse(source).children, (node) => {
+      if (node.type === 'Text') out.push(node.value);
+    });
+    return out;
+  };
+
+  it('keeps a line that starts with a code span in the text', () => {
+    const source = ['div {', '  md`', '  a', '  `}` is a brace', '  `// not a comment`', '  `/* nor this */`', '  `/-x`', '  b', '  `', '}'].join('\n');
+    expect(compileHtml(source)).toBe('<div>a\n<code>&#125;</code> is a brace\n<code>// not a comment</code>\n<code>/* nor this */</code>\n<code>/-x</code>\nb</div>\n');
+  });
+
+  it('is closed by a backtick with nothing after it, or only a } or a comment', () => {
+    expect(texts('div {\n  md`\n  a\n  `\n}')).toEqual(['a']);
+    expect(texts('div {\n  md`\n  a\n  `}')).toEqual(['a']);
+    expect(texts('div {\n  md`\n  a\n  `  }\n')).toEqual(['a']);
+    expect(texts('div {\n  md`\n  a\n  ` // note\n  p \'x\'\n}')).toEqual(['a', 'x']);
+    expect(texts('div {\n  md`\n  a\n  ` /* note */\n  p \'x\'\n}')).toEqual(['a', 'x']);
+    expect(texts("if a {\n  md`\n  a\n  ` } else {\n  p 'b'\n}")).toEqual(['a', 'b']);
+    expect(texts('p md`\n  a\n  `')).toEqual(['a']);
+    expect(texts('p md`\r\n  a\r\n  `\r\n')).toEqual(['a']);
+  });
+
+  it('closes a text that is not md at any backtick that starts a line, as before', () => {
+    expect(texts('div {\n  p `\n  a\n  `}')).toEqual(['a']);
+  });
+});
+
+describe('error recovery after a triple-double-quoted text (audit 12-20 WP15)', () => {
+  const errors = (source: string) => {
+    const out: BraceMLError[] = [];
+    try {
+      parse(source, { errors: out });
+    } catch (e) {
+      out.push(e as BraceMLError);
+    }
+    return out.map((e) => `${e.line}:${e.column} ${e.reason}`);
+  };
+
+  it.each(["'''", '"""'])('skips a %s text with a } in it on the broken line, as one error', (q) => {
+    expect(errors(`div {\n  p a<b ${q}\n  }\n  ${q}\n  p 'ok'\n}\n`)).toEqual(["2:6 '<' is not allowed in an attribute name"]);
+  });
+});
+
+describe('codeFrame and positionAt for an offset outside the source (audit 12-20 WP15)', () => {
+  it('keeps the caret in the line', () => {
+    expect(codeFrame('abc\ndef', 100)).toBe('  1 | abc\n> 2 | def\n    |    ^');
+    expect(codeFrame('abc\ndef', -5)).toBe('> 1 | abc\n    | ^\n  2 | def');
+    expect(codeFrame('abc', 100, 105)).toBe('> 1 | abc\n    |    ^');
+  });
+
+  it('leaves positionAt as it is: the line is clamped and the column is the offset from the line start (pinned)', () => {
+    expect(positionAt('abc\ndef', 100)).toEqual({ line: 2, column: 97 });
+    expect(positionAt('abc\ndef', -5)).toEqual({ line: 1, column: -4 });
   });
 });

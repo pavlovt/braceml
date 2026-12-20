@@ -85,7 +85,8 @@ export function voidChildrenError(name: string): string {
 
 export function printMarkup(ast: Template, options: MarkupPrinterOptions): string {
   const printer = new MarkupPrinter(options);
-  return printer.printNodes(ast.children, 0).join('\n') + '\n';
+  // like the children of an element, text next to an element is one line, with exactly its own spaces
+  return printer.printBody(ast.children, 0).join('\n') + '\n';
 }
 
 /** Like printMarkup, and also reports the source offset of each output line. */
@@ -198,7 +199,9 @@ class MarkupPrinter implements MarkupContext {
     let children = el.children ?? [];
 
     const attrs = [...extra];
-    if (this.dialect.innerHtml && !el.component) {
+    const isVoid = !el.component && VOID_ELEMENTS.has(el.name.toLowerCase());
+    // a void element has no content, so its `@html` stays a child, which is the error below
+    if (this.dialect.innerHtml && !el.component && !isVoid) {
       const only = children.filter((n) => n.type !== 'Comment');
       if (only.length === 1 && only[0].type === 'Special' && only[0].kind === 'html') {
         children = [];
@@ -210,11 +213,11 @@ class MarkupPrinter implements MarkupContext {
 
     if (children.length === 0) {
       if (this.dialect.selfClosing(el, svg)) return [`${pad}${open} />`];
-      if (!el.component && VOID_ELEMENTS.has(el.name.toLowerCase())) return [`${pad}${open}>`];
+      if (isVoid) return [`${pad}${open}>`];
       return [`${pad}${open}></${name}>`];
     }
 
-    if (!el.component && VOID_ELEMENTS.has(el.name.toLowerCase())) {
+    if (isVoid) {
       this.fail(voidChildrenError(el.name), el.loc.start);
     }
 
@@ -255,7 +258,9 @@ function svelteLike(target: 'html' | 'svelte'): MarkupDialect {
             ctx.fail(`'doctype' is not supported by the '${target}' target. Put it in app.html.`, node.loc.start);
           }
           return [pad + doctype(node.value)];
+        // the parser keeps `@preview` only for tools that reprint the source; no target prints it
         case 'Special':
+          if (node.kind === 'preview') return [];
           if (node.kind === 'props') {
             const hint = target === 'svelte' ? 'Declare props with $props() in <script>' : 'It needs a render function: use compileHtmlFunction or --module';
             ctx.fail(`'@props' is not supported by the '${target}' target. ${hint}`, node.loc.start);

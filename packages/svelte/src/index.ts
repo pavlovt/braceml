@@ -1,5 +1,5 @@
 import { findTemplates, formatDiagnostic, joinWithMap, lint, parse, parseAll, printMarkup, printMarkupTracked } from '@braceml/core';
-import type { MappedPiece, MarkdownConverter, Segment, SourceMap } from '@braceml/core';
+import type { Diagnostic, MappedPiece, MarkdownConverter, Segment, SourceMap } from '@braceml/core';
 
 export interface CompileSvelteOptions {
   filename?: string;
@@ -61,29 +61,36 @@ export function braceml(options: BraceMLPreprocessorOptions = {}) {
 /**
  * Compiles the `<template lang="braceml">` blocks of a .svelte file, keeping the rest of
  * the file. Returns null when the file has none. `segments` maps each position of the
- * result back to the file, with `originalOffset` from `@braceml/core`.
+ * result back to the file, with `originalOffset` from `@braceml/core`. `warnings` are what
+ * `lint` finds in the templates, with positions in the file.
  */
 export function compileSvelteFile(
   content: string,
   options: BraceMLPreprocessorOptions & { filename?: string } = {},
-): { code: string; map: SourceMap; segments: Segment[][] } | null {
+): { code: string; map: SourceMap; segments: Segment[][]; warnings: Diagnostic[] } | null {
   if (!content.includes('<template')) return null;
   const { filename } = options;
   const lang = options.lang ?? 'braceml';
   const pieces: MappedPiece[] = [];
+  const warnings: Diagnostic[] = [];
   let last = 0;
   for (const t of findTemplates(content, 'svelte', { lang, strict: true, filename })) {
     // keep offsets, and so line numbers in error messages, pointing at the .svelte file
     const padded = content.slice(0, t.start).replace(/[^\n]/g, ' ') + t.source;
     const ast = parseAll(padded, { filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
     const { code, offsets, segments } = printMarkupTracked(ast, { target: 'svelte', source: padded, filename, indent: options.indent });
-    // only a template that compiles is linted, as the editor does
-    if (options.warn) for (const w of lint(ast, padded, { target: 'svelte' })) options.warn(formatDiagnostic(w, padded, filename));
-    // the first line starts at column 0, so trimming only the end keeps the columns of the segments
-    pieces.push({ start: last, end: t.open }, { code: code.trimEnd(), offsets, segments });
+    // only a template that compiles is linted, as the editor does; the padding keeps the positions those of the file
+    for (const w of lint(ast, padded, { target: 'svelte' })) {
+      warnings.push(w);
+      options.warn?.(formatDiagnostic(w, padded, filename));
+    }
+    // the printer ends its markup with a newline, and the template's own end is not part of the page; a space the markup
+    // ends with is (`'Hello '` before a `<strong>`), so only that newline goes. The first line starts at column 0, so
+    // cutting the end keeps the columns of the segments
+    pieces.push({ start: last, end: t.open }, { code: code.endsWith('\n') ? code.slice(0, -1) : code, offsets, segments });
     last = t.close;
   }
   if (last === 0) return null;
   pieces.push({ start: last, end: content.length });
-  return joinWithMap(content, pieces, filename);
+  return { ...joinWithMap(content, pieces, filename), warnings };
 }

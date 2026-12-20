@@ -1,0 +1,4 @@
+---
+'@braceml/core': minor
+---
+The text of a `script` or `style` element is raw whatever the case of the tag (`sCRIPT` is the script element to a browser; `Script` is still a component), and the closing tag (`</script`, `</style`) is looked for in the joined text of texts that print next to each other, so `script { '</scr' 'ipt>' }` is now the same error as `script '</script>'`. The check goes through blocks and nodes that print nothing: texts next to each other across `@const`, `@debug`, a `//` comment, a `/-` node or a snippet are joined, and a text that ends with the start of the closing tag (`</scr`) before a block, `@render`, `@html` or a component, or at the end of a block's body, is an error too, since a closing tag could be made across it. A `script` or `style` tag written in mixed case (`sCRIPT`) is now an error in every target: write it in lower case.

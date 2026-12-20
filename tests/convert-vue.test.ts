@@ -555,3 +555,26 @@ describe('a no-break space is not whitespace', () => {
     expect(same).toBe(true);
   });
 });
+
+describe('audit 12-20 WP19', () => {
+  it('keeps text with quotes next to a {{ expr }} that has quotes (quoteText)', () => {
+    const { same } = roundTrip(template(`<p>Don't "hi" {{ ok ? 'a' : "b" }}<span>hi</span></p>`));
+    expect(same).toBe(true);
+  });
+
+  it('keeps a slot that is named "children", which is not the default slot', () => {
+    const named = roundTrip(template('<Card><template #children><b>x</b></template></Card>'));
+    expect(named.same).toBe(true);
+    expect(named.braceml).not.toContain('snippet children');
+    const both = roundTrip(template('<Card><template #children>a</template><template #default>b</template></Card>'));
+    expect(both.same).toBe(true);
+    const outlet = roundTrip(template('<div><slot name="children" /></div>'));
+    expect(outlet.same).toBe(true);
+    expect(outlet.braceml).not.toContain('@render children');
+  });
+
+  it('still writes the default slot as children', () => {
+    expect(roundTrip(template('<Card><template #default>b</template></Card>')).braceml).toContain('snippet children()');
+    expect(roundTrip(template('<div><slot /></div>')).braceml).toContain('@render children()');
+  });
+});

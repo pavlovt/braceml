@@ -81,7 +81,7 @@
           "contentName": "meta.embedded.block.javascript",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" },
+            { "include": "#interpolation-block" },
             { "include": "source.js" }
           ]
         },
@@ -99,7 +99,7 @@
           "contentName": "meta.embedded.block.html",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" },
+            { "include": "#interpolation-block" },
             { "include": "text.html.basic" }
           ]
         },
@@ -117,7 +117,7 @@
           "contentName": "meta.embedded.block.markdown",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" },
+            { "include": "#interpolation-block" },
             { "include": "text.html.markdown" }
           ]
         },
@@ -153,7 +153,7 @@
           "contentName": "meta.embedded.block.javascript",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" },
+            { "include": "#interpolation-block" },
             { "include": "source.js" }
           ]
         },
@@ -189,7 +189,7 @@
           "contentName": "meta.embedded.block.html",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" },
+            { "include": "#interpolation-block" },
             { "include": "text.html.basic" }
           ]
         },
@@ -225,7 +225,7 @@
           "contentName": "meta.embedded.block.markdown",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" },
+            { "include": "#interpolation-block" },
             { "include": "text.html.markdown" }
           ]
         },
@@ -238,7 +238,7 @@
               "include": "#escape"
             },
             {
-              "include": "#interpolation"
+              "include": "#interpolation-block"
             }
           ]
         },
@@ -261,7 +261,7 @@
           "end": "^[ \\t]*`(?=[ \\t}]*(?://.*)?$)",
           "patterns": [
             { "include": "#escape" },
-            { "include": "#interpolation" }
+            { "include": "#interpolation-block" }
           ]
         },
         {
@@ -313,6 +313,22 @@
         {
           "include": "source.js"
         }
+      ]
+    },
+    "interpolation-block": {
+      "comment": "{…} in a text that goes over lines ( and multi-line backtick): the expression may too; an unclosed one ends at a closing quote alone on its line, so it can't swallow the rest of the file",
+      "name": "meta.embedded.expression.braceml",
+      "begin": "\\{",
+      "end": "\\}|(?=^[ \\t]*(?:'''|\"\"\"|`)[ \\t}]*(?://.*)?$)",
+      "beginCaptures": {
+        "0": { "name": "punctuation.section.embedded.begin.braceml" }
+      },
+      "endCaptures": {
+        "0": { "name": "punctuation.section.embedded.end.braceml" }
+      },
+      "patterns": [
+        { "include": "#js-braces" },
+        { "include": "source.js" }
       ]
     },
     "js-braces": {
@@ -386,6 +402,30 @@
       "patterns": [
         { "include": "#props-type" },
         { "include": "#js-braces" },
+        { "include": "#js-brackets" },
+        { "include": "#js-parens" },
+        { "include": "source.js" }
+      ]
+    },
+    "js-brackets": {
+      "comment": "only a [ that is still open at the end of the line",
+      "begin": "\\[(?=[^\\]]*$)",
+      "end": "\\]",
+      "patterns": [
+        { "include": "#js-braces" },
+        { "include": "#js-brackets" },
+        { "include": "#js-parens" },
+        { "include": "source.js" }
+      ]
+    },
+    "js-parens": {
+      "comment": "only a ( that is still open at the end of the line",
+      "begin": "\\((?=[^)]*$)",
+      "end": "\\)",
+      "patterns": [
+        { "include": "#js-braces" },
+        { "include": "#js-brackets" },
+        { "include": "#js-parens" },
         { "include": "source.js" }
       ]
     },
@@ -555,7 +595,7 @@
           }
         },
         {
-          "match": "(?<=[\\w\\]\\)])(#)([^\\s.#{}'\"()=>]+)",
+          "match": "(?<=[\\w\\]\\)]|^|\\s)(#)([^\\s.#{}'\"()=>]+)",
           "captures": {
             "1": {
               "name": "punctuation.definition.entity.braceml"
@@ -701,7 +741,7 @@
     },
     "group": {
       "comment": "multi-line attributes `tag(` … `)`, where `{name}` is the shorthand for name={name}",
-      "begin": "(?<=[\\w-])\\(",
+      "begin": "(?<=[\\w\\-\\]>])\\(",
       "beginCaptures": {
         "0": {
           "name": "punctuation.section.group.braceml"

@@ -148,6 +148,69 @@ describe('svelte source map columns', () => {
   });
 });
 
+describe('svelte source map: a block that does not start its line, and text after it on the line', () => {
+  const T = '<template lang="braceml">';
+  /** the 1-based line and 0-based column in the source that `text` of the compiled file maps to */
+  const traceFile = (source: string, text: string) => {
+    const { code, map } = compileSvelteFile(source, { filename: 'A.svelte' })!;
+    const { line, column } = trace(map, code, text);
+    return { line, column };
+  };
+  const where = (source: string, text: string) => ({ line: lineOf(source, text), column: columnOf(source, text) });
+
+  it('maps the first element of an indented block to its place, not to the opening tag', () => {
+    const source = `  ${T}\n  p 'Hello'\n</template>\n`;
+    // the compiled line is `  <p>Hello</p>`, whose `<p` comes from the `p` on line 2
+    expect(traceFile(source, '<p>')).toEqual({ line: 2, column: 2 });
+    const { segments } = compileSvelteFile(source, { filename: 'A.svelte' })!;
+    expect(originalOffset(segments, 0, 2)).toBe(source.indexOf("p 'Hello'"));
+  });
+
+  it('maps an element on the line of an opening tag that follows other markup', () => {
+    const source = `<div>${T}\n  p 'Hello'\n</template></div>\n`;
+    expect(traceFile(source, '<p>')).toEqual({ line: 2, column: 2 });
+  });
+
+  it('maps the script that follows </template> on the same line to its own place', () => {
+    const source = `${T}p 'a'</template><script>let abc = 1;</script>\n`;
+    const { code, segments } = compileSvelteFile(source, { filename: 'A.svelte' })!;
+    expect(code).toBe("<p>a</p><script>let abc = 1;</script>\n");
+    expect(traceFile(source, '<script>')).toEqual(where(source, '<script>'));
+    const at = code.indexOf('abc');
+    expect(originalOffset(segments, 0, at)).toBe(source.indexOf('abc'));
+  });
+
+  it('maps a style that follows a block of several lines on the line of its </template>', () => {
+    const source = `<p>x</p>\n${T}\n  p 'a'\n  p 'b'\n</template><style>\n  p { color: red; }\n</style>\n`;
+    expect(traceFile(source, '<style>')).toEqual(where(source, '<style>'));
+    expect(traceFile(source, 'color').line).toBe(where(source, 'color').line);
+  });
+
+  it('maps the last line of the file, which the copy shortens, to the end of the source', () => {
+    const source = `<script>let a = 1;</script>\n\n${T}\n  p 'a'\n  p 'b'\n</template>\n`;
+    const { code, segments } = compileSvelteFile(source, { filename: 'A.svelte' })!;
+    const last = code.split('\n').length - 1;
+    expect(code.endsWith('\n')).toBe(true);
+    expect(originalOffset(segments, last, 0)).toBe(source.length);
+  });
+});
+
+describe('originalOffset with the source', () => {
+  const source = "ul {\n  li 'x'\n}\n";
+  const segments = [[{ column: 0, offset: 0 }], [{ column: 0, offset: 5 }]];
+
+  it('goes past the end of the line of its segment without the source, and stops at the line end with it', () => {
+    expect(originalOffset(segments, 1, 20)).toBe(25);
+    expect(originalOffset(segments, 1, 20, source)).toBe(source.indexOf('\n', 5));
+    expect(originalOffset(segments, 1, 3, source)).toBe(8);
+  });
+
+  it('stops before the \\r of a CRLF line end', () => {
+    const crlf = source.replace(/\n/g, '\r\n');
+    expect(originalOffset([[{ column: 0, offset: 0 }]], 0, 20, crlf)).toBe(crlf.indexOf('\r'));
+  });
+});
+
 /** for each eN in code, the offset its position maps back to, next to its offset in the source */
 function mapped(code: string, segments: Parameters<typeof originalOffset>[0], source: string, names: string[]) {
   return names.map((name) => {
@@ -637,7 +700,7 @@ describe('vue: @html, slots and each fallbacks', () => {
     ["  Card {\n    snippet row(item) {\n      p '{item}'\n    }\n  }", (s) => s.indexOf('{ item }') + 2, (s) => s.indexOf('row(item)') + 4],
     ['  div > @render row(item)', (s) => s.indexOf('name="row"') + 6, (s) => s.indexOf('row(item)')],
     ['  div > @render row(item)', (s) => s.indexOf('{ item }') + 2, (s) => s.lastIndexOf('item')],
-    ["  each xs as x {\n    li 'a'\n  } else {\n    p 'none'\n  }", (s) => s.indexOf('typeof xs') + 7, (s) => s.indexOf('xs')],
+    ["  each xs as x {\n    li 'a'\n  } else {\n    p 'none'\n  }", (s) => s.indexOf('(xs)]') + 1, (s) => s.indexOf('xs')],
   ];
   it.each(rows)('maps %j to where it is written', (tpl, outputAt, sourceAt) => {
     const file = `<template lang="braceml">\n${tpl}\n</template>\n`;

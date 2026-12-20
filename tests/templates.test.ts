@@ -109,7 +109,7 @@ describe('findTemplates: the opening tag', () => {
     expect(attributes(`<template\n  lang='braceml'\n  setup>`)).toBe('\n  \n  setup');
     expect(attributes(`<template x lang="braceml" lang='braceml' y>`)).toBe(' x lang="braceml"  y');
     // the tag ends at the first >
-    expect(attributes(`<template-x lang="braceml" data-a="b>c">`)).toBe('-x  data-a="b');
+    expect(attributes(`<template lang="braceml" data-a="b>c">`)).toBe('  data-a="b');
   });
 
   it('does not take another tag or a lang of another value for an opener', () => {
@@ -163,6 +163,122 @@ describe('findTemplates: blocks that are not compiled', () => {
   it('skips a block inside an Astro frontmatter', () => {
     const text = `---\nconst s = '${T}p {x}</template>';\n---\n${T}\n  p 'x'\n</template>\n`;
     expect(sources(text, 'astro')).toEqual(["\n  p 'x'\n"]);
+  });
+});
+
+// The reference is what the Svelte and Vue compilers take for a tag: a quoted attribute value may hold `<` and `>`, a
+// tag name ends at whitespace, `/` or `>`, and a quote that doesn't match is not closed.
+describe('findTemplates: what the Svelte and Vue compilers take for a tag', () => {
+  const live = ["\n  p 'x'\n"];
+  const block = `${T}\n  p 'x'\n</template>\n`;
+  const inScript = `\n  const s = '${T}p {x}</template>';\n</script>\n`;
+
+  it.each([
+    `<script lang="ts" generics="T extends Record<string, unknown>">${inScript}`,
+    `<script lang="ts" generics='T extends Array<string>'>${inScript}`,
+    `<script lang="ts" generics="A extends Map<string, Set<number>>, B = A extends B ? 1 : 2">${inScript}`,
+    `<script setup lang="ts" generics="T extends Record<string, unknown>">${inScript}`,
+  ])('skips a block inside a script with generics: %j', (script) => {
+    expect(sources(`${script}${block}`, 'svelte')).toEqual(live);
+    expect(sources(`${script}${block}`, 'vue')).toEqual(live);
+  });
+
+  it('skips a block inside a style whose attribute holds a > ', () => {
+    expect(sources(`<style data-x="a>b">\n  /* ${T}p {x}</template> */\n</style>\n${block}`)).toEqual(live);
+  });
+
+  it('finds a block below a script that is unfinished after an attribute with a quoted <', () => {
+    expect(sources(`<script lang="ts" generics="T extends Array<X>"\n${block}`)).toEqual(live);
+  });
+
+  it('does not take a custom element named template-* for a block', () => {
+    // it closes with </template-card>, so the block of the next </template> would hold it and what is between
+    expect(sources(`<template-card lang="braceml">\n  p 'x'\n</template-card>\n`, 'vue')).toEqual([]);
+    expect(sources(`<template-card lang="braceml">\n  p 'x'\n</template-card>\n${block}`)).toEqual(live);
+    expect(() => findTemplates(`<template-card lang="braceml">\n  p 'x'\n`, 'svelte', { strict: true })).not.toThrow();
+  });
+
+  it.each([`<template lang="braceml'>`, `<template lang='braceml">`, `<template lang="braceml>`])(
+    'does not take an opener with a lang whose quotes do not match: %s',
+    (open) => {
+      expect(sources(`${open}\n  p 'x'\n</template>\n`)).toEqual([]);
+    },
+  );
+
+  it('does not take the attribute of another name for lang', () => {
+    expect(sources(`<template data-lang="braceml">\n  p 'x'\n</template>\n`)).toEqual([]);
+  });
+
+  it('keeps taking the tag of a template for a tag at the first >, as Vue does', () => {
+    // `<p` is an attribute name to Vue's tokenizer, and the tag ends at the `>` after it
+    expect(sources(`<template lang="braceml"\n<p>x</p>\n</template>\n`, 'vue')).toEqual(['x</p>\n']);
+    // the next opener is the tag's own lang
+    expect(sources(`<template lang="braceml"\n${block}`)).toEqual(live);
+  });
+
+  it('reads many script tags that each open a quote that never ends in linear time', () => {
+    const text = `<script a="\n`.repeat(4000);
+    expect(findTemplates(text, 'svelte')).toEqual([]);
+    expect(findTemplates(`${text}${block}`, 'svelte')).toHaveLength(1);
+  }, 3000);
+});
+
+describe('findTemplates: tagged templates in a .jsx file', () => {
+  const head = "import { braceml } from '@braceml/react';\n";
+  const jsx = (code: string) => sources(`${head}${code}`, 'jsx');
+
+  it.each([
+    "const url = 'https://a.b', el = braceml`div 'hi'`;",
+    'const url = "https://a.b"; const el = braceml`div \'hi\'`;',
+    'const url = `https://a.b`; const el = braceml`div \'hi\'`;',
+    "const a = /\\/\\//, el = braceml`div 'hi'`;",
+    "const el = braceml`div 'hi'`; // see https://a.b",
+    "el = [braceml`div 'hi'`, 'http://x']",
+  ])('finds a template on a line with // in code that is not a comment: %s', (code) => {
+    expect(jsx(code)).toEqual(["div 'hi'"]);
+  });
+
+  it.each([
+    "/* braceml`div 'old'` */",
+    "/*\n  braceml`div 'old'`\n*/",
+    "// braceml`div 'old'`",
+    "const x = 1; // braceml`div 'old'`",
+    "const s = \"braceml`div 'str'`\";",
+    "const s = 'braceml`x`';",
+    "const s = `braceml\\`div 'old'\\``;",
+    "const s = `a ${'braceml`x`'} b`;",
+    "const r = /braceml`/;",
+  ])('does not take a template inside a comment, a string or a regex: %s', (code) => {
+    expect(jsx(code)).toEqual([]);
+  });
+
+  it('finds the template after a comment, a string or a regex that mentions one', () => {
+    expect(jsx("/* braceml`div 'old'` */\nconst el = braceml`div 'new'`;\n")).toEqual(["div 'new'"]);
+    expect(jsx("const s = \"braceml`x`\"; const el = braceml`div 'new'`;\n")).toEqual(["div 'new'"]);
+  });
+
+  it('finds a template inside a hole of a template literal and after one', () => {
+    expect(jsx("const s = `a ${braceml`p 'in'`} b`, el = braceml`p 'out'`;\n")).toEqual(["p 'in'", "p 'out'"]);
+  });
+
+  it('finds a template below JSX that has a lone quote in its text', () => {
+    const code = "function A() {\n  return <p>Don't panic</p>;\n}\nconst el = braceml`i 'y'`;\n";
+    expect(jsx(code)).toEqual(["i 'y'"]);
+  });
+
+  it('finds templates in a row, and one with a / after it', () => {
+    expect(jsx("const a = braceml`p 'a'`, b = braceml`p 'b'` / 2, c = braceml`p 'c'`;\n")).toEqual(["p 'a'", "p 'b'", "p 'c'"]);
+  });
+
+  it('does not take a name that only ends in braceml', () => {
+    expect(jsx("const a = xbraceml`p 'a'`;\n")).toEqual([]);
+  });
+
+  it('keeps the offsets of a template after a string with a //', () => {
+    const text = `${head}const url = 'https://a.b', el = braceml\`p 'x'\`;\n`;
+    const [r] = findTemplates(text, 'jsx');
+    expect(text.slice(r.open, r.start)).toBe('braceml`');
+    expect(text.slice(r.start, r.end)).toBe("p 'x'");
   });
 });
 

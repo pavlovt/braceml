@@ -45,6 +45,23 @@ describe('Eleventy plugin', () => {
     expect((await build(input, { globals: { site: 'Blog' } }))['/']).toBe('<b>Blog</b>\n');
   });
 
+  it('passes indent to the generated markup', async () => {
+    const input = project({ 'index.braceml': `div {\n  p 'x'\n}` });
+    expect((await build(input, { indent: '\t' }))['/']).toBe('<div>\n\t<p>x</p>\n</div>\n');
+  });
+
+  it('watches each components directory', () => {
+    const watched: string[] = [];
+    const config: any = {
+      directories: { includes: 'inc' },
+      addTemplateFormats() {},
+      addExtension() {},
+      addWatchTarget: (p: string) => watched.push(p),
+    };
+    braceml(config, { components: ['/a/comps', '/b/more'] });
+    expect(watched).toEqual(['/a/comps', '/b/more']);
+  });
+
   it('reports template errors with the file', async () => {
     const input = project({ 'bad.braceml': `p {name}` });
     await expect(build(input)).rejects.toThrow(/bad\.braceml/);

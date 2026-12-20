@@ -192,3 +192,76 @@ const B = "q\"uote \\ \x41é\u{1F600}";`;
     expect(data.B).toBe('q"uote \\ Aé😀');
   });
 });
+
+describe('preview data of @props (audit 12-20 WP17)', () => {
+  it('keeps the default of a prop that has one', () => {
+    const { data } = infer("@props count as number = 5, label = 'Save', on = true, nothing = null\np '{count}'\nbutton '{label}'\ni '{on}{nothing}'");
+    expect(data).toEqual({ count: 5, label: 'Save', on: true, nothing: null });
+  });
+
+  it('leaves a default that is not a literal (an arrow, a sum) to the renderer, and does not make up a value over it', () => {
+    const { data, functions } = infer('@props items = [], pick = () => 1, other = 2 + 3\neach items as i { p \'{i}\' }\np \'{pick()}{other}\'');
+    expect(data).toEqual({ items: [] });
+    expect(functions).toEqual([]);
+  });
+
+  it('renders the default in the preview page, and a made-up value only for a prop with none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-props-'));
+    writeFileSync(join(dir, 'A.braceml'), "@props count as number = 5, label = 'Save', title as string\np '{count}'\nbutton '{label}'\nh1 '{title}'\n");
+    const preview = await startPreview({ file: join(dir, 'A.braceml') });
+    try {
+      const page = await (await fetch(preview.url)).text();
+      expect(page).toContain('<p>5</p>');
+      expect(page).toContain('<button>Save</button>');
+      expect(page).toContain('<h1>Customer satisfaction survey</h1>');
+      expect(page).toContain('Sample data was made up for: title.');
+    } finally {
+      await preview.close();
+    }
+  });
+
+  it('lets a declared type win over a guess from how the name is used', () => {
+    expect(infer("@props status as number\ninput value={status}").data.status).toBeTypeOf('number');
+    expect(infer("@props open as string\ndetails open={open}").data.open).toBeTypeOf('string');
+    expect(infer("@props size as 'sm' | 'lg'\ninput size={size}").data.size).toBe('sm');
+  });
+
+  it('reads an array of functions as an array, not a function', () => {
+    const { data, functions } = infer('@props handlers as (() => void)[]\neach handlers as h { p \'{h}\' }');
+    expect(Array.isArray(data.handlers)).toBe(true);
+    expect(functions).toEqual([]);
+  });
+
+  it('reads a function type with a return type that holds brackets', () => {
+    const { data, functions } = infer("@props pick as (a: { x: number }) => string[]\np '{pick(1)}'");
+    expect(data).toEqual({});
+    expect(functions).toEqual(['pick']);
+  });
+
+  it('merges the fields of an intersection of object types', () => {
+    const { data } = infer("@props item as { a: number } & { b: string }\np '{item.a}{item.b}'");
+    expect(data.item).toEqual({ a: 12, b: 'Sample b' });
+  });
+
+  it('reads a tuple-free object type whose fields hold brackets and strings', () => {
+    const { data } = infer("@props o as { 'a;b': number; c: { d: string }[] }\np '{o.c.length}'");
+    expect(data.o).toEqual({ 'a;b': 12, c: [{ d: 'Sample d' }, { d: 'Sample d 2' }, { d: 'Sample d 3' }] });
+  });
+});
+
+describe('preview tokens (audit 12-20 WP17)', () => {
+  it('reads a regex that holds a quote, and the names after it', () => {
+    const { data } = infer("p '{title.replace(/'/g, '') + other}'");
+    expect(Object.keys(data).sort()).toEqual(['other', 'title']);
+  });
+
+  it('reads a template literal whose ${…} holds a } in a string', () => {
+    const { data } = infer('p `{label(`${a + "}" + c} ${b}`)}`');
+    expect(Object.keys(data).sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('reads a ${…} that holds a template literal that holds a }', () => {
+    const { data } = infer("p '{`x ${fn(`}${a}`)} ${b}`}'");
+    expect(Object.keys(data).sort()).toEqual(['a', 'b']);
+  });
+});

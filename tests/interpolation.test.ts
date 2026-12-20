@@ -114,3 +114,28 @@ describe('splitList', () => {
     expect(parseProps('a = /,/, b')).toEqual({ props: [{ name: 'a', local: 'a', default: '/,/' }, { name: 'b', local: 'b', default: null }], rest: null });
   });
 });
+
+describe('applyFilters with comments (audit 12-20 WP15)', () => {
+  it('does not let a trailing // comment swallow what follows', () => {
+    expect(applyFilters(' x // note\n -> upper ')).toBe('upper(x)');
+    expect(applyFilters(' x -> f(1 // max\n) ')).toBe('f(x, 1)');
+    expect(applyFilters(' x -> f(1, // max\n  2) ')).toBe('f(x, 1, \n  2)');
+    expect(applyFilters(' x -> upper // last\n')).toBe('upper(x)');
+  });
+
+  it('drops a block comment and keeps the arguments', () => {
+    expect(applyFilters('x /* c */ -> upper')).toBe('upper(x)');
+    expect(applyFilters('x -> f(/* a, b */ 1)')).toBe('f(x, 1)');
+  });
+
+  it('keeps a comment in an expression with no filter, and the text of a string that looks like a comment', () => {
+    expect(applyFilters('x // note')).toBe('x // note');
+    expect(applyFilters("'a // b' -> upper")).toBe("upper('a // b')");
+    expect(applyFilters('x -> f("http://a")')).toBe('f(x, "http://a")');
+  });
+
+  it('compiles a multi-line expression with a comment', () => {
+    const render = compileHtmlFunction("p '{ x // note\n -> upper }'");
+    expect(render({ x: 'a', upper: (s: string) => s.toUpperCase() })).toBe('<p>A</p>\n');
+  });
+});

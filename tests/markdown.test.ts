@@ -139,3 +139,143 @@ describe('an expression right after < in md text (audit B12)', () => {
     }
   });
 });
+
+describe('raw HTML and placeholders in full Markdown text (audit 12-20 WP5)', () => {
+  const html = (source: string) => compileHtml(source, options);
+  const PUA = /[\uE000-\uF8FF]/;
+
+  it('keeps {name} an expression after a <style> or <script>, as a sibling and below it', () => {
+    for (const tag of ['style', 'script']) {
+      const out = html(`div md'''\n  <${tag}>a b</${tag}>\n\n  hello {name}\n  '''`);
+      expect(out, tag).toContain('<p>hello {name}</p>');
+      expect(out, tag).not.toContain('&#123;name');
+      const nested = html(`div md'''\n  <${tag}>a b</${tag}>\n\n  > quote {name}\n\n  - item {name}\n  '''`);
+      expect(nested, tag).toContain('quote {name}');
+      expect(nested, tag).toContain('item {name}');
+    }
+    expect(render("div md'''\n  <style>a {color: red}</style>\n\n  hello {name}\n  '''", { name: 'Ann' }, options)).toContain('<p>hello Ann</p>');
+  });
+
+  it('still prints the braces of code as text, also after a <script>', () => {
+    expect(html("div md'''\n  <script>x</script>\n\n  `{a}` and {b}\n  '''")).toContain('<code>&#123;a&#125;</code> and {b}');
+  });
+
+  it('prints the text of <script> and <style> raw, as the script and style elements of BraceML do', () => {
+    expect(html("div md'''\n  <script>const x = {a};</script>\n  '''")).toContain('<script>const x = {a};</script>');
+    expect(html("script 'const x = {a};'")).toBe('<script>const x = {a};</script>\n');
+    // the braces of a code span in a script are just characters: no private-use characters, no entities
+    const out = html("div md'''\n  <script>const s = `{a}`;</script>\n  '''");
+    expect(out).toContain('<script>const s = `{a}`;</script>');
+    expect(out).not.toMatch(PUA);
+    expect(html("div md'''\n  <style>a::after { content: '`{a}`' }</style>\n  '''")).toContain("content: '`{a}`'");
+  });
+
+  it('keeps no private-use character and no placeholder in a comment', () => {
+    const out = html("div md'''\n  <!-- {a} `{b}` -->\n\n  x\n  '''");
+    expect(out).toContain('<!-- {a} `{b}` -->');
+    expect(out).not.toMatch(PUA);
+    expect(out).not.toMatch(/bracemlbraceml|braceml\d/i);
+  });
+
+  it("reports a closing tag that an expression hides in <script> and <style>, as 'script' text does", () => {
+    expect(() => html("script '{'</script>'}'")).toThrow("Text inside 'script' can't contain '</script'");
+    for (const [tag, source] of [
+      ['script', "div md'''\n  <script>const x = {'</script>'}</script>\n  '''"],
+      ['style', "div md'''\n  <style>a { content: {'</style>'} }</style>\n  '''"],
+      ['script', "div md'''\n  text\n\n  <script>\n  const x = {'</SCRIPT>'};\n  </script>\n  '''"],
+    ] as const) {
+      try {
+        html(source);
+        expect.unreachable(source);
+      } catch (e) {
+        expect(e, source).toBeInstanceOf(BraceMLError);
+        expect((e as BraceMLError).message).toContain(`Text inside '${tag}' can't contain '</${tag}'`);
+        expect((e as BraceMLError).line, source).toBeGreaterThan(1);
+      }
+    }
+  });
+
+  it('leaves a script that only looks like a closing tag, and an expression elsewhere, alone', () => {
+    expect(html("div md'''\n  <script>const x = '<\\/script>' + {a};</script>\n  '''")).toContain('<script>const x = \'<\\/script>\' + {a};</script>');
+    expect(html("div md'''\n  <p>{'</script>'}</p>\n  '''")).toContain("{'</script>'}");
+  });
+
+  it('keeps literal text that looks like the placeholder of an expression', () => {
+    expect(html("div md'bRaCeMl0bRaCeMl'")).toBe('<div>bRaCeMl0bRaCeMl</div>\n');
+    expect(html("div md'''\n  bRaCeMl0bRaCeMl and {a}\n  '''")).toContain('<p>bRaCeMl0bRaCeMl and {a}</p>');
+    expect(html("div md'''\n  bRaCeMl1bRaCeMl and {a}\n  '''")).toContain('<p>bRaCeMl1bRaCeMl and {a}</p>');
+    expect(html("div md'''\n  bRaCeMl1{a} and {b}bRaCeMl\n  '''")).toContain('<p>bRaCeMl1{a} and {b}bRaCeMl</p>');
+    expect(html("div md'''\n  [x](/bRaCeMl0bRaCeMl/{id}) `bRaCeMl0bRaCeMl`\n  '''")).toContain('<a href="/bRaCeMl0bRaCeMl/{id}">x</a> <code>bRaCeMl0bRaCeMl</code>');
+    expect(html("div md'''\n  braceml0braceml {a} BRACEML0BRACEML\n  '''")).toContain('<p>braceml0braceml {a} BRACEML0BRACEML</p>');
+    expect(render("div md'''\n  bRaCeMl0bRaCeMl {a}\n  '''", { a: 1 }, options)).toBe('<div><p>bRaCeMl0bRaCeMl 1</p></div>');
+  });
+
+  it('does not read a tag that looks like the placeholder as an expression', () => {
+    // the tag is raw HTML, as any other tag a name can be made of (parse5 lower-cases it): it is neither an error nor the expression {a}
+    expect(html("div md'''\n  <bRaCeMl0bRaCeMl> {a}\n  '''")).toBe('<div>\n  <p>\n    <braceml0braceml> {a}</braceml0braceml>\n  </p>\n</div>\n');
+    expect(html("div md'bRaCeMl0bRaCeMl <bRaCeMl0bRaCeMl>x</bRaCeMl0bRaCeMl> {a}'")).toBe('<div>bRaCeMl0bRaCeMl <braceml0braceml>x</braceml0braceml> {a}</div>\n');
+  });
+
+  describe('a spelling of the placeholder that a decoder turns into it', () => {
+    const lit = 'bRaCeMl0bRaCeMl';
+    const wrap = (md: string) => html(`div md'''\n  ${md}\n  '''`);
+
+    it('keeps text written with decimal and hex character references literal', () => {
+      expect(wrap('&#98;RaCeMl0&#98;RaCeMl and {a}')).toContain(`<p>${lit} and {a}</p>`);
+      expect(wrap('&#x62;RaCeMl0&#x62;RaCeMl and {a}')).toContain(`<p>${lit} and {a}</p>`);
+      expect(wrap('&#X62;RaCeMl0&#X62;RaCeMl and {a}')).toContain(`<p>${lit} and {a}</p>`);
+      expect(wrap('bRaCeMl0bRaCe&#77;l and {a}')).toContain(`<p>${lit} and {a}</p>`);
+      expect(wrap('bRaC&#101;Ml0bRaC&#101;Ml {a} {b}')).toContain(`<p>${lit} {a} {b}</p>`);
+      expect(wrap('{a} bRaCeMl&#49;bRaCeMl {b}')).toContain('<p>{a} bRaCeMl1bRaCeMl {b}</p>');
+    });
+
+    it('keeps a literal that a character reference completes next to an expression', () => {
+      expect(wrap('bRaCeMl&#48;{a}')).toContain('<p>bRaCeMl0{a}</p>');
+      expect(wrap('&#98;RaCeMl5{a}bRaCeMl')).toContain('<p>bRaCeMl5{a}bRaCeMl</p>');
+      expect(wrap('&#98;RaCeMl0{a} {b}&#98;RaCeMl')).toContain('<p>bRaCeMl0{a} {b}bRaCeMl</p>');
+    });
+
+    it('keeps a link destination and a title literal', () => {
+      expect(wrap(`[x](/p?q=&#98;RaCeMl0&#98;RaCeMl) {a}`)).toContain(`<a href="/p?q=${lit}">x</a> {a}`);
+      expect(wrap(`[x](/p?q=&#x62;RaCeMl0&#x62;RaCeMl) {a}`)).toContain(`<a href="/p?q=${lit}">x</a> {a}`);
+      expect(wrap(`[x](/p?q=&#98;RaCeMl0&#98;RaCeMl/{id})`)).toContain(`<a href="/p?q=${lit}/{id}">x</a>`);
+      expect(wrap(`[x](/u "&#98;RaCeMl0&#98;RaCeMl {a}")`)).toContain(`<a href="/u" title="${lit} {a}">x</a>`);
+      // an autolink reads no character reference: the text stays as written, and nothing of it is {a}
+      const auto = wrap(`<https://a.b/&#98;RaCeMl0&#98;RaCeMl> {a}`);
+      expect(auto).toContain('<a href="https://a.b/&amp;#98;RaCeMl0&amp;#98;RaCeMl">');
+      expect(auto.match(/\{a\}/g)).toHaveLength(1);
+    });
+
+    it('keeps a percent-encoded link destination as written', () => {
+      const out = wrap('[x](/p?q=%62RaCeMl0%62RaCeMl) {a}');
+      expect(out).toContain('<a href="/p?q=%62RaCeMl0%62RaCeMl">x</a> {a}');
+      expect(wrap('[x]({u}%62RaCeMl0%62RaCeMl)')).toContain('<a href="{u}%62RaCeMl0%62RaCeMl">x</a>');
+    });
+
+    it('keeps an attribute value of raw HTML and an image literal', () => {
+      expect(wrap('<span title="&#98;RaCeMl0&#98;RaCeMl">x</span> {a}')).toContain(`<span title="${lit}">x</span> {a}`);
+      // markdown-it leaves a character reference out of the alt text; what counts is that {a} is there once
+      expect(wrap('![&#98;RaCeMl0&#98;RaCeMl](/i.png) {a}').match(/\{a\}/g)).toHaveLength(1);
+    });
+
+    it('keeps text in code, a comment, <script> and <style> as written', () => {
+      expect(wrap('`&#98;RaCeMl0&#98;RaCeMl` {a}')).toContain('<code>&amp;#98;RaCeMl0&amp;#98;RaCeMl</code> {a}');
+      expect(wrap('<!-- &#98;RaCeMl0&#98;RaCeMl {a} -->')).toContain('<!-- &#98;RaCeMl0&#98;RaCeMl {a} -->');
+      // the text of a script is raw: a character reference in it is not read, and {a} is not an expression
+      expect(wrap("<script>var s = '&#98;RaCeMl0&#98;RaCeMl'; {a}</script>")).toContain("<script>var s = '&#98;RaCeMl0&#98;RaCeMl'; {a}</script>");
+      expect(wrap('<style>a::after { content: "&#98;RaCeMl0&#98;RaCeMl" }</style>')).toContain('content: "&#98;RaCeMl0&#98;RaCeMl"');
+      expect(wrap('<script>x = "bRaCeMl0bRaCeMl"; {a}</script>')).toContain('<script>x = "bRaCeMl0bRaCeMl"; {a}</script>');
+    });
+
+    it('renders the literal text and the expression apart in React', () => {
+      expect(render("div md'''\n  &#98;RaCeMl0&#98;RaCeMl and {a}\n  '''", { a: 7 }, options)).toBe(`<div><p>${lit} and 7</p></div>`);
+      expect(render("div md'''\n  [x](/p?q=&#98;RaCeMl0&#98;RaCeMl)\n  '''", { a: 7 }, options)).toContain(`href="/p?q=${lit}"`);
+    });
+
+    it('still prints an expression more than once where Markdown repeats it', () => {
+      const out = wrap('[x][r] and [y][r] {b}\n\n  [r]: /u/{a}');
+      expect(out.match(/\{a\}/g)).toHaveLength(2);
+      expect(out).toContain('{b}');
+    });
+  });
+});

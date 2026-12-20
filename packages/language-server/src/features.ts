@@ -14,6 +14,7 @@ import {
   componentAt,
   componentUses,
   findReferences,
+  findUses,
   parseLenient,
   wordAt,
 } from './navigation.js';
@@ -98,16 +99,23 @@ export function prepareRename(document: TextDocument, position: Position): Range
   return range(document, at.region, word.start, word.text.length);
 }
 
+/** a rename to something that is not a name: the client shows it to the user */
+export class InvalidNameError extends Error {}
+
 export function getRename(document: TextDocument, position: Position, newName: string): WorkspaceEdit | null {
-  if (!/^[A-Za-z_$][\w$]*$/.test(newName)) throw new Error(`'${newName}' is not a valid name`);
+  if (!/^[A-Za-z_$][\w$]*$/.test(newName)) throw new InvalidNameError(`'${newName}' is not a valid name`);
   const at = parsedAt(document, position);
   if (!at) return null;
   const { region, ast, offset } = at;
   const binding = bindingAt(ast, region.source, offset);
   if (!binding) return null;
-  const edits = [binding.start, ...findReferences(binding, region.source)].map((o) => ({
-    range: range(document, region, o, binding.name.length),
-    newText: newName,
+  const edits = [
+    { at: binding.start, shorthand: false },
+    ...findUses(binding, region.source),
+  ].map(({ at, shorthand }) => ({
+    range: range(document, region, at, binding.name.length),
+    // `{ name }` is the key `name` and its value: only the value is renamed
+    newText: shorthand ? `${binding.name}: ${newName}` : newName,
   }));
   return { changes: { [document.uri]: edits } };
 }
@@ -167,15 +175,20 @@ export function getFoldingRanges(document: TextDocument): FoldingRange[] {
         if (node.type === 'Text' || (node.type === 'Comment' && node.style !== 'node')) {
           add(node.loc.start, node.loc.end, node.type === 'Comment' ? FoldingRangeKind.Comment : undefined);
         }
+        // an element's body is a block only after `{`: the child of `li > a` or of `li 'text'` has none to fold, and the
+        // last `{` before it may be an attribute's, as in `li class={cls} > a`
+        const block = node.type !== 'Element' || !node.syntax || node.syntax.body === 'block';
         for (const children of childLists(node)) {
           if (children.length === 0) continue;
-          // from the `{` before the first child to its `}`
-          const open = source.lastIndexOf('{', children[0].loc.start);
-          // the `}` follows the last child; the AST ends it, so a quote in a comment or a text can't hide it
-          let close = children[children.length - 1].loc.end;
-          while (/\s/.test(source[close] ?? '')) close++;
-          if (open < node.loc.start || source[close] !== '}') close = -1;
-          if (close !== -1) add(open, close);
+          if (block) {
+            // from the `{` before the first child to its `}`
+            const open = source.lastIndexOf('{', children[0].loc.start);
+            // the `}` follows the last child; the AST ends it, so a quote in a comment or a text can't hide it
+            let close = children[children.length - 1].loc.end;
+            while (/\s/.test(source[close] ?? '')) close++;
+            if (open < node.loc.start || source[close] !== '}') close = -1;
+            if (close !== -1) add(open, close);
+          }
           visit(children);
         }
       }
@@ -185,21 +198,52 @@ export function getFoldingRanges(document: TextDocument): FoldingRange[] {
   return ranges;
 }
 
-/** `import Name from './Name.svelte'`, `import { Name } from 'lib'` and `import { X as Name }` */
+/** `import Name from './Name.svelte'`, `import { Name } from 'lib'` and `import { X as Name }`; not a type import */
 function importOf(document: TextDocument, name: string): { specifier: string; location: Location } | null {
   const text = document.getText();
-  for (const m of text.matchAll(/\bimport\s+([^'";]+?)\s+from\s+(['"])([^'"]+)\2/g)) {
-    const clause = m[1];
-    const local = new RegExp(`(?:^|[\\s,{])(?:[\\w$]+\\s+as\\s+)?(${name.replace(/\$/g, '\\$')})(?=$|[\\s,}])`).exec(clause);
+  for (const m of text.matchAll(/\bimport\s+(type\s+(?!from\b))?([^'";]+?)\s+from\s+(['"])([^'"]+)\3/dg)) {
+    // `import type { Name }` imports no value
+    if (m[1]) continue;
+    const [clauseStart] = m.indices![2];
+    const local = importedNames(m[2]).find((n) => n.name === name);
     if (!local) continue;
-    const at = m.index + m[0].indexOf(clause) + local.index + local[0].length - name.length;
-    const position = document.positionAt(at);
+    const at = clauseStart + local.at;
     return {
-      specifier: m[3],
-      location: { uri: document.uri, range: { start: position, end: document.positionAt(at + name.length) } },
+      specifier: m[4],
+      location: { uri: document.uri, range: { start: document.positionAt(at), end: document.positionAt(at + name.length) } },
     };
   }
   return null;
+}
+
+/** the local names an import clause declares, with their offsets in it: `Base, { A, B as C, type D }` is Base, A and C */
+function importedNames(clause: string): { name: string; at: number }[] {
+  const names: { name: string; at: number }[] = [];
+  const braces = /\{([^}]*)\}/.exec(clause);
+  const outside = braces ? clause.slice(0, braces.index) + ' '.repeat(braces[0].length) + clause.slice(braces.index + braces[0].length) : clause;
+  const base = /^\s*([\w$]+)\s*(?:,|$)/.exec(outside);
+  if (base) names.push({ name: base[1], at: base[0].indexOf(base[1]) });
+  const namespace = /\*\s*as\s+([\w$]+)/.exec(outside);
+  if (namespace) names.push({ name: namespace[1], at: namespace.index + namespace[0].lastIndexOf(namespace[1]) });
+  if (braces) {
+    for (const specifier of braces[1].matchAll(/[^,]+/g)) {
+      // `type Props` is a type; `Original as Local` declares Local only
+      if (/^\s*type\s+(?!as\b)/.test(specifier[0])) continue;
+      const local = /([\w$]+)\s*$/.exec(specifier[0]);
+      if (local) names.push({ name: local[1], at: braces.index + 1 + specifier.index + local.index });
+    }
+  }
+  return names;
+}
+
+/** the path of a `file:` URI, or null for any other URI and for a `file:` URI that is no path, which Node refuses */
+function localPath(uri: string): string | null {
+  if (!uri.startsWith('file:')) return null;
+  try {
+    return fileURLToPath(uri);
+  } catch {
+    return null;
+  }
 }
 
 const EXTENSIONS = ['', '.svelte', '.vue', '.astro', '.tsx', '.jsx', '.ts', '.js', '/index.tsx', '/index.jsx', '/index.ts', '/index.js'];
@@ -219,7 +263,7 @@ function isFile(path: string): boolean {
  * that's a package.
  */
 function componentDefinition(document: TextDocument, name: string): Location | null {
-  const file = document.uri.startsWith('file:') ? fileURLToPath(document.uri) : null;
+  const file = localPath(document.uri);
   const start = { line: 0, character: 0 };
   const at = (path: string): Location => ({ uri: pathToFileURL(path).href, range: { start, end: start } });
 

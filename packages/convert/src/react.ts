@@ -13,10 +13,11 @@ import {
   isNothing,
   keyIsSafe,
   keyOf,
-  orEmpty,
+  localBindings,
   parseFile,
   renders,
   RUNTIME,
+  shadowed,
   turned,
   typeArguments,
   withoutKey,
@@ -226,7 +227,7 @@ class Converter {
     private readonly src: string,
     private readonly comments: N[],
     /** the upper-case name for a lower-case member such as `animated.div`, or null when its head is not an import */
-    private readonly alias: (member: string) => string | null = () => null,
+    private readonly alias: (member: string, at: number) => string | null = () => null,
   ) {}
 
   /** the comments between two places of the source, as `//` lines */
@@ -318,17 +319,34 @@ class Converter {
     return this.element(node, name, node.openingElement.attributes);
   }
 
+  /** the name of a tag as it is written, with no alias */
+  private written(node: N): string {
+    if (node.type === 'JSXIdentifier') return node.name;
+    if (node.type === 'JSXMemberExpression') return `${this.written(node.object)}.${node.property.name}`;
+    return this.fail(`The element '<${this.slice(node)}>' is not supported`, node);
+  }
+
   private name(node: N): string {
     if (node.type === 'JSXIdentifier') {
       // `_Chat` is a component, which BraceML can't read: `const Chat = _Chat` names it
-      const alias = /^[_$]/.test(node.name) ? this.alias(node.name) : null;
+      const alias = /^[_$]/.test(node.name) ? this.alias(node.name, node.start) : null;
       if (alias) this.usedAliases.set(node.name, alias);
       return alias ?? node.name;
     }
     if (node.type === 'JSXMemberExpression') {
-      const member = `${this.name(node.object)}.${this.name(node.property)}`;
-      // `animated.div` is read as a tag with a class: `const AnimatedDiv = animated.div` names it
-      const alias = member.split('.').every((part) => /^[A-Z]/.test(part)) ? null : this.alias(member);
+      // a property is the name of a member, not a binding: `Icons._Arrow` is not `Icons.Arrow` when `_Arrow` is imported
+      const written = `${this.written(node.object)}.${node.property.name}`;
+      const upper = (name: string) => name.split('.').every((part) => /^[A-Z]/.test(part));
+      // `animated.div` is read as a tag with a class: `const AnimatedDiv = animated.div` names it. A member with a
+      // property that is not upper-case is looked up as it is written, before its head is renamed: `_UI.button`
+      // is a member of the import `_UI`
+      const whole = written.split('.').slice(1).every((part) => /^[A-Z]/.test(part)) ? null : this.alias(written, node.start);
+      if (whole) {
+        this.usedAliases.set(written, whole);
+        return whole;
+      }
+      const member = `${this.name(node.object)}.${node.property.name}`;
+      const alias = upper(member) ? null : this.alias(member, node.start);
       if (alias) this.usedAliases.set(member, alias);
       return alias ?? member;
     }
@@ -634,9 +652,7 @@ class Converter {
     if (!callee || (callee.type !== 'MemberExpression' && callee.type !== 'OptionalMemberExpression')) return null;
     const from = callee.object.name === 'Array' && callee.property.name === 'from' && call.arguments.length === 2;
     if (callee.computed || (!from && (callee.property.name !== 'map' || call.arguments.length !== 1))) return null;
-    let [collection, fn] = from ? call.arguments : [callee.object, call.arguments[0]];
-    // `each` reads nothing as an empty list by itself
-    if (from && orEmpty(collection)) collection = collection.left;
+    const [collection, fn] = from ? call.arguments : [callee.object, call.arguments[0]];
     if (hasJsx(collection) || collection.type === 'SpreadElement') return null;
     if (fn.type !== 'ArrowFunctionExpression' || fn.async || fn.params.length < 1 || fn.params.length > 2) return null;
     if (fn.returnType || fn.typeParameters) return null;
@@ -670,7 +686,10 @@ class Converter {
       inner = fragment ? this.siblings(body.children) : this.element(body, name, rest);
     }
 
-    const list = this.oneLine(collection);
+    let list = this.oneLine(collection);
+    // `each xs` spreads xs, which an array-like such as `{ length: n }` in a variable is not: `Array.from(xs, fn)` reads it,
+    // and so does `each Array.from(xs)`. An object literal is what the react target prints as `Array.from`
+    if (from && collection.type !== 'ObjectExpression') list = `Array.from(${list})`;
     // `each` ends the list at its own ` as `
     let head = `each ${/\s(as|satisfies)\s/.test(list) ? `(${list})` : list} as ${this.oneLine(item)}`;
     if (index) head += `, ${this.oneLine(index)}`;
@@ -783,18 +802,23 @@ function replacedRange(source: string, node: N): [number, number] {
 
 /** takes `Fragment` out of the import from react once nothing else names it */
 function dropFragmentImport(code: string, filename: string): string {
-  const node = parseFile(code, filename).program.body.find(
-    (n: N) => n.type === 'ImportDeclaration' && n.specifiers.some((s: N) => isFragmentImport(n, s)),
-  );
+  // a type import is the user's own, and is not what `<Fragment>` reads
+  const named = (n: N, s: N) => isFragmentImport(n, s) && s.importKind !== 'type' && n.importKind !== 'type';
+  const node = parseFile(code, filename).program.body.find((n: N) => n.type === 'ImportDeclaration' && n.specifiers.some((s: N) => named(n, s)));
   // a `.Fragment` is a member of something else; the word anywhere else keeps the import
   if (!node || /(?<![.\w$])Fragment(?![\w$])/.test(code.slice(0, node.start) + code.slice(node.end))) return code;
-  const others = node.specifiers.filter((s: N) => !isFragmentImport(node, s));
+  const at = node.specifiers.findIndex((s: N) => named(node, s));
+  const others = node.specifiers.filter((s: N) => !named(node, s));
   if (others.length === 0) return code.slice(0, node.start) + code.slice(node.end).replace(/^\n/, '');
+  const [from, to] = [node.specifiers[at], node.specifiers[at + 1]];
+  // the specifier and the comma after it, or the comma before it when it is the last
+  const range = others.some((s: N) => s.type === 'ImportSpecifier')
+    ? to ? [from.start, to.start] : [node.specifiers[at - 1].end, from.end]
+    : null;
+  if (range) return code.slice(0, range[0]) + code.slice(range[1]);
+  // `import React, { Fragment } from 'react'`
   const declaration = code.slice(node.start, node.end);
-  const without = others.some((s: N) => s.type === 'ImportSpecifier')
-    ? declaration.replace(/\bFragment\b\s*,\s*|,\s*\bFragment\b/, '')
-    : declaration.replace(/\s*,\s*\{[^}]*\}/, '');
-  return code.slice(0, node.start) + without + code.slice(node.end);
+  return code.slice(0, node.start) + declaration.replace(/\s*,\s*\{[^}]*\}/, '') + code.slice(node.end);
 }
 
 /**
@@ -824,9 +848,12 @@ export function reactToBraceml(source: string, options: ReactConvertOptions): Re
     if (declaration?.type === 'FunctionDeclaration' && declaration.id) functions.add(declaration.id.name);
   }
   const aliases = new Map<string, string>();
-  const alias = (member: string): string | null => {
+  // a name that a parameter or a local binding of the same name hides from the module-level alias
+  const locals = localBindings(program);
+  const alias = (member: string, at: number): string | null => {
     const [head, ...members] = member.split('.');
     if (!imported.has(head) && !(functions.has(head) && !members.length)) return null;
+    if (shadowed(locals, head, at)) return null;
     if (!aliases.has(member)) {
       const base = member.replace(/^[_$]+/, '').replace(/(^|\.)(\w)/g, (_, __, c: string) => c.toUpperCase());
       if (!/^[A-Z]/.test(base)) return null;

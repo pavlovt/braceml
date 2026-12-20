@@ -1,8 +1,8 @@
 /**
  * "BraceML: Open Preview": a panel beside the editor showing the page of the
  * `braceml preview` server, rendered again as the file, its data or a component is typed.
- * The template's JavaScript runs in the extension host; VS Code keeps the extension off
- * in an untrusted workspace.
+ * The template's JavaScript runs in a child process of the extension host (see `preview-host.ts`),
+ * with a memory limit and a time limit; VS Code keeps the extension off in an untrusted workspace.
  */
 import { ViewColumn, commands, env, Uri, window, workspace } from 'vscode';
 import type { Disposable, TextDocument, WebviewPanel } from 'vscode';
@@ -62,8 +62,10 @@ async function open(uri: Uri | undefined): Promise<void> {
     server = next;
     // in a remote window, the address that reaches the server from this machine
     const url = (await env.asExternalUri(Uri.parse(next.url))).toString(true);
+    // a newer request, or a closed panel, came while the address was being made: this server is already closed
+    if (request !== latest) return;
     if (!panel) {
-      panel = window.createWebviewPanel('braceml.preview', '', { viewColumn: ViewColumn.Beside, preserveFocus: true }, { enableScripts: true });
+      panel = window.createWebviewPanel('braceml.preview', '', { viewColumn: ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
       panel.onDidDispose(() => {
         panel = undefined;
         latest++;

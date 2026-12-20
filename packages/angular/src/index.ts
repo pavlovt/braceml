@@ -1,5 +1,5 @@
-import { constRuneError, copyAt, expressionCopier, joinWithMap, parse, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
-import type { Attribute, ElementNode, Loc, MarkupContext, MarkdownConverter, MarkupDialect, Template } from '@braceml/core';
+import { constRuneError, copyAt, expressionCopier, joinWithMap, parseAll, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk, walkCode } from '@braceml/core';
+import type { Attribute, ElementNode, Loc, MarkupContext, MarkdownConverter, MarkupDialect, Node, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
   filename?: string;
@@ -13,7 +13,7 @@ export interface CompileAngularOptions {
 
 /** Compiles BraceML to an Angular 17+ template (`@let` needs Angular 18.1). */
 export function compileAngular(source: string, options: CompileAngularOptions = {}): string {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+  const ast = parseAll(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   return printMarkup(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
 }
 
@@ -22,7 +22,7 @@ export function compileAngular(source: string, options: CompileAngularOptions = 
  * back to the BraceML source, with `originalOffset` from `@braceml/core`.
  */
 export function compileAngularWithMap(source: string, options: CompileAngularOptions = {}) {
-  const ast = parse(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
+  const ast = parseAll(source, { filename: options.filename, allowUnknownTags: options.allowUnknownTags, markdown: options.markdown });
   const printed = printMarkupTracked(ast, { target: angularDialect(ast), source, filename: options.filename, indent: options.indent });
   return joinWithMap(source, [printed], options.filename);
 }
@@ -45,8 +45,60 @@ const DIRECTIVE_HINTS: Record<string, string> = {
 
 const NAME = "'angular'";
 
-/** an i18n ICU message such as `{count, plural, =0 {none} other {many}}`, which Angular reads itself */
-const ICU = /^\s*[\w$.]+(\(\))?\s*,\s*(plural|select|selectordinal)\s*,/;
+/**
+ * an i18n ICU message such as `{count, plural, =0 {none} other {many}}`, which Angular reads itself: any expression
+ * (`items().length`, `a?.b`, `f(x, y)`), then `plural`, `select` or `selectordinal`, each after a comma outside brackets
+ */
+function isIcu(code: string): boolean {
+  const comma = walkCode(code, 0, (i, depth) => (code[i] === ',' && depth === 0 ? true : undefined)).end;
+  return comma > 0 && comma < code.length && /^\s*(plural|select|selectordinal)\s*,/.test(code.slice(comma + 1));
+}
+
+/** a comma outside brackets, strings, template literals, comments and regexes */
+const hasTopLevelComma = (code: string): boolean => walkCode(code, 0, (i, depth) => (code[i] === ',' && depth === 0 ? true : undefined)).end < code.length;
+
+/**
+ * The names of the events of the DOM. `on` + one of them on a component is an event, which Angular writes `(name)`;
+ * `online` is `on` + `line`, so an input. Angular's own list (`allKnownEventsOfElement` of its DomElementSchemaRegistry,
+ * kept in step by tests/angular-audit.test.ts) and the events that list lacks.
+ */
+const DOM_EVENTS = new Set(
+  (
+    'abort afterprint animationend animationiteration animationstart auxclick beforecopy beforecut beforeinput beforematch beforepaste beforeprint ' +
+    'beforetoggle beforeunload beforexrselect begin blur cancel canplay canplaythrough change click close contentvisibilityautostatechange ' +
+    'contextlost contextmenu contextrestored copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange ' +
+    'emptied encrypted end ended enterpictureinpicture error focus formdata fullscreenchange fullscreenerror gotpointercapture hashchange input ' +
+    'invalid keydown keypress keyup languagechange leavepictureinpicture load loadeddata loadedmetadata loadstart location lostpointercapture ' +
+    'message messageerror mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel mozfullscreenchange mozfullscreenerror ' +
+    'mozpointerlockchange mozpointerlockerror offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter ' +
+    'pointerleave pointermove pointerout pointerover pointerrawupdate pointerup popstate progress promptaction promptdismiss ratechange ' +
+    'rejectionhandled repeat reset resize scroll scrollend search securitypolicyviolation seeked seeking select selectionchange selectstart ' +
+    'slotchange stalled storage submit suspend timeupdate toggle transitioncancel transitionend transitionrun transitionstart unhandledrejection ' +
+    'unload validationstatuschange volumechange waiting waitingforkey webglcontextcreationerror webglcontextlost webglcontextrestored ' +
+    'webkitanimationend webkitanimationiteration webkitanimationstart webkitfullscreenchange webkitfullscreenerror webkittransitionend wheel ' +
+    // not in Angular's list
+    'animationcancel compositionend compositionstart compositionupdate devicemotion deviceorientation focusin focusout gamepadconnected ' +
+    'gamepaddisconnected loadend orientationchange pointerlockchange pointerlockerror readystatechange touchcancel touchend touchmove touchstart ' +
+    'visibilitychange'
+  ).split(' '),
+);
+
+/**
+ * HTML attributes that an element has no property of that name for, in Angular's DOM schema: the property is spelled
+ * with capitals (`colspan` and `colSpan`) or the schema lacks it (`role`, `list`). `[colspan]` is NG8002 for them,
+ * `[attr.colspan]` is not. Names the schema maps (`for`, `readonly`, `tabindex`, `formaction`) are not here: `[for]` is
+ * `htmlFor` for Angular. A name that is no attribute, such as a directive's input (`ngModel`, `tooltip`), stays `[x]`.
+ * tests/angular-audit.test.ts asks the schema for every element, so a name with a property on some element fails there.
+ */
+const ATTRIBUTE_ONLY = new Set(
+  (
+    'role accesskey alink allowfullscreen allowpaymentrequest bgcolor capture cellpadding cellspacing choff codebase codetype ' +
+    'colspan contenteditable controlslist crossorigin datetime dirname disablepictureinpicture disableremoteplayback elementtiming enterkeyhint ' +
+    'fetchpriority formenctype formmethod formnovalidate formtarget frameborder imagesizes imagesrcset inputmode is ismap itemid itemprop ' +
+    'itemref itemscope itemtype list longdesc marginheight marginwidth maxlength minlength nohref nomodule noresize noshade novalidate nowrap ' +
+    'playsinline popovertarget popovertargetaction referrerpolicy rowspan scrollamount scrolldelay truespeed usemap valign valuetype vlink'
+  ).split(' '),
+);
 
 /** marks an expression as copied from the source, when tracking; see `sourceCursor` */
 type Copy = (expression: string) => string;
@@ -56,7 +108,7 @@ function text(value: string, copy: Copy): string {
   return splitInterpolation(value)
     .map((p) =>
       p.kind === 'expression'
-        ? ICU.test(p.value)
+        ? isIcu(p.value)
           ? `{${copy(p.value)}}`
           : `{{ ${copy(p.value.trim())} }}`
         : p.value.replace(/[{}@]/g, (c) => ({ '{': '&#123;', '}': '&#125;', '@': '&#64;' })[c]!),
@@ -84,8 +136,24 @@ function selector(name: string): string {
   return 'app-' + name.replace(/\./g, '').replace(/(?<=[a-z0-9])([A-Z])/g, '-$1').toLowerCase();
 }
 
+/** the lists of nodes inside a node: the children of an element, the branches of an `if`, the cases of a `switch` */
+function childLists(node: Node): Node[][] {
+  const lists: Node[][] = [];
+  const visit = (value: unknown) => {
+    if (Array.isArray(value)) {
+      if (value.length > 0 && value.every((item) => typeof item?.type === 'string')) lists.push(value as Node[]);
+      else value.forEach(visit);
+    } else if (value !== null && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) if (key !== 'loc' && key !== 'attributes') visit(item);
+    }
+  };
+  for (const [key, item] of Object.entries(node)) if (key !== 'loc' && key !== 'attributes') visit(item);
+  return lists;
+}
+
 /** The Angular dialect for one template; it needs the template to match `@render` arguments to snippet parameters. */
 export function angularDialect(ast: Template): MarkupDialect {
+  // the parameters of every snippet by name, for a @render whose own scope has none of that name
   const snippets = new Map<string, string[]>();
   walk(ast, (node) => {
     if (node.type === 'Snippet') {
@@ -93,6 +161,21 @@ export function angularDialect(ast: Template): MarkupDialect {
       snippets.set(name, splitList(params));
     }
   });
+  // a snippet is seen by the nodes next to it and inside them, and the innermost of a name wins, as in Svelte
+  const seen = new Map<Node, Map<string, string[]>>();
+  const scope = (nodes: Node[], outer: Map<string, string[]>) => {
+    const visible = new Map(outer);
+    for (const node of nodes) {
+      if (node.type !== 'Snippet') continue;
+      const [name, params] = snippetParts(node.signature);
+      visible.set(name, splitList(params));
+    }
+    for (const node of nodes) {
+      if (node.type === 'Special' && node.kind === 'render') seen.set(node, visible);
+      for (const list of childLists(node)) scope(list, visible);
+    }
+  };
+  scope(ast.children, new Map());
 
   const unsupported = (ctx: MarkupContext, what: string, offset: number, hint?: string): never =>
     ctx.fail(`${what} is not supported by the ${NAME} target${hint ? `. ${hint}` : ''}`, offset);
@@ -125,6 +208,11 @@ export function angularDialect(ast: Template): MarkupDialect {
       if (prefix === 'class' || prefix === 'style') {
         if (expression !== null) return `[${prefix}.${rest}]=${quoteAttr(expression)}`;
         if (value === null) return `[${prefix}.${rest}]=${quoteAttr(rest)}`;
+        // class:on="{x}" is class:on={x}, as in Svelte and the other targets
+        const [only, ...more] = splitInterpolation(value);
+        if (prefix === 'class' && only?.kind === 'expression' && more.length === 0) {
+          return `[class.${rest}]=${quoteAttr(expressionCopier(ctx, value, a.kind === 'static' ? a.expressionLocs : undefined)(only.value.trim()))}`;
+        }
         if (prefix === 'style') {
           if (hasExpression(value)) return `style.${rest}=${quoteAttr(quoted(value))}`;
           return `[style.${rest}]=${quoteAttr(singleQuote(value))}`;
@@ -144,10 +232,14 @@ export function angularDialect(ast: Template): MarkupDialect {
       if (Object.hasOwn(DIRECTIVE_HINTS, prefix)) return unsupported(ctx, `'${name}'`, a.loc.start, DIRECTIVE_HINTS[prefix]);
     }
 
-    // aria-*, data-* and SVG attributes are attributes, not properties
-    const target = (/-/.test(name) && !el.name.includes('-')) || ctx.inSvg ? `attr.${name}` : name;
+    // a component is written by its selector, which has a dash; ng-container and ng-content are elements
+    const component = el.name.includes('-') && !el.name.startsWith('ng-');
+    // aria-*, data-* and SVG attributes are attributes, not properties, and so are the HTML attributes Angular's DOM schema
+    // has no property of that name for: `[colspan]` is NG8002 on a td. A component's inputs are always `[x]`
+    const target = (/-/.test(name) && !el.name.includes('-')) || ctx.inSvg || (!component && ATTRIBUTE_ONLY.has(name)) ? `attr.${name}` : name;
     if (expression !== null) {
-      if (/^on[a-z]+$/.test(name)) {
+      // on a component, `online` and `once` are inputs; only `on` + the name of a DOM event is an event
+      if (/^on[a-z]+$/.test(name) && (!component || DOM_EVENTS.has(name.slice(2)))) {
         const raw = (a as { expression: string }).expression.trim();
         const handler = /^[\w$.]+$/.test(raw) ? raw : 'handler';
         return unsupported(ctx, `'${name}={…}'`, a.loc.start, `Write (${name.slice(2)})="${handler}($event)"`);
@@ -305,6 +397,9 @@ export function angularDialect(ast: Template): MarkupDialect {
               if (!/^[A-Za-z_$][\w$]*\s*=/.test(node.expression)) {
                 ctx.fail(`'@let' can't destructure in the ${NAME} target. Declare one name per '@const'`, node.loc.start);
               }
+              if (hasTopLevelComma(node.expression)) {
+                return unsupported(ctx, "A '@const' with several declarations", node.loc.start, "Declare one name per '@const'");
+              }
               return [`${pad}@let ${copyAt(ctx, node.expression, node.expressionLoc)};`];
             }
             case 'render': {
@@ -322,7 +417,7 @@ export function angularDialect(ast: Template): MarkupDialect {
               const copy = node.expressionLoc ? sourceCursor(ctx, node.expressionLoc.start, node.expressionLoc.end) : (t: string) => t;
               const copiedName = copy(name);
               if (args.length === 0) return [`${pad}<ng-container *ngTemplateOutlet=${quoteAttr(copiedName)} />`];
-              const params = snippets.get(name);
+              const params = seen.get(node)?.get(name) ?? snippets.get(name);
               if (!params) {
                 return ctx.fail(
                   `'@render ${name}(…)' needs a snippet named '${name}' in this template, so the ${NAME} target can match its arguments to the parameters by name`,

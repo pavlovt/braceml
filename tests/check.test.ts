@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { positionAt } from '@braceml/core';
 import { reactToBraceml, sameReactCode } from '../packages/convert/src/react.js';
 import { transformBraceML } from '../packages/react/src/vite.js';
@@ -18,8 +20,8 @@ const tsconfig = JSON.stringify({
   include: ['src'],
 });
 
-function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' | 'react' | 'server' = 'svelte'): string {
-  const dir = join(base, name);
+function project(name: string, files: Record<string, string>, kind: 'svelte' | 'vue' | 'react' | 'server' = 'svelte', root = base): string {
+  const dir = join(root, name);
   const marker =
     kind === 'svelte'
       ? { 'svelte.config.js': 'export default {};\n' }
@@ -908,5 +910,245 @@ describe('copyKitEnvTypes', () => {
     mkdirSync(root, { recursive: true });
     expect(copyKitEnvTypes(root, dir)).toBe(false);
     expect(existsSync(types(dir))).toBe(false);
+  });
+});
+
+// a link in the project is not copied, which `sync` does by walking with `withFileTypes`; `update`, which a watcher calls for
+// each change, must read it the same way. A linked workspace package in node_modules is followed by its own mirror: see above.
+describe('Mirror.update and a link in the project', () => {
+  /** a file symlink needs a privilege on Windows: the tests that need one run where it can be made */
+  const canLink = (() => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-canlink-'));
+    try {
+      writeFileSync(join(dir, 'a'), 'x');
+      symlinkSync(join(dir, 'a'), join(dir, 'b'), 'file');
+      return true;
+    } catch {
+      return false;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  })();
+
+  it('does not copy a link to a folder outside the project', () => {
+    const dir = project('mirror-link-out/app', { 'src/a.ts': 'export const a = 1;\n' });
+    const outside = project('mirror-link-out/other', { 'secret.txt': 'x', 'deep/more.txt': 'y' });
+    symlinkSync(outside, join(dir, 'src', 'link'), 'junction');
+    const mirror = new Mirror(dir, 'svelte');
+    mirror.sync();
+    expect(existsSync(join(mirror.dir, 'src', 'link'))).toBe(false);
+    expect(mirror.update(join('src', 'link'))).toBe(false);
+    expect(mirror.update('src')).toBe(false);
+    expect(existsSync(join(mirror.dir, 'src', 'link'))).toBe(false);
+    expect(existsSync(join(mirror.dir, 'src', 'a.ts'))).toBe(true);
+  });
+
+  it('ends on a link to the project itself, and copies nothing through it', () => {
+    const dir = project('mirror-link-self', { 'src/a.ts': 'export const a = 1;\n' });
+    symlinkSync(dir, join(dir, 'self'), 'junction');
+    try {
+      const mirror = new Mirror(dir, 'svelte');
+      mirror.sync();
+      const started = Date.now();
+      expect(mirror.update('self')).toBe(false);
+      expect(Date.now() - started).toBeLessThan(5000);
+      expect(existsSync(join(mirror.dir, 'self'))).toBe(false);
+      expect([...mirror.files.keys()].some((rel) => rel.startsWith('self'))).toBe(false);
+    } finally {
+      // a junction to the folder that holds it would make the cleanup of the temp folder loop
+      rmdirSync(join(dir, 'self'));
+    }
+  });
+
+  it.skipIf(!canLink)('does not copy a link to a file outside the project', () => {
+    const dir = project('mirror-link-file/app', { 'src/a.ts': 'export const a = 1;\n' });
+    const outside = project('mirror-link-file/other', { 'secret.txt': 'x' });
+    symlinkSync(join(outside, 'secret.txt'), join(dir, 'src', 'secret.txt'), 'file');
+    const mirror = new Mirror(dir, 'svelte');
+    mirror.sync();
+    expect(existsSync(join(mirror.dir, 'src', 'secret.txt'))).toBe(false);
+    expect(mirror.update(join('src', 'secret.txt'))).toBe(false);
+    expect(existsSync(join(mirror.dir, 'src', 'secret.txt'))).toBe(false);
+  });
+});
+
+describe('braceml check: WP18 (audit 12-20)', () => {
+  const repo = fileURLToPath(new URL('..', import.meta.url));
+  const cli = (...args: string[]) =>
+    spawnSync(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', ...args], { cwd: repo, encoding: 'utf8', env: { ...process.env, NODE_PATH: '' } });
+  // a folder of its own: other runs of this file share `base`, and remove it when they end
+  const wbase = fileURLToPath(new URL('./.check-tmp-wp18/', import.meta.url));
+  beforeAll(() => remove(wbase));
+  afterAll(() => remove(wbase));
+  const p = (name: string, files: Record<string, string>, kind: 'svelte' | 'vue' | 'react' | 'server' = 'svelte') => project(name, files, kind, wbase);
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  describe('--fail-on-warnings and --threshold outside Svelte', () => {
+    it.each(['react', 'vue'] as const)('a %s project is checked with both flags, which tsc would reject', (kind) => {
+      const dir = p(`flags-${kind}`, { 'src/a.ts': 'export const a = 1;\n' }, kind);
+      const { status, stdout, stderr } = cli('check', dir, '--fail-on-warnings', '--threshold', 'error');
+      expect(stdout + stderr).not.toMatch(/TS5023|Unknown compiler option/);
+      expect(stdout).toContain('found 0 errors and 0 warnings');
+      expect(status).toBe(0);
+    }, 120_000);
+
+    it('a server project is checked with both flags', () => {
+      const dir = p('flags-server', { 'views/a.braceml': "p 'x'\n" }, 'server');
+      const { status, stdout, stderr } = cli('check', dir, '--fail-on-warnings', '--threshold', 'error');
+      expect(stdout + stderr).not.toMatch(/TS5023|Unknown compiler option/);
+      expect(stdout).toContain('found 0 errors and 0 warnings');
+      expect(status).toBe(0);
+    }, 120_000);
+  });
+
+  describe('a broken package.json or link', () => {
+    it('braceml check on a package.json that is not JSON is one line and exit 1', () => {
+      const dir = join(wbase, 'bad-package');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'package.json'), '{ "dependencies": ');
+      const { status, stderr } = cli('check', dir);
+      expect(status).toBe(1);
+      expect(stderr.trim()).toMatch(/^Can't read '.*package\.json': .*/);
+      expect(stderr.trim().split('\n')).toHaveLength(1);
+    });
+
+    it('a dangling link in node_modules is skipped, not an ENOENT', () => {
+      const dir = p('dangling', { 'src/a.ts': 'export const a = 1;\n', 'package.json': JSON.stringify({ name: 'd', dependencies: { lib: '*', svelte: '*' } }) });
+      const gone = join(wbase, 'dangling-target');
+      mkdirSync(gone, { recursive: true });
+      mkdirSync(join(dir, 'node_modules'), { recursive: true });
+      symlinkSync(gone, join(dir, 'node_modules', 'lib'), 'junction');
+      rmSync(gone, { recursive: true });
+      const mirror = new Mirror(dir, 'svelte');
+      mirror.sync();
+      expect(() => mirror.link()).not.toThrow();
+      expect(mirror.linked).toHaveLength(0);
+    });
+  });
+
+  describe('a file that becomes a folder, and a folder that becomes a file', () => {
+    it('Mirror.update copies a folder that took the place of a file', () => {
+      const dir = p('swap-to-dir', { 'src/a': 'export const a = 1;\n' });
+      const mirror = new Mirror(dir, 'svelte');
+      mirror.sync();
+      rmSync(join(dir, 'src', 'a'));
+      mkdirSync(join(dir, 'src', 'a'));
+      writeFileSync(join(dir, 'src', 'a', 'b.ts'), 'export const b = 1;\n');
+      expect(() => mirror.update(join('src', 'a'))).not.toThrow();
+      expect(readFileSync(join(mirror.dir, 'src', 'a', 'b.ts'), 'utf8')).toBe('export const b = 1;\n');
+      expect(statSync(join(mirror.dir, 'src', 'a')).isDirectory()).toBe(true);
+    });
+
+    it('Mirror.update copies a file that took the place of a folder', () => {
+      const dir = p('swap-to-file', { 'src/a/b.ts': 'export const b = 1;\n' });
+      const mirror = new Mirror(dir, 'svelte');
+      mirror.sync();
+      rmSync(join(dir, 'src', 'a'), { recursive: true });
+      writeFileSync(join(dir, 'src', 'a'), 'export const a = 1;\n');
+      expect(() => mirror.update(join('src', 'a'))).not.toThrow();
+      expect(readFileSync(join(mirror.dir, 'src', 'a'), 'utf8')).toBe('export const a = 1;\n');
+      expect([...mirror.files.keys()]).not.toContain(join('src', 'a', 'b.ts'));
+    });
+
+    it('sync, run again after the swap, does the same', () => {
+      const dir = p('swap-sync', { 'src/a': 'x', 'src/c/d.ts': 'export {};\n' });
+      new Mirror(dir, 'svelte').sync();
+      rmSync(join(dir, 'src', 'a'));
+      mkdirSync(join(dir, 'src', 'a'));
+      writeFileSync(join(dir, 'src', 'a', 'b.ts'), 'export {};\n');
+      rmSync(join(dir, 'src', 'c'), { recursive: true });
+      writeFileSync(join(dir, 'src', 'c'), 'y');
+      const mirror = new Mirror(dir, 'svelte');
+      expect(() => mirror.sync()).not.toThrow();
+      expect(existsSync(join(mirror.dir, 'src', 'a', 'b.ts'))).toBe(true);
+      expect(readFileSync(join(mirror.dir, 'src', 'c'), 'utf8')).toBe('y');
+    });
+  });
+
+  describe('an Eleventy page with empty front matter', () => {
+    const eleventy = (name: string, page: string) =>
+      p(
+        name,
+        { 'package.json': JSON.stringify({ name, private: true, dependencies: { '@braceml/eleventy': '*' } }), 'src/index.braceml': page, 'eleventy.config.js': "export const config = { dir: { input: 'src' } };\n" },
+        'server',
+      );
+
+    it.each([['LF', '---\n---\nh1 \'x\'\n'], ['CRLF', "---\r\n---\r\nh1 'x'\r\n"], ['with data', "---\ntitle: a\n---\nh1 'x'\n"]])('strips it (%s)', (_name, page) => {
+      const mirror = new Mirror(eleventy(`empty-front-${_name.replace(' ', '-')}`, page), 'server');
+      mirror.sync();
+      expect([...mirror.compileErrors.keys()]).toEqual([]);
+    });
+  });
+
+  describe('--watch', () => {
+    it('prints a BraceML error of a template once, not before and again at "Starting compilation"', async () => {
+      const dir = p('watch-twice', { 'views/a.braceml': 'div {\n' }, 'server');
+      const child = spawn(process.execPath, ['--import', 'tsx', 'packages/cli/src/index.ts', 'check', dir, '--watch'], { cwd: repo, env: { ...process.env, NODE_PATH: '' } });
+      let out = '';
+      child.stdout.on('data', (chunk) => (out += chunk));
+      try {
+        for (let i = 0; i < 400 && !/found \d+ errors?/.test(out); i++) await sleep(100);
+        await sleep(1500);
+        expect(out).toMatch(/found 1 error/);
+        expect(out.split('Unclosed').length - 1).toBe(1);
+      } finally {
+        child.kill();
+      }
+    }, 60_000);
+  });
+
+  describe('braceml check in an Angular project: multi-line errors', () => {
+    const ngBase = fileURLToPath(new URL('../examples/todo-angular/.check-tmp-wp18/', import.meta.url));
+    afterAll(() => remove(ngBase));
+
+    it('keeps the lines a diagnostic goes on over', async () => {
+      const dir = join(ngBase, 'multi');
+      const files: Record<string, string> = {
+        'angular.json': JSON.stringify({ projects: { app: { architect: { build: { options: { tsConfig: 'tsconfig.json' } } } } } }),
+        'tsconfig.json': JSON.stringify({
+          compilerOptions: { strict: true, target: 'ES2022', module: 'preserve', moduleResolution: 'bundler', skipLibCheck: true },
+          angularCompilerOptions: { strictTemplates: true },
+          files: ['src/main.ts'],
+        }),
+        'src/main.ts': "import { AppComponent } from './app.component';\nexport { AppComponent };\n",
+        'src/app.component.ts': [
+          "import { Component, Input } from '@angular/core';",
+          "@Component({ selector: 'app-box', template: '' })",
+          'export class BoxComponent {',
+          '  @Input() fn!: (x: { q: number }) => void;',
+          '}',
+          "@Component({ selector: 'app-root', templateUrl: './app.component.html', imports: [BoxComponent] })",
+          'export class AppComponent {',
+          '  g(x: { q: string }) {}',
+          '}',
+          '',
+        ].join('\n'),
+        'src/app.component.braceml': 'app-box fn={g}\n',
+      };
+      for (const [file, text] of Object.entries(files)) {
+        mkdirSync(join(dir, file, '..'), { recursive: true });
+        writeFileSync(join(dir, file), text);
+      }
+      const { code, output } = await run(dir);
+      expect(code).toBe(1);
+      expect(output).toContain("Types of parameters 'x' and 'x' are incompatible.");
+      expect(output).toContain("Types of property 'q' are incompatible.");
+      expect(output).toContain('ngc found 1 error');
+    }, 120_000);
+
+    it('check with both flags is not passed to ngc', () => {
+      const dir = join(ngBase, 'flags');
+      for (const [file, text] of Object.entries({
+        'angular.json': JSON.stringify({ projects: { app: { architect: { build: { options: { tsConfig: 'tsconfig.json' } } } } } }),
+        'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, target: 'ES2022', module: 'preserve', moduleResolution: 'bundler', skipLibCheck: true }, files: ['src/main.ts'] }),
+        'src/main.ts': 'export const a = 1;\n',
+      })) {
+        mkdirSync(join(dir, file, '..'), { recursive: true });
+        writeFileSync(join(dir, file), text);
+      }
+      const { status, stdout, stderr } = cli('check', dir, '--fail-on-warnings', '--threshold', 'error');
+      expect(stdout + stderr).not.toMatch(/Unknown (compiler )?option|unknown argument/i);
+      expect(status).toBe(0);
+    }, 120_000);
   });
 });

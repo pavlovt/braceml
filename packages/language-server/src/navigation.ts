@@ -73,6 +73,7 @@ function declaredIn(node: Node, source: string): { name: string; start: number }
     const text = source.slice(node.loc.start, node.loc.end);
     const m = /^@const\s+/.exec(text);
     if (!m) return [];
+    // `@const total: number = 1` and `@const { a, b }: Row = row`: the type is not a name
     const eq = topLevelIndex(text, '=', m[0].length);
     const pattern = text.slice(m[0].length, eq === -1 ? text.length : eq);
     return patternNames(pattern).map(({ name, at }) => ({ name, start: node.loc.start + m[0].length + at }));
@@ -105,16 +106,118 @@ function paramPattern(param: string): string {
   return /^[\w$]+/.exec(p)?.[0] ?? '';
 }
 
-/** identifiers a destructuring pattern binds, with their offsets in it */
+/**
+ * The names a binding pattern declares, with their offsets in it: `item`, `{ id, name: n = fallback, ...rest }` and
+ * `[a, , b = 1]`. Only the first pattern of `pattern` is read, so a type after it (`total: number`) and the default of a
+ * name (`fallback` in `{ a = fallback }`) bind nothing, and neither does the key of `{ key: value }`.
+ */
 function patternNames(pattern: string): { name: string; at: number }[] {
+  return readPattern(pattern).names;
+}
+
+/** `patternNames`, and the spans of the default values, which are expressions that use names */
+function readPattern(pattern: string): { names: { name: string; at: number }[]; defaults: [number, number][] } {
   const names: { name: string; at: number }[] = [];
-  for (const m of pattern.matchAll(/[A-Za-z_$][\w$]*/g)) {
-    const after = pattern.slice(m.index + m[0].length);
-    // `{ key: value }`: the key isn't bound
-    if (/^\s*:/.test(after)) continue;
-    names.push({ name: m[0], at: m.index });
-  }
-  return names;
+  const defaults: [number, number][] = [];
+  let i = 0;
+  const space = (): void => {
+    while (i < pattern.length && /\s/.test(pattern[i])) i++;
+  };
+  const identifier = (): { name: string; at: number } | null => {
+    IDENTIFIER.lastIndex = i;
+    const m = IDENTIFIER.exec(pattern);
+    return m ? { name: m[0], at: i } : null;
+  };
+  /** after a name: an optional `= default`, up to the `,` or the closer that ends this one */
+  const skipDefault = (): void => {
+    space();
+    if (pattern[i] !== '=') return;
+    const from = i + 1;
+    const r = walkCode(pattern, from, (j, depth) => depth === 0 && /[,}\])]/.test(pattern[j]));
+    i = Math.max(r.end, from);
+    defaults.push([from, i]);
+  };
+  /** a key that is not a name: a string, a number or `[computed]` */
+  const skipKey = (): void => {
+    if (pattern[i] === '[') {
+      const r = skipBalanced(pattern, i);
+      i = r.unclosed ? pattern.length : r.end;
+    } else if (/[\d.]/.test(pattern[i] ?? '')) {
+      while (/[\w.]/.test(pattern[i] ?? '')) i++;
+    } else {
+      let end = pattern.length;
+      walkCode(pattern, i, () => {}, {
+        literal: (_kind, _start, to) => {
+          end = to;
+          return true;
+        },
+      });
+      i = end;
+    }
+  };
+  const target = (): void => {
+    space();
+    if (pattern[i] === '{') object();
+    else if (pattern[i] === '[') array();
+    else {
+      const name = identifier();
+      if (name) {
+        names.push(name);
+        i += name.name.length;
+      }
+    }
+  };
+  const object = (): void => {
+    i++;
+    for (;;) {
+      space();
+      if (i >= pattern.length) return;
+      if (pattern[i] === '}') {
+        i++;
+        return;
+      }
+      if (pattern.startsWith('...', i)) {
+        i += 3;
+        target();
+      } else {
+        const key = identifier();
+        if (key) i += key.name.length;
+        else skipKey();
+        space();
+        if (pattern[i] === ':') {
+          i++;
+          target();
+        } else if (key) names.push(key);
+        skipDefault();
+      }
+      space();
+      if (pattern[i] === ',') i++;
+      else if (pattern[i] !== '}') return;
+    }
+  };
+  const array = (): void => {
+    i++;
+    for (;;) {
+      space();
+      if (i >= pattern.length) return;
+      if (pattern[i] === ']') {
+        i++;
+        return;
+      }
+      if (pattern[i] === ',') {
+        i++;
+        continue;
+      }
+      if (pattern.startsWith('...', i)) i += 3;
+      target();
+      skipDefault();
+      space();
+      if (pattern[i] === ',') i++;
+      else if (pattern[i] !== ']') return;
+    }
+  };
+  target();
+  return { names, defaults };
 }
 
 /**
@@ -122,22 +225,28 @@ function patternNames(pattern: string): { name: string; at: number }[] {
  * name again, or a block whose items or parameters have that name, hides it.
  */
 export function findReferences(binding: Binding, source: string): number[] {
-  const found: number[] = [];
+  return findUses(binding, source).map((use) => use.at);
+}
+
+/**
+ * The same, with `shorthand` set for a use that is a shorthand property, `{ name }`: renaming it must keep the key,
+ * as `{ name: other }`.
+ */
+export function findUses(binding: Binding, source: string): { at: number; shorthand: boolean }[] {
+  const found: { at: number; shorthand: boolean }[] = [];
   const visitList = (list: Node[], root: boolean): void => {
     // a nested list with its own snippet or `@const` of this name shadows this one
     if (!root && list.some((n) => declaredIn(n, source).some((d) => d.name === binding.name))) return;
     for (const node of list) visitNode(node);
   };
   const visitNode = (node: Node): void => {
-    for (const [start, end] of codeRanges(node, binding.name)) {
-      for (const at of identifiersIn(source, start, end, binding.name)) found.push(at);
-    }
+    for (const [start, end] of codeRanges(node, binding.name)) found.push(...identifiersIn(source, start, end, binding.name));
     for (const list of childLists(node)) {
       if (!localNames(node, list).has(binding.name)) visitList(list, false);
     }
   };
   visitList(binding.scope, true);
-  return found.filter((at) => at !== binding.start).sort((a, b) => a - b);
+  return found.filter((use) => use.at !== binding.start).sort((a, b) => a.at - b.at);
 }
 
 /**
@@ -166,8 +275,10 @@ function codeRanges(node: Node, name: string): [number, number][] {
       if (!l) break;
       if (node.kind !== 'const') add(l);
       else {
-        // the value of `@const x = value`; the name itself is the declaration
+        // the value of `@const x = value` and the defaults of `@const { a = fallback } = value`; the names are declarations
         const eq = topLevelIndex(node.expression, '=', 0);
+        const pattern = node.expression.slice(0, eq === -1 ? undefined : eq);
+        for (const [from, to] of readPattern(pattern).defaults) ranges.push([l.start + from, l.start + to]);
         if (eq !== -1) ranges.push([l.start + eq + 1, l.end]);
       }
       break;
@@ -188,7 +299,7 @@ function codeRanges(node: Node, name: string): [number, number][] {
       const l = node.headerLoc;
       if (!l) break;
       // `each items as item`: when the pattern declares the name, only the collection refers to it
-      if (declares(`${node.pattern},${node.index ?? ''}`)) ranges.push([l.start, l.start + node.collection.length]);
+      if (declares(node.pattern) || declares(node.index)) ranges.push([l.start, l.start + node.collection.length]);
       else add(l);
       break;
     }
@@ -200,20 +311,40 @@ function codeRanges(node: Node, name: string): [number, number][] {
   return ranges;
 }
 
-/** offsets of `name` as an identifier between `start` and `end`, skipping strings, comments, regex literals and `.name` */
-function identifiersIn(source: string, start: number, end: number, name: string): number[] {
-  const found: number[] = [];
+/**
+ * the uses of `name` as an identifier between `start` and `end`, skipping strings, comments, regex literals, `.name` and
+ * the key of an object literal, `{ name: 1 }`
+ */
+function identifiersIn(source: string, start: number, end: number, name: string): { at: number; shorthand: boolean }[] {
+  const found: { at: number; shorthand: boolean }[] = [];
+  /** the brackets that are open at the walk */
+  const open: string[] = [];
+  const sideOf = (i: number, step: -1 | 1): string => {
+    let j = i + step;
+    while (j >= start && j < end && /\s/.test(source[j])) j += step;
+    return j >= start && j < end ? source[j] : '';
+  };
   walkCode(
     source,
     start,
     (i) => {
-      if (!/[A-Za-z_$]/.test(source[i]) || (i > 0 && /[\w$]/.test(source[i - 1]))) return;
+      const c = source[i];
+      if ('([{'.includes(c)) open.push(c);
+      else if (')]}'.includes(c)) open.pop();
+      if (!/[A-Za-z_$]/.test(c) || (i > 0 && /[\w$]/.test(source[i - 1]))) return;
       IDENTIFIER.lastIndex = i;
       const m = IDENTIFIER.exec(source);
       if (!m) return;
       const before = source.slice(Math.max(0, i - 3), i).trimEnd();
       const member = before.endsWith('.') && !before.endsWith('...');
-      if (m[0] === name && !member && i + name.length <= end) found.push(i);
+      if (m[0] !== name || member || i + name.length > end) return;
+      const previous = sideOf(i, -1);
+      const next = sideOf(i + name.length - 1, 1);
+      // an identifier after `{` or `,` inside braces is a property of an object literal: with a `:` after it, the key,
+      // and with a `,` or `}`, a shorthand that is a use of the name
+      const property = open[open.length - 1] === '{' && (previous === '{' || previous === ',');
+      if (property && next === ':') return;
+      found.push({ at: i, shorthand: property && (next === ',' || next === '}') });
     },
     {
       to: end,
@@ -234,7 +365,8 @@ export function matchingClose(source: string, open: number): number {
 
 /** index of `char` outside brackets, strings, comments and regex literals, from `from`, or -1 */
 function topLevelIndex(text: string, char: string, from: number): number {
-  const r = walkCode(text, from, (i, depth) => depth === 0 && text[i] === char && text[i + 1] !== '=' && text[i - 1] !== '=');
+  // an `=` that starts `==` or `=>` or ends `==`, `!=`, `<=` or `>=` is not an assignment
+  const r = walkCode(text, from, (i, depth) => depth === 0 && text[i] === char && !'=>'.includes(text[i + 1] ?? '') && !'=!<>'.includes(text[i - 1] ?? ''));
   return r.unclosed || r.end >= text.length ? -1 : r.end;
 }
 

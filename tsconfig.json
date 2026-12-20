@@ -77,8 +77,14 @@
       "@braceml/express": [
         "./packages/express/src/index.ts"
       ],
+      "@braceml/svelte/eslint": [
+        "./packages/svelte/src/eslint.ts"
+      ],
       "@braceml/svelte": [
         "./packages/svelte/src/index.ts"
+      ],
+      "@braceml/language-server": [
+        "./packages/language-server/src/index.ts"
       ],
       "@braceml/react": [
         "./packages/react/src/index.ts"

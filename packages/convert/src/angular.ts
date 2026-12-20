@@ -1,4 +1,4 @@
-import { formatTemplates, skipBalanced } from '@braceml/core';
+import { formatTemplates, skipBalanced, walkCode } from '@braceml/core';
 import { parseTemplate } from '@angular/compiler';
 import { collapseAscii, elementLines, losesWhitespace, oneLine, textLine, trimAscii, trimEndAscii, trimStartAscii, UnsupportedError } from './shared.js';
 
@@ -40,6 +40,8 @@ class Converter {
   private preserve = false;
   /** inside a line that BraceML prints on one line, where a block body prints with no space added around it */
   private inline = false;
+  /** inside `svg`, where the target prints every attribute as `attr.x` */
+  private inSvg = false;
 
   constructor(private readonly src: string) {}
 
@@ -127,15 +129,10 @@ class Converter {
     run.parts.push(text.replace(/\\/g, '\\\\'));
   }
 
-  /** where `}}` closes an interpolation that starts at `from`, skipping strings */
+  /** where `}}` closes an interpolation that starts at `from`, skipping strings, regexes and comments */
   private interpolationEnd(text: string, from: number): number {
-    for (let i = from; i < text.length; i++) {
-      const c = text[i];
-      if (c === '"' || c === "'" || c === '`') {
-        for (i++; i < text.length && text[i] !== c; i += text[i] === '\\' ? 2 : 1);
-      } else if (c === '}' && text[i + 1] === '}') return i;
-    }
-    return -1;
+    const scan = walkCode(text, from, (i) => text[i] === '}' && text[i + 1] === '}');
+    return scan.unclosed || scan.end >= text.length ? -1 : scan.end;
   }
 
   private node(node: N): string[] {
@@ -226,6 +223,8 @@ class Converter {
     const { arg } = this.header(node);
     const out = [`switch ${arg} {`];
     for (const group of node.groups) {
+      // `case 'a', 'b' { }` is the BraceML form, but the angular target prints it as an `@if` and not as grouped
+      // `@case` blocks, so the result would not compare equal: grouped cases stay a refusal
       if (group.cases.length !== 1) this.fail('Several @case blocks that share one body are not supported', group.cases[0].startSourceSpan.start.offset);
       const test = group.cases[0];
       const { name, arg: value } = this.header(test);
@@ -257,12 +256,14 @@ class Converter {
     const text = this.slice(start);
     const tag = /^<([^\s>\/]+)/.exec(text)![1];
     if (/^[A-Z]/.test(tag)) this.fail(`The component '<${tag}>' starts with an upper-case letter; Angular components are written by their selector`, start.start.offset);
-    const attributes = this.attributes(text, tag.length + 1, start.start.offset);
+    const attributes = this.attributes(text, tag.length + 1, start.start.offset, tag);
 
     const end = el.endSourceSpan;
     const hasBody = end && end.start.offset > start.start.offset && end.start.offset >= start.end.offset;
     const outer = this.preserve;
     const outerInline = this.inline;
+    const outerSvg = this.inSvg;
+    this.inSvg = tag === 'svg' || (outerSvg && tag !== 'foreignObject');
     this.preserve = outer || /^(pre|textarea)$/.test(tag);
     this.inline = outerInline || this.preserve || hasText(el.children);
     let groups: string[][] = [];
@@ -271,13 +272,14 @@ class Converter {
     } finally {
       this.preserve = outer;
       this.inline = outerInline;
+      this.inSvg = outerSvg;
     }
     const mixed = hasBody && el.children.some((c: N) => TEXTS.has(kind(c)));
     return elementLines(attributes, tag, groups, mixed, this.bodyless);
   }
 
   /** the attributes of an opening tag, as written, with `{{ e }}` in a plain value as `{e}` */
-  private attributes(text: string, from: number, offset: number): string[] {
+  private attributes(text: string, from: number, offset: number, tag: string): string[] {
     const out: string[] = [];
     const re = /\s*([^\s"'<>\/=]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'=<>`]+))?/y;
     let position = from;
@@ -290,13 +292,23 @@ class Converter {
         // `class=""` sets no class, and the target leaves it out
       } else if (value === undefined) out.push(name);
       else if (/^[\[(*#@]/.test(name) || !value.includes('{{')) out.push(all.trim());
-      else if (name.startsWith('attr.')) out.push(`${name.slice(5)}=${this.interpolated(value, offset + m.index)}`);
+      else if (name.startsWith('attr.') && this.targetAddsAttr(name.slice(5), tag)) out.push(`${name.slice(5)}=${this.interpolated(value, offset + m.index)}`);
       else out.push(`${name}=${this.interpolated(value, offset + m.index)}`);
       position = m.index + all.length;
     }
     const tail = text.slice(position).trim();
     if (tail !== '>' && tail !== '/>') this.fail(`This tag is not supported: ${text}`, offset);
     return out;
+  }
+
+  /**
+   * Whether the angular target prints `x="{…}"` on this element as `attr.x="{{ … }}"` by itself: for a name with a dash on
+   * an element that is not a component, and in svg. Any other `attr.x` keeps its prefix, since `title="{{ t }}"` is the
+   * property `title`, which is not the attribute. (`colspan` and the other names the target keeps as attributes keep the
+   * prefix too: the list is private to the target.)
+   */
+  private targetAddsAttr(name: string, tag: string): boolean {
+    return this.inSvg || (name.includes('-') && !tag.includes('-'));
   }
 
   private interpolated(value: string, offset: number): string {
@@ -343,21 +355,16 @@ function condition(arg: string): string {
   return `(${arg.slice(0, end)})${arg.slice(end)}`;
 }
 
-/** splits at a separator that isn't inside a string, parentheses, brackets or braces */
+/** splits at a separator that isn't inside a string, regex, comment, parentheses, brackets or braces */
 function splitTop(text: string, separator: string): string[] {
   const out: string[] = [];
-  let depth = 0;
   let start = 0;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i];
-    if (c === '"' || c === "'" || c === '`') for (i++; i < text.length && text[i] !== c; i += text[i] === '\\' ? 2 : 1);
-    else if ('([{'.includes(c)) depth++;
-    else if (')]}'.includes(c)) depth--;
-    else if (c === separator && depth === 0) {
+  walkCode(text, 0, (i, depth) => {
+    if (text[i] === separator && depth === 0) {
       out.push(text.slice(start, i));
       start = i + 1;
     }
-  }
+  });
   out.push(text.slice(start));
   return out;
 }

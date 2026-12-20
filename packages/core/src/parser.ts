@@ -86,6 +86,12 @@ const TAG_START = /[A-Za-z]/;
 const TAG_CHAR = /[A-Za-z0-9:_-]/;
 const SELECTOR_STOP = /[\s.#{}'"()=>]/;
 const VALUE_STOP = /[\s{}'"()>]/;
+/**
+ * What may follow the closing backtick of an `md` text on its line: nothing, or a `}` or a comment and what comes after
+ * it, with no other backtick. A line that starts with a code span, ``}` is a brace`, doesn't close the text. Sticky:
+ * it is read from the character after the backtick.
+ */
+const MD_CLOSE = /[ \t]*(?:(?:\}|\/\/|\/\*|\/-)[^`\r\n]*)?\r?(?:\n|$)/y;
 
 /** thrown inside bodyEnd where the closer is found, at any depth, to stop the parse */
 class BodyEnd {
@@ -182,7 +188,7 @@ class Parser {
 
   /** the code of each `{…}` between `from` and `to`, as splitInterpolation finds them; undefined if none or raw */
   private expressionLocs(from: number, to: number): Loc[] | undefined {
-    if (this.rawText) return undefined;
+    if (this.rawTags.length) return undefined;
     const locs = expressionRanges(this.src.slice(from, to)).map((r) => ({ start: from + r.start, end: from + r.end }));
     return locs.length ? locs : undefined;
   }
@@ -370,8 +376,11 @@ class Parser {
       },
       {
         literal: (kind, s) => {
-          if (kind !== 'comment') comma = false;
-          if (kind === 'comment' && src[s + 1] === '/') commentAt = s;
+          // a string or a regex after the comment, on a line that continues, is part of the list
+          if (kind !== 'comment') {
+            comma = false;
+            commentAt = -1;
+          } else if (src[s + 1] === '/') commentAt = s;
         },
       },
     );
@@ -386,8 +395,8 @@ class Parser {
 
   // ------------------------------------------------------------- structure
 
-  /** the `script` or `style` element being parsed, or null */
-  private rawText: string | null = null;
+  /** the `script` and `style` elements being parsed, the outermost first; empty outside any */
+  private rawTags: string[] = [];
 
   parseTemplate(): Template {
     const children = this.parseNodes(null);
@@ -527,8 +536,8 @@ class Parser {
     while (i < this.src.length) {
       const c = this.src[i];
       if (c === '\n' && depth === 0) break;
-      if (this.src.startsWith("'''", i)) {
-        const end = this.src.indexOf("'''", i + 3);
+      if (this.src.startsWith("'''", i) || this.src.startsWith('"""', i)) {
+        const end = this.src.indexOf(this.src.slice(i, i + 3), i + 3);
         i = end === -1 ? this.src.length : end + 3;
         continue;
       }
@@ -689,24 +698,136 @@ class Parser {
     if (lang) this.pos += lang.length;
     const node = this.parseQuotedText(start, attribute);
     if (lang) node.lang = lang;
-    if (this.rawText) {
+    if (this.rawTags.length) {
       // HTML ends the element at the first closing tag, wherever it is
-      if (node.value.toLowerCase().includes(`</${this.rawText}`)) {
-        this.error(`Text inside '${this.rawText}' can't contain '</${this.rawText}'. Write '<\\/${this.rawText}' in a string`, start);
+      const lowered = node.value.toLowerCase();
+      for (const tag of this.rawTags) {
+        if (lowered.includes(`</${tag}`)) this.error(this.closingTagMessage(tag), start);
       }
       node.raw = true;
     }
     return node;
   }
 
+  private closingTagMessage(tag: string): string {
+    return `Text inside '${tag}' can't contain '</${tag}'. Write '<\\/${tag}' in a string`;
+  }
+
+  /**
+   * The closing tag of `script` or `style` must not be printed inside it. parseText checks each text; this checks what
+   * a text can make with the ones printed next to it, in the outermost raw element and at every level below it.
+   * - Texts that print next to each other (nothing, or only a node that prints nothing, between them) are joined, and
+   *   the joined text must not hold the closing tag. A `//` comment, a `/-` node, `@const`, `@debug` and a snippet's
+   *   declaration print nothing in some target, so they don't end the run; a block comment, a doctype and an element
+   *   print markup, which starts with `<` and ends with `>`, so they do.
+   * - A block, `@render`, `@html` and a component print something that can't be told here (a block's body may run any
+   *   number of times, in any branch; `@render` and a component print what another file says). A closing tag made
+   *   across one of those needs the text before it to end with the start of the tag, so a run that ends there, or at the
+   *   end of a block's body, is an error if it does. The end of the raw element itself is followed by the real closing
+   *   tag, and needs no check.
+   */
+  private checkRawText(nodes: Node[], tags: string[], endsInBlock: boolean): void {
+    let run: TextNode[] = [];
+    const flush = (unknown: boolean) => {
+      for (const tag of tags) this.recoverable(() => this.checkRawRun(run, tag, unknown));
+      run = [];
+    };
+    const inside = (list: Node[] | null | undefined, inner = tags, block = true) => list && this.checkRawText(list, inner, block);
+
+    for (const node of nodes) {
+      switch (node.type) {
+        case 'Text':
+          run.push(node);
+          break;
+        case 'Comment':
+          if (node.style === 'block') flush(false);
+          break;
+        case 'Doctype':
+          flush(false);
+          break;
+        case 'Special':
+          if (node.kind === 'render' || node.kind === 'html') flush(true);
+          break;
+        case 'Snippet':
+          inside(node.children);
+          break;
+        case 'Element': {
+          const raw = !node.component && (node.name === 'script' || node.name === 'style');
+          const inner = raw && !tags.includes(node.name) ? [...tags, node.name] : tags;
+          flush(node.component);
+          inside(node.children, inner, node.component);
+          break;
+        }
+        case 'If':
+          flush(true);
+          for (const branch of node.branches) inside(branch.children);
+          break;
+        case 'Switch':
+          flush(true);
+          for (const c of node.cases) inside(c.children);
+          break;
+        case 'Each':
+          flush(true);
+          inside(node.children);
+          inside(node.fallback);
+          break;
+        case 'Await':
+          flush(true);
+          inside(node.pending);
+          inside(node.then);
+          inside(node.catch);
+          break;
+        case 'Key':
+          flush(true);
+          inside(node.children);
+          break;
+        case 'Defer':
+          flush(true);
+          inside(node.children);
+          for (const branch of [node.placeholder, node.loading, node.error]) inside(branch?.children);
+          break;
+      }
+    }
+    flush(endsInBlock);
+  }
+
+  /** `run` is texts printed next to each other; `unknown`: what follows it is not known, as after a block */
+  private checkRawRun(run: TextNode[], tag: string, unknown: boolean): void {
+    const closing = `</${tag}`;
+    const lowered = run.map((t) => t.value.toLowerCase());
+    const joined = lowered.join('');
+    // the text that holds the character at `index` of the joined text
+    const at = (index: number): TextNode => {
+      let end = 0;
+      return run[lowered.findIndex((v) => (end += v.length) > index)];
+    };
+    const found = joined.indexOf(closing);
+    if (found >= 0) this.error(this.closingTagMessage(tag), at(found).loc.start);
+    if (!unknown) return;
+    for (let length = closing.length - 1; length > 0; length--) {
+      if (!joined.endsWith(closing.slice(0, length))) continue;
+      const start = joined.length - length;
+      this.error(
+        `Text in '${tag}' can't end with the start of '${closing}' ('${closing.slice(0, length)}') before a block or at the end of one: ` +
+          `the tag could be made across it. Write the '<' and what follows it in one text, or '<\\/${tag}' for the tag`,
+        at(start).loc.start,
+      );
+    }
+  }
+
   /** parses the body of `el`: inside `script` and `style`, text is raw */
   private body<T>(el: ElementNode, parse: () => T): T {
-    const outer = this.rawText;
-    if (el.name === 'script' || el.name === 'style') this.rawText = el.name;
+    // the name is lower case here: a mixed-case `sCRIPT` is an error in parseElement, `Script` is a component
+    const raw = !el.component && (el.name === 'script' || el.name === 'style');
+    const outermost = raw && !this.rawTags.length;
+    if (raw) this.rawTags.push(el.name);
     try {
-      return parse();
+      const result = parse();
+      // an element inside is checked by the outermost one
+      if (outermost && Array.isArray(result)) this.checkRawText(result as Node[], [el.name], false);
+      return result;
     } finally {
-      this.rawText = outer;
+      if (raw) this.rawTags.pop();
     }
   }
 
@@ -837,14 +958,23 @@ class Parser {
     // in Markdown a line can start with a code fence or a code span, so the closing backtick
     // of an `md` text has nothing after it but a `}` or a comment
     const md = this.src.startsWith('md`', start);
-    const closes = (i: number) => !md || /^[ \t]*(?:\r?\n|\}|\/[/*-]|$)/.test(this.src.slice(i + 1));
+    const closes = (i: number) => {
+      if (!md) return true;
+      MD_CLOSE.lastIndex = i + 1;
+      return MD_CLOSE.test(this.src);
+    };
     let end = -1;
+    // whether only spaces and tabs come before `i` on its line, kept as the text is read, not searched for at each backtick
+    let blank = /^[ \t]*$/.test(this.src.slice(this.src.lastIndexOf('\n', bodyStart - 1) + 1, bodyStart));
     for (let i = bodyStart; i < this.src.length; i++) {
-      if (this.src[i] === '\\') i++;
-      else if (this.src[i] === '`' && /^[ \t]*$/.test(this.src.slice(this.src.lastIndexOf('\n', i - 1) + 1, i)) && closes(i)) {
+      const c = this.src[i];
+      if (c === '`' && blank && closes(i)) {
         end = i;
         break;
       }
+      // a backslash takes the next character with it, a line break too
+      if (c === '\\') i++;
+      blank = c === '\n' || (c === '\\' ? this.src[i] === '\n' : blank && (c === ' ' || c === '\t'));
     }
     if (end === -1) this.error('Unterminated string', start);
     this.pos = end + 1;
@@ -857,7 +987,7 @@ class Parser {
   /** `${x}` in a backtick text is a habit from JavaScript: it would print a `$` and then the value */
   private checkDollarBrace(value: string, start: number): void {
     // in a script, `${x}` is JavaScript's own
-    if (this.rawText) return;
+    if (this.rawTags.length) return;
     // in an `md` text, the braces of code are literal
     const parts = splitInterpolation(this.src.startsWith('md`', start) ? protectMarkdownCode(value, true) : value);
     parts.forEach((part, i) => {
@@ -1159,6 +1289,11 @@ class Parser {
         }
       }
       name = this.src.slice(s, this.pos);
+      // a browser reads the tag in any case, so `sCRIPT` is a script whose text is raw, which a target would not know
+      const lower = name.toLowerCase();
+      if ((lower === 'script' || lower === 'style') && name !== lower && /^[a-z]/.test(name)) {
+        this.error(`Write '${lower}' in lower case`, s, this.pos);
+      }
       if (/^[A-Z]/.test(name) && name.includes(':')) this.error("A component name can't contain ':'", s);
       if (!isKnownTag(name) && !this.allowsTag(name)) {
         const habit = Object.hasOwn(OTHER_LANGUAGE_TAGS, name) ? ` ${OTHER_LANGUAGE_TAGS[name]}` : '';

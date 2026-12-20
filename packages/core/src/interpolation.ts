@@ -55,9 +55,11 @@ export function hasInterpolation(value: string): boolean {
  * Rewrites the filters of an expression to calls: `x -> f -> g(a)` is `g(f(x), a)`. An
  * expression without `->` outside strings, comments and brackets is returned as it is.
  */
-export function applyFilters(expression: string): string {
+export function applyFilters(source: string): string {
   const stages: string[] = [];
   let start = 0;
+  // the stages are joined into one line: a `//` comment would take what follows it, so the comments go
+  const expression = withoutComments(source);
   eachTopLevel(expression, (i) => {
     // `x-->0` is `x--` and `>`
     if (expression[i] === '-' && expression[i + 1] === '>' && expression[i - 1] !== '-') {
@@ -65,7 +67,7 @@ export function applyFilters(expression: string): string {
       start = i + 2;
     }
   });
-  if (!stages.length) return expression;
+  if (!stages.length) return source;
   stages.push(expression.slice(start));
 
   let value = stages[0].trim();
@@ -79,6 +81,20 @@ export function applyFilters(expression: string): string {
     value = `${call[1]}(${args ? `${value}, ${args}` : value})`;
   }
   return value;
+}
+
+/** `code` with its comments taken out: a `//` comment up to its line break, a block comment replaced by a space */
+function withoutComments(code: string): string {
+  let out = '';
+  let last = 0;
+  walkCode(code, 0, () => {}, {
+    literal: (kind, start, end) => {
+      if (kind !== 'comment') return;
+      out += code.slice(last, start) + (code[start + 1] === '/' ? '' : ' ');
+      last = end;
+    },
+  });
+  return last === 0 ? code : out + code.slice(last);
 }
 
 /**

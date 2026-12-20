@@ -331,7 +331,8 @@ describe('fallbacks and Array.from', () => {
 
   it('writes Array.from as each', () => {
     expect(template('<ul>{Array.from({ length: 3 }, (_, i) => <li key={i} />)}</ul>')).toContain('each { length: 3 } as _, i (i)');
-    expect(template('<ul>{Array.from(items, (x) => <li key={x}>{x}</li>)}</ul>')).toContain('each items as x (x)');
+    // `each items` spreads the value, which `Array.from(items, fn)` does not: an array-like has no iterator
+    expect(template('<ul>{Array.from(items, (x) => <li key={x}>{x}</li>)}</ul>')).toContain('each Array.from(items) as x (x)');
   });
 });
 
@@ -559,7 +560,10 @@ describe('sameReactCode', () => {
 
   it('ignores what renders the same', () => {
     expect(same('x = a && <p/>', 'x = a ? <p></p> : null')).toBe(true);
-    expect(same('x = xs.map((x) => <p key={x}/>)', 'x = Array.from(xs ?? [], (x) => <p key={x} />)')).toBe(true);
+    // `Array.from` reads an array-like, which `xs.map` and a spread do not, and a Set has no `.map`: audit 12-20 WP13
+    expect(same('x = xs.map((x) => <p key={x}/>)', 'x = Array.from(xs ?? [], (x) => <p key={x} />)')).toBe(false);
+    expect(same('x = Array.from(xs, (x) => <p key={x}/>)', 'x = [...(Array.from(xs) ?? [])].map((x) => <p key={x} />)')).toBe(true);
+    expect(same('x = Array.from(xs, (x) => <p key={x}/>)', 'x = [...(xs ?? [])].map((x) => <p key={x} />)')).toBe(false);
     expect(same('x = xs.map((x) => <p key={x}/>)', 'x = [...(xs ?? [])].map((x) => <p key={x} />)')).toBe(true);
     expect(same('x = (xs ?? []).map((x) => <p key={x}/>)', 'x = [...((xs ?? []) ?? [])].map((x) => <p key={x} />)')).toBe(true);
     expect(same('x = <p id="a" title={"t"}>{" b"}</p>', 'x = <p title="t" id="a"> b</p>')).toBe(true);
@@ -1098,6 +1102,148 @@ describe('the small leftovers: a Fragment key, an empty fragment, a list item wi
       expect(sameReactCode('function _A() {}\nconst A = _A;\nx = <A/>;', 'function _A() {}\nx = <_A/>;', 'a.jsx')).toBe(true);
       // a const of a name that does not start with an underscore is the user's own
       expect(sameReactCode('function a() {}\nconst A = a;\nx = <A/>;', 'function a() {}\nx = <a/>;', 'a.jsx')).toBe(false);
+    });
+  });
+});
+
+describe('the migrator keeps what a program does (audit 12-20 WP13)', () => {
+  /** the default export of a module, with the modules it imports given by name */
+  function loadWith(code: string, modules: Record<string, object>): (props: object) => React.ReactElement {
+    const js = transformSync(code, { loader: 'jsx', format: 'cjs', jsx: 'transform' }).code;
+    const module = { exports: {} as { default: (props: object) => React.ReactElement } };
+    const require = (name: string) => (name === 'react' ? React : name === '@braceml/react' ? { braceml: () => null } : modules[name]);
+    new Function('module', 'exports', 'require', 'React', js)(module, module.exports, require, React);
+    return module.exports.default;
+  }
+  const render = (code: string, props: object, modules: Record<string, object> = {}) => renderToStaticMarkup(React.createElement(loadWith(code, modules), props));
+  const tag = (name: string) => ({ '@react-spring/web': { animated: { div: (p: any) => React.createElement('b', null, name, p.children) } } });
+
+  describe('Array.from(rows, fn) over an array-like', () => {
+    const source = 'export default function App({ n }) {\n  const rows = { length: n };\n  return <ul>{Array.from(rows, (_, i) => <li key={i}>{i}</li>)}</ul>;\n}\n';
+
+    it('is not turned into a loop over an iterable', () => {
+      const { code, back, same, left } = roundTrip(source);
+      expect(left).toEqual([]);
+      expect(same).toBe(true);
+      expect(code).toContain('each Array.from(rows) as _, i (i)');
+      expect(render(back, { n: 3 })).toBe(render(source, { n: 3 }));
+      expect(render(source, { n: 3 })).toBe('<ul><li>0</li><li>1</li><li>2</li></ul>');
+    });
+
+    it('is told apart from a loop over the value by sameReactCode', () => {
+      const spread = source.replace('Array.from(rows, (_, i) => <li key={i}>{i}</li>)', '[...(rows ?? [])].map((_, i) => <li key={i}>{i}</li>)');
+      expect(() => render(spread, { n: 3 })).toThrow();
+      expect(sameReactCode(source, spread, 'App.jsx')).toBe(false);
+      const orEmpty = source.replace('Array.from(rows,', 'Array.from(rows ?? [],');
+      expect(sameReactCode(orEmpty, spread, 'App.jsx')).toBe(false);
+    });
+
+    it('keeps an iterable and a literal working, and the ?? [] it had', () => {
+      const set = 'export default function App({ xs }) {\n  return <ul>{Array.from(xs ?? [], (x) => <li key={x}>{x}</li>)}</ul>;\n}\n';
+      const converted = roundTrip(set);
+      expect(converted.left).toEqual([]);
+      expect(converted.same).toBe(true);
+      for (const xs of [new Set([1, 2]), [3], undefined]) expect(render(converted.back, { xs })).toBe(render(set, { xs }));
+      const literal = roundTrip('export default function App({ n }) {\n  return <ul>{Array.from({ length: n }, (_, i) => <li key={i} />)}</ul>;\n}\n');
+      expect(literal.same).toBe(true);
+      expect(literal.code).toContain('each { length: n } as _, i (i)');
+    });
+  });
+
+  describe('a name that a hoisted alias would read from another scope', () => {
+    const spring = `import { animated } from '@react-spring/web';\n`;
+
+    it('is left as JSX where a parameter or a local shadows an imported member', () => {
+      const param = `${spring}export default function App({ animated }) {\n  return <animated.div>hi</animated.div>;\n}\n`;
+      const local = `${spring}export default function App() {\n  const animated = { div: 'section' };\n  return <animated.div>hi</animated.div>;\n}\n`;
+      for (const source of [param, local]) {
+        const { code, left, same } = roundTrip(source, 'App.tsx');
+        expect(same).toBe(true);
+        expect(left.map((l) => l.reason)).toEqual(["BraceML reads 'animated.div' as a tag with a class. Give the component an upper-case name"]);
+        expect(code).toBe(source);
+      }
+    });
+
+    it('is still aliased in a component that does not shadow it, and refused in the one that does', () => {
+      const source = `${spring}export default function App() {\n  return <animated.div>hi</animated.div>;\n}\nexport function B({ animated }) {\n  return <animated.div>hi</animated.div>;\n}\n`;
+      const { code, left, same, converted } = roundTrip(source, 'App.tsx');
+      expect(same).toBe(true);
+      expect(converted).toBe(1);
+      expect(left).toHaveLength(1);
+      expect(code).toContain('const AnimatedDiv = animated.div;');
+      expect(code).toContain('<animated.div>hi</animated.div>');
+    });
+
+    it('is not called the same by sameReactCode when the alias reads the module-level one', () => {
+      const source = `${spring}export default function App({ animated }) {\n  return <animated.div>hi</animated.div>;\n}\n`;
+      const hoisted = `${spring}const AnimatedDiv = animated.div;\nexport default function App({ animated }) {\n  return <AnimatedDiv>hi</AnimatedDiv>;\n}\n`;
+      const props = { animated: { div: (p: any) => React.createElement('i', null, p.children) } };
+      expect(render(source, props, tag('x'))).toBe('<i>hi</i>');
+      expect(render(hoisted, props, tag('x'))).toBe('<b>xhi</b>');
+      expect(sameReactCode(source, hoisted, 'App.tsx')).toBe(false);
+      const unshadowed = `${spring}export default function App() {\n  return <animated.div>hi</animated.div>;\n}\n`;
+      expect(sameReactCode(unshadowed, `${spring}const AnimatedDiv = animated.div;\nexport default function App() {\n  return <AnimatedDiv>hi</AnimatedDiv>;\n}\n`, 'App.tsx')).toBe(true);
+    });
+
+    it('does the same for a component with an underscore, shadowed by a parameter or a local const', () => {
+      const declared = "function _Card() {\n  return 'outer';\n}\n";
+      const param = `${declared}export default function App({ _Card }) {\n  return <div><_Card /></div>;\n}\n`;
+      const local = `${declared}export default function App() {\n  const _Card = () => 'inner';\n  return <div><_Card /></div>;\n}\n`;
+      for (const source of [param, local]) {
+        const { left, same, code } = roundTrip(source, 'App.tsx');
+        expect(same).toBe(true);
+        expect(left).toHaveLength(1);
+        expect(code).toBe(source);
+      }
+      const hoisted = `${declared}const Card = _Card;\nexport default function App({ _Card }) {\n  return <div><Card /></div>;\n}\n`;
+      const props = { _Card: () => 'inner' };
+      expect(render(param, props)).toBe('<div>inner</div>');
+      expect(render(hoisted, props)).toBe('<div>outer</div>');
+      expect(sameReactCode(param, hoisted, 'App.tsx')).toBe(false);
+    });
+
+    it('is not fooled by a binding in a scope that does not hold the element', () => {
+      const source = `${spring}export function A() {\n  const f = (animated) => animated;\n  return <animated.div>hi</animated.div>;\n}\n`;
+      const { left, same, converted } = roundTrip(source, 'App.tsx');
+      expect(same).toBe(true);
+      expect(left).toEqual([]);
+      expect(converted).toBe(1);
+    });
+  });
+
+  describe('the name of a member component', () => {
+    it('does not rename the property of a member to an alias of an import with its name', () => {
+      const source = `import { _Arrow } from './a';\nimport * as Icons from './icons';\nexport default function App() {\n  return <Icons._Arrow />;\n}\n`;
+      const { code, same, left } = roundTrip(source, 'App.tsx');
+      expect(same).toBe(true);
+      expect(left).toEqual([]);
+      expect(code).toContain('const Icons_Arrow = Icons._Arrow;');
+      expect(code).not.toContain('const Arrow = _Arrow');
+    });
+
+    it('reads the head of <_UI.button /> as the import it is', () => {
+      const source = `import { _UI } from './ui';\nexport default function App() {\n  return <_UI.button>x</_UI.button>;\n}\n`;
+      const { code, same, left } = roundTrip(source, 'App.tsx');
+      expect(same).toBe(true);
+      expect(left).toEqual([]);
+      expect(code).toContain('const UIButton = _UI.button;');
+      const bare = roundTrip(`import * as X from './x';\nexport default function App() {\n  return <_UI.button />;\n}\n`, 'App.tsx');
+      expect(bare.left.map((l) => l.reason)).toEqual(["BraceML reads '_UI.button' as a tag with a class. Give the component an upper-case name"]);
+    });
+  });
+
+  describe('the import of Fragment from react', () => {
+    it('is left alone when it is a type, and cut at its own place otherwise', () => {
+      const typed = `import { type Fragment, useState } from 'react';\nexport default function App() {\n  const [a] = useState(1);\n  return <div>{a}</div>;\n}\n`;
+      const kept = roundTrip(typed, 'App.tsx');
+      expect(kept.code).toContain("import { type Fragment, useState } from 'react';");
+      expect(kept.same).toBe(true);
+      const value = `import { useState, Fragment } from 'react';\nexport default function App() {\n  const [a] = useState(1);\n  return <div><Fragment key="k">{a}<b /></Fragment></div>;\n}\n`;
+      const cut = roundTrip(value, 'App.tsx');
+      expect(cut.same).toBe(true);
+      expect(cut.code).toContain("import { useState } from 'react';");
+      const typedFirst = `import { Fragment, type ReactNode, useState } from 'react';\nexport default function App(): ReactNode {\n  const [a] = useState(1);\n  return <div><Fragment key="k">{a}<b /></Fragment></div>;\n}\n`;
+      expect(roundTrip(typedFirst, 'App.tsx').code).toContain("import { type ReactNode, useState } from 'react';");
     });
   });
 });
