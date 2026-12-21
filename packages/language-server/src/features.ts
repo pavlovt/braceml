@@ -110,7 +110,8 @@ export function getRename(document: TextDocument, position: Position, newName: s
   const binding = bindingAt(ast, region.source, offset);
   if (!binding) return null;
   const edits = [
-    { at: binding.start, shorthand: false },
+    // `@const { name } = row` declares `name` by its key: renamed alone it would read another key of `row`
+    { at: binding.start, shorthand: binding.shorthand ?? false },
     ...findUses(binding, region.source),
   ].map(({ at, shorthand }) => ({
     range: range(document, region, at, binding.name.length),
@@ -204,7 +205,7 @@ function importOf(document: TextDocument, name: string): { specifier: string; lo
   for (const m of text.matchAll(/\bimport\s+(type\s+(?!from\b))?([^'";]+?)\s+from\s+(['"])([^'"]+)\3/dg)) {
     // `import type { Name }` imports no value
     if (m[1]) continue;
-    const [clauseStart] = m.indices![2];
+    const [clauseStart] = m.indices![2]!;
     const local = importedNames(m[2]).find((n) => n.name === name);
     if (!local) continue;
     const at = clauseStart + local.at;

@@ -445,6 +445,18 @@ describe('rename', () => {
     expect(rename("@const |foo = 1\np title={{\n  foo: 2,\n  b: foo,\n}} 'x'")).toBe("@const bar = 1\np title={{\n  foo: 2,\n  b: bar,\n}} 'x'");
   });
 
+  // R2: `@const { a } = obj` declares `a` from the key `a`: a rename keeps the key
+  it('keeps the key of a destructured @const, which is the declaration of the name', () => {
+    expect(rename("@const { |a } = obj\np '{a}'")).toBe("@const { a: bar } = obj\np '{bar}'");
+    expect(rename("@const { x, |a, y } = obj\np '{a}'")).toBe("@const { x, a: bar, y } = obj\np '{bar}'");
+    expect(rename("@const { |a = 1 } = obj\np '{a}'")).toBe("@const { a: bar = 1 } = obj\np '{bar}'");
+    expect(rename("@const { a: |b } = obj\np '{b}'")).toBe("@const { a: bar } = obj\np '{bar}'");
+    expect(rename("@const { ...|rest } = obj\np '{rest}'")).toBe("@const { ...bar } = obj\np '{bar}'");
+    expect(rename("@const [|a, b] = arr\np '{a}'")).toBe("@const [bar, b] = arr\np '{bar}'");
+    // from a use too
+    expect(rename("@const { a } = obj\np '{|a}'")).toBe("@const { a: bar } = obj\np '{bar}'");
+  });
+
   it('does not rename a property', () => {
     expect(rename("@const |foo = 1\np title={a.foo + a?.foo + a\n  .foo + foo} 'x'")).toBe("@const bar = 1\np title={a.foo + a?.foo + a\n  .foo + bar} 'x'");
   });

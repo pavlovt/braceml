@@ -23,19 +23,42 @@ export interface LineOffsets {
 /** Part of a generated file: a range of the source copied as is, or generated code. */
 export type MappedPiece = { start: number; end: number } | { code: string; offsets: (number | null)[]; segments?: Segment[][] };
 
-const MARK = '\0';
-const MARKED = /^\0(\d+)\0/;
-const INLINE = '\x01';
-const INLINE_MARKS = /\x01(\d+)\x01/g;
+/**
+ * A mark is `\0`, a key, the offset and `\0` at the start of a line, and the same with `\x01` inside one. The key
+ * is made at random once per process, so a template that writes these characters itself, even as `\x0112\x01`,
+ * never writes a mark, and its text is printed whole (audit 12-20 S9). It is kept on `globalThis`, so that two
+ * copies of this module, such as those of two packages, read each other's marks. Only this module knows the
+ * format: markLines and markColumn write a mark, extractLineOffsets and leadingMark read one.
+ */
+const KEY: string = ((globalThis as Record<symbol, unknown>)[Symbol.for('braceml.sourcemap.key')] ??= randomKey()) as string;
+const MARK = `\0${KEY}`;
+const MARKED = new RegExp(`^\\0${KEY}(\\d+)\\0`);
+const INLINE = `\x01${KEY}`;
+const INLINE_MARKS = new RegExp(`\\x01${KEY}(\\d+)\\x01`, 'g');
+const LEADING = new RegExp(`^\\x01${KEY}(\\d+)\\x01`);
+
+/** twelve random letters, which no digit of an offset can be taken for */
+function randomKey(): string {
+  const bytes = new Uint8Array(12);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => String.fromCharCode(97 + (b % 26))).join('');
+}
 
 /** Tags lines with the offset of the node that printed them. Inner nodes keep their own tag. */
 export function markLines(lines: string[], offset: number): string[] {
-  return lines.map((line) => (line.startsWith(MARK) ? line : `${MARK}${offset}${MARK}${line}`));
+  return lines.map((line) => (line.startsWith(MARK) ? line : `${MARK}${offset}\0${line}`));
 }
 
 /** A mark inside a line: the code after it is copied from the source at `offset`. */
 export function markColumn(offset: number): string {
-  return `${INLINE}${offset}${INLINE}`;
+  return `${INLINE}${offset}\x01`;
+}
+
+/** The markColumn mark that `text` starts with, such as the one markCopy puts before a copy, and its offset; or null. */
+export function leadingMark(text: string): { mark: string; offset: number } | null {
+  const found = LEADING.exec(text);
+  return found ? { mark: found[0], offset: Number(found[1]) } : null;
 }
 
 /**

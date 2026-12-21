@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -204,6 +204,34 @@ describe('braceml build', () => {
     expect(originalPositionFor(new TraceMap(map), { line: 2, column })).toMatchObject({ line: 2, column: source.split('\n')[1].indexOf('name') });
   });
 
+  it('reads the project\'s components once, not once per template', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
+    const marker = join(dir, 'marker.ts');
+    writeFileSync(marker, "@Component({ selector: 'app-x' })\nexport class X {}\n");
+    for (let i = 0; i < 8; i++) writeFileSync(join(dir, `t${i}.component.braceml`), "p 'x'\n");
+    // a preload that counts the reads of the marker file; fs.readFileSync is replaced before the CLI loads
+    const log = join(dir, 'reads.log');
+    const preload = join(dir, 'count-reads.cjs');
+    writeFileSync(
+      preload,
+      `const fs = require('node:fs');
+const read = fs.readFileSync;
+fs.readFileSync = function (path, ...rest) {
+  if (typeof path === 'string' && path.endsWith('marker.ts')) fs.appendFileSync(${JSON.stringify(log)}, 'x');
+  return read.call(this, path, ...rest);
+};
+`,
+    );
+    const { status } = spawnSync(process.execPath, ['--require', preload, '--import', 'tsx', 'packages/cli/src/index.ts', 'build', dir, '-t', 'angular'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, NODE_PATH: '' },
+    });
+    expect(status).toBe(0);
+    expect(existsSync(join(dir, 't7.component.html'))).toBe(true);
+    expect(readFileSync(log, 'utf8')).toBe('x');
+  });
+
   it('writes no source map without the option', () => {
     const dir = mkdtempSync(join(tmpdir(), 'braceml-build-'));
     writeFileSync(join(dir, 'a.component.braceml'), "p 'x'\n");
@@ -375,6 +403,53 @@ describe('braceml copy-jsx', () => {
       expect(readFileSync(join(outside, 'ignore'), 'utf8')).toBe('keep\n');
       expect(lstatSync(join(out, '.gitignore')).isFile()).toBe(true);
       expect(readFileSync(join(out, '.gitignore'), 'utf8')).toContain('written by braceml copy-jsx');
+    });
+  });
+
+  // a junction needs no privilege on Windows, so this runs everywhere
+  describe('and a source folder that is itself a link', () => {
+    const snapshot = (dir: string) =>
+      readdirSync(dir, { recursive: true, encoding: 'utf8' })
+        .sort()
+        .map((name) => (lstatSync(join(dir, name)).isFile() ? `${name}=${readFileSync(join(dir, name), 'utf8')}` : name));
+
+    function linked() {
+      const { src: real, out } = folder({ 'ui/Hi.jsx': component, 'keys.js': "export const key = 'x';\n" });
+      writeFileSync(join(real, 'App.tsx'), component);
+      writeFileSync(join(real, '.gitignore'), 'keep\n');
+      const holder = mkdtempSync(join(tmpdir(), 'braceml-link-'));
+      const link = join(holder, 'link');
+      symlinkSync(real, link, 'junction');
+      return { real, link, out };
+    }
+
+    it('copies it as a real folder and changes nothing in the real source', () => {
+      const { real, link, out } = linked();
+      const before = snapshot(real);
+      const { status } = run('copy-jsx', link, '-o', out);
+      expect(status).toBe(0);
+      expect(snapshot(real)).toEqual(before);
+      expect(lstatSync(out).isSymbolicLink()).toBe(false);
+      expect(readFileSync(join(out, 'App.tsx'), 'utf8')).toContain('<h1>');
+      expect(readFileSync(join(out, '.gitignore'), 'utf8')).toContain('written by braceml copy-jsx');
+      expect(run('copy-jsx', link, '-o', out).status).toBe(0);
+      expect(snapshot(real)).toEqual(before);
+    });
+
+    it('refuses an output that is inside the real source through the link', () => {
+      const { real, link } = linked();
+      const before = snapshot(real);
+      const refused = run('copy-jsx', link, '-o', join(real, 'copy'));
+      expect(refused.status).toBe(1);
+      expect(refused.stderr).toContain("can't be inside");
+      expect(snapshot(real)).toEqual(before);
+    });
+
+    it('refuses an output that is the link itself', () => {
+      const { real, link } = linked();
+      const before = snapshot(real);
+      expect(run('copy-jsx', real, '-o', link).status).toBe(1);
+      expect(snapshot(real)).toEqual(before);
     });
   });
 

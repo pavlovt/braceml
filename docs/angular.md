@@ -211,7 +211,10 @@ of that name for: the property is spelled with capitals (`colspan` is `colSpan`,
 not. Write the property's own spelling to bind the property (`colSpan={n}` is `[colSpan]="n"`).
 Angular maps `for`, `readonly`, `tabindex` and `formaction` to their properties itself, so
 `label for={id}` stays `[for]="id"`. The input of a directive (`ngModel={x}`, `routerLink={x}`) and
-every input of a component (`app-cell colspan={n}`) stay `[x]`. An attribute binding sets the
+every input of a component (`app-cell colspan={n}`) stay `[x]`. So do `maxlength` and `minlength` on an element that has
+`ngModel`, `formControl` or `formControlName`: Angular's `MaxLengthValidator` is `[maxlength][ngModel]`, which matches a
+property binding and not `[attr.maxlength]`, so `input maxlength={n} [(ngModel)]="v"` prints `[maxlength]="n"` and the
+validation works; without a form directive it is `[attr.maxlength]="n"`. An attribute binding sets the
 attribute to the string of the value and removes it for `null` or `undefined`, so a boolean
 attribute is `allowfullscreen={on ? '' : null}`.
 
@@ -248,8 +251,10 @@ Angular form in the message: `onclick={save}` suggests `(click)="save($event)"`,
 
 On a component (a tag with a dash, such as `app-badge`), `on` followed by the name of a DOM
 event is an event in the same way, but any other name is an input: `app-badge online={x}`
-is `[online]="x"`, and `once={x}` is `[once]="x"`, since `line` and `ce` are no events. On an HTML
-element every `on…={…}` is an error.
+is `[online]="x"`, and `once={x}` is `[once]="x"`, since `line` and `ce` are no events. `braceml lint -t angular`
+warns about such a name (`app-dialog onsave={f}` is the input `onsave`, not the output `save`: write
+`(save)="handler($event)"`). The list of DOM event names is the same as the Vue target's (`DOM_EVENTS` in
+`@braceml/core`). On an HTML element every `on…={…}` is an error.
 
 ### Components and content projection
 

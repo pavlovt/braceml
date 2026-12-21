@@ -9,7 +9,8 @@
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import type { MarkdownConverter } from '@braceml/core';
+import type { MarkdownConverter, SourceMap } from '@braceml/core';
+import { composeMaps } from './compose-map.js';
 import { transformBraceML } from './vite.js';
 import type { BraceMLPluginOptions } from './vite.js';
 
@@ -40,7 +41,7 @@ interface Transformer {
   getCacheKey?(source: string, filename: string, options: JestOptions): string;
 }
 
-type Compiled = { code: string; map?: unknown };
+type Compiled = { code: string; map?: SourceMap };
 
 export function createTransformer(options?: BraceMLJestOptions) {
   const { transformer, transformerOptions, markdown, ...compiler } = options ?? ({} as Partial<BraceMLJestOptions>);
@@ -82,10 +83,15 @@ export function createTransformer(options?: BraceMLJestOptions) {
     process(source: string, filename: string, jest: JestOptions) {
       const { code, map } = compile(source, filename, jest.config.rootDir);
       const out = load(jest.config.rootDir).process(code, filename, passed(jest));
-      // the map of the transformer after this one is of the compiled code, and is all there is to compose with
       if (!map) return out;
       if (typeof out === 'string') return { code: out, map };
-      return out && typeof out === 'object' && !(out as { map?: unknown }).map ? { ...out, map } : out;
+      if (!out || typeof out !== 'object') return out;
+      const theirs = (out as { map?: unknown }).map;
+      if (!theirs) return { ...out, map };
+      // the map of the transformer after this one is of the compiled code: composed with ours it is of the file.
+      // One that can't be read is kept, as it was before
+      const composed = composeMaps(theirs, map);
+      return composed ? { ...out, map: composed } : out;
     },
     getCacheKey(source: string, filename: string, jest: JestOptions): string {
       const { code } = compile(source, filename, jest.config.rootDir);

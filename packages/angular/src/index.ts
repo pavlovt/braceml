@@ -1,4 +1,4 @@
-import { constRuneError, copyAt, expressionCopier, joinWithMap, parseAll, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk, walkCode } from '@braceml/core';
+import { DOM_EVENTS, constRuneError, copyAt, expressionCopier, joinWithMap, parseAll, printMarkup, printMarkupTracked, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk, walkCode } from '@braceml/core';
 import type { Attribute, ElementNode, Loc, MarkupContext, MarkdownConverter, MarkupDialect, Node, Template } from '@braceml/core';
 
 export interface CompileAngularOptions {
@@ -58,37 +58,12 @@ function isIcu(code: string): boolean {
 const hasTopLevelComma = (code: string): boolean => walkCode(code, 0, (i, depth) => (code[i] === ',' && depth === 0 ? true : undefined)).end < code.length;
 
 /**
- * The names of the events of the DOM. `on` + one of them on a component is an event, which Angular writes `(name)`;
- * `online` is `on` + `line`, so an input. Angular's own list (`allKnownEventsOfElement` of its DomElementSchemaRegistry,
- * kept in step by tests/angular-audit.test.ts) and the events that list lacks.
- */
-const DOM_EVENTS = new Set(
-  (
-    'abort afterprint animationend animationiteration animationstart auxclick beforecopy beforecut beforeinput beforematch beforepaste beforeprint ' +
-    'beforetoggle beforeunload beforexrselect begin blur cancel canplay canplaythrough change click close contentvisibilityautostatechange ' +
-    'contextlost contextmenu contextrestored copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange ' +
-    'emptied encrypted end ended enterpictureinpicture error focus formdata fullscreenchange fullscreenerror gotpointercapture hashchange input ' +
-    'invalid keydown keypress keyup languagechange leavepictureinpicture load loadeddata loadedmetadata loadstart location lostpointercapture ' +
-    'message messageerror mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel mozfullscreenchange mozfullscreenerror ' +
-    'mozpointerlockchange mozpointerlockerror offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter ' +
-    'pointerleave pointermove pointerout pointerover pointerrawupdate pointerup popstate progress promptaction promptdismiss ratechange ' +
-    'rejectionhandled repeat reset resize scroll scrollend search securitypolicyviolation seeked seeking select selectionchange selectstart ' +
-    'slotchange stalled storage submit suspend timeupdate toggle transitioncancel transitionend transitionrun transitionstart unhandledrejection ' +
-    'unload validationstatuschange volumechange waiting waitingforkey webglcontextcreationerror webglcontextlost webglcontextrestored ' +
-    'webkitanimationend webkitanimationiteration webkitanimationstart webkitfullscreenchange webkitfullscreenerror webkittransitionend wheel ' +
-    // not in Angular's list
-    'animationcancel compositionend compositionstart compositionupdate devicemotion deviceorientation focusin focusout gamepadconnected ' +
-    'gamepaddisconnected loadend orientationchange pointerlockchange pointerlockerror readystatechange touchcancel touchend touchmove touchstart ' +
-    'visibilitychange'
-  ).split(' '),
-);
-
-/**
  * HTML attributes that an element has no property of that name for, in Angular's DOM schema: the property is spelled
  * with capitals (`colspan` and `colSpan`) or the schema lacks it (`role`, `list`). `[colspan]` is NG8002 for them,
  * `[attr.colspan]` is not. Names the schema maps (`for`, `readonly`, `tabindex`, `formaction`) are not here: `[for]` is
  * `htmlFor` for Angular. A name that is no attribute, such as a directive's input (`ngModel`, `tooltip`), stays `[x]`.
  * tests/angular-audit.test.ts asks the schema for every element, so a name with a property on some element fails there.
+ * `maxlength` and `minlength` stay `[x]` next to a form directive, see FORM_DIRECTIVE.
  */
 const ATTRIBUTE_ONLY = new Set(
   (
@@ -99,6 +74,14 @@ const ATTRIBUTE_ONLY = new Set(
     'playsinline popovertarget popovertargetaction referrerpolicy rowspan scrollamount scrolldelay truespeed usemap valign valuetype vlink'
   ).split(' '),
 );
+
+/**
+ * The directives that read `maxlength` and `minlength` (`MaxLengthValidator` is `[maxlength][ngModel]`, `[maxlength][formControl]`
+ * and `[maxlength][formControlName]`). A selector matches the name of a property binding, so `[attr.maxlength]` next to one of them
+ * would switch the validation off with no error, and `[maxlength]` is what the directive needs. Without one, `[maxlength]` is NG8002.
+ */
+const FORM_DIRECTIVE = /^(?:\[\(?)?(?:ngModel|formControl|formControlName)(?:\)?\])?$/;
+const VALIDATOR_INPUT = /^(?:max|min)length$/;
 
 /** marks an expression as copied from the source, when tracking; see `sourceCursor` */
 type Copy = (expression: string) => string;
@@ -236,7 +219,7 @@ export function angularDialect(ast: Template): MarkupDialect {
     const component = el.name.includes('-') && !el.name.startsWith('ng-');
     // aria-*, data-* and SVG attributes are attributes, not properties, and so are the HTML attributes Angular's DOM schema
     // has no property of that name for: `[colspan]` is NG8002 on a td. A component's inputs are always `[x]`
-    const target = (/-/.test(name) && !el.name.includes('-')) || ctx.inSvg || (!component && ATTRIBUTE_ONLY.has(name)) ? `attr.${name}` : name;
+    const target = (/-/.test(name) && !el.name.includes('-')) || ctx.inSvg || (!component && ATTRIBUTE_ONLY.has(name) && !(VALIDATOR_INPUT.test(name) && el.attributes.some((other) => 'name' in other && FORM_DIRECTIVE.test(other.name)))) ? `attr.${name}` : name;
     if (expression !== null) {
       // on a component, `online` and `once` are inputs; only `on` + the name of a DOM event is an event
       if (/^on[a-z]+$/.test(name) && (!component || DOM_EVENTS.has(name.slice(2)))) {

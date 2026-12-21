@@ -2,8 +2,21 @@ import { BraceMLError, format } from '@braceml/core';
 import { compileHtml } from '@braceml/html';
 import { compileSvelte } from '@braceml/svelte';
 import { compileReact } from '@braceml/react/compiler';
+import { compileVue } from '@braceml/vue';
+import { compileAngular } from '@braceml/angular';
+import { compileAstro } from '@braceml/astro';
 
-export type Target = 'html' | 'svelte' | 'react';
+export type Target = 'html' | 'svelte' | 'react' | 'vue' | 'angular' | 'astro';
+
+/** the targets in the order of the tabs */
+export const targets: { id: Target; label: string }[] = [
+	{ id: 'html', label: 'HTML' },
+	{ id: 'svelte', label: 'Svelte' },
+	{ id: 'react', label: 'React' },
+	{ id: 'vue', label: 'Vue' },
+	{ id: 'angular', label: 'Angular' },
+	{ id: 'astro', label: 'Astro' },
+];
 
 export interface CompileError {
 	message: string;
@@ -18,6 +31,9 @@ const compilers: Record<Target, (source: string) => string> = {
 	html: (source) => compileHtml(source, { filename: 'playground.braceml' }),
 	svelte: (source) => compileSvelte(source, { filename: 'playground.braceml' }),
 	react: (source) => compileReact(source, { filename: 'playground.braceml' }),
+	vue: (source) => compileVue(source, { filename: 'playground.braceml' }),
+	angular: (source) => compileAngular(source, { filename: 'playground.braceml' }),
+	astro: (source) => compileAstro(source, { filename: 'playground.braceml' }),
 };
 
 function toError(error: unknown): CompileError {

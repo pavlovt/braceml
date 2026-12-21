@@ -4,7 +4,7 @@
 </template>
 <p v-else>Signed out</p>
 <ul>
-  <template v-for="$each in [(v => (a => a.length ? a : v)(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v))))(rows)]">
+  <template v-for="$each in [(v => (a => a.length ? a : v)([].concat(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v)))))(rows)]">
     <template v-for="([id, label], i) in $each">
       <li>{{ i }}: {{ label }}</li>
       <li class="sep"></li>

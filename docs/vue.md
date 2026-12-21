@@ -194,8 +194,10 @@ BraceML's own attributes become Vue bindings:
 
 `on` + a lower-case name is an event on an HTML element, whatever the name. On a component it is an event only when
 the rest is the name of a DOM event (`onclick`, `oninput`, `onkeydown`, …); any other name is a prop, so `Badge online={x}`
-passes the prop `online` and `Dialog onsave={f}` the prop `onsave`. For a custom event of a component, write Vue's own
-`@save="f"`.
+passes the prop `online` and `Dialog onsave={f}` the prop `onsave`, which Vue does not read as the listener of `save`:
+`braceml lint` (and the Vite plugin's `warn`) says so for every such name on a component, since `online` and `onsave` look
+alike. For a custom event of a component, write Vue's own `@save="f"`. The list of DOM event names is the same as the Angular
+target's (`DOM_EVENTS` in `@braceml/core`).
 
 `bind:value="user.name"` and `bind:value="{user.name}"` mean `bind:value={user.name}`. A `:class` with no value (Vue 3.4's
 shorthand for the variable `class`) can't join `class:` directives or `class={…}`: write `:class="value"`.
@@ -346,6 +348,8 @@ ul {
   the `else`, and checks that it is empty with its `length`, its `size` (a `Map` or a `Set`), its keys (an object) or its
   value (a number). A generator, another iterator, or an iterable with no `length` or `size` is made an array first, so it
   is walked once and the `else` shows only when it gave nothing.
+  The array is made with `[].concat(Array.from(…))`, not a cast, which a template without `lang="ts"` could not read: `[]` is
+  typed `never[]`, so an array keeps its item type and `u` in `each users as u (u.name)` is a `User` for `vue-tsc`.
 - Array and object patterns work: `each rows as [id, name]`, `each rows as { id, name }`. For three aliases over an object, write
   `v-for="(value, key, index) in obj"` yourself.
 - A `key` block must hold exactly one element.

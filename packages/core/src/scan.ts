@@ -24,6 +24,11 @@ export interface WalkOptions {
    * Return true to stop the walk at `start`.
    */
   literal?(kind: LiteralKind, start: number, end: number, holes: [number, number][]): boolean | void;
+  /**
+   * Called at a quote or a backtick before it opens a string or a template literal; false makes it an ordinary
+   * character. For text that is not JavaScript, as the text of JSX, where `It's` has a quote in it.
+   */
+  opensLiteral?(i: number): boolean;
 }
 
 /** how deep elements, blocks and template literals may nest */
@@ -152,7 +157,9 @@ function walk(
     let kind: LiteralKind | null = null;
     let end = -1;
     const holes: [number, number][] = [];
-    if (c === "'" || c === '"') {
+    if ((c === "'" || c === '"' || c === '`') && options.opensLiteral?.(i) === false) {
+      // an ordinary character of the text
+    } else if (c === "'" || c === '"') {
       kind = 'string';
       end = stringEnd(code, i, to);
       if (end === -1) return { end: i, depth, unclosed: { offset: i, reason: UNTERMINATED } };

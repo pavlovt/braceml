@@ -1,4 +1,4 @@
-import { protectMarkdownCode, splitInterpolation, unprotectMarkdownCode, type Attribute, type Loc, type MarkdownConverter, type Node } from '@braceml/core';
+import { markdownCodeMarks, protectMarkdownCode, splitInterpolation, unprotectMarkdownCode, type Attribute, type Loc, type MarkdownConverter, type Node } from '@braceml/core';
 import MarkdownIt from 'markdown-it';
 import type { Options } from 'markdown-it';
 import { parseFragment, type DefaultTreeAdapterMap } from 'parse5';
@@ -65,9 +65,6 @@ function longestRun(strings: string[], base: string, fill: string): number {
   return longest;
 }
 
-/** the braces `protectMarkdownCode` hid, as they are in raw text (core's `CODE_OPEN` and `CODE_CLOSE`) */
-const rawBraces = (value: string) => value.replace(/\uE002/g, '{').replace(/\uE003/g, '}');
-
 const BLOCK = new Set(
   'address article aside blockquote caption dd details dialog div dl dt figcaption figure footer h1 h2 h3 h4 h5 h6 header hr li main nav ol p pre section summary table tbody td tfoot th thead tr ul'.split(' '),
 );
@@ -101,8 +98,13 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
 
   return (text, block) => {
     const expressions: string[] = [];
+    // the braces of code are hidden as two characters the text doesn't hold, such as the glyphs of an icon font
+    const marks = markdownCodeMarks(text.value);
+    const unprotect = (value: string) => unprotectMarkdownCode(value, marks);
+    /** the braces hidden in code, as they are in raw text */
+    const rawBraces = (value: string) => unprotectMarkdownCode(value, marks, true);
     // a line is a list of text and of the index of an expression
-    const lines = protectMarkdownCode(text.value, true)
+    const lines = protectMarkdownCode(text.value, true, marks)
       .split('\n')
       .map((line) => splitInterpolation(line).map((part) => (part.kind === 'text' ? part.value : expressions.push(part.value) - 1)));
     /** the text with `mark` for each expression, converted and parsed */
@@ -168,7 +170,7 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
           }
           // in code the braces of an expression are literal too
           used = [];
-          const restored = unprotectMarkdownCode(code ? escape(restore(value)) : restore(escape(value)));
+          const restored = unprotect(code ? escape(restore(value)) : restore(escape(value)));
           return [{ type: 'Text', value: restored, ...spans(restored), loc }];
         }
         if ('data' in child) return [{ type: 'Comment', value: rawBraces(restore(child.data.trim())), loc }];
@@ -186,7 +188,7 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
           // an interpolated value is a string in the JavaScript targets, which decode no entity: `&` stays as written
           const amp = a.value.includes(MARK) ? a.value : a.value.replace(/&/g, '&amp;');
           used = [];
-          const value = a.value === '' && BOOLEAN.has(attribute) ? null : unprotectMarkdownCode(restore(amp.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')));
+          const value = a.value === '' && BOOLEAN.has(attribute) ? null : unprotect(restore(amp.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;')));
           return { kind: 'static', name: attribute, value, ...(value === null ? {} : spans(value)), loc };
         });
         const nodes =

@@ -6,7 +6,7 @@
 	import { ResizableHandle, ResizablePane, ResizablePaneGroup } from '#lib/components/ui/resizable/index.js';
 	import { SelectContent, SelectItem, Select, SelectTrigger } from '#lib/components/ui/select/index.js';
 	import { TabsContent, TabsList, Tabs, TabsTrigger } from '#lib/components/ui/tabs/index.js';
-	import { compile, decodeSource, encodeSource, formatSource, type Target } from '#lib/compile.js';
+	import { compile, decodeSource, encodeSource, formatSource, targets, type Target } from '#lib/compile.js';
 	import { examples } from '#lib/examples.js';
 	import { m } from '#lib/paraglide/messages.js';
 
@@ -17,22 +17,15 @@
 		blocks: m.example_blocks,
 		snippets: m.example_snippets,
 	};
-	const targets: { id: Target; label: string }[] = [
-		{ id: 'html', label: 'HTML' },
-		{ id: 'svelte', label: 'Svelte' },
-		{ id: 'react', label: 'React' },
-	];
 
 	let source = $state(examples[0].source);
 	let exampleId = $state(examples[0].id);
 	let tab = $state('preview');
 	const wide = new MediaQuery('min-width: 768px');
 
-	let results = $derived({
-		html: compile(source, 'html'),
-		svelte: compile(source, 'svelte'),
-		react: compile(source, 'react'),
-	});
+	let results = $derived(
+		Object.fromEntries(targets.map((target) => [target.id, compile(source, target.id)])) as Record<Target, ReturnType<typeof compile>>,
+	);
 	// the Svelte target accepts every construct, so its error is the one to show under the editor
 	let sourceError = $derived(results.svelte.ok ? null : results.svelte.error);
 	let previewDoc = $derived(

@@ -365,6 +365,7 @@ This suits serverless functions and edge runtimes without a file system.
 | `indent`           | two spaces                | Indentation of the generated markup.          |
 | `allowUnknownTags` | `false`                   | Accept any lower-case tag name.               |
 | `strict`           | `false`                   | Throw on a name that is in neither the data nor the globals. |
+| `markdown`         | none                      | `markdown: markdown()` from `@braceml/markdown`, for full Markdown in `md` text. |
 
 The Eleventy plugin takes `components` (default `_includes`; each directory is also watched),
 `globals`, `indent`, `allowUnknownTags`, `strict` and `markdown`.
@@ -422,9 +423,10 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
   `{constructor}` and `{__proto__}` print nothing unless the data has them.
 - The names the compiled code uses itself (the ones that start with `$$`, such as `$$ctx` and `$$esc`), `arguments`
   and `eval` are never read from the data or the globals, with `strict` or without it, in a view and in a component's
-  attributes. `{ "$$ctx": { "pad": "<img src=x onerror=alert(1)>" } }` in the data prints nothing. Nor are
-  `Object`, `Error` and `console`, which the compiled code calls through helpers of its own: `{ "Object": 1 }` in the data
-  doesn't break a view with `@props`.
+  attributes. `{ "$$ctx": { "pad": "<img src=x onerror=alert(1)>" } }` in the data prints nothing. The compiled code's
+  own use of `Object`, `Error` and `console` is protected the same way, since its helpers call JavaScript's:
+  `{ "Object": 1 }` in the data doesn't break a view with `@props`. A template that writes `Object` itself is a name like
+  any other and reads the data's, as `{Object.keys(o)}` does with a key `Object` in the data.
 - `undefined`, `NaN` and `Infinity` are JavaScript's: a key of that name in the data, the globals or a component's
   attributes does not change them, with `strict` or without it.
 - A `class` value that holds itself, or has arrays nested more than 1000 deep, is an error that names the file and line, not a

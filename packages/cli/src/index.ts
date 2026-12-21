@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cpSync, existsSync, lstatSync, readdirSync, statSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, lstatSync, readdirSync, realpathSync, statSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -494,7 +494,9 @@ function build(dir: string, markdown?: MarkdownConverter): number {
   needDir(dir);
   // the selectors are read again when a component comes in watch mode
   const allowed = () => values['allow-unknown-tags'] || angularSelectors(findProjectRoot(dir) ?? dir);
-  const failing = new Set(componentTemplates(dir).filter((file) => !buildFile(file, allowed(), markdown)));
+  // read once for all the templates, not once for each
+  const allow = allowed();
+  const failing = new Set(componentTemplates(dir).filter((file) => !buildFile(file, allow, markdown)));
   if (!values.watch) return failing.size ? 1 : 0;
 
   console.log(`Watching ${dir} for changes to .component.braceml files`);
@@ -544,12 +546,24 @@ const within = (path: string, dir: string) => {
   return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 };
 
+/** `path` with the links of its existing part resolved; the rest, which does not exist yet, is kept as written */
+function realTarget(path: string): string {
+  try {
+    return realpathSync.native(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(realTarget(parent), basename(path));
+  }
+}
+
 /** copies `dir` with every braceml`…` template compiled, for extractors and other source readers */
 function copyJsx(dir: string, markdown?: MarkdownConverter): number {
   needDir(dir);
-  const from = resolve(dir);
+  // real paths: a source that is itself a link would otherwise be copied as a link, and the marker and the compiled
+  // templates would be written through it into the real source
+  const from = realpathSync.native(resolve(dir));
   const to = resolve(values.out ?? join('.braceml', 'extract'));
-  if (within(to, from) || within(from, to)) throw new CliError(`The copy can't be inside '${dir}', or around it. Choose another folder with -o.`);
+  if (within(realTarget(to), from) || within(from, realTarget(to))) throw new CliError(`The copy can't be inside '${dir}', or around it. Choose another folder with -o.`);
   const mark = join(to, '.gitignore');
   // the copy is deleted before it is made again, so it has to be one this command made
   if (existsSync(to) && readdirSync(to).length && !(existsSync(mark) && readFileSync(mark, 'utf8').startsWith(COPY_MARK))) {

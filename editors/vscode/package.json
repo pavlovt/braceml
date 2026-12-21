@@ -132,6 +132,14 @@
       {
         "language": "astro",
         "path": "./snippets/braceml.code-snippets"
+      },
+      {
+        "language": "javascriptreact",
+        "path": "./snippets/braceml-react.code-snippets"
+      },
+      {
+        "language": "typescriptreact",
+        "path": "./snippets/braceml-react.code-snippets"
       }
     ],
     "commands": [

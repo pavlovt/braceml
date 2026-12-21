@@ -1,5 +1,6 @@
-import { DomElementSchemaRegistry, parseTemplate } from '@angular/compiler';
+import { CssSelector, DomElementSchemaRegistry, SelectorMatcher, createCssSelectorFromNode, parseTemplate } from '@angular/compiler';
 import { describe, expect, it } from 'vitest';
+import { lint, parse } from '@braceml/core';
 import { compileAngular } from '@braceml/angular';
 
 // Tests for audit 12-20 WP10. Angular's own packages are the oracle: `parseTemplate` for the syntax, and
@@ -25,6 +26,16 @@ const failure = (source: string, options = {}): string => {
   }
   throw new Error(`'${source}' compiled`);
 };
+
+/** whether a directive with this selector is applied to the first element of a template, as ngtsc matches them */
+function matches(template: string, selector: string): boolean {
+  const { nodes } = parseTemplate(template, 'x.component.html', {});
+  const matcher = new SelectorMatcher<number>();
+  matcher.addSelectables(CssSelector.parse(selector), 1);
+  let hit = false;
+  matcher.match(createCssSelectorFromNode(nodes[0] as never), () => void (hit = true));
+  return hit;
+}
 
 /** what ngtsc does for a property binding on an element: maps the name (`for` to `htmlFor`), then asks the registry */
 const hasDomProperty = (tag: string, name: string) => registry.hasProperty(tag, registry.getMappedPropName(name), []);
@@ -65,6 +76,27 @@ describe('on… on a component (Q4)', () => {
     expect(ng('app-badge online')).toBe('<app-badge online></app-badge>');
     expect(ng("app-badge online='yes'")).toBe('<app-badge online="yes"></app-badge>');
   });
+
+  it('rejects the events that Vue knows too, compositionstart and visibilitychange', () => {
+    expect(failure('app-badge oncompositionstart={x}')).toContain('Write (compositionstart)="x($event)"');
+    expect(failure('app-badge onvisibilitychange={x}')).toContain('Write (visibilitychange)="x($event)"');
+  });
+
+  it('warns that on + a name that is no DOM event is an input, with the way to write the output', () => {
+    const warnings = (source: string, target: 'angular' | 'vue' = 'angular') => lint(parse(source), source, { target }).map((d) => d.message);
+    const [message, ...others] = warnings('app-dialog onsave={f}');
+    expect(others).toEqual([]);
+    expect(message).toContain("'onsave'");
+    expect(message).toContain('<app-dialog>');
+    expect(message).toContain('(save)="handler($event)"');
+    expect(warnings('app-badge online={x}')).toHaveLength(1);
+    // an HTML element, a DOM event, a static value, ng-container and the other target
+    expect(warnings('div onsave={f}')).toEqual([]);
+    expect(warnings('app-badge onclick={f}')).toEqual([]);
+    expect(warnings("app-badge onsave='x'")).toEqual([]);
+    expect(warnings('ng-container onsave={f}')).toEqual([]);
+    expect(warnings('app-dialog onsave={f}', 'vue')).toEqual([]);
+  });
 });
 
 function failureOrEmpty(source: string): string {
@@ -87,8 +119,34 @@ describe('x={e} on an HTML element: [x] or [attr.x] (Q5)', () => {
     expect(ng('td colspan={n}')).toBe('<td [attr.colspan]="n"></td>');
     expect(ng('td rowspan={n}')).toBe('<td [attr.rowspan]="n"></td>');
     expect(ng('div role={r}')).toBe('<div [attr.role]="r"></div>');
-    expect(ng('input maxlength={n}')).toBe('<input [attr.maxlength]="n">');
     expect(ng('input list={id}')).toBe('<input [attr.list]="id">');
+  });
+
+  // Angular's MaxLengthValidator and MinLengthValidator are `[maxlength][ngModel]`, `[maxlength][formControl]` and
+  // `[maxlength][formControlName]`: a selector matches the name of a property binding, never `attr.maxlength`
+  it('prints [attr.maxlength] where no form directive reads it, and [maxlength] where one does', () => {
+    expect(ng('input maxlength={n}')).toBe('<input [attr.maxlength]="n">');
+    expect(ng('input minlength={n}')).toBe('<input [attr.minlength]="n">');
+    const selector = '[maxlength][ngModel],[maxlength][formControl],[maxlength][formControlName]';
+    // the old output: the validator is not applied, with no error
+    expect(matches('<input [attr.maxlength]="n" [(ngModel)]="v">', selector)).toBe(false);
+    expect(matches('<input [maxlength]="n" [(ngModel)]="v">', selector)).toBe(true);
+    for (const form of ['[(ngModel)]="v"', '[ngModel]="v"', 'ngModel', '[formControl]="c"', 'formControl="c"', 'formControlName="f"', '[formControlName]="f"']) {
+      const out = ng(`input maxlength={n} minlength={m} ${form}`);
+      expect(out).toContain('[maxlength]="n"');
+      expect(out).toContain('[minlength]="m"');
+      expect(matches(out, '[maxlength][ngModel],[maxlength][formControl],[maxlength][formControlName]')).toBe(true);
+      expect(parseErrors(out)).toBe('');
+    }
+  });
+
+  it('prints [maxlength] for a form directive written as ngModel={x} or in any order', () => {
+    expect(ng('input ngModel={v} maxlength={n}')).toBe('<input [ngModel]="v" [maxlength]="n">');
+    expect(ng('textarea [(ngModel)]="v" minlength={n}')).toBe('<textarea [(ngModel)]="v" [minlength]="n"></textarea>');
+  });
+
+  it('leaves the other attribute-only names alone next to a form directive', () => {
+    expect(ng('input list={id} role={r} [(ngModel)]="v"')).toBe('<input [attr.list]="id" [attr.role]="r" [(ngModel)]="v">');
   });
 
   it('keeps [x] where Angular has the property', () => {

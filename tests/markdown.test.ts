@@ -279,3 +279,31 @@ describe('raw HTML and placeholders in full Markdown text (audit 12-20 WP5)', ()
     });
   });
 });
+
+// core's markdown.ts hides the braces of code as \uE002 and \uE003; a text that writes those characters itself, such
+// as the glyphs of an icon font, keeps them (audit 12-20 S9, the follow-up of WP5 for @braceml/markdown)
+describe('the private-use characters of an icon font in full Markdown text', () => {
+  const html = (source: string) => compileHtml(source, options);
+  const glyphs = '\uE000\uE001\uE002\uE003\uFDD0\uFDD1';
+
+  // markdown-it percent-encodes them in a URL, as any other character that is not ASCII
+  it('keeps them in prose, code, attributes, comments, script and style', () => {
+    expect(html(`div md'${glyphs} {a}'`)).toBe(`<div>${glyphs} {a}</div>\n`);
+    expect(html(`div md'''\n  ${glyphs} {a} \`${glyphs} {b}\`\n  '''`)).toContain(`<p>${glyphs} {a} <code>${glyphs} &#123;b&#125;</code></p>`);
+    expect(html(`div md'''\n  [x](/${glyphs}/{id} "${glyphs}")\n  '''`)).toContain(`<a href="/${encodeURI(glyphs)}/{id}" title="${glyphs}">x</a>`);
+    expect(html(`div md'''\n  <!-- ${glyphs} -->\n\n  x\n  '''`)).toContain(`<!-- ${glyphs} -->`);
+    expect(html(`div md'''\n  <script>const s = '${glyphs}' + \`{a}\`;</script>\n  '''`)).toContain(`<script>const s = '${glyphs}' + \`{a}\`;</script>`);
+    expect(html(`div md'''\n  <style>i::before { content: '${glyphs}' }</style>\n  '''`)).toContain(`content: '${glyphs}'`);
+    expect(html(`div md'''\n  \`\`\`\n  ${glyphs} {a}\n  \`\`\`\n  '''`)).toContain(`${glyphs} &#123;a&#125;`);
+  });
+
+  it('keeps every character of the private-use area, beyond which the braces of code are hidden', () => {
+    const all = Array.from({ length: 0xf900 - 0xe000 }, (_, i) => String.fromCharCode(0xe000 + i)).join('');
+    const out = html(`div md'''\n  ${all} {a} \`{b}\`\n  '''`);
+    expect(out).toContain(`${all} {a} <code>&#123;b&#125;</code>`);
+  });
+
+  it('keeps them in the react target', () => {
+    expect(render(`div md'''\n  ${glyphs} {a} \`${glyphs}\`\n  '''`, { a: 1 }, options)).toBe(`<div><p>${glyphs} 1 <code>${glyphs}</code></p></div>`);
+  });
+});

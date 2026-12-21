@@ -60,6 +60,7 @@
   },
   "peerDependencies": {
     "@angular/compiler-cli": ">=17",
+    "@braceml/markdown": "workspace:^",
     "prettier-plugin-tailwindcss": ">=0.7.0",
     "svelte-check": ">=4",
     "typescript": ">=5",
@@ -67,6 +68,9 @@
   },
   "peerDependenciesMeta": {
     "@angular/compiler-cli": {
+      "optional": true
+    },
+    "@braceml/markdown": {
       "optional": true
     },
     "prettier-plugin-tailwindcss": {

@@ -726,3 +726,47 @@ describe('angular: @html, snippets and @render', () => {
     expect(back(code, segments, outputAt(code))).toBe(sourceAt(source));
   });
 });
+
+// The printers tag the lines and columns they print with `\0offset\0` and `\x01offset\x01` while they track the
+// source, and extractLineOffsets takes the tags out again. A template that writes those characters itself loses
+// them, and the digits between them, when the output is tracked: in the Svelte preprocessor and the Vite plugins
+// (audit 12-20 S9). A mark now holds a random key between the character and the offset, which a template can't write.
+describe('the characters of the source map marks in a template (audit 12-20 S9)', () => {
+  const sources = [
+    "p 'a\x0112\x01b'\n",
+    "'\x005\x00x'\n",
+    "p title=\"a\x017\x01b\" 'x'\n",
+    "div {\n  '\x003\x00\x013\x01'\n  p md'**\x01** \x002\x00'\n}\n",
+  ];
+  const marked = (source: string) => {
+    const ast = parse(source);
+    const out: [string, string, string][] = [];
+    for (const target of ['svelte', 'vue', 'angular']) {
+      const dialect = target === 'svelte' ? 'svelte' : target === 'vue' ? vueDialect(ast) : angularDialect(ast);
+      out.push([target, printMarkupTracked(ast, { target: dialect, source }).code, printMarkup(ast, { target: dialect, source })]);
+    }
+    out.push(['react', compileJsx(source, { track: true }).code, compileJsx(source).code]);
+    out.push(['astro', printAstro(parse(source), { source, track: true }).code, printAstro(parse(source), { source }).code]);
+    return out;
+  };
+
+  it('keeps a lone mark character, which is no mark', () => {
+    for (const [target, tracked, plain] of marked("p 'a\x01b\x00c'\n")) expect(tracked, target).toBe(plain);
+  });
+
+  it.each(sources)('prints %j the same with and without tracking', (source) => {
+    for (const [target, tracked, plain] of marked(source)) expect(tracked, target).toBe(plain);
+  });
+
+  it('keeps them in the Svelte preprocessor and the Vite plugins', () => {
+    const block = `<template lang="braceml">\np title="c\x007\x00d" 'a\x0112\x01b'\n</template>\n`;
+    const kept = ['a\x0112\x01b', 'c\x007\x00d'];
+    const outputs = [
+      braceml().markup({ content: block, filename: 'App.svelte' })!.code,
+      transformVue(block, 'App.vue')!.code,
+      transformAstro(`---\n---\n${block}`, 'Page.astro')!.code,
+      transformBraceML("import { braceml } from '@braceml/react';\nexport const A = () => braceml`p title=\"c\x007\x00d\" 'a\x0112\x01b'`;\n", 'App.jsx')!.code,
+    ];
+    for (const code of outputs) for (const text of kept) expect(code).toContain(text);
+  });
+});

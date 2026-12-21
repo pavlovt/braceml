@@ -3,7 +3,9 @@ import { compileTemplate } from '@vue/compiler-sfc';
 import { createSSRApp, h } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { compileHtmlFunction } from '@braceml/html';
+import { DOM_EVENTS, lint, parse } from '@braceml/core';
 import { compileVue } from '@braceml/vue';
+import { compileAngular } from '@braceml/angular';
 
 // The rows of section 2.3 of docs/audit-2026-12-20.md that name Vue, each run with Vue's own compiler and renderer
 // (work package 9 of docs/audit-2026-12-20-plan.md).
@@ -67,6 +69,55 @@ describe('Vue: on… on a component (Q4)', () => {
   it('puts a prop in the object when the component has one spread too', () => {
     expect(errors('Badge {...a} online={x} {...b}')).toEqual([]);
   });
+
+  it('keeps compositionstart and visibilitychange events, as Angular does', () => {
+    expect(vue('Badge oncompositionstart={f} onvisibilitychange={g}')).toBe('<Badge @compositionstart="f" @visibilitychange="g" />');
+  });
+
+  // `Dialog onsave={f}` was `@save` before Q4 and is the prop `onsave` now, which Vue does not read as the listener of `save`
+  it('warns that on + a name that is no DOM event is a prop, with the way to write the event', () => {
+    const warnings = (source: string, target: 'vue' | 'angular' = 'vue') => lint(parse(source), source, { target }).map((d) => d.message);
+    const [message, ...others] = warnings('Dialog onsave={f}');
+    expect(others).toEqual([]);
+    expect(message).toContain("'onsave'");
+    expect(message).toContain('<Dialog>');
+    expect(message).toContain('@save={handler}');
+    expect(warnings("Badge online={x}\nBadge once={x}")).toHaveLength(2);
+    const [located] = lint(parse('Dialog onsave={f}'), 'Dialog onsave={f}', { target: 'vue' });
+    expect([located.line, located.column]).toEqual([1, 8]);
+  });
+
+  it('does not warn about an event, an HTML element, a static value, a spread or another target', () => {
+    const warnings = (source: string, target: 'vue' | 'angular' | 'svelte' = 'vue') => lint(parse(source), source, { target }).length;
+    expect(warnings('Dialog onclick={f} oncompositionstart={g}')).toBe(0);
+    expect(warnings('button onsave={f}')).toBe(0);
+    expect(warnings("Dialog onsave='x'")).toBe(0);
+    expect(warnings('Dialog @save={f} {...rest}')).toBe(0);
+    expect(warnings('Dialog onsave={f}', 'svelte')).toBe(0);
+  });
+});
+
+describe('the DOM event names of Vue and Angular', () => {
+  const names = [...DOM_EVENTS];
+
+  it('are one list: every name is an event of a Vue component and of an Angular one', () => {
+    expect(names.length).toBeGreaterThan(150);
+    const notVue = names.filter((name) => vue(`Badge on${name}={f}`) !== `<Badge @${name}="f" />`);
+    expect(notVue).toEqual([]);
+    const notAngular = names.filter((name) => {
+      try {
+        compileAngular(`app-badge on${name}={f}`);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    expect(notAngular).toEqual([]);
+  });
+
+  it('hold only lower-case names', () => {
+    expect(names.filter((name) => !/^[a-z]+$/.test(name))).toEqual([]);
+  });
 });
 
 describe('Vue: svelte:element this="h{level}"', () => {
@@ -122,6 +173,23 @@ describe('Vue: each … else over an iterable', () => {
     expect(await render(template, { xs: 2 })).toBe('<ul><li>1</li><li>2</li></ul>');
     expect(await render(template, { xs: 'ab' })).toBe('<ul><li>a</li><li>b</li></ul>');
     for (const empty of [[], new Set(), {}, 0, '', null, undefined]) expect(await render(template, { xs: empty })).toBe('<ul><li>none</li></ul>');
+  });
+
+  it('prints no TypeScript, which a template without lang="ts" could not read, and keeps the item type of an array', () => {
+    const out = vue(template);
+    expect(out).not.toMatch(/\bas\b|<[A-Z]/);
+    expect(out).toContain('[].concat(Array.from(');
+  });
+
+  it('keeps the objects of an array and of a generator of objects', async () => {
+    const each = "each users as u (u.name) {\n  li '{u.name}'\n} else {\n  li 'none'\n}";
+    function* generator() {
+      yield { name: 'a' };
+      yield { name: 'b' };
+    }
+    expect(await render(each, { users: [{ name: 'a' }, { name: 'b' }] })).toBe('<li>a</li><li>b</li>');
+    expect(await render(each, { users: generator() })).toBe('<li>a</li><li>b</li>');
+    expect(await render(each, { users: [] })).toBe('<li>none</li>');
   });
 
   it('works inside another each … else, and with a key and several nodes', async () => {

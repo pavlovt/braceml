@@ -164,7 +164,8 @@ function jsxTemplates(text: string): TemplateRegion[] {
 /**
  * The tagged templates in the JavaScript of `text` from `from` to `to`: not those inside a string, a comment,
  * a regex or the text of a template literal, but those inside its `${…}` holes. A lone quote in JSX text
- * ends the walk as an unclosed string: it goes on after the quote.
+ * ends the walk as an unclosed string: it goes on after the quote. An apostrophe inside a word and a
+ * backtick after a word and a space are text, not the start of a literal (see `jsxOpensLiteral`).
  */
 function scanJsx(text: string, from: number, to: number, regions: TemplateRegion[]): void {
   let at = from;
@@ -185,6 +186,7 @@ function scanJsx(text: string, from: number, to: number, regions: TemplateRegion
       },
       {
         to,
+        opensLiteral: (i) => jsxOpensLiteral(text, i),
         literal(kind, _start, _end, holes) {
           if (kind === 'template') for (const [a, b] of holes) scanJsx(text, a, b, regions);
         },
@@ -199,6 +201,29 @@ function scanJsx(text: string, from: number, to: number, regions: TemplateRegion
     regions.push(region);
     at = region.close;
   }
+}
+
+const BEFORE_LITERAL = new Set(['return', 'case', 'typeof', 'in', 'of', 'yield', 'await', 'delete', 'void', 'throw', 'else', 'do', 'new', 'instanceof', 'default', 'braceml']);
+
+/**
+ * Whether the quote or the backtick at `i` opens a literal, or is a character of JSX text. JavaScript has a
+ * string after a word only when the word is a keyword (`return'x'`): in `It's {x}` the apostrophe is text, and
+ * a string started there would end at the next quote, inside a template. A backtick after a word and a space
+ * (`Use a ` mark`) is text for the same reason, but one right after a word is a tag (`braceml`…``).
+ */
+function jsxOpensLiteral(text: string, i: number): boolean {
+  let j = i - 1;
+  const spaced = /\s/.test(text[j] ?? '');
+  if (text[i] === '`' && !spaced) return true;
+  while (j >= 0 && /\s/.test(text[j])) j--;
+  if (j < 0 || !/[\w$]/.test(text[j])) return true;
+  let s = j;
+  while (s > 0 && /[\w$]/.test(text[s - 1])) s--;
+  const word = text.slice(s, j + 1);
+  // `.of'x'` is not a keyword, and a word is not text when it is a keyword
+  if (BEFORE_LITERAL.has(word) && text[s - 1] !== '.') return true;
+  // a quote needs the word right before it: `a 'x'` is JSX text with a quoted word, and walks as a string
+  return text[i] !== '`' && spaced;
 }
 
 /** The tagged template whose tag starts at `open` and whose body at `start`, read up to the next unescaped backtick. */

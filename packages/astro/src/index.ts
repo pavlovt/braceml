@@ -264,14 +264,17 @@ class AstroPrinter extends JsxPrinter {
   /**
    * Astro keeps the first of two attributes with one name, so a spread's `class` and `style` are taken out of
    * the spread and the element's own is printed once, merged with them where Svelte lets the spread win.
-   * A component takes the last of two props, as Svelte does, and is printed as it is written.
+   * A component takes the last of two props, as Svelte does, and is printed as it is written, except that its
+   * `class:` directives are merged with the class of a spread.
    */
   protected override printAttributes(el: ElementNode, _key: string | null, html: string | null): string {
     const parts: string[] = [];
     const attrs = el.attributes;
     if (el.id !== null) parts.push(`id=${quoteAttr(el.id)}`);
     const spreading = !el.component && attrs.some((a) => a.kind === 'spread');
-    const classSpreads = spreading ? this.mergeSpreads(attrs, 'class', true) : null;
+    // Astro makes a component's `class:list` its `class`, which replaces the one a spread brings: with a `class:`
+    // directive the spread's class is a part of the list, as in the react target
+    const classSpreads = spreading ? this.mergeSpreads(attrs, 'class', true) : el.component ? this.mergeSpreads(attrs, 'class') : null;
     const styleSpreads = spreading ? this.mergeSpreads(attrs, 'style', true) : null;
     const classes = this.printClassList(el, classSpreads);
     const style = this.printStyle(el, attrs, styleSpreads);

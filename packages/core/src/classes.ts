@@ -21,7 +21,7 @@ const VALUE_START = new Set(['', '(', '[', ',', '?', ':', '&', '|']);
  * ternary. An index (`sizes[…]`), a spread, a computed key and a number are not keys. Quoted keys are
  * read as strings, with the other literals.
  */
-function keys(expression: string, out: Set<string>): void {
+function keys(expression: string, out: Set<string>, hole = false): void {
   // one entry per open bracket: its character and whether its content is class values
   const stack: { open: string; classy: boolean }[] = [{ open: '', classy: true }];
   let prev = '';
@@ -31,7 +31,7 @@ function keys(expression: string, out: Set<string>): void {
     const c = expression[i];
     const top = stack[stack.length - 1];
     if (c === '(' || c === '[' || c === '{') {
-      stack.push({ open: c, classy: top.classy && (VALUE_START.has(prev) || (c === '(' && /[\w$]/.test(prev))) });
+      stack.push({ open: c, classy: top.classy && top.open !== '{' && ((VALUE_START.has(prev) && !(hole && prev === '')) || (c === '(' && /[\w$]/.test(prev))) });
     } else if ((c === ')' || c === ']' || c === '}') && stack.length > 1) stack.pop();
     else if (top.open === '{' && top.classy && (prev === '{' || prev === ',') && /[A-Za-z_$]/.test(c)) {
       KEY.lastIndex = i;
@@ -55,8 +55,8 @@ function keys(expression: string, out: Set<string>): void {
  * The text of every string literal in an expression, split into words. A template literal gives its
  * text with `{}` in place of each hole, and its holes are read too. Comments and regex literals give nothing.
  */
-function literals(expression: string, out: Set<string>): void {
-  keys(expression, out);
+function literals(expression: string, out: Set<string>, kind: 'class' | 'hole' | 'text' = 'class'): void {
+  if (kind !== 'text') keys(expression, out, kind === 'hole');
   walkCode(expression, 0, () => false, {
     literal(kind, start, end, holes) {
       if (kind === 'string') words(expression.slice(start + 1, end - 1), out);
@@ -66,7 +66,7 @@ function literals(expression: string, out: Set<string>): void {
         for (const [open, close] of holes) {
           text += expression.slice(from, open - 2) + '{}';
           from = close + 1;
-          literals(expression.slice(open, close), out);
+          literals(expression.slice(open, close), out, 'hole');
         }
         words(text + expression.slice(from, end - 1), out);
       }
@@ -103,7 +103,7 @@ export function classNames(text: string, kind: FileKind): string[] {
               if (part.kind === 'text') text += part.value;
               else {
                 text += '{}';
-                literals(part.value, found);
+                literals(part.value, found, 'text');
               }
             }
             words(text, found);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BraceMLError, diagnose, format, parse } from '@braceml/core';
+import { BraceMLError, diagnose, format, parse, type Node, type TextNode } from '@braceml/core';
+import { markdownInline } from '../packages/core/src/markdown.js';
 import { compileHtmlFunction } from '@braceml/html';
 import { targets } from './targets.js';
 
@@ -145,9 +146,11 @@ describe('template literals and arrays in an expression (audit S12, B13)', () =>
 });
 
 // The audit read the inline Markdown of an `md` text as recursing without a limit, so that `* **` repeated
-// 5000 times would overflow the stack (audit 12-20 S6 case 1). It does not: a marker closes at the first
-// closing marker of its kind, so an element holds no other of its own kind, and the elements of md text nest
-// at most once for each kind (`*`, `_`, `**`, `__`, `~~` and a link) and a code span.
+// 5000 times would overflow the stack (audit 12-20 S6 case 1). Those inputs nest a few levels: a marker closes
+// at the first closing marker of its kind. That is no bound, though: the text of an element is read again on
+// its own, where a backtick run whose partner is outside it no longer opens a code span, so a marker the outer
+// search skipped can open or close inside (review R2 of WP6 found depth 9, and 12 by searching). So the reader
+// counts the levels: past MAX_NESTING (200) the rest of the text stays text, as written.
 describe('inline Markdown in an md text (audit 12-20 S6)', () => {
   const depth = (node: { type: string; children?: unknown[] }): number =>
     node.type === 'Element' ? 1 + Math.max(0, ...(node.children as { type: string }[]).map(depth)) : 0;
@@ -166,7 +169,7 @@ describe('inline Markdown in an md text (audit 12-20 S6)', () => {
   ])("parses and formats %j repeated", (_, text) => {
     const source = `p md'${text}'\n`;
     const p = parse(source).children[0] as { type: string; children?: unknown[] };
-    expect(depth(p)).toBeLessThanOrEqual(1 + kinds.length + 2);
+    expect(depth(p)).toBeLessThanOrEqual(1 + LIMIT);
     expect(format(source)).toBe(source);
     expect(() => compileHtmlFunction(source)()).not.toThrow();
     // what the language server reports
@@ -176,5 +179,67 @@ describe('inline Markdown in an md text (audit 12-20 S6)', () => {
   it('nests each kind once', () => {
     const p = parse(`p md'${chain(kinds, 1)}'\n`).children[0] as { type: string; children?: unknown[] };
     expect(depth(p)).toBe(1 + kinds.length + 1);
+  });
+
+  it('can nest a kind more than once, past the old claim of 1 + 5 + 2 levels', () => {
+    const source = "p md'_*[`]()_*******~~*[`)`]()*~~**_`*_'\n";
+    const p = parse(source).children[0] as { type: string; children?: unknown[] };
+    expect(depth(p)).toBe(9);
+    expect(format(source)).toBe(source);
+    expect(() => compileHtmlFunction(source)()).not.toThrow();
+  });
+
+  /** an md text node, as the parser makes it */
+  const textNode = (value: string): TextNode => ({ type: 'Text', value, lang: 'md', loc: { start: 0, end: value.length } }) as TextNode;
+  const nodesDepth = (nodes: Node[]) => Math.max(0, ...nodes.map((n) => depth(n as { type: string; children?: unknown[] })));
+
+  it('stops at the limit it is given, and keeps the rest as text', () => {
+    const text = '*a **b _c [d `e` ~~f~~](u) c_ b** a*';
+    expect(nodesDepth(markdownInline(textNode(text)))).toBe(5);
+    for (const limit of [0, 1, 2, 4]) {
+      const nodes = markdownInline(textNode(text), limit);
+      expect(nodesDepth(nodes), `limit ${limit}`).toBe(limit);
+      // nothing is lost: the text past the limit is the text as written
+      const flat = (ns: Node[]): string => ns.map((n) => (n.type === 'Text' ? n.value : n.type === 'Element' ? flat(n.children ?? []) : '')).join('');
+      expect(flat(nodes).replace(/[*_~`[\]()u ]/g, ''), `limit ${limit}`).toBe('abcdefcba');
+    }
+    expect(markdownInline(textNode(text), 0)).toEqual([expect.objectContaining({ type: 'Text', value: text })]);
+  });
+
+  it(`keeps random marker soup within ${LIMIT} levels, without throwing`, () => {
+    // a fixed seed, so a failure can be run again
+    let seed = 12;
+    const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const alphabet = ['*', '**', '_', '__', '~~', '`', '``', '[', '](', ')', '](u)', 'a', ' ', '\\'];
+    let deepest = 0;
+    for (let n = 0; n < 3000; n++) {
+      const text = Array.from({ length: 2 + Math.floor(random() * 40) }, () => alphabet[Math.floor(random() * alphabet.length)]).join('');
+      const nodes = markdownInline(textNode(text));
+      deepest = Math.max(deepest, nodesDepth(nodes));
+      expect(nodesDepth(markdownInline(textNode(text), 3)), text).toBeLessThanOrEqual(3);
+    }
+    expect(deepest).toBeGreaterThan(2);
+    expect(deepest).toBeLessThanOrEqual(LIMIT);
+  });
+
+  // The parser passes the levels left to markdownInline, so that an md text deep in a template adds no more than
+  // the template may still nest: with MAX_NESTING given each time, a `p` at level 200 held 5 more (audit 12-20 WP6 follow-up)
+  it(`keeps a deep md text within ${LIMIT} levels in all`, () => {
+    const text = '*a **b _c [d `e` ~~f~~](u) c_ b** a*';
+    const wrap = (n: number, inner: string) => 'div {\n'.repeat(n) + inner + '\n' + '}\n'.repeat(n);
+    // the text nests 5 levels on its own
+    for (const [above, inner, total] of [
+      [LIMIT - 1, `p md'${text}'`, LIMIT],
+      [LIMIT - 2, `p md'${text}'`, LIMIT],
+      [LIMIT - 1, `md'${text}'`, LIMIT],
+      [LIMIT - 4, `p md'${text}'`, LIMIT],
+      [LIMIT - 6, `p md'${text}'`, LIMIT],
+      [LIMIT - 10, `p > em md'${text}'`, LIMIT - 3],
+    ] as const) {
+      const source = wrap(above, inner);
+      const root = parse(source).children[0] as { type: string; children?: unknown[] };
+      expect(depth(root), `${above} ${inner}`).toBe(total);
+      expect(() => compileHtmlFunction(source)(), `${above} ${inner}`).not.toThrow();
+    }
   });
 });

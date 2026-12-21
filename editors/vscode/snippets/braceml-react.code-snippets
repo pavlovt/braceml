@@ -1,0 +1,29 @@
+{
+  "braceml template": {
+    "prefix": "braceml",
+    "body": [
+      "braceml`",
+      "\t$0",
+      "`"
+    ],
+    "description": "BraceML template in a .jsx or .tsx file"
+  },
+  "braceml import": {
+    "prefix": "import-braceml",
+    "body": [
+      "import { braceml } from '@braceml/react';"
+    ],
+    "description": "import braceml from @braceml/react"
+  },
+  "braceml component": {
+    "prefix": "braceml-component",
+    "body": [
+      "export function ${1:Component}(${2:props}) {",
+      "\treturn braceml`",
+      "\t\t$0",
+      "\t`;",
+      "}"
+    ],
+    "description": "React component with a BraceML template"
+  }
+}

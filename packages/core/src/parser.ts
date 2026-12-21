@@ -679,7 +679,8 @@ class Parser {
    */
   private expand(node: Node): Node[] {
     if (node.type !== 'Text' || node.lang !== 'md' || node.raw || !this.lower) return [node];
-    if (!this.markdown) return markdownInline(node);
+    // the levels the node's element may still nest; `this.depth` counts that element, here and in a children block
+    if (!this.markdown) return markdownInline(node, MAX_NESTING - this.depth);
     const block = /^md(?:'''|"""|`)[ \t]*\r?\n/.test(this.src.slice(node.loc.start, node.loc.end));
     try {
       return this.markdown(node, block);

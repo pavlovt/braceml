@@ -13,6 +13,8 @@ export interface Binding {
   kind: 'snippet' | 'const';
   /** offset of the name where it's declared */
   start: number;
+  /** declared as a shorthand property of a pattern, `@const { name } = row`: the key is read from `name` too */
+  shorthand?: boolean;
   /** the node list it's visible in */
   scope: Node[];
   /** the snippet or `@const` node */
@@ -53,8 +55,8 @@ export function findBindings(ast: Template, source: string): Binding[] {
   const bindings: Binding[] = [];
   const visit = (list: Node[]): void => {
     for (const node of list) {
-      for (const { name, start } of declaredIn(node, source)) {
-        bindings.push({ name, start, scope: list, node, kind: node.type === 'Snippet' ? 'snippet' : 'const' });
+      for (const { name, start, shorthand } of declaredIn(node, source)) {
+        bindings.push({ name, start, shorthand, scope: list, node, kind: node.type === 'Snippet' ? 'snippet' : 'const' });
       }
       childLists(node).forEach(visit);
     }
@@ -64,7 +66,7 @@ export function findBindings(ast: Template, source: string): Binding[] {
 }
 
 /** The names a snippet or `@const` node adds to the list it's in. */
-function declaredIn(node: Node, source: string): { name: string; start: number }[] {
+function declaredIn(node: Node, source: string): { name: string; start: number; shorthand?: boolean }[] {
   if (node.type === 'Snippet') {
     const m = /^snippet\s+([\w$]+)/.exec(source.slice(node.loc.start, node.loc.end));
     return m ? [{ name: m[1], start: node.loc.start + m[0].length - m[1].length }] : [];
@@ -76,7 +78,7 @@ function declaredIn(node: Node, source: string): { name: string; start: number }
     // `@const total: number = 1` and `@const { a, b }: Row = row`: the type is not a name
     const eq = topLevelIndex(text, '=', m[0].length);
     const pattern = text.slice(m[0].length, eq === -1 ? text.length : eq);
-    return patternNames(pattern).map(({ name, at }) => ({ name, start: node.loc.start + m[0].length + at }));
+    return patternNames(pattern).map(({ name, at, shorthand }) => ({ name, start: node.loc.start + m[0].length + at, shorthand }));
   }
   return [];
 }
@@ -111,13 +113,13 @@ function paramPattern(param: string): string {
  * `[a, , b = 1]`. Only the first pattern of `pattern` is read, so a type after it (`total: number`) and the default of a
  * name (`fallback` in `{ a = fallback }`) bind nothing, and neither does the key of `{ key: value }`.
  */
-function patternNames(pattern: string): { name: string; at: number }[] {
+function patternNames(pattern: string): { name: string; at: number; shorthand?: boolean }[] {
   return readPattern(pattern).names;
 }
 
 /** `patternNames`, and the spans of the default values, which are expressions that use names */
-function readPattern(pattern: string): { names: { name: string; at: number }[]; defaults: [number, number][] } {
-  const names: { name: string; at: number }[] = [];
+function readPattern(pattern: string): { names: { name: string; at: number; shorthand?: boolean }[]; defaults: [number, number][] } {
+  const names: { name: string; at: number; shorthand?: boolean }[] = [];
   const defaults: [number, number][] = [];
   let i = 0;
   const space = (): void => {
@@ -187,7 +189,7 @@ function readPattern(pattern: string): { names: { name: string; at: number }[]; 
         if (pattern[i] === ':') {
           i++;
           target();
-        } else if (key) names.push(key);
+        } else if (key) names.push({ ...key, shorthand: true });
         skipDefault();
       }
       space();

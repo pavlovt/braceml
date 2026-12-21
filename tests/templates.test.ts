@@ -266,6 +266,21 @@ describe('findTemplates: tagged templates in a .jsx file', () => {
     expect(jsx(code)).toEqual(["i 'y'"]);
   });
 
+  it.each([
+    "const a = <p>It's {braceml`b 'x'`}</p>;",
+    "const a = <p>It's here, it's {braceml`b 'x'`}</p>;",
+    'const a = <p>Use a ` mark {braceml`b \'x\'`}</p>;',
+    "const a = <p>the dogs' bowl {braceml`b 'x'`}</p>;",
+  ])('finds a template after a lone apostrophe or backtick in JSX text on the same line: %s', (code) => {
+    expect(jsx(code)).toEqual(["b 'x'"]);
+  });
+
+  it('still reads a string after a keyword and a template literal after one', () => {
+    expect(jsx("function f() { return'braceml`x`'; }\nconst el = braceml`b 'y'`;\n")).toEqual(["b 'y'"]);
+    expect(jsx("function f() { return `braceml\\`x\\``; }\nconst el = braceml`b 'y'`;\n")).toEqual(["b 'y'"]);
+    expect(jsx("const el = braceml `b 'y'`;\n")).toEqual(["b 'y'"]);
+  });
+
   it('finds templates in a row, and one with a / after it', () => {
     expect(jsx("const a = braceml`p 'a'`, b = braceml`p 'b'` / 2, c = braceml`p 'c'`;\n")).toEqual(["p 'a'", "p 'b'", "p 'c'"]);
   });

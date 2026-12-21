@@ -883,7 +883,7 @@ describe('codeFrame', () => {
     expect(codeFrame(crlf, 8)).toBe('  1 | a\n  2 | bc\n> 3 | \td\n    | \t^\n  4 | ');
     expect(codeFrame('x\ry\nz', 4)).toBe('  1 | x\ry\n> 2 | z\n    | ^');
     expect(positionAt('ab\ncd', 9)).toEqual({ line: 2, column: 7 });
-    expect(positionAt('ab\ncd', -1)).toEqual({ line: 1, column: 0 });
+    expect(positionAt('ab\ncd', -1)).toEqual({ line: 1, column: 1 });
     expect(codeFrame('p\n', 2)).toBe('  1 | p\n> 2 | \n    | ^');
     expect(codeFrame('a\nb\r', 2)).toBe('  1 | a\n> 2 | b\r\n    | ^');
   });
@@ -965,8 +965,8 @@ describe('codeFrame and positionAt for an offset outside the source (audit 12-20
     expect(codeFrame('abc', 100, 105)).toBe('> 1 | abc\n    |    ^');
   });
 
-  it('leaves positionAt as it is: the line is clamped and the column is the offset from the line start (pinned)', () => {
+  it('positionAt clamps a negative offset to the start; past the end the line is clamped and the column is the offset from the line start (pinned)', () => {
     expect(positionAt('abc\ndef', 100)).toEqual({ line: 2, column: 97 });
-    expect(positionAt('abc\ndef', -5)).toEqual({ line: 1, column: -4 });
+    expect(positionAt('abc\ndef', -5)).toEqual({ line: 1, column: 1 });
   });
 });

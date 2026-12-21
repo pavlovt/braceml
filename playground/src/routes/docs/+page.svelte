@@ -39,7 +39,7 @@
 				}
 			}
 			if getLocale() !== baseLocale {
-				p class="not-prose mb-6 rounded-md border bg-muted/50 px-4 py-2 text-sm" lang=bg '{m.docs_english_only()}'
+				p class="not-prose mb-6 rounded-md border bg-muted/50 px-4 py-2 text-sm" lang={getLocale()} '{m.docs_english_only()}'
 			}
 			div lang=en {
 				@html data.html

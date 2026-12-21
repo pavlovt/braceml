@@ -139,4 +139,5 @@ WP15 comes after WP2 and WP6 (the parser), WP18 after WP3 (`index.ts`, `mirror.t
 
 ## Status
 
-Nothing is started.
+WP1 to WP28 are done: WP1 to WP27 in `fd5eced`, then R2 (an Opus review of the whole diff), WP11 (which `fd5eced` had left out) and the
+fixes R2 asked for. WP29 is written in section 7 of [audit-2026-12-20.md](audit-2026-12-20.md). WP30 is the owner's.

@@ -12,9 +12,9 @@ export { constRune, constRuneError, skipBalanced, typeArgumentsEnd, walkCode } f
 export type { CodeScan, LiteralKind, WalkOptions } from './scan.js';
 export { hasInterpolation, interpolate, splitInterpolation, splitList } from './interpolation.js';
 export type { InterpolationPart } from './interpolation.js';
-export { extractLineOffsets, generatedPosition, joinWithMap, markColumn, markLines, originalOffset } from './sourcemap.js';
+export { extractLineOffsets, generatedPosition, joinWithMap, leadingMark, markColumn, markLines, originalOffset } from './sourcemap.js';
 export type { LineOffsets, MappedPiece, Segment, SourceMap } from './sourcemap.js';
-export { protectMarkdownCode, unprotectMarkdownCode } from './markdown.js';
+export { markdownCodeMarks, protectMarkdownCode, unprotectMarkdownCode, type MarkdownCodeMarks } from './markdown.js';
 export { classNames } from './classes.js';
 export { isRequired, parseProps } from './props.js';
 export type { Prop, Props } from './props.js';
@@ -23,4 +23,5 @@ export type { FileKind, FindTemplatesOptions, TemplateRegion } from './templates
 export { switchToIf, walk } from './walk.js';
 export { diagnose, formatDiagnostic, lint, parseAll } from './lint.js';
 export type { Diagnostic, DiagnoseOptions, LintOptions, LintTarget } from './lint.js';
+export { DOM_EVENTS } from './dom-events.js';
 export { KNOWN_TAGS, isKnownTag } from './tags.js';

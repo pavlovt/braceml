@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -270,6 +271,49 @@ describe('braceml check in a Vue project', () => {
     expect(code).toBe(0);
   }, 60_000);
 
+  // audit 12-20 WP9 follow-up: the walked collection of each…else typed the items as unknown, so `u.name` was TS18046
+  it('keeps the type of the items of each…else, so that a property of an item type-checks', async () => {
+    const dir = project(
+      'vue-each-else-types',
+      {
+        'src/App.vue': [
+          '<script setup lang="ts">',
+          'interface User { name: string }',
+          'const users: User[] = [];',
+          'const names = new Set<string>();',
+          'const maybe = undefined as User[] | undefined;',
+          '</script>',
+          '',
+          '<template lang="braceml">',
+          '  ul {',
+          '    each users as u (u.name) {',
+          "      li '{u.name.toUpperCase()}'",
+          '    } else {',
+          "      li 'none'",
+          '    }',
+          '    each maybe as m {',
+          "      li '{m.name}'",
+          '    } else {',
+          "      li 'none'",
+          '    }',
+          '    each names as n {',
+          "      li '{n.toUpperCase()}'",
+          '    } else {',
+          "      li 'none'",
+          '    }',
+          '  }',
+          '</template>',
+          '',
+        ].join('\n'),
+      },
+      'vue',
+    );
+    const { code, output } = await run(dir);
+    expect(output).not.toMatch(/ts18046/i);
+    expect(output).toContain('vue-tsc found 0 errors and 0 warnings');
+    expect(code).toBe(0);
+  }, 60_000);
+
   it('reads a tsconfig.json with comments and trailing commas', async () => {
     const commented = tsconfig.replace('{', '{\n  /* written by a template */\n').replace(/\}$/, ',\n}');
     const dir = project('vue-jsonc', { 'src/Item.vue': item, 'tsconfig.json': commented }, 'vue');
@@ -473,9 +517,11 @@ describe('braceml check in an Angular project', () => {
 });
 
 describe('braceml check in a React project', () => {
+  // TypeScript 6 reports `baseUrl` as deprecated (TS5101) unless this says it is on purpose; TypeScript 5 rejects the value
+  const tsMajor = Number(createRequire(import.meta.url)('typescript').version.split('.')[0]);
   const config = (extra: object = {}) =>
     JSON.stringify({
-      compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', noEmit: true, ...extra },
+      compilerOptions: { strict: true, target: 'esnext', module: 'esnext', moduleResolution: 'bundler', jsx: 'react-jsx', noEmit: true, ...('baseUrl' in extra && tsMajor >= 6 ? { ignoreDeprecations: '6.0' } : {}), ...extra },
       include: ['src'],
     });
   // the project's own @braceml/react, as far as the types go

@@ -1,4 +1,4 @@
-import { copyAt, expressionCopier, parse, printMarkup, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
+import { DOM_EVENTS, copyAt, expressionCopier, parse, printMarkup, quoteAttr, singleQuote, sourceCursor, splitInterpolation, splitList, splitSnippetSignature, switchToIf, walk } from '@braceml/core';
 import type { Attribute, ElementNode, MarkupContext, MarkdownConverter, MarkupDialect, Node, SnippetBlock, Template } from '@braceml/core';
 
 export interface CompileVueOptions {
@@ -65,23 +65,7 @@ const hasExpression = (value: string) => splitInterpolation(value).some((p) => p
 /** an object key, quoted unless it is an identifier */
 const key = (name: string) => (IDENTIFIER.test(name) ? name : singleQuote(name));
 
-/** the names of the DOM events, without `on`: on a component only these make `onclick={f}` an event (`online={x}` is a prop) */
-const DOM_EVENTS = new Set(
-  (
-    'abort afterprint animationcancel animationend animationiteration animationstart auxclick beforeinput beforematch beforeprint ' +
-    'beforetoggle beforeunload blur cancel canplay canplaythrough change click close command contextlost contextmenu contextrestored ' +
-    'copy cuechange cut dblclick drag dragend dragenter dragleave dragover dragstart drop durationchange emptied ended error focus ' +
-    'focusin focusout formdata gotpointercapture hashchange input invalid keydown keypress keyup languagechange load loadeddata ' +
-    'loadedmetadata loadstart lostpointercapture message messageerror mousedown mouseenter mouseleave mousemove mouseout mouseover ' +
-    'mouseup offline online pagehide pageshow paste pause play playing pointercancel pointerdown pointerenter pointerleave ' +
-    'pointermove pointerout pointerover pointerrawupdate pointerup popstate progress ratechange rejectionhandled reset resize scroll ' +
-    'scrollend securitypolicyviolation seeked seeking select selectionchange selectstart slotchange stalled storage submit suspend ' +
-    'timeupdate toggle touchcancel touchend touchmove touchstart transitioncancel transitionend transitionrun transitionstart ' +
-    'unhandledrejection unload volumechange waiting wheel'
-  ).split(' '),
-);
-
-/** `onclick={f}` is an event; on a component `online={x}` and `onsave={f}` are props, as `on` + a DOM event name is the only event */
+/** `onclick={f}` is an event; on a component `online={x}` and `onsave={f}` are props, as `on` + a DOM event name is the only event (`braceml lint` warns about them) */
 const isEvent = (el: ElementNode, name: string) => /^on[a-z]+$/.test(name) && (!el.component || DOM_EVENTS.has(name.slice(2)));
 
 /** `row(a, b)` as the name and its parameter list */
@@ -370,8 +354,10 @@ export function vueDialect(ast: Template): MarkupDialect {
           // another iterator can be walked only once, and an iterable with no length has nothing to count. Only a value
           // with no `length` or `size` that Array.from makes a non-empty array of is replaced, so an array is not copied.
           // v-for also loops over numbers, iterables and objects, which have no length
-          // Object() is typed any, so vue-tsc accepts reading these names from any kind of collection
-          const walked = `(v => (a => a.length ? a : v)(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v))))(${list})`;
+          // Object() is typed any, so vue-tsc accepts reading these names from any kind of collection. `[].concat(…)` is typed
+          // `never[]`, which the type of an array joins with no change, so that `u` in `each users as u` is a User, not unknown;
+          // it is no cast, which a template without `lang="ts"` could not read
+          const walked = `(v => (a => a.length ? a : v)([].concat(Array.from(Object(v).length >= 0 || Object(v).size >= 0 ? [] : Object(v)))))(${list})`;
           const size = `typeof $each === 'number' ? $each : Object($each).length ?? Object($each).size ?? Object.keys(Object($each)).length`;
           return [
             `${pad}<template v-for="$each in [${walked}]">`,

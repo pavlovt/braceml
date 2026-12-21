@@ -939,8 +939,8 @@ or a value in the data or the `globals` of a server.
   `{a || b -> upper}` is `upper(a || b)`. In `x-->0` it is `x--` and `>`.
 - After `->` comes a name, such as `upper` or `format.date`, or a call of one. Anything else is
   an error.
-- A regular expression written outside brackets is not recognised, so `->` in one is read as a
-  filter. Put such an expression in parentheses.
+- A regular expression literal is recognised outside brackets too, so a `->` inside `/…/` is not a
+  filter: `{/->/.source -> upper}` is `upper(/->/.source)`.
 - In the angular target, `|` stays Angular's pipe.
 
 ### 4. Control flow

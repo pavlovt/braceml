@@ -101,14 +101,66 @@ describe('the Jest transform', () => {
     const out = createTransformer({ transformer: 'fake' }).process(source, join(root, 'a.jsx'), { config: { rootDir: root }, configString: '{}' }) as {
       map: { sources: string[] };
     };
-    // today: the inner map, which is of the compiled code
-    expect(out.map.sources).toEqual(['compiled.jsx']);
+    // a map whose source is the compiled code: it is composed with BraceML's, so it now points into the source
+    expect(out.map.sources).toEqual([join(root, 'a.jsx')]);
     rmSync(root, { recursive: true, force: true });
   });
 
-  // Composing the two maps needs a remapping helper (@ampproject/remapping, or decoding the maps with
-  // @jridgewell/trace-mapping); neither is a dependency of @braceml/react, and none may be added in this work package.
-  it.todo('chains the map of the transformer after BraceML with its own, so a stack trace points into the source');
+  /** a transformer that adds `lines` lines on top of the code, with the map of it (and no source of its own but 'compiled.jsx') */
+  function withHeader(root: string, lines: number, mapping?: string) {
+    const fake = join(root, 'node_modules', 'fake');
+    mkdirSync(fake, { recursive: true });
+    writeFileSync(join(root, 'package.json'), '{}');
+    writeFileSync(
+      join(fake, 'index.js'),
+      `exports.createTransformer = () => ({ process: (source) => {
+        const n = source.split('\\n').length;
+        const map = { version: 3, sources: ['compiled.jsx'], names: [], mappings: ${JSON.stringify(mapping ?? '')} || ${JSON.stringify(';'.repeat(lines))} + 'AAAA' + ';AACA'.repeat(n - 1) };
+        return { code: '//\\n'.repeat(${lines}) + source, map };
+      } });`,
+    );
+  }
+
+  it('chains the map of the transformer after BraceML with its own, so a stack trace points into the source', () => {
+    const root = mkdtempSync(join(tmpdir(), 'braceml-jest-chain-'));
+    withHeader(root, 2);
+    const source = "import { braceml } from '@braceml/react';\n\nexport const A = ({ name }) => braceml`\n  ul {\n    li 'Hi {name}'\n  }\n`;\n";
+    const filename = join(root, 'a.jsx');
+    const own = transformBraceML(source, filename)!;
+    const out = createTransformer({ transformer: 'fake' }).process(source, filename, { config: { rootDir: root }, configString: '{}' }) as {
+      code: string;
+      map: { sources: string[]; sourcesContent?: string[]; mappings: string };
+    };
+    expect(out.map.sources).toEqual([filename]);
+    expect(out.map.sourcesContent).toEqual([source]);
+    const before = new TraceMap(own.map as never);
+    const after = new TraceMap(out.map as never);
+    const compiledLines = own.code.split('\n').length;
+    expect(out.code.split('\n').length).toBe(compiledLines + 2);
+    // line `n` of the compiled code is line `n + 2` of the final code, and both point to the same place in the source
+    let checked = 0;
+    for (let n = 1; n <= compiledLines; n++) {
+      const was = originalPositionFor(before, { line: n, column: 0 });
+      if (was.line === null) continue;
+      expect(originalPositionFor(after, { line: n + 2, column: 0 })).toMatchObject({ line: was.line, column: was.column, source: filename });
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(3);
+    // the header lines have no place in the source
+    expect(originalPositionFor(after, { line: 1, column: 0 }).line).toBeNull();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('keeps the map of the transformer when it can not be read', () => {
+    const root = mkdtempSync(join(tmpdir(), 'braceml-jest-bad-'));
+    withHeader(root, 1, '!!!not a map');
+    const source = "import { braceml } from '@braceml/react';\nexport const A = () => braceml`p 'x'`;\n";
+    const out = createTransformer({ transformer: 'fake' }).process(source, join(root, 'a.jsx'), { config: { rootDir: root }, configString: '{}' }) as {
+      map: { sources: string[] };
+    };
+    expect(out.map.sources).toEqual(['compiled.jsx']);
+    rmSync(root, { recursive: true, force: true });
+  });
 });
 
 describe('the React Vite plugin, the first line', () => {

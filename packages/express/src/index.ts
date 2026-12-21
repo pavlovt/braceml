@@ -1,4 +1,4 @@
-import { dirname, relative, resolve, isAbsolute } from 'node:path';
+import { dirname, relative, resolve, isAbsolute, sep } from 'node:path';
 import { createRenderer } from '@braceml/html/node';
 import type { Renderer, RendererOptions } from '@braceml/html/node';
 
@@ -42,7 +42,8 @@ export function braceml(options: BraceMLEngineOptions = {}) {
     const root =
       views.map((dir) => resolve(dir)).find((dir) => {
         const rel = relative(dir, file);
-        return !rel.startsWith('..') && !isAbsolute(rel);
+        // a folder that is named `..sub` is inside, only `..` and `../x` are not
+        return rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel);
       }) ?? dirname(file);
     // the component directories are part of the key: a renderer made for other directories is never reused
     const key = JSON.stringify([root, cache, views]);

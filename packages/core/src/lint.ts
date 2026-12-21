@@ -1,4 +1,5 @@
 import type { Attribute, ElementNode, Loc, Template } from './ast.js';
+import { DOM_EVENTS } from './dom-events.js';
 import { BraceMLError, codeFrame, positionAt, withOthers } from './errors.js';
 import { parse } from './parser.js';
 import type { ParseOptions } from './parser.js';
@@ -21,7 +22,7 @@ export interface Diagnostic {
 export type LintTarget = 'react' | 'angular' | 'svelte' | 'vue' | 'astro' | 'html' | 'braceml';
 
 export interface LintOptions {
-  /** The target the template is for. Only `react` and `angular` change what is warned about. Without one, a template is linted as for any other. */
+  /** The target the template is for. Only `react`, `angular` and `vue` change what is warned about. Without one, a template is linted as for any other. */
   target?: LintTarget;
 }
 
@@ -115,6 +116,23 @@ export function lint(ast: Template, source: string, options: LintOptions = {}): 
       // a synthetic attribute, such as one that Markdown makes, has no name at its position
       if (!source.startsWith(attribute.name, attribute.loc.start)) return;
       const { name } = attribute;
+
+      // `Dialog onsave={f}` is the prop `onsave`, not the event `save`: only `on` + a DOM event name is an event on a component
+      if (attribute.kind === 'expression' && /^on[a-z]+$/.test(name) && !DOM_EVENTS.has(name.slice(2))) {
+        if (options.target === 'vue' && node.component) {
+          warn(
+            `'${name}' is a prop of <${node.name}> in the vue target, not the event '${name.slice(2)}': only 'on' + the name of a DOM event (onclick) is an event. For the event, write @${name.slice(2)}={handler}.`,
+            attribute.loc.start,
+            attribute.loc.start + name.length,
+          );
+        } else if (options.target === 'angular' && node.name.includes('-') && !node.name.startsWith('ng-')) {
+          warn(
+            `'${name}' is an input of <${node.name}> in the angular target, not the output '${name.slice(2)}': only 'on' + the name of a DOM event (onclick) is an event. For the output, write (${name.slice(2)})="handler($event)".`,
+            attribute.loc.start,
+            attribute.loc.start + name.length,
+          );
+        }
+      }
 
       if (!node.component && !react && Object.hasOwn(JSX_NAMES, name)) {
         warn(`'${name}' is the React name. Write '${JSX_NAMES[name]}' for an attribute outside React.`, attribute.loc.start, attribute.loc.start + name.length);

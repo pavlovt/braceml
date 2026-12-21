@@ -48,7 +48,7 @@ export const corpus: Case[] = [
   { name: 'a block comment with an apostrophe', code: `a /* it's */ + b`, literals: [c(`/* it's */`)] },
   { name: 'a block comment with a closing brace', code: `a /* } */ + b`, literals: [c('/* } */')] },
   { name: 'a block comment with a line comment in it', code: `a /* // */ + 'b'`, literals: [c('/* // */'), s(`'b'`)] },
-  { name: 'an object literal', code: `{ a: { b: '}' } }`, literals: [s(`'}'`)] },
+  { name: 'an object literal', code: `{ a: { b: '}' } }`, literals: [s(`'}'`)], classes: ['a'] },
   { name: 'an arrow function with a block body', code: `() => { return '}' }`, literals: [s(`'}'`)] },
   { name: 'a comparison in angle brackets', code: `a < b && c > d`, literals: [] },
   { name: 'a filter', code: `body -> truncate('}', 3)`, filtered: `truncate(body, '}', 3)`, literals: [s(`'}'`)] },

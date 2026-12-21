@@ -133,6 +133,23 @@ describe('class:list next to a spread in the astro target (audit 2.3)', () => {
     );
   });
 
+  // Astro turns the class:list of a component into its `class`, replacing the class a spread brings (audit 2.3, R2)
+  it('merges the class: directives of a component with the class of its spread', async () => {
+    const markup = compileAstro(`Card.a class:on={x} {...props}`);
+    expect(markup).toBe(
+      `<Card {...props} class:list={[(Object.getOwnPropertyDescriptor(props ?? {}, 'class') ?? { value: 'a' }).value, { on: x }]} />\n`,
+    );
+    const { code, errors } = await astro(markup);
+    expect(errors).toEqual([]);
+    expect(code.match(/"class:list"/g)).toHaveLength(1);
+    expect(compileAstro(`Card class:on={x} {...props}`)).toContain(`Object.getOwnPropertyDescriptor(props ?? {}, 'class')?.value, { on: x }`);
+  });
+
+  it('keeps a component whose spread comes before its class: directive and one with no directive as they were', () => {
+    expect(compileAstro(`Card {...props} class="a" class:on={x}`)).toBe(`<Card {...props} class:list={['a', { on: x }]} />\n`);
+    expect(compileAstro(`Card class={c} {...props}`)).toBe(`<Card class:list={[c]} {...props} />\n`);
+  });
+
   it('does not move the selector classes of a component after its spread', () => {
     expect(compileAstro(`Card.card {...props} class:list={['x']}`)).toBe(`<Card class="card" {...props} class:list={['x']} />\n`);
   });
