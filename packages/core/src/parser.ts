@@ -832,6 +832,10 @@ class Parser {
         case 'Element': {
           const raw = !node.component && (node.name === 'script' || node.name === 'style');
           const inner = raw && !tags.includes(node.name) ? [...tags, node.name] : tags;
+          // `Script` with children prints `<Script>…</Script>` in a target that keeps the name, and a browser reads that closing tag as the script's
+          if (node.component && node.children?.length && tags.includes(node.name.toLowerCase())) {
+            this.recoverable(() => this.error(`A component named '${node.name}' with children can't be inside '${node.name.toLowerCase()}': its closing tag ends the '${node.name.toLowerCase()}' in HTML`, node.loc.start));
+          }
           flush(node.component);
           inside(node.children, inner, node.component);
           break;

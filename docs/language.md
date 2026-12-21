@@ -759,7 +759,7 @@ element in it can't contain the closing tag either, and a `script` can't be insi
 a browser would read on past the `</script>`. `@render`, `@html` and a component print what another file or the data
 says, and that is not checked: a component whose own file is a `script` with `@render children()` in it prints the
 children it is given as script text, closing tag and all. Write the tag in lower case: `sCRIPT` is an
-error, as a browser would read it as `script` and a target would not, while `Script` is a component. To put a value from the data in, use `@html` as the only child, which prints it
+error, as a browser would read it as `script` and a target would not, while `Script` is a component, which can't have children inside a `script` (its closing tag would be read as the script's). To put a value from the data in, use `@html` as the only child, which prints it
 without escaping, or pass it in an attribute such as `data-config={config}`.
 
 ```

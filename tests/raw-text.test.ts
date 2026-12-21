@@ -258,6 +258,14 @@ describe('a block that is the last thing in the raw element (audit 12-20 final)'
     ['style', "style { if x { 'a { } <' } }"],
   ];
 
+  it.each(['script', 'style'])("a component named %s with children is refused in the same raw element, in every target", (tag) => {
+    const Name = tag[0].toUpperCase() + tag.slice(1);
+    for (const source of [`${tag} { ${Name} 'x' }`, `${tag} { if a { ${Name.toUpperCase()} 'x' } }`]) {
+      expect(() => parse(source)).toThrow("with children can't be inside");
+    }
+    expect(() => parse(`${tag} { ${Name} }`)).not.toThrow();
+  });
+
   it.each(fine)('is not an error: %s', (_name, source) => {
     expect(() => parse(source)).not.toThrow();
     // the html target has no blocks, and some targets refuse a snippet: parse and the svelte target read the same tree
