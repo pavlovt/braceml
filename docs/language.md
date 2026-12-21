@@ -749,8 +749,16 @@ backslash. The text can't contain the element's own closing tag (`</script`, `</
 several texts that print next to each other, even with a comment, `@const`, `@debug` or a `snippet` between them
 (`script { '</scr' 'ipt>' }`); in a JavaScript string write `<\/script`. Before a block, `@render`, `@html` or a
 component, and at the end of a block's body, a text can't end with the start of the closing tag (`<`, `</`, `</s`, …
-`</scrip`), because the tag could be made across it: write the `<` and what follows it in one text. `@render` and
-`@html` print what another file or the data says, and that is not checked. Write the tag in lower case: `sCRIPT` is an
+`</scrip`), because the tag could be made across it: write the `<` and what follows it in one text. The end of a branch
+of an `if` or a `switch`, of a `key` or of an `each`'s `else` is not checked when that block is the last thing in the
+element (`script { if x { 'a = b <' } }`): the element's own closing tag follows it. The body of an `each`, `await`
+or `defer`, and a snippet, can be followed by more text, so there it is. What else the template prints in the element
+is checked too: a block comment, which is printed as `<!-- … -->`, and the id, the classes and the attribute values of an
+element in it can't contain the closing tag either, and a `script` can't be inside a `script`, nor a `style` inside a
+`style`. In a `script`, text that opens `<!--` and then `<script` without closing the comment with `-->` is an error:
+a browser would read on past the `</script>`. `@render`, `@html` and a component print what another file or the data
+says, and that is not checked: a component whose own file is a `script` with `@render children()` in it prints the
+children it is given as script text, closing tag and all. Write the tag in lower case: `sCRIPT` is an
 error, as a browser would read it as `script` and a target would not, while `Script` is a component. To put a value from the data in, use `@html` as the only child, which prints it
 without escaping, or pass it in an attribute such as `data-config={config}`.
 

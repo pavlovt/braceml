@@ -185,6 +185,12 @@ export function markdown(options: MarkdownOptions = {}): MarkdownConverter {
         }
         const attributes = child.attrs.map((a): Attribute => {
           const attribute = a.prefix ? `${a.prefix}:${a.name}` : a.name;
+          // parse5 lower-cases a name, so the placeholder in it has lost its case: it is an error like `<{x}`, not an attribute of its own
+          const inName = new RegExp(`${MARK}(\\d+)${MARK}`, 'i').exec(attribute);
+          if (inName) {
+            const n = +inName[1];
+            throw Object.assign(new Error(`An expression can't be an attribute name in Markdown text. Write an attribute as name={${expressions[n]}}`), { offset: locs?.[n]?.start });
+          }
           // an interpolated value is a string in the JavaScript targets, which decode no entity: `&` stays as written
           const amp = a.value.includes(MARK) ? a.value : a.value.replace(/&/g, '&amp;');
           used = [];

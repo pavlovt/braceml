@@ -1,8 +1,7 @@
 import { Marked } from 'marked';
 import source from '../../../../docs/language.md?raw';
 import type { PageLoad } from './$types';
-
-const repo = 'https://github.com/pavlovt/braceml/blob/main/docs/';
+import { docLink } from '../../lib/docs-link';
 
 function slug(text: string): string {
 	return text
@@ -32,12 +31,7 @@ export const load: PageLoad = () => {
 				return `<h${depth} id="${id}">${this.parser.parseInline(tokens)}</h${depth}>\n`;
 			},
 			link({ href, tokens }) {
-				// links in language.md are relative to docs/ in the repo
-				const url = /^(https?:|#|mailto:)/.test(href) ? href : new URL(href, repo).href;
-				const text = this.parser.parseInline(tokens);
-				// only http(s), mailto and same-page links become links; anything else is printed as text
-				if (!/^(https?:|mailto:|#)/i.test(url)) return text;
-				return `<a href="${url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}">${text}</a>`;
+				return docLink(href, this.parser.parseInline(tokens));
 			},
 		},
 	});

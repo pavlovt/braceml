@@ -389,3 +389,29 @@ p > @html raw // it's trusted
   (special_tag
     (special_name)
     (line_expr)))
+
+==================
+Comments inside a prop type
+==================
+
+@props b as { x: string // it's a "note }
+              y: number /* a, b } */ } = {},
+       c as number
+p 'x'
+
+---
+
+(source_file
+  (special_tag
+    (special_name)
+    (line_expr)
+    (prop_type)
+    (line_expr)
+    (prop_type))
+  (element
+    (selector
+      (tag_name))
+    (text
+      (string_start)
+      (string_content)
+      (string_end))))

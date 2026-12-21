@@ -417,6 +417,10 @@ any template engine. The data is not trusted. It may hold text a visitor typed, 
   Take the tag and the attributes from a fixed list, never from a visitor's object.
 - Escaping makes a value safe as text and as a quoted attribute value, not as a tag or attribute name: `p '<{tag}>'`
   prints `<img src=x onerror=alert(1)>` for that value, because the `<` and `>` are the author's text.
+- The text of a template is the author's code, not data. A file is checked so that it doesn't print the closing tag of a
+  `script` or `style` inside it, but not across files: a component whose file is `script { @render children() }`
+  prints the text it is given, so `Wrap { '</script><b>' }` ends the script early, as a `script` in a component used
+  inside a `script` does. A value from the data in those children is escaped, as everywhere.
 - Every `.braceml` file under the views directory is a view, a component too: `render('Layout')` runs it without its `children`
   and fails. If the view name comes from a request, check it against your own list of views.
 - A name in a template is looked up as an own property of the data or the globals, never of `Object.prototype`:

@@ -27,7 +27,7 @@ export function positionAt(source: string, offset: number): Position {
     if (starts[mid] <= at) lo = mid;
     else hi = mid - 1;
   }
-  return { line: lo + 1, column: Math.max(offset, 0) - starts[lo] + 1 };
+  return { line: lo + 1, column: at - starts[lo] + 1 };
 }
 
 /** line `n` (1-based) without its line break, as `source.split(/\r?\n/)` gives it */

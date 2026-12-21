@@ -307,3 +307,36 @@ describe('the private-use characters of an icon font in full Markdown text', () 
     expect(render(`div md'''\n  ${glyphs} {a} \`${glyphs}\`\n  '''`, { a: 1 }, options)).toBe(`<div><p>${glyphs} 1 <code>${glyphs}</code></p></div>`);
   });
 });
+
+describe('an expression as an attribute name in raw HTML of md text (audit 12-20 final)', () => {
+  const messages = (source: string, opts = options): string[] => {
+    try {
+      compileHtml(source, opts);
+    } catch (e) {
+      expect(e).toBeInstanceOf(BraceMLError);
+      return [(e as BraceMLError).message];
+    }
+    return [];
+  };
+
+  it('is an error, as an expression after < is, in a block text and in an inline one', () => {
+    for (const source of ["div md'''\n  <a {x}>t</a>\n  '''", "p md'<a {x}>t</a>'", "div md'''\n  <a href=\"/\" {x} class=\"c\">t</a>\n  '''"]) {
+      const [message] = messages(source);
+      expect(message, source).toContain("An expression can't be an attribute name in Markdown text");
+    }
+  });
+
+  it('puts the error at the expression', () => {
+    try {
+      compileHtml("div md'''\n  text\n\n  <a {x}>t</a>\n  '''", options);
+      expect.unreachable();
+    } catch (e) {
+      expect([(e as BraceMLError).line, (e as BraceMLError).column]).toEqual([4, 7]);
+    }
+  });
+
+  it('leaves an expression as an attribute value, or in a name that has other letters, as it was', () => {
+    expect(compileHtml("div md'''\n  <a href={x}>t</a>\n  '''", options)).not.toMatch(/braceml\d+braceml/i);
+    expect(compileHtml('div md\'\'\'\n  <a href="/u/{x}">t</a>\n  \'\'\'', options)).toContain('<a href="/u/{x}">t</a>');
+  });
+});

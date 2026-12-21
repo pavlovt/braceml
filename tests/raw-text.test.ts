@@ -142,15 +142,15 @@ describe('the closing tag across blocks and nodes that print nothing (R1-1)', ()
     ['@render after a text', "script { '</scr' @render s() }", prefix],
     ['@html after a text', "script { 'a </' @html x }", prefix],
     ['a component after a text', "script { '<' Foo }", prefix],
-    ['an else branch', "script { if c { 'a' } else { 'x</' } }", prefix],
-    ['an else-if branch', "script { if c { 'a' } else if d { 'x</scrip' } else { 'b' } }", prefix],
-    ['an each fallback', "script { each xs as x { 'a' } else { 'x</s' } }", prefix],
+    ['an else branch', "script { if c { 'a' } else { 'x</' } 'ipt>' }", prefix],
+    ['an else-if branch', "script { if c { 'a' } else if d { 'x</scrip' } else { 'b' } 't>' }", prefix],
+    ['an each fallback', "script { each xs as x { 'a' } else { 'x</s' } 'cript>' }", prefix],
     ['an await block', "script { await p { 'x' } then v { 'y</' } }", prefix],
-    ['a switch case', "script { switch s { case 'a' { 'x</scr' } default { 'y' } } }", prefix],
+    ['a switch case', "script { switch s { case 'a' { 'x</scr' } default { 'y' } } 'ipt>' }", prefix],
     ['a block inside a block', "script { if c { each xs as x { 'a' 'b</' } } }", prefix],
     ['a block inside an element', "script { b { if c { '</s' 'cript>' } } }", joined],
     ['upper case', "script { '</SCR' if c { 'x' } }", prefix],
-    ['style', "style { 'a { }' if c { 'b <' } }", "can't end with the start of '</style'"],
+    ['style', "style { 'a { }' if c { 'b <' } '/style>' }", "can't end with the start of '</style'"],
     ['two blocks, the closing tag over three texts', "script { '</' @const a = 1\n 'sc' @debug a\n 'ript>' }", joined],
     ['a script inside a style', "style { script { 'x</scrip' if c { 'y' } } }", prefix],
     ['the closing tag of the outer script in an inner style', "script > style 'a </script> b'", "can't contain '</script'"],
@@ -241,5 +241,173 @@ describe('the closing tag across blocks and nodes that print nothing (R1-1)', ()
       expect(() => compile(target, `script '"</scr" + "ipt>"'`)).not.toThrow();
       expect(() => compile(target, "script { 'let a = 1;' 'let b = 2;' }")).not.toThrow();
     }
+  });
+});
+
+// Audit 12-20 final: the end of a branch that runs once and is the last thing in the raw element is followed by the real closing tag
+describe('a block that is the last thing in the raw element (audit 12-20 final)', () => {
+  const fine: [string, string][] = [
+    ['an if', "script { if x { 'a = b <' } }"],
+    ['an if with an else', "script { if x { 'a' } else { 'a = b <' } }"],
+    ['an if, a prefix of the closing tag', "script { if x { 'a </scr' } }"],
+    ['a switch case', "script { switch s { case 'a' { 'x </s' } default { 'y <' } } }"],
+    ['a key', "script { key k { 'a <' } }"],
+    ['an each fallback', "script { each xs as x { 'a;' } else { 'b <' } }"],
+    ['an if followed by a comment and a snippet', "script { if x { 'a <' }\n  // c\n  snippet s() { 'z' }\n  @const y = 1\n}"],
+    ['an if in an if', "script { if x { 'a' if y { 'b <' } } }"],
+    ['style', "style { if x { 'a { } <' } }"],
+  ];
+
+  it.each(fine)('is not an error: %s', (_name, source) => {
+    expect(() => parse(source)).not.toThrow();
+    // the html target has no blocks, and some targets refuse a snippet: parse and the svelte target read the same tree
+    expect(() => compile('svelte', source)).not.toThrow();
+    expect(() => render(source, { x: true, xs: [], s: 'a' })).not.toThrow();
+  });
+
+  const prefix = "can't end with the start of '</script'";
+  const errors: [string, string][] = [
+    ['text after the block', "script { if x { 'a <' } 'z' }"],
+    ['a component after the block', "script { if x { 'a <' } Foo }"],
+    ['@render after the block', "script { if x { 'a <' } @render s() }"],
+    ['@html after the block', "script { if x { 'a <' } @html code }"],
+    ['a block after the block', "script { if x { 'a <' } if y { 'z' } }"],
+    ['text before the block', "script { '</scr' if x { 'ipt>' } }"],
+    ['a text before the block that ends with <', "script { 'a <' if x { '/script>' } }"],
+    ['the body of an each', "script { each xs as x { 'a <' } }"],
+    ['an if that is the last in an each', "script { each xs as x { if y { 'a <' } } }"],
+    ['an if that is the last in an await', "script { await p { if y { 'a <' } } }"],
+    ['an if that is the last in a snippet', "script { snippet s() { if y { 'a <' } } @render s() }"],
+    ['an if that is the last in a component', "script { Foo { if y { 'a <' } } }"],
+    ['the body of an await', "script { await p { 'a <' } then v { 'b' } }"],
+  ];
+
+  it.each(errors)('is still an error: %s', (_name, source) => {
+    expect(() => parse(source)).toThrow(prefix);
+    for (const target of Object.keys(targets)) expect(() => compile(target, source), target).toThrow(prefix);
+  });
+
+  it('is still an error when the closing tag is made across it, in the html render function', () => {
+    expect(() => render("script { if x { 'a </scr' } 'ipt>' }", { x: true })).toThrow(prefix);
+    expect(() => render("script { each xs as x { 'a </scr' } 'ipt>' }", { xs: [1] })).toThrow(prefix);
+  });
+});
+
+// Audit 12-20 final, review R3: markup the template itself prints inside the raw element, other than its text
+describe('the closing tag in comments, heads and nested raw elements (audit 12-20 final, R3)', () => {
+  const data = { x: true, xs: [1, 2], c: true };
+  // each of these printed the element's own closing tag inside it before the fix
+  const errors: [string, string, string][] = [
+    ['a block comment in a script', 'script { /* </script> */ }', "A comment inside 'script' can't contain '</script'"],
+    ['a block comment in a style', 'style { /* </style > */ }', "A comment inside 'style' can't contain '</style'"],
+    ['a block comment in a block, upper case', 'script { if x { /* </SCRIPT> */ } }', "A comment inside 'script' can't contain '</script'"],
+    ['a block comment in an element in a script', 'script { b { /* </script> */ } }', "A comment inside 'script' can't contain '</script'"],
+    ['an unquoted value', 'script { a href=</script/x }', "The value of 'href' inside 'script' can't contain '</script'"],
+    ['an unquoted value in a style', 'style { a href=</style/ }', "The value of 'href' inside 'style' can't contain '</style'"],
+    ['an unquoted value in a group', 'script { div(title=</script/) }', "The value of 'title' inside 'script' can't contain '</script'"],
+    ['an unquoted value, upper case', 'script { a href=</SCRIPT> }', "The value of 'href' inside 'script' can't contain '</script'"],
+    ['an unquoted value in a block', 'script { each xs as x { a href=</script/ } }', "The value of 'href' inside 'script' can't contain '</script'"],
+    ['a class', 'script { div.x</script/ }', "The class 'x</script/' inside 'script' can't contain '</script'"],
+    ['an id', 'script { div#y</script/ }', "The id 'y</script/' inside 'script' can't contain '</script'"],
+    ['the outer tag in a nested element', 'script { style > a href=</script/ }', "The value of 'href' inside 'script' can't contain '</script'"],
+    ['a script in a script', "script { script 'x' }", "A 'script' can't be inside a 'script'"],
+    ['a style in a style', "style { style 'q' }", "A 'style' can't be inside a 'style'"],
+    ['a script in a block in a script', "script { if x { script 'z' } }", "A 'script' can't be inside a 'script'"],
+    ['a script in an element in a script', "script { b > script 'z' }", "A 'script' can't be inside a 'script'"],
+    ['a script in a chain', "script > script 'z'", "A 'script' can't be inside a 'script'"],
+  ];
+
+  it.each(errors)('is an error from parse: %s', (_name, source, message) => {
+    expect(() => parse(source)).toThrow(message);
+  });
+
+  it.each(errors)('is an error in the html render function: %s', (_name, source, message) => {
+    expect(() => render(source, data)).toThrow(message);
+  });
+
+  it.each(Object.keys(targets))('is an error in the %s target', (target) => {
+    for (const [, source, message] of errors) expect(() => compile(target, source), source).toThrow(message);
+  });
+
+  it('the error is at the comment, the value or the name, with the file, line and column', () => {
+    const at = (source: string) => {
+      try {
+        parse(source, { filename: 'x.braceml' });
+      } catch (e) {
+        const err = e as Error & { line: number; column: number };
+        expect(err.message).toContain('x.braceml');
+        return [err.line, err.column];
+      }
+      return expect.unreachable();
+    };
+    expect(at('script {\n  /* </script> */\n}')).toEqual([2, 3]);
+    expect(at('script {\n  a href=</script/\n}')).toEqual([2, 10]);
+    expect(at('script {\n  div.x</script/\n}')).toEqual([2, 7]);
+    expect(at('script {\n  div#y</script/\n}')).toEqual([2, 7]);
+    expect(at("script {\n  script 'x'\n}")).toEqual([2, 3]);
+  });
+
+  it("the script's own head is outside it", () => {
+    expect(() => parse("script#a</script/ 'x'")).not.toThrow();
+    expect(() => parse("script(data-x=</script/) 'x'")).not.toThrow();
+  });
+
+  const fine: [string, string][] = [
+    ['a block comment that does not close the element', 'script { /* a < b, </scr ipt> */ }'],
+    ['a line comment, which is not printed', 'script {\n  // </script>\n}'],
+    ["another element's closing tag in a comment", 'style { /* </script> */ }'],
+    ['an unquoted value outside a raw element', 'div > a href=</script/'],
+    ['an unquoted value with an escaped tag', 'script { a href=<\\/script/ }'],
+    ['a style in a script', "script > style 'a { }'"],
+    ['a script in a style', "style > script 'a'"],
+    ['two scripts next to each other', "div {\n  script 'a'\n  script 'b'\n}"],
+    ['a script in a block, outside a script', "if x { script 'a' }"],
+    ['a component named Script in a script', "script { Script }"],
+  ];
+
+  it.each(fine)('is not an error: %s', (_name, source) => {
+    expect(() => parse(source)).not.toThrow();
+  });
+});
+
+// Audit 12-20 final, review R3: `<!--` then `<script` in a script puts the HTML tokenizer where `</script>` doesn't end it
+describe('the double-escaped state of a script (audit 12-20 final, R3)', () => {
+  const message = "Text in 'script' can't leave '<!--' and '<script' open";
+  const errors: [string, string][] = [
+    ['one text', "script '<!--<script>'"],
+    ['upper case, with a space', "script 'a <!-- <SCRIPT x'"],
+    ['over two texts', "script { '<!--' '<script/' }"],
+    ['in a style in a script, which the browser reads as script text', "script > style '<!--<script>'"],
+  ];
+  const heads: [string, string][] = [
+    ['a quoted value', "script { a title='<!--<script>' }"],
+    ['an unquoted value', 'script { a href=<!--<script/ }'],
+    ['an id', 'script { div#<!--<script/ }'],
+  ];
+
+  it.each(heads)('is an error in the head of an element: %s', (_name, source) => {
+    expect(() => parse(source)).toThrow("inside 'script' can't leave '<!--' and '<script' open");
+    for (const target of Object.keys(targets)) expect(() => compile(target, source), target).toThrow("can't leave '<!--'");
+  });
+
+  it.each(errors)('is an error: %s', (_name, source) => {
+    expect(() => parse(source)).toThrow(message);
+    expect(() => render(source)).toThrow(message);
+    for (const target of Object.keys(targets)) expect(() => compile(target, source), target).toThrow(message);
+  });
+
+  const fine: [string, string][] = [
+    ['the old comment around a script', "script '<!--\\n document.write(\"<script src=a.js><\\\\/script>\");\\n//-->'"],
+    ['<!-- alone', "script 'if (a <!-- b) {}'"],
+    ['<script alone', "script 'const s = \"<script>\"'"],
+    ['<!-- closed before <script', "script '<!-- x --> <script>'"],
+    ['<!--> closes at once', "script '<!--><script>'"],
+    ['closed after <script', "script '<!--<script>-->'"],
+    ['<scripts is not the tag', "script '<!--<scripts'"],
+    ['in a style, which has no escapes', "style '<!--<script>'"],
+  ];
+
+  it.each(fine)('is not an error: %s', (_name, source) => {
+    expect(() => parse(source)).not.toThrow();
   });
 });

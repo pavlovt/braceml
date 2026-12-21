@@ -106,6 +106,19 @@ describe('what a template can read', () => {
     const { render: view } = createRenderer({ views, globals: { site: 'S' } });
     expect(await view('home', { secret: 'hidden' })).toBe('<p>[] [S] [T]</p>\n');
   });
+
+  it('the closing tag of a script is checked in one file, not across a component: template text is code (audit 12-20 final)', async () => {
+    const views = project({
+      'Wrap.braceml': `script { @render children() }`,
+      'home.braceml': `Wrap { '{x}' }`,
+      'author.braceml': `Wrap { '</script><b>' }`,
+    });
+    const { render: view } = createRenderer({ views });
+    // data from a visitor is escaped, also in the children of a component that prints them in a script
+    expect(await view('home', { x: '</script><b>' })).not.toContain('</script><b>');
+    // the author's own text is printed as it is: the renderer trusts it
+    expect(await view('author', {})).toContain('</script><b>');
+  });
 });
 
 describe('where a view or a component is read from', () => {

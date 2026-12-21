@@ -7,6 +7,7 @@
 import { ViewColumn, commands, env, Uri, window, workspace } from 'vscode';
 import type { Disposable, TextDocument, WebviewPanel } from 'vscode';
 import { basename } from 'node:path';
+import { previewWebviewOptions } from './preview-options.js';
 import { fileKind } from '@braceml/core';
 import { writePreviewData } from '@braceml/cli/preview-data';
 import { join } from 'node:path';
@@ -65,7 +66,7 @@ async function open(uri: Uri | undefined): Promise<void> {
     // a newer request, or a closed panel, came while the address was being made: this server is already closed
     if (request !== latest) return;
     if (!panel) {
-      panel = window.createWebviewPanel('braceml.preview', '', { viewColumn: ViewColumn.Beside, preserveFocus: true }, { enableScripts: true, localResourceRoots: [] });
+      panel = window.createWebviewPanel('braceml.preview', '', { viewColumn: ViewColumn.Beside, preserveFocus: true }, previewWebviewOptions);
       panel.onDidDispose(() => {
         panel = undefined;
         latest++;

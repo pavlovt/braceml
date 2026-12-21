@@ -60,7 +60,15 @@ export default function braceml(eleventyConfig: EleventyConfig, options: BraceML
         indent: options.indent,
         resolveComponent: componentResolver(components),
       });
-      return async (data) => render(data, options.globals);
+      return async (data) => {
+        try {
+          return await render(data, options.globals);
+        } catch (err) {
+          // an error of an expression has no position, and one of the compiler already names the file
+          if (err instanceof Error && !err.message.includes(inputPath)) err.message += ` (${inputPath})`;
+          throw err;
+        }
+      };
     },
   });
 }

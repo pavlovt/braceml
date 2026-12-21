@@ -313,6 +313,23 @@ static bool scan_prop_type(TSLexer *l) {
     if (depth <= 0 && (c == ',' || c == ')' || c == ']' || c == '}')) break;
     next(l);
     if (c == '/' && depth <= 0 && (l->lookahead == '/' || l->lookahead == '*')) break;  // a comment after the type is its own
+    if (c == '/' && (l->lookahead == '/' || l->lookahead == '*')) {
+      // a comment inside brackets is part of the type, and may hold quotes, brackets and commas
+      if (l->lookahead == '/') {
+        while (!l->eof(l) && l->lookahead != '\n') next(l);
+      } else {
+        next(l);
+        int32_t before = 0;
+        while (!l->eof(l)) {
+          int32_t d = l->lookahead;
+          next(l);
+          if (before == '*' && d == '/') break;
+          before = d;
+        }
+      }
+      l->mark_end(l);
+      continue;
+    }
     if (c == '=') {
       if (l->lookahead == '>') {
         next(l);

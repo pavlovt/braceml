@@ -86,6 +86,44 @@ const TAG_START = /[A-Za-z]/;
 const TAG_CHAR = /[A-Za-z0-9:_-]/;
 const SELECTOR_STOP = /[\s.#{}'"()=>]/;
 const VALUE_STOP = /[\s{}'"()>]/;
+
+/** the text of `run` that holds the character at `index` of the joined, lower-cased texts `lowered` */
+function textAt(run: TextNode[], lowered: string[], index: number): TextNode {
+  let end = 0;
+  return run[lowered.findIndex((v) => (end += v.length) > index)];
+}
+
+/**
+ * Reads lower-cased script text as the HTML tokenizer does: `<!--` enters the escaped state, `<script` and then a
+ * space, `/` or `>` the double-escaped one, where `</script` goes back and `-->` ends both. Returns where the `<!--` of
+ * a double-escaped state still open at the end is, or -1.
+ */
+function doubleEscaped(text: string): number {
+  const tagEnds = (i: number) => /[\t\n\f\r />]/.test(text[i] ?? '');
+  let state: 'data' | 'escaped' | 'double' = 'data';
+  let opened = -1;
+  for (let i = 0; i < text.length; ) {
+    if (state === 'data') {
+      if (text.startsWith('<!--', i)) {
+        state = 'escaped';
+        opened = i;
+        // the dashes of `<!--` are the start of `-->`: `<!-->` ends at once
+        i += 2;
+      } else i++;
+    } else if (text.startsWith('-->', i)) {
+      state = 'data';
+      i += 3;
+    } else if (state === 'escaped' && text.startsWith('<script', i) && tagEnds(i + 7)) {
+      state = 'double';
+      i += 7;
+    } else if (state === 'double' && text.startsWith('</script', i) && tagEnds(i + 8)) {
+      state = 'escaped';
+      i += 8;
+    } else i++;
+  }
+  return state === 'double' ? opened : -1;
+}
+
 /**
  * What may follow the closing backtick of an `md` text on its line: nothing, or a `}` or a comment and what comes after
  * it, with no other backtick. A line that starts with a code span, ``}` is a brace`, doesn't close the text. Sticky:
@@ -714,6 +752,24 @@ class Parser {
     return `Text inside '${tag}' can't contain '</${tag}'. Write '<\\/${tag}' in a string`;
   }
 
+  /** `what` (`Text in 'script'`, `The value of 'href' inside 'script'`) leaves the script in the double-escaped state */
+  private doubleEscapeMessage(what: string): string {
+    return `${what} can't leave '<!--' and '<script' open: a browser then reads past the '</script>' that ends the element. Close the comment with '-->', or write '<\\!--' in a string`;
+  }
+
+  /**
+   * An id, a class or an attribute value of an element inside `script` or `style` is printed in the raw text as it is
+   * (`<a href="…">`), so it can't hold the closing tag of a raw element it is in, nor open the double-escaped state.
+   */
+  private checkRawHead(value: string, what: string, at: number): void {
+    if (!this.rawTags.length) return;
+    const lowered = value.toLowerCase();
+    for (const tag of this.rawTags) {
+      if (lowered.includes(`</${tag}`)) this.error(`${what} inside '${tag}' can't contain '</${tag}': HTML would end the '${tag}' there`, at);
+    }
+    if (this.rawTags[0] === 'script' && doubleEscaped(lowered) >= 0) this.error(this.doubleEscapeMessage(`${what} inside 'script'`), at);
+  }
+
   /**
    * The closing tag of `script` or `style` must not be printed inside it. parseText checks each text; this checks what
    * a text can make with the ones printed next to it, in the outermost raw element and at every level below it.
@@ -725,23 +781,44 @@ class Parser {
    *   number of times, in any branch; `@render` and a component print what another file says). A closing tag made
    *   across one of those needs the text before it to end with the start of the tag, so a run that ends there, or at the
    *   end of a block's body, is an error if it does. The end of the raw element itself is followed by the real closing
-   *   tag, and needs no check.
+   *   tag, and needs no check. Neither does the end of a branch of an `if` or a `switch`, of a `key` or of the fallback
+   *   of an `each` that is the last thing in the list: it runs once, and what follows it is what follows the list. The body
+   *   of an `each`, `await` or `defer`, a snippet and a component's children can run again or be followed by anything.
    */
   private checkRawText(nodes: Node[], tags: string[], endsInBlock: boolean): void {
     let run: TextNode[] = [];
     const flush = (unknown: boolean) => {
       for (const tag of tags) this.recoverable(() => this.checkRawRun(run, tag, unknown));
+      // the outermost element decides how a browser reads the text: a script in a style is style text
+      if (tags[0] === 'script') this.recoverable(() => this.checkDoubleEscape(run));
       run = [];
     };
     const inside = (list: Node[] | null | undefined, inner = tags, block = true) => list && this.checkRawText(list, inner, block);
+    // a node that prints nothing, in every target, doesn't make a block that comes before it "not the last"
+    const prints = (node: Node) => !((node.type === 'Comment' && node.style !== 'block') || node.type === 'Snippet' || (node.type === 'Special' && (node.kind === 'const' || node.kind === 'debug')));
+    let lastPrinting = nodes.length - 1;
+    while (lastPrinting >= 0 && !prints(nodes[lastPrinting])) lastPrinting--;
 
-    for (const node of nodes) {
+    for (const [i, node] of nodes.entries()) {
+      // a branch that runs once and is the last thing in the list is followed by what follows the list
+      const once = i >= lastPrinting ? endsInBlock : true;
       switch (node.type) {
         case 'Text':
           run.push(node);
           break;
         case 'Comment':
-          if (node.style === 'block') flush(false);
+          if (node.style === 'block') {
+            flush(false);
+            // printed as `<!-- … -->`, as it is but for `-->`
+            const lowered = node.value.toLowerCase();
+            for (const tag of tags) {
+              if (lowered.includes(`</${tag}`)) {
+                this.recoverable(() =>
+                  this.error(`A comment inside '${tag}' can't contain '</${tag}': it is printed as <!-- … -->. Write '<\\/${tag}', or use a // comment, which is not printed`, node.loc.start),
+                );
+              }
+            }
+          }
           break;
         case 'Doctype':
           flush(false);
@@ -761,16 +838,16 @@ class Parser {
         }
         case 'If':
           flush(true);
-          for (const branch of node.branches) inside(branch.children);
+          for (const branch of node.branches) inside(branch.children, tags, once);
           break;
         case 'Switch':
           flush(true);
-          for (const c of node.cases) inside(c.children);
+          for (const c of node.cases) inside(c.children, tags, once);
           break;
         case 'Each':
           flush(true);
           inside(node.children);
-          inside(node.fallback);
+          inside(node.fallback, tags, once);
           break;
         case 'Await':
           flush(true);
@@ -780,7 +857,7 @@ class Parser {
           break;
         case 'Key':
           flush(true);
-          inside(node.children);
+          inside(node.children, tags, once);
           break;
         case 'Defer':
           flush(true);
@@ -792,16 +869,22 @@ class Parser {
     flush(endsInBlock);
   }
 
+  /**
+   * `<!--` and then `<script` in a script put a browser in the double-escaped state, where `</script>` doesn't end the
+   * element. A block comment, printed `<!-- … -->`, ends the state; the run is the texts printed next to each other.
+   */
+  private checkDoubleEscape(run: TextNode[]): void {
+    const lowered = run.map((t) => t.value.toLowerCase());
+    const open = doubleEscaped(lowered.join(''));
+    if (open >= 0) this.error(this.doubleEscapeMessage("Text in 'script'"), textAt(run, lowered, open).loc.start);
+  }
+
   /** `run` is texts printed next to each other; `unknown`: what follows it is not known, as after a block */
   private checkRawRun(run: TextNode[], tag: string, unknown: boolean): void {
     const closing = `</${tag}`;
     const lowered = run.map((t) => t.value.toLowerCase());
     const joined = lowered.join('');
-    // the text that holds the character at `index` of the joined text
-    const at = (index: number): TextNode => {
-      let end = 0;
-      return run[lowered.findIndex((v) => (end += v.length) > index)];
-    };
+    const at = (index: number): TextNode => textAt(run, lowered, index);
     const found = joined.indexOf(closing);
     if (found >= 0) this.error(this.closingTagMessage(tag), at(found).loc.start);
     if (!unknown) return;
@@ -1295,6 +1378,10 @@ class Parser {
       if ((lower === 'script' || lower === 'style') && name !== lower && /^[a-z]/.test(name)) {
         this.error(`Write '${lower}' in lower case`, s, this.pos);
       }
+      // the closing tag of the inner one would end the outer one
+      if ((name === 'script' || name === 'style') && this.rawTags.includes(name)) {
+        this.error(`A '${name}' can't be inside a '${name}': HTML ends the outer one at the closing tag of the inner one`, s, this.pos);
+      }
       if (/^[A-Z]/.test(name) && name.includes(':')) this.error("A component name can't contain ':'", s);
       if (!isKnownTag(name) && !this.allowsTag(name)) {
         const habit = Object.hasOwn(OTHER_LANGUAGE_TAGS, name) ? ` ${OTHER_LANGUAGE_TAGS[name]}` : '';
@@ -1334,6 +1421,7 @@ class Parser {
       while (!this.eof() && !SELECTOR_STOP.test(this.peek())) this.pos++;
       const value = this.src.slice(s, this.pos);
       if (!value) this.error(marker === '.' ? 'Expected a class name after .' : 'Expected an id after #', at);
+      this.checkRawHead(value, `The ${marker === '.' ? 'class' : 'id'} '${value}'`, s);
       if (marker === '#') {
         if (el.id !== null) this.error('An element can only have one #id', at);
         el.id = value;
@@ -1545,13 +1633,17 @@ class Parser {
       return { kind: 'expression', name, expression, expressionLoc: this.trimmedLoc(open + 1, this.pos - 1), loc: { start, end: this.pos } };
     }
     if (c === '"' || c === "'") {
+      const at = this.pos;
       const text = this.parseText(true);
+      // parseText has looked for the closing tag
+      this.checkRawHead(text.value, `The value of '${name}'`, at);
       return { kind: 'static', name, value: text.value, ...(text.expressionLocs && { expressionLocs: text.expressionLocs }), loc: { start, end: this.pos } };
     }
     const s = this.pos;
     while (!this.eof() && !VALUE_STOP.test(this.peek())) this.pos++;
     const value = this.src.slice(s, this.pos);
     if (!value) this.error(`Expected a value for attribute '${name}'`, s);
+    this.checkRawHead(value, `The value of '${name}'`, s);
     // `a(href=/, title=x)`: the comma would be part of the value
     if (grouped && value.endsWith(',')) this.error('Attributes are separated by spaces, not commas', this.pos - 1, this.pos);
     return { kind: 'static', name, value, loc: { start, end: this.pos } };
