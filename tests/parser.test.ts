@@ -891,16 +891,17 @@ describe('codeFrame', () => {
 
 describe('collecting errors', () => {
   it('takes time in proportion to the file, not to the file times the errors', () => {
-    // 4,000 errors took a second when each one counted the lines from the start
+    // 4,000 errors took a second when each one counted the lines from the start, so 16,000 take 16 seconds that way;
+    // counting once, they take under 2 on the slowest CI runner
     const broken = (n: number) => Array.from({ length: n }, (_, i) => `p 'ok ${i}'\np {x}`).join('\n');
     parse(broken(100), { errors: [] });
     const errors: BraceMLError[] = [];
     const start = performance.now();
-    parse(broken(4000), { errors });
+    parse(broken(16000), { errors });
     const ms = performance.now() - start;
-    expect(errors).toHaveLength(4000);
-    expect(errors[3999].line).toBe(8000);
-    expect(ms).toBeLessThan(400);
+    expect(errors).toHaveLength(16000);
+    expect(errors[15999].line).toBe(32000);
+    expect(ms).toBeLessThan(8000);
   });
 });
 
