@@ -10,19 +10,19 @@
     "check": "braceml check"
   },
   "dependencies": {
-    "@angular/common": "^22.3.0",
-    "@angular/compiler": "^22.3.0",
-    "@angular/core": "^22.3.0",
-    "@angular/forms": "^22.3.0",
-    "@angular/platform-browser": "^22.3.0",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1"
   },
   "devDependencies": {
-    "@angular/build": "^22.3.0",
-    "@angular/cli": "^22.3.0",
-    "@angular/compiler-cli": "^22.3.0",
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
     "@braceml/cli": "workspace:^",
-    "typescript": "~6.0.0"
+    "typescript": "~7.1.2"
   }
 }

@@ -8,10 +8,10 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/svelte": "^9.1.6",
+    "@astrojs/svelte": "^9.1.7",
     "@braceml/astro": "workspace:^",
     "@braceml/svelte": "workspace:^",
-    "astro": "^7.4.12",
-    "svelte": "^5.57.3"
+    "astro": "^7.5.3",
+    "svelte": "^5.63.0"
   }
 }
