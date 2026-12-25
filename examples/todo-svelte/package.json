@@ -9,8 +9,8 @@
   },
   "devDependencies": {
     "@braceml/svelte": "workspace:^",
-    "@sveltejs/vite-plugin-svelte": "^5.0.0",
-    "svelte": "^5.0.0",
-    "vite": "^6.4.6"
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
+    "svelte": "^5.63.0",
+    "vite": "^8.4.5"
   }
 }
