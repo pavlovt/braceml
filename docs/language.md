@@ -762,7 +762,7 @@ children it is given as script text, closing tag and all. Write the tag in lower
 error, as a browser would read it as `script` and a target would not, while `Script` is a component, which can't have children inside a `script` (its closing tag would be read as the script's). To put a value from the data in, use `@html` as the only child, which prints it
 without escaping, or pass it in an attribute such as `data-config={config}`.
 
-```
+```braceml
 style '''
   .card { color: red }
 '''
@@ -929,7 +929,7 @@ stays JSX text as it is.
 
 #### 3.5 Filters
 
-```
+```braceml
 h2 '{title -> upper}'                    // upper(title)
 p '{post.date -> date("short")}'         // date(post.date, "short")
 p '{body -> strip -> truncate(120)}'     // truncate(strip(body), 120)
@@ -1082,7 +1082,7 @@ switch status {
 
 #### 4.8 defer
 
-```
+```braceml
 defer on viewport; prefetch on idle {
   app-chart
 } placeholder minimum 500ms {
@@ -1101,7 +1101,7 @@ nothing. The three branches are optional, appear at most once each and are branc
 
 #### 4.9 Declared props
 
-```
+```braceml
 @props title, subtitle = '', class: className = '', ...rest
 article {...rest} class={className} {
   h2 '{title}'
@@ -1117,7 +1117,7 @@ what it takes. `@props` must be the first node in the file. It runs to the end o
 to the next line while a bracket is open or when a line ends with a comma (a comment after the comma
 doesn't count), so a long list can be written over lines:
 
-```
+```braceml
 @props title as string,
        subtitle? as string,
        items as Item[] = [],
@@ -1166,7 +1166,7 @@ unions, arrays, object types). In the other targets,
 
 #### 4.10 Sample data
 
-```
+```braceml
 @preview { title: 'Laptop', price: 999 }
 @preview [
   { title: 'Phone', price: 499 },

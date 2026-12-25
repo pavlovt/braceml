@@ -13,6 +13,10 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Docs
+
+- playground: the code blocks of the language guide on the website are highlighted, BraceML included
+
 ### Infrastructure
 
 - root: TypeScript 6.0.3, as the playground and the examples use; `braceml check` tests with `baseUrl` say `ignoreDeprecations: "6.0"` on TypeScript 6 (audit 12-20 WP26)

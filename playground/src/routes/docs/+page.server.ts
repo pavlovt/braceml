@@ -1,7 +1,8 @@
 import { Marked } from 'marked';
 import source from '../../../../docs/language.md?raw';
-import type { PageLoad } from './$types';
+import type { PageServerLoad } from './$types';
 import { docLink } from '../../lib/docs-link';
+import { highlight } from '../../lib/server/highlight';
 
 function slug(text: string): string {
 	return text
@@ -12,7 +13,7 @@ function slug(text: string): string {
 		.replace(/\s+/g, '-');
 }
 
-export const load: PageLoad = () => {
+export const load: PageServerLoad = () => {
 	// two headings with the same text get `-2`, `-3`, … so ids stay unique (the table of contents is a keyed each)
 	const used = new Set<string>();
 	function uniqueId(text: string): string {
@@ -25,6 +26,9 @@ export const load: PageLoad = () => {
 	const toc: { id: string; text: string; depth: number }[] = [];
 	const marked = new Marked({
 		renderer: {
+			code({ text, lang }) {
+				return highlight(text, lang);
+			},
 			heading({ tokens, depth, text }) {
 				const id = uniqueId(text);
 				if (depth === 2 || depth === 3) toc.push({ id, text, depth });

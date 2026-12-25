@@ -41,6 +41,7 @@
     "paneforge": "^1.0.2",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "shadcn-svelte": "^1.8.2",
+    "shiki": "^4.8.2",
     "svelte": "^5.57.3",
     "svelte-check": "^4.7.8",
     "svelte-sonner": "^1.2.0",
