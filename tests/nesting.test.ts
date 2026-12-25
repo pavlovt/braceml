@@ -134,6 +134,14 @@ describe('template literals and arrays in an expression (audit S12, B13)', () =>
     expect(() => parse(`p '{${tl(3000)}}'\n`)).not.toThrow();
   });
 
+  it('the html renderer limits the brackets of an expression to 500 levels, on every Node version and platform', () => {
+    // one more level around the array: the `(…)` the renderer checks an expression in
+    expect(compileHtmlFunction(`p class={${arr(499)}} 'x'\n`)()).toBe('<p class="a">x</p>\n');
+    expect(() => compileHtmlFunction(`p class={${arr(500)}} 'x'\n`)).toThrow('Brackets in an expression nest deeper than 500 levels');
+    // a bracket in a string is text, and brackets side by side don't nest
+    expect(() => compileHtmlFunction(`p title={'${'['.repeat(600)}' + ${'[1]'.repeat(600)}} 'x'\n`)).not.toThrow();
+  });
+
   it('the html renderer reports a deep array at the element, not as a RangeError', () => {
     expect(compileHtmlFunction(`p class={${arr(200)}} 'x'\n`)()).toBe('<p class="a">x</p>\n');
     try {

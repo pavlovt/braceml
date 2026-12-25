@@ -123,6 +123,19 @@ export interface SourceMapper {
   locate(name: string, line: number, character: number): { rel: string; line: number; column: number };
 }
 
+/**
+ * `lstat`, or `stat`, of a path of the copy; undefined when nothing is there. That includes a path under what is a
+ * file, which `throwIfNoEntry` covers on Windows but Linux and macOS report as ENOTDIR
+ */
+function statOf(path: string, read: typeof lstatSync | typeof statSync = lstatSync) {
+  try {
+    return read(path, { throwIfNoEntry: false });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOTDIR') throw err;
+    return undefined;
+  }
+}
+
 export class Mirror implements SourceMapper {
   readonly dir: string;
   readonly files = new Map<string, Mirrored>();
@@ -340,10 +353,11 @@ export class Mirror implements SourceMapper {
     }
     if (!stat.isFile()) return false;
     // a file copied as is is up to date when its copy has its size and was written after it,
-    // which saves reading every asset of the project again
+    // which saves reading every asset of the project again. The same time is not after: file times are coarse,
+    // and a source written again right after it was copied can have the time of its copy
     if (!ownFiles(this.kind).test(rel) && !TSCONFIG.test(rel)) {
-      const copy = statSync(join(this.dir, rel), { throwIfNoEntry: false });
-      if (copy?.isFile() && copy.size === stat.size && copy.mtimeMs >= stat.mtimeMs) {
+      const copy = statOf(join(this.dir, rel), statSync);
+      if (copy?.isFile() && copy.size === stat.size && copy.mtimeMs > stat.mtimeMs) {
         this.files.set(rel, { source: '', segments: null });
         return false;
       }
@@ -359,7 +373,7 @@ export class Mirror implements SourceMapper {
     const from = join(this.root, rel);
     let to = this.copyOf(rel);
     // a folder of the copy where this file now is is from before the project changed
-    if (lstatSync(to, { throwIfNoEntry: false })?.isDirectory()) this.remove(rel);
+    if (statOf(to)?.isDirectory()) this.remove(rel);
     if (rel === 'tsconfig.json' && existsSync(join(this.root, '.svelte-kit', 'types'))) {
       // SvelteKit's generated tsconfig (in .svelte-kit, or in node_modules/$app with Kit 3) may
       // point rootDirs at the project, so `./$types` would not resolve in the copy. Its own
@@ -426,7 +440,7 @@ export class Mirror implements SourceMapper {
   /** the copy and the record of a file that is a folder now */
   private clearFile(rel: string): boolean {
     const to = this.copyOf(rel);
-    const stat = lstatSync(to, { throwIfNoEntry: false });
+    const stat = statOf(to);
     if (!stat || stat.isDirectory()) return false;
     this.remove(rel);
     return true;
@@ -435,7 +449,7 @@ export class Mirror implements SourceMapper {
   /** removes what is a file in the copy where a folder of `to` has to be */
   private clearParents(to: string): void {
     for (let dir = dirname(to); dir !== this.dir && dir.startsWith(this.dir); dir = dirname(dir)) {
-      const stat = lstatSync(dir, { throwIfNoEntry: false });
+      const stat = statOf(dir);
       if (stat && !stat.isDirectory()) rmSync(dir, { force: true });
     }
   }
@@ -445,8 +459,9 @@ export class Mirror implements SourceMapper {
     for (const map of [this.files, this.compileErrors]) {
       for (const key of [...map.keys()]) if (key === rel || key.startsWith(rel + sep)) map.delete(key);
     }
-    rmSync(join(this.dir, rel), { force: true, recursive: true });
-    if (this.kind === 'server' && SERVER_FILES.test(rel)) rmSync(this.copyOf(rel), { force: true });
+    // `force` doesn't cover a path under a file, so what isn't there is left alone
+    const copies = [join(this.dir, rel), ...(this.kind === 'server' && SERVER_FILES.test(rel) ? [this.copyOf(rel)] : [])];
+    for (const copy of copies) if (statOf(copy)) rmSync(copy, { force: true, recursive: true });
   }
 
   /** a 0-based position in the mirror as a 1-based line and column in the original file */

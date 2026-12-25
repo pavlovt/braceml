@@ -168,6 +168,9 @@ export function splitInterpolation(value: string): ({ text: string } | { express
 
 const NAME_CHAR = /[\p{ID_Continue}$\u200c\u200d]/u;
 
+/** how deep the brackets of one expression or statement may nest */
+const MAX_BRACKETS = 500;
+
 /** Adds the identifiers an expression reads (not property names) to `names`. Extra names are harmless. */
 function scanNames(code: string, names: Set<string>): void {
   walkCode(
@@ -612,6 +615,10 @@ class RenderCompiler {
 
   /** Checks that `code` is valid JavaScript, reporting at `offset` if not. */
   private check(code: string, offset: number, what: string): void {
+    // V8 parses a deep expression with a deep stack: whether, and where, it overflows depends on the Node version and the
+    // platform, and some only do when the render function first runs, with a RangeError and no place in the template
+    const deep = walkCode(code, 0, (i, depth) => depth >= MAX_BRACKETS && '([{'.includes(code[i]));
+    if (deep.end < code.length && !deep.unclosed) this.fail(`Brackets in an expression nest deeper than ${MAX_BRACKETS} levels`, offset);
     try {
       // inside a function, so that it is parsed as lazily as the render function, which a deep array overflows later
       new AsyncFunction(`async function $$check() {\n${code}\n}`);

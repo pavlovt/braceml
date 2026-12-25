@@ -58,7 +58,7 @@
   "dependencies": {
     "@babel/parser": "^7.26.0",
     "@braceml/core": "workspace:^",
-    "parse5": "^7.2.0"
+    "parse5": "^8.1.1"
   },
   "peerDependencies": {
     "@angular/compiler": ">=17",

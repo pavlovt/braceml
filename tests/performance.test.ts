@@ -113,9 +113,10 @@ describe('the result of the search is unchanged', () => {
   it('collects many recoverable errors', () => {
     const src = Array.from({ length: 40000 }, () => "p 'a' { }}").join('\n');
     const errors: BraceMLError[] = [];
-    expect(time(() => parse(src, { errors }))).toBeLessThan(2500);
+    // this one is linear but not fast: 2 to 5 seconds on a CI runner. A quadratic search would take minutes
+    expect(time(() => parse(src, { errors }))).toBeLessThan(20000);
     expect(errors.length).toBe(80000);
-  });
+  }, 60_000);
 
   it('finds positions in two large sources that alternate', () => {
     const make = (c: string) => Array.from({ length: 30000 }, (_, i) => `line ${c} ${i} xxxxxxxxxxxxxxxxxxxxxxxxxxxx`).join('\n');

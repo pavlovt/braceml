@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, statSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1002,7 +1002,8 @@ describe('Mirror.update and a link in the project', () => {
       expect([...mirror.files.keys()].some((rel) => rel.startsWith('self'))).toBe(false);
     } finally {
       // a junction to the folder that holds it would make the cleanup of the temp folder loop
-      rmdirSync(join(dir, 'self'));
+      // removes the link, not what it points to; `rmdir` would fail on Linux, where it is a symbolic link
+      unlinkSync(join(dir, 'self'));
     }
   });
 
@@ -1094,6 +1095,17 @@ describe('braceml check: WP18 (audit 12-20)', () => {
       expect(() => mirror.update(join('src', 'a'))).not.toThrow();
       expect(readFileSync(join(mirror.dir, 'src', 'a'), 'utf8')).toBe('export const a = 1;\n');
       expect([...mirror.files.keys()]).not.toContain(join('src', 'a', 'b.ts'));
+    });
+
+    it('copies a file again when its copy has its size and its time', () => {
+      const dir = p('same-time', { 'src/data.ts': 'export const a = 1;\n' });
+      const mirror = new Mirror(dir, 'svelte');
+      mirror.sync();
+      writeFileSync(join(dir, 'src', 'data.ts'), 'export const a = 2;\n');
+      const time = new Date(2026, 0, 1);
+      for (const file of [join(dir, 'src', 'data.ts'), join(mirror.dir, 'src', 'data.ts')]) utimesSync(file, time, time);
+      expect(mirror.update(join('src', 'data.ts'))).toBe(true);
+      expect(readFileSync(join(mirror.dir, 'src', 'data.ts'), 'utf8')).toBe('export const a = 2;\n');
     });
 
     it('sync, run again after the swap, does the same', () => {

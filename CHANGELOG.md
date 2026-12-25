@@ -13,6 +13,13 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ## Unreleased
 
+### Fixed
+
+- html: an expression whose brackets nest more than 500 levels is a compile error with its place. Before, whether such a template failed, and how, depended on the Node version and the platform, and on Node 20 it could be a `RangeError` while rendering
+- cli: `braceml check` on Linux and macOS no longer stops with `ENOTDIR` when a file of the project became a folder since the last run
+- cli: `braceml check` copies a file again when its copy has the same size and the same time, so a change made right after a copy is not missed
+- convert, markdown: parse5 8.1.1, which fixes a denial of service
+
 ### Docs
 
 - playground: the code blocks of the language guide on the website are highlighted, BraceML included
@@ -20,6 +27,8 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Infrastructure
 
+- ci: the workflow passes again: a test that named a folder of one machine, tests that only held on Windows and a timing bound too tight for a CI runner are fixed
+- deps: a pnpm override raises `domutils` (through Eleventy and Astro) to 4.1, for two high advisories
 - root: TypeScript 6.0.3, as the playground and the examples use; `braceml check` tests with `baseUrl` say `ignoreDeprecations: "6.0"` on TypeScript 6 (audit 12-20 WP26)
 - ci: `prettier --check .github` runs in CI as well as in the release, every workflow job has a `timeout-minutes`, and `@braceml/svelte/eslint` and `@braceml/language-server` have paths in tsconfig.json and vitest.config.ts (audit 12-20 WP27)
 - release.yml: the `publish` job installs with `--ignore-scripts`, so no dependency's install script runs in the job that holds the npm identity token (audit 12-20 WP7)

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformSync } from 'esbuild';
@@ -20,7 +21,8 @@ const render = (source: string, scope: Record<string, unknown> = {}): string => 
 
 /** the type errors of `code`, a JSX expression, in a `.tsx` file where `declarations` are in scope */
 function typeErrors(code: string, declarations = ''): string[] {
-  const file = 'D:/work/braceml/tests/__wp8_virtual__.tsx';
+  // beside this file, so that `react` resolves; with `/`, as TypeScript writes paths
+  const file = fileURLToPath(new URL('./__wp8_virtual__.tsx', import.meta.url)).replaceAll('\\', '/');
   const text = `import * as React from 'react';\ndeclare const cx: (...a: unknown[]) => string;\n${declarations}\nexport const output = (\n${code}\n);\n`;
   const options: ts.CompilerOptions = {
     strict: true,
