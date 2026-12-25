@@ -1,5 +1,44 @@
 # @braceml/vue
 
+## 0.9.0
+
+### Minor Changes
+
+- fd5eced: Fixes found by the audit of 2026-12-20: a single quote in a `class:` or `style:` name is escaped; `online={x}` on a component is the prop `online`, not the event `line` (on a component only a DOM event name after `on` is an event); `svelte:element this="h{level}"` is `:is` with the interpolation; an `each … else` reads the collection once, so a generator, an iterator or an iterable with no length no longer shows the `else` next to its items; `:style` with no value joins `style:` directives, and `:class` with no value next to a class binding is an error instead of a duplicate attribute; a `style` between two spreads is inside the merged `v-bind`, so the later spread wins as in Svelte; `bind:value="foo"` and `bind:value="{foo}"` bind `foo`; the `@render` error no longer suggests `@const`; a literal `{{` in text is printed as entities.
+- f3fa3a0: A block body whose children mix text with other nodes prints the whole body on one line, nested elements included, as the children of such an element are, so the page has exactly the spaces inside the quotes (the react target already did). Before, `if a { 'x' b 'y' }` showed `x y` in Svelte, Vue, Angular and server views, and `if a { 'x' div { b '1' i '2' } }` printed the `div` with a space before it in Svelte and the html target. `braceml migrate` converts a Svelte or Vue block with text right next to an element (`{#if a}<Icon />OK{/if}`, `{{ t }}<br>` in `<template v-for>`), keeps the spaces at the edge of a Vue or Angular block body in a line with text (`<template v-if="b"> · </template>` is `' · '`), and no longer takes a no-break space for whitespace.
+- fd7be2b: A file with several errors reports all of them in one run. `braceml <file>`, `braceml build` and `braceml fmt` print every error the parser finds, each with its file, line, column and code frame, 20 at most and then a count of the rest; the exit code is unchanged. The printer still stops at its first error. The Vite plugins of svelte, vue, react and astro throw the first error with the others added to its message as `line:col message` lines. New in `@braceml/core`: `parseAll`, which does this, `withOthers` and `MAX_ERRORS`; a `BraceMLError` has an `others` list.
+- f3a24dc: `lint(ast, source, { target })` and `diagnose(source, { print, target, allowUnknownTags, filename })` in `@braceml/core`, with `formatDiagnostic`, move the editor's warnings out of the language server, which now calls them. Four warnings are new: a capitalised word that is read as an attribute (`p Hello world`: "Text must be quoted"), a valueless attribute right after an unquoted value (`title=My page`) unless it is an HTML boolean attribute, a filter written with a single `|` (`{body | truncate(10)}`; not on the angular target), and `className` or `htmlFor` on a lower-case element on every target but react. `braceml <file>`, `braceml build` and `braceml check` print the warnings of a template that compiles to stderr with file, line, column and a code frame, and the exit code stays 0. The Vite plugins of svelte (a preprocessor: `console.warn`), vue, react and astro (`this.warn`) report them, and `compileSvelteFile`, `transformVue`, `transformAstro`, `transformBraceML` and `compileJsx` take a `warn` option.
+
+### Patch Changes
+
+- 151b55d: Follow-up to the fixes of the audit of 2026-12-20 (found in review). angular: `input maxlength={n} [(ngModel)]="v"` (and `minlength`, and `formControl` or `formControlName`) prints `[maxlength]`, not `[attr.maxlength]`, since Angular's `MaxLengthValidator` is `[maxlength][ngModel]` and a selector matches a property binding only: the validation was switched off with no error. vue: `each users as u (u.name) { … } else { … }` keeps the item type, so `vue-tsc` no longer says `'u' is of type 'unknown'` (the collection is made an array with `[].concat(Array.from(…))`, with no cast). core: `braceml lint` and the Vite plugin's `warn` say that `Dialog onsave={f}` (vue) and `app-dialog onsave={f}` (angular) are a prop and an input, not the event `save`, with the way to write the event; `DOM_EVENTS` is the one list of DOM event names that both targets read, so Vue now also treats `compositionstart` and `visibilitychange` as events and Angular `command`.
+- 5008361: An empty `class=""` on a component is kept (`class: ''` in Svelte, Astro, Vue and the html renderer, `className=""` in React), so the component receives the prop, which differs from none when it gives `class` a default. On an element it is still dropped. `braceml migrate`'s check tells a component with an empty class from one without.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

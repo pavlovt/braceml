@@ -1,5 +1,35 @@
 # @braceml/prettier-plugin
 
+## 0.9.0
+
+### Patch Changes
+
+- fd5eced: Prettier plugin: a Tailwind sorter that can't be created (an unreadable stylesheet or config) no longer fails every format: the file is formatted without sorting, and the failure isn't kept. A `<template lang="braceml">` whose opening tag is longer than 200 characters is no longer handed to the Svelte embed. React: a warning of the Vite plugin points at its line and column in the file, also after an escaped backtick; the import the plugin adds goes after the comments at the top of the file, so a `// @ts-nocheck` pragma stays first; an `await` of `NaN` shows its value instead of staying pending.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

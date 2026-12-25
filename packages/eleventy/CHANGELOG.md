@@ -1,5 +1,27 @@
 # @braceml/eleventy
 
+## 0.9.0
+
+### Minor Changes
+
+- fd5eced: The plugin takes an `indent` option, and adds each `components` directory as a watch target, so a changed component outside `_includes` rebuilds in `--serve` and `--watch`.
+
+### Patch Changes
+
+- f91827f: Audit 12-20 final: an error thrown while a page renders (a template expression that fails) names the page file, where only compile errors did.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [e54c48d]
+- Updated dependencies [5008361]
+- Updated dependencies [7daacba]
+- Updated dependencies [251585d]
+- Updated dependencies [b111341]
+  - @braceml/html@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

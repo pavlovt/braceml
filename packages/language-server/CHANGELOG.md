@@ -1,5 +1,55 @@
 # @braceml/language-server
 
+## 0.9.0
+
+### Minor Changes
+
+- b111341: `@props` takes types (`title as string`), checked by `braceml check` in server projects; a line that ends with a comma continues the list.
+
+### Patch Changes
+
+- 151b55d: Audit 12-20 R2 follow-up: core finds a `braceml` template after an apostrophe or a lone backtick in JSX text on the same line, and `positionAt` clamps a negative offset to column 1; astro merges the `class:` directives of a component with the class of its spread; the React Jest transform composes the source map of the transformer after it with BraceML's; the language server renames a shorthand key of a `@const` pattern as `{ a: b }`; `@braceml/markdown` is an optional peer dependency of the CLI.
+- fd5eced: The language server reads a text with a quote inside `{…}` and the `)` that ends a group as the parser does, so completion and hover no longer stop working after `p '{name ?? "it's ok"}'` or `button(disabled)`; `doctype ` offers no attributes. Quick fixes are read from the line of the diagnostic inside its template, offered only where the result parses, and no longer touch a `.tsx` line outside the template or write `li(> p {name})`; a backtick text after a void element is moved too. Go-to-definition survives a `file:` URI that is not a path; an import with `as` or `type` no longer hijacks a component's definition; `@const` with a destructuring default or a type annotation, and renaming (which keeps an object key, and writes `{ name: other }` for a shorthand), follow the names correctly; folding no longer starts at an attribute of a chained element; `@render` completion offers generic and inline snippets. A request that throws is logged and answered with nothing.
+- f3a24dc: `lint(ast, source, { target })` and `diagnose(source, { print, target, allowUnknownTags, filename })` in `@braceml/core`, with `formatDiagnostic`, move the editor's warnings out of the language server, which now calls them. Four warnings are new: a capitalised word that is read as an attribute (`p Hello world`: "Text must be quoted"), a valueless attribute right after an unquoted value (`title=My page`) unless it is an HTML boolean attribute, a filter written with a single `|` (`{body | truncate(10)}`; not on the angular target), and `className` or `htmlFor` on a lower-case element on every target but react. `braceml <file>`, `braceml build` and `braceml check` print the warnings of a template that compiles to stderr with file, line, column and a code frame, and the exit code stays 0. The Vite plugins of svelte (a preprocessor: `console.warn`), vue, react and astro (`this.warn`) report them, and `compileSvelteFile`, `transformVue`, `transformAstro`, `transformBraceML` and `compileJsx` take a `warn` option.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [e54c48d]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [251585d]
+- Updated dependencies [1c6a6f1]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+  - @braceml/astro@0.9.0
+  - @braceml/react@0.9.0
+  - @braceml/html@0.9.0
+  - @braceml/angular@0.9.0
+  - @braceml/vue@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes
