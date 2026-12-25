@@ -129,7 +129,8 @@
 	}
 }
 
-/* code coloured at build time by Shiki: each token carries a colour for each theme */
+/* code coloured by Shiki (the docs page at build time, the playground's output in the browser): each token carries a
+   colour for each theme */
 .shiki span {
 	color: var(--shiki-light);
 }

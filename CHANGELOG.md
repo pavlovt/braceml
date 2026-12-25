@@ -16,6 +16,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 ### Docs
 
 - playground: the code blocks of the language guide on the website are highlighted, BraceML included
+- playground: the compiled output on the website is highlighted too, as you type
 
 ### Infrastructure
 

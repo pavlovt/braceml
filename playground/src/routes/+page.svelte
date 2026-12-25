@@ -8,6 +8,7 @@
 	import { TabsContent, TabsList, Tabs, TabsTrigger } from '#lib/components/ui/tabs/index.js';
 	import { compile, decodeSource, encodeSource, formatSource, targets, type Target } from '#lib/compile.js';
 	import { examples } from '#lib/examples.js';
+	import { loadHighlighter } from '#lib/highlight.js';
 	import { m } from '#lib/paraglide/messages.js';
 
 	const titles: Record<string, () => string> = {
@@ -26,6 +27,24 @@
 	let results = $derived(
 		Object.fromEntries(targets.map((target) => [target.id, compile(source, target.id)])) as Record<Target, ReturnType<typeof compile>>,
 	);
+	// only the output in the open tab is coloured, and only its grammar is loaded
+	let open = $derived(targets.find((target) => target.id === tab)?.id);
+	let highlighters = $state.raw<Partial<Record<Target, (code: string) => string>>>({});
+	let highlighted = $derived.by(() => {
+		const result = open && results[open];
+		return open && result?.ok ? highlighters[open]?.(result.code) : undefined;
+	});
+
+	$effect(() => {
+		const target = open;
+		if (!target || highlighters[target]) return;
+		// if it can't be fetched, the output stays plain
+		loadHighlighter(target).then(
+			(highlight) => (highlighters = { ...highlighters, [target]: highlight }),
+			(error) => console.warn(error),
+		);
+	});
+
 	// the Svelte target accepts every construct, so its error is the one to show under the editor
 	let sourceError = $derived(results.svelte.ok ? null : results.svelte.error);
 	let previewDoc = $derived(
@@ -139,7 +158,9 @@
 				each targets as target (target.id) {
 					TabsContent value={target.id} class="min-h-0 flex-1 overflow-auto border-t" {
 						@const result = results[target.id]
-						if result.ok {
+						if result.ok && target.id === open && highlighted {
+							div class="p-4 font-mono text-sm leading-6" > @html highlighted
+						} else if result.ok {
 							pre class="p-4 font-mono text-sm leading-6" > code '{result.code}'
 						} else {
 							pre class="p-4 font-mono text-sm leading-6 whitespace-pre-wrap text-destructive" > code "{result.error.message}{result.error.frame ? `\n\n${result.error.frame}` : ''}"
