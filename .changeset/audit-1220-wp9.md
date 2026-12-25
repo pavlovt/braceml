@@ -1,4 +1,0 @@
----
-'@braceml/vue': minor
----
-Fixes found by the audit of 2026-12-20: a single quote in a `class:` or `style:` name is escaped; `online={x}` on a component is the prop `online`, not the event `line` (on a component only a DOM event name after `on` is an event); `svelte:element this="h{level}"` is `:is` with the interpolation; an `each … else` reads the collection once, so a generator, an iterator or an iterable with no length no longer shows the `else` next to its items; `:style` with no value joins `style:` directives, and `:class` with no value next to a class binding is an error instead of a duplicate attribute; a `style` between two spreads is inside the merged `v-bind`, so the later spread wins as in Svelte; `bind:value="foo"` and `bind:value="{foo}"` bind `foo`; the `@render` error no longer suggests `@const`; a literal `{{` in text is printed as entities.
