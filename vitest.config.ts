@@ -40,5 +40,9 @@ export default defineConfig({
       '@braceml/react': pkg('react'),
     },
   },
-  test: { include: ['tests/**/*.test.ts', 'packages/*/test/**/*.test.ts'] },
+  test: {
+    include: ['tests/**/*.test.ts', 'packages/*/test/**/*.test.ts'],
+    // many tests start the CLI, a compiler or a server: a Windows CI runner can need more than the default 5 seconds
+    testTimeout: 30_000,
+  },
 });
