@@ -27,6 +27,8 @@
 	// a page can describe itself with `description` in its load data
 	let description = $derived((page.data as { description?: string }).description ?? m.site_description());
 	let canonical = $derived(`https://pavlovt.github.io${page.url.pathname}`);
+	// the documentation has the layout that the documentation of every project has, its own header too
+	let documentation = $derived(current === trim(resolve('/docs')));
 </script>
 
 <template lang="braceml">
@@ -39,6 +41,9 @@
 	ModeWatcher
 	Toaster
 
+	if documentation {
+		@render children()
+	} else {
 	div class="flex min-h-dvh flex-col bg-background text-foreground" {
 		header class="border-b" {
 			nav class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3" {
@@ -75,5 +80,6 @@
 		main class="flex min-h-0 flex-1 flex-col" {
 			@render children()
 		}
+	}
 	}
 </template>

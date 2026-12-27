@@ -22,6 +22,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 
 ### Docs
 
+- The documentation on the website has the layout that the documentation of every project has: the navigation with a search (and advanced search) on the left, the theme button at the top right.
 - playground: the code blocks of the language guide on the website are highlighted, BraceML included
 - playground: the compiled output on the website is highlighted too, as you type
 
