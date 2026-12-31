@@ -26,6 +26,7 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - playground: the code blocks of the language guide on the website are highlighted, BraceML included
 - playground: the compiled output on the website is highlighted too, as you type
 - playground: the website publishes the docs for AI tools: llms.txt, llms-full.txt and a Markdown copy of each documentation page, which the docs page points to
+- playground: the playground and the Convert HTML page on the website have a search button in the header (also Ctrl+K), which searches the documentation
 
 ### Infrastructure
 
