@@ -2,7 +2,6 @@ import { commentText, doctype, extractLineOffsets, parse, quoteAttr, singleQuote
 import type { Attribute, ElementNode, LineOffsets, MarkdownConverter, Node, SpecialTag, Template } from '@braceml/core';
 import { interpolate, JsxPrinter } from '@braceml/react/compiler';
 import type { JsxPrinterOptions } from '@braceml/react/compiler';
-import { braceml as vitePlugin } from './vite.js';
 import type { BraceMLAstroOptions } from './vite.js';
 
 export type { BraceMLAstroOptions };
@@ -34,7 +33,10 @@ export default function braceml(options: BraceMLAstroOptions = {}) {
   return {
     name: '@braceml/astro',
     hooks: {
-      'astro:config:setup': ({ updateConfig }: { updateConfig: (config: { vite: { plugins: unknown[] } }) => void }) => {
+      // The plugin reads files, so it is loaded here and not at the top: compileAstro can then be
+      // imported in a browser, where there is no node:path.
+      'astro:config:setup': async ({ updateConfig }: { updateConfig: (config: { vite: { plugins: unknown[] } }) => void }) => {
+        const { braceml: vitePlugin } = await import('./vite.js');
         updateConfig({ vite: { plugins: [vitePlugin(options)] } });
       },
     },

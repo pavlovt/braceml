@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TraceMap, originalPositionFor } from '@jridgewell/trace-mapping';
 import braceml, { compileAstro } from '@braceml/astro';
@@ -126,12 +129,30 @@ describe('the Vite plugin', () => {
 });
 
 describe('the integration', () => {
-  it('adds the Vite plugin in astro:config:setup', () => {
+  it('adds the Vite plugin in astro:config:setup', async () => {
     const integration = braceml();
     expect(integration.name).toBe('@braceml/astro');
     let config: any;
-    integration.hooks['astro:config:setup']({ updateConfig: (c) => (config = c) });
+    await integration.hooks['astro:config:setup']({ updateConfig: (c) => (config = c) });
     expect(config.vite.plugins).toHaveLength(1);
     expect((config.vite.plugins[0] as { name: string }).name).toBe('braceml-astro');
+  });
+});
+
+describe('in a browser', () => {
+  it('the entry that has compileAstro loads nothing of Node', () => {
+    // what `import { compileAstro } from '@braceml/astro'` loads, without the plugin that is loaded later
+    const seen = new Set<string>();
+    const read = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const code = readFileSync(file, 'utf8');
+      for (const [, from] of code.matchAll(/^(?:import|export)\s[^'"]*?from\s*["']([^"']+)["']/gm)) {
+        if (from.startsWith('.')) read(join(dirname(file), from));
+        else expect(from, `${file} imports ${from}`).not.toMatch(/^node:|^(path|fs|url|module|crypto)$|\/node$/);
+      }
+    };
+    read(join(dirname(fileURLToPath(import.meta.url)), '../dist/index.js'));
+    expect(seen.size).toBeGreaterThan(0);
   });
 });

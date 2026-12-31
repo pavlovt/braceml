@@ -19,6 +19,9 @@ CHANGELOG.md, written by Changesets: [core](packages/core/CHANGELOG.md), [html](
 - cli: `braceml check` on Linux and macOS no longer stops with `ENOTDIR` when a file of the project became a folder since the last run
 - cli: `braceml check` copies a file again when its copy has the same size and the same time, so a change made right after a copy is not missed
 - convert, markdown: parse5 8.1.1, which fixes a denial of service
+- astro: `compileAstro` can be imported in a browser without a bundler that removes unused code. The integration loads its Vite plugin, which needs `node:path`, when Astro sets it up
+- playground: `vite dev` starts the page again. A path with no language got a slash at its end, so SvelteKit did not answer `/_app/env.js`
+- js-yaml 4.3.3 and ws 8.23.4, which come with Eleventy and each fix a denial of service
 
 ### Docs
 
