@@ -2,6 +2,7 @@ import { Marked } from 'marked';
 import source from '../../../../docs/language.md?raw';
 import type { PageServerLoad } from './$types';
 import { docLink } from '../../lib/docs-link';
+import { docPages } from '../../lib/docs-pages';
 import { highlight } from '../../lib/server/highlight';
 
 function slug(text: string): string {
@@ -40,7 +41,6 @@ export const load: PageServerLoad = () => {
 		},
 	});
 	const html = marked.parse(source, { async: false });
-	const description =
-		'The BraceML language guide: elements, attributes, text, components, control flow and how it compiles to HTML, Svelte 5, React, Angular, Vue and Astro.';
-	return { html, toc, description };
+	// the language guide is the first page
+	return { html, toc, description: docPages[0].description };
 };

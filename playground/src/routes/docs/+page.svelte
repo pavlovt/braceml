@@ -3,21 +3,15 @@
 	import { page } from '$app/state';
 	import { toggleMode } from 'mode-watcher';
 	import SiteDocs from '#lib/components/SiteDocs.svelte';
+	import { docPages, markdownUrl, siteUrl } from '../../lib/docs-pages';
 	import { baseLocale, getLocale, locales, localizeHref } from '#lib/paraglide/runtime.js';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// setup guides for each framework, on GitHub
-	const guides = [
-		{ name: 'Svelte', file: 'svelte.md' },
-		{ name: 'React', file: 'react.md' },
-		{ name: 'Angular', file: 'angular.md' },
-		{ name: 'Vue', file: 'vue.md' },
-		{ name: 'Astro', file: 'astro.md' },
-		{ name: 'Express, NestJS, Hono, Eleventy', file: 'server.md' },
-	];
+	// setup guides for each framework, on GitHub; the first page is this one
+	const guides = docPages.slice(1);
 
 	const languageNames: Record<string, string> = { en: 'English', bg: 'Български' };
 	let groups = $derived([
@@ -53,7 +47,11 @@
 </script>
 
 <template lang="braceml">
-	svelte:head > title '{m.docs_title()} · BraceML'
+	svelte:head {
+		title '{m.docs_title()} · BraceML'
+		link rel=alternate type="text/markdown" href={markdownUrl('index')}
+		link rel=describedby type="text/plain" href="{siteUrl}/llms.txt" title="llms.txt"
+	}
 
 	SiteDocs project=braceml name=BraceML groups={groups} languages={languages} themeLabel={m.toggle_theme()} onToggle={toggleMode} {
 		if getLocale() !== baseLocale {

@@ -6,7 +6,8 @@ on:
     paths:
       - playground/**
       - packages/**
-      - docs/language.md
+      - docs/*.md
+      - docs/llms.txt
       - pnpm-lock.yaml
       - .github/workflows/playground.yml
   workflow_dispatch:
