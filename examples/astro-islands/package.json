@@ -8,16 +8,16 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/react": "^7.1.9",
-    "@astrojs/svelte": "^9.1.6",
-    "@astrojs/vue": "^7.1.6",
+    "@astrojs/react": "^7.1.11",
+    "@astrojs/svelte": "^9.1.7",
+    "@astrojs/vue": "^7.1.7",
     "@braceml/react": "workspace:^",
     "@braceml/svelte": "workspace:^",
     "@braceml/vue": "workspace:^",
-    "astro": "^7.4.12",
+    "astro": "^7.5.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "svelte": "^5.57.3",
-    "vue": "^3.5.46"
+    "svelte": "^5.63.0",
+    "vue": "^3.5.48"
   }
 }
