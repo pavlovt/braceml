@@ -37,6 +37,9 @@ jobs:
       - run: pnpm --filter braceml-playground build
         env:
           BASE_PATH: /braceml
+      # The search index of this site, which the search over all projects on pavlovt.github.io reads
+      # together with the others (search.js there). What is searched on a page is its <main>.
+      - run: npx --yes pagefind@1.6.0 --site playground/build --root-selector main --exclude-selectors ".turns"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
         with:
           path: playground/build
