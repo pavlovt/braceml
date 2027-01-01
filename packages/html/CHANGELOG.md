@@ -1,5 +1,47 @@
 # @braceml/html
 
+## 0.9.0
+
+### Minor Changes
+
+- 151b55d: Audit 12-20 WP11: the server renderer reads the names in a destructuring default or computed key of an `each` or `then` pattern, and is async when such a default awaits; a quoted `class:on="{flag}"` or `style:color="{c}"` keeps the value of the expression, so `false` drops it; the children of a component print as those of an element do, with no space added before `!` in `Card { 'Hello ' strong 'world' '!' }`; a bare `Card class` gives the component `class` as `true`; `@const x = $derived(…)` and `$state(…)` work in a preview; the errors of `$$component`, `$$render` and a dynamic void element name the file and line; a hyphen in the name of a component that is read from the data (`My-Card`) is an error at the element, not a subtraction or a `SyntaxError`, and the key of an `each` block is checked for syntax (both new errors on input that compiled before). `compileHtmlCheck` keeps the declared props and `children` when `...rest` has a type, keeps the type of an awaited value, reports the mistake in the default of a typed prop once, reports a type named like its prop (`@props Item as Item`) at the type, checks the key of an `each`, and imports a component by a path that doesn't depend on the case of a drive letter. `@braceml/express` takes a views folder whose name starts with two dots (`views/..sub/`) as inside the views directory.
+- fd5eced: `componentResolver` refuses a component file that is a link to a file outside its directory, and a name that holds a path, and reads the file whose real path it checked; its errors point at the component's tag in the template that uses it, as a `BraceMLError` with the file and line. `render` says a directory is "View not found" instead of throwing `EISDIR`.
+- f3fa3a0: A block body whose children mix text with other nodes prints the whole body on one line, nested elements included, as the children of such an element are, so the page has exactly the spaces inside the quotes (the react target already did). Before, `if a { 'x' b 'y' }` showed `x y` in Svelte, Vue, Angular and server views, and `if a { 'x' div { b '1' i '2' } }` printed the `div` with a space before it in Svelte and the html target. `braceml migrate` converts a Svelte or Vue block with text right next to an element (`{#if a}<Icon />OK{/if}`, `{{ t }}<br>` in `<template v-for>`), keeps the spaces at the edge of a Vue or Angular block body in a line with text (`<template v-if="b"> · </template>` is `' · '`), and no longer takes a no-break space for whitespace.
+- b111341: `@props` takes types (`title as string`), checked by `braceml check` in server projects; a line that ends with a comma continues the list.
+
+### Patch Changes
+
+- fd5eced: With `strict`, a key of the data that starts with `$$`, or is named `arguments` or `eval`, is no longer read by the compiled code, so JSON data can't print unescaped markup or break a render. The compiled code no longer reads `Object`, `Error` or `console` by name, so a data key of that name can't replace them, and `@props Object` no longer crashes. `undefined`, `NaN` and `Infinity` can no longer be replaced by data, with or without `strict`. A `class` value that holds itself or is nested more than 1000 arrays deep is an error with the file and line, not a stack overflow; an array literal as deep as a template can hold (200) prints as before.
+- 151b55d: In an `md` text, the private-use characters U+E000 to U+E003 written in the text, such as the glyphs of an icon font, are printed as written: before, U+E002 and U+E003 became `&#123;` and `&#125;`, and U+E000, digits and U+E001 were read as an expression, which printed the value of another expression. The same holds with the `markdown()` option of `@braceml/markdown`, which hides the braces of code as two characters the text doesn't hold (`markdownCodeMarks`). The inline Markdown nests at most 200 levels of elements, those of the template around the text included; past that the text is kept as written. A template that writes the characters `\0` or `\x01` itself keeps them when the output is tracked for a source map (the Svelte preprocessor, the Vite plugins, `braceml check`): a mark holds a random key, and `leadingMark` reads one.
+- e54c48d: An expression whose brackets nest more than 500 levels is a compile error with its place, on every Node version and platform. `braceml check` no longer stops with `ENOTDIR` on Linux and macOS when a file became a folder, and copies a file again when its copy has the same size and time. parse5 is 8.1.1, which fixes a denial of service.
+- 5008361: An empty `class=""` on a component is kept (`class: ''` in Svelte, Astro, Vue and the html renderer, `className=""` in React), so the component receives the prop, which differs from none when it gives `class` a default. On an element it is still dropped. `braceml migrate`'s check tells a component with an empty class from one without.
+- 7daacba: Parser and printer errors name the BraceML fix for what other languages write: `<div>` and `<!-- -->` (no angle-bracket tags, a comment is `/* */`), Svelte blocks (`{#if x}`, `{:else}`, `{@render f()}`), `for`, `elif` and `render` as a tag, `img {src}` and other void elements, `p 'a' + b`, `p= name`, and text on the line of a void element (`input ' Name'`: put it on its own line). `voidChildrenError` is new in core.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

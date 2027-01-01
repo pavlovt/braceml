@@ -1,5 +1,41 @@
 # @braceml/markdown
 
+## 0.9.0
+
+### Minor Changes
+
+- f91827f: Audit 12-20 final: an expression as an attribute name in raw HTML of a Markdown text (`<a {x}>`) is an error, as `<{x}` is, where it printed an attribute `braceml0braceml=""`; the closing-tag check of `script` and `style` skips the end of a branch of an `if`, `switch` or `key` that is the last thing in the element, which is followed by the element's own end; `positionAt` clamps an offset past the end of the text to the end, with its column.
+
+### Patch Changes
+
+- fd5eced: Full Markdown text: a `<style>` or `<script>` no longer turns the `{name}` expressions after it into literal text, the text of a `<script>` or `<style>` is raw as in BraceML (the braces of a code span in it stay braces, with no private-use characters) and an expression that holds `</script` or `</style` is an error, a comment keeps its `{expr}` and code-span braces, and literal text such as `bRaCeMl0bRaCeMl` is no longer read as the placeholder of an expression, however it is spelled (`&#98;RaCeMl0&#98;RaCeMl`, `&#x62;`, in a link destination or title): the text is converted twice, with two different placeholders, and converted again with longer ones if an expression comes back a different number of times.
+- 151b55d: In an `md` text, the private-use characters U+E000 to U+E003 written in the text, such as the glyphs of an icon font, are printed as written: before, U+E002 and U+E003 became `&#123;` and `&#125;`, and U+E000, digits and U+E001 were read as an expression, which printed the value of another expression. The same holds with the `markdown()` option of `@braceml/markdown`, which hides the braces of code as two characters the text doesn't hold (`markdownCodeMarks`). The inline Markdown nests at most 200 levels of elements, those of the template around the text included; past that the text is kept as written. A template that writes the characters `\0` or `\x01` itself keeps them when the output is tracked for a source map (the Svelte preprocessor, the Vite plugins, `braceml check`): a mark holds a random key, and `leadingMark` reads one.
+- e54c48d: An expression whose brackets nest more than 500 levels is a compile error with its place, on every Node version and platform. `braceml check` no longer stops with `ENOTDIR` on Linux and macOS when a file became a folder, and copies a file again when its copy has the same size and time. parse5 is 8.1.1, which fixes a denial of service.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes
