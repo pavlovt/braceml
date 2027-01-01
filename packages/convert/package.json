@@ -56,7 +56,7 @@
   },
   "sideEffects": false,
   "dependencies": {
-    "@babel/parser": "^7.26.0",
+    "@babel/parser": "^8.1.9",
     "@braceml/core": "workspace:^",
     "parse5": "^8.1.1"
   },
