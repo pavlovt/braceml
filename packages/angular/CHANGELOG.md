@@ -1,5 +1,42 @@
 # @braceml/angular
 
+## 0.9.0
+
+### Minor Changes
+
+- f3fa3a0: A block body whose children mix text with other nodes prints the whole body on one line, nested elements included, as the children of such an element are, so the page has exactly the spaces inside the quotes (the react target already did). Before, `if a { 'x' b 'y' }` showed `x y` in Svelte, Vue, Angular and server views, and `if a { 'x' div { b '1' i '2' } }` printed the `div` with a space before it in Svelte and the html target. `braceml migrate` converts a Svelte or Vue block with text right next to an element (`{#if a}<Icon />OK{/if}`, `{{ t }}<br>` in `<template v-for>`), keeps the spaces at the edge of a Vue or Angular block body in a line with text (`<template v-if="b"> · </template>` is `' · '`), and no longer takes a no-break space for whitespace.
+
+### Patch Changes
+
+- fd5eced: `x={e}` on an HTML element prints `[attr.x]` for an attribute Angular's DOM schema has no property of that name for (`td colspan={n}`, `div role={r}`, `input maxlength={n}`), where `[x]` was NG8002; `online={x}` and `once={x}` on a component are inputs, and only `on` + a DOM event is an event; `@const x = 1, y = 2` is an error, not an invalid `@let`; `class:on="{x}"` is `class:on={x}`; an ICU message may start with any expression (`{items().length, plural, …}`); `@render` takes the snippet of that name in its own scope; `compileAngular` reports every error of a template, as the other compilers do.
+- 151b55d: Follow-up to the fixes of the audit of 2026-12-20 (found in review). angular: `input maxlength={n} [(ngModel)]="v"` (and `minlength`, and `formControl` or `formControlName`) prints `[maxlength]`, not `[attr.maxlength]`, since Angular's `MaxLengthValidator` is `[maxlength][ngModel]` and a selector matches a property binding only: the validation was switched off with no error. vue: `each users as u (u.name) { … } else { … }` keeps the item type, so `vue-tsc` no longer says `'u' is of type 'unknown'` (the collection is made an array with `[].concat(Array.from(…))`, with no cast). core: `braceml lint` and the Vite plugin's `warn` say that `Dialog onsave={f}` (vue) and `app-dialog onsave={f}` (angular) are a prop and an input, not the event `save`, with the way to write the event; `DOM_EVENTS` is the one list of DOM event names that both targets read, so Vue now also treats `compositionstart` and `visibilitychange` as events and Angular `command`.
+- 7a091de: `braceml migrate` and `braceml build` take `--allow-unknown-tags`. In an Angular project, `migrate`, `build` and `check` accept the selectors with no dash that the project's own `@Component`s declare (`<collapsible>`). `migrate` says to use the flag when it leaves files for an unknown element. `allowUnknownTags` can also be a list of names.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

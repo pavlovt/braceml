@@ -1,5 +1,23 @@
 # @braceml/express
 
+## 0.9.0
+
+### Patch Changes
+
+- 151b55d: Audit 12-20 WP11: the server renderer reads the names in a destructuring default or computed key of an `each` or `then` pattern, and is async when such a default awaits; a quoted `class:on="{flag}"` or `style:color="{c}"` keeps the value of the expression, so `false` drops it; the children of a component print as those of an element do, with no space added before `!` in `Card { 'Hello ' strong 'world' '!' }`; a bare `Card class` gives the component `class` as `true`; `@const x = $derived(…)` and `$state(…)` work in a preview; the errors of `$$component`, `$$render` and a dynamic void element name the file and line; a hyphen in the name of a component that is read from the data (`My-Card`) is an error at the element, not a subtraction or a `SyntaxError`, and the key of an `each` block is checked for syntax (both new errors on input that compiled before). `compileHtmlCheck` keeps the declared props and `children` when `...rest` has a type, keeps the type of an awaited value, reports the mistake in the default of a typed prop once, reports a type named like its prop (`@props Item as Item`) at the type, checks the key of an `each`, and imports a component by a path that doesn't depend on the case of a drive letter. `@braceml/express` takes a views folder whose name starts with two dots (`views/..sub/`) as inside the views directory.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [e54c48d]
+- Updated dependencies [5008361]
+- Updated dependencies [7daacba]
+- Updated dependencies [251585d]
+- Updated dependencies [b111341]
+  - @braceml/html@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes

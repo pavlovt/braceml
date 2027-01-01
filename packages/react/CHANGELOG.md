@@ -1,5 +1,46 @@
 # @braceml/react
 
+## 0.9.0
+
+### Minor Changes
+
+- fd5eced: react and astro: `class:name={a || b}` and `{a ?? b}` test the whole expression, an `if` or `else if` test that is a `?:` expression is read as one, a `style:` written before `style=` is kept next to a spread, and `style:` wins over `style=` wherever it is written. Astro's `await a ? b : c` awaits the whole expression. `@debug` is valid TypeScript (`{void console.log({ x })}`) and takes a member expression or a list. A generic snippet written `<T,>` no longer prints `<T,,>`. `svelte:element` keeps each `// @ts-expect-error` above its own attribute; one above `this={tag}` is an error. A component with `@const` and `snippet`s is printed inside the function that declares the `@const`s, so its snippets read them. `style` declarations are split with `skipBalanced`, so a template literal in `{…}` is read as one, and `each` tells `[a, b][i]` and `({ length: 3 })` from an array or object literal. Astro: a `class:list` written next to a spread or a `class:` directive is a part of the one `class:list` it prints, not a second one, and `@render` of a name that is a snippet only in another scope renders the slot. core: `@html` in a void element, such as `img { @html raw }`, is the void element error in the vue, angular, react and astro targets, as in html and svelte (it compiled to code that failed on the page); text next to an element at the root of a template is printed on one line, as it is inside an element; the markup printer skips a `@preview` node.
+- fd7be2b: A file with several errors reports all of them in one run. `braceml <file>`, `braceml build` and `braceml fmt` print every error the parser finds, each with its file, line, column and code frame, 20 at most and then a count of the rest; the exit code is unchanged. The printer still stops at its first error. The Vite plugins of svelte, vue, react and astro throw the first error with the others added to its message as `line:col message` lines. New in `@braceml/core`: `parseAll`, which does this, `withOthers` and `MAX_ERRORS`; a `BraceMLError` has an `others` list.
+- f3a24dc: `lint(ast, source, { target })` and `diagnose(source, { print, target, allowUnknownTags, filename })` in `@braceml/core`, with `formatDiagnostic`, move the editor's warnings out of the language server, which now calls them. Four warnings are new: a capitalised word that is read as an attribute (`p Hello world`: "Text must be quoted"), a valueless attribute right after an unquoted value (`title=My page`) unless it is an HTML boolean attribute, a filter written with a single `|` (`{body | truncate(10)}`; not on the angular target), and `className` or `htmlFor` on a lower-case element on every target but react. `braceml <file>`, `braceml build` and `braceml check` print the warnings of a template that compiles to stderr with file, line, column and a code frame, and the exit code stays 0. The Vite plugins of svelte (a preprocessor: `console.warn`), vue, react and astro (`this.warn`) report them, and `compileSvelteFile`, `transformVue`, `transformAstro`, `transformBraceML` and `compileJsx` take a `warn` option.
+- 1c6a6f1: React: a `// @ts-expect-error` or `@ts-ignore` comment in a `tag(` … `)` group is printed on its own line above the attribute after it, and each attribute of that element on a line of its own, so that `braceml check` has the type checker read it above the same attribute; it is an error above `class`, `style`, `{@attach}` and `bind:this`. `braceml migrate` converts such a comment above an attribute, and a `{/* @ts-expect-error */}` child above an element whose opening tag is on one line, and `sameReactCode` compares what each directive covers in the original and in the compiled code, so a file where one would cover other code stays JSX.
+
+### Patch Changes
+
+- 151b55d: Audit 12-20 R2 follow-up: core finds a `braceml` template after an apostrophe or a lone backtick in JSX text on the same line, and `positionAt` clamps a negative offset to column 1; astro merges the `class:` directives of a component with the class of its spread; the React Jest transform composes the source map of the transformer after it with BraceML's; the language server renames a shorthand key of a `@const` pattern as `{ a: b }`; `@braceml/markdown` is an optional peer dependency of the CLI.
+- fd5eced: Prettier plugin: a Tailwind sorter that can't be created (an unreadable stylesheet or config) no longer fails every format: the file is formatted without sorting, and the failure isn't kept. A `<template lang="braceml">` whose opening tag is longer than 200 characters is no longer handed to the Svelte embed. React: a warning of the Vite plugin points at its line and column in the file, also after an escaped backtick; the import the plugin adds goes after the comments at the top of the file, so a `// @ts-nocheck` pragma stays first; an `await` of `NaN` shows its value instead of staying pending.
+- 5008361: An empty `class=""` on a component is kept (`class: ''` in Svelte, Astro, Vue and the html renderer, `className=""` in React), so the component receives the prop, which differs from none when it gives `class` a default. On an element it is still dropped. `braceml migrate`'s check tells a component with an empty class from one without.
+- 7daacba: Parser and printer errors name the BraceML fix for what other languages write: `<div>` and `<!-- -->` (no angle-bracket tags, a comment is `/* */`), Svelte blocks (`{#if x}`, `{:else}`, `{@render f()}`), `for`, `elif` and `render` as a tag, `img {src}` and other void elements, `p 'a' + b`, `p= name`, and text on the line of a void element (`input ' Name'`: put it on its own line). `voidChildrenError` is new in core.
+- 251585d: Each package ships the BraceML AI reference as `dist/llms.txt`, so an AI coding agent that reads `node_modules` finds it.
+- Updated dependencies [f91827f]
+- Updated dependencies [f91827f]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [fd5eced]
+- Updated dependencies [151b55d]
+- Updated dependencies [f3fa3a0]
+- Updated dependencies [7d08513]
+- Updated dependencies [5008361]
+- Updated dependencies [39c46a4]
+- Updated dependencies [e6b497c]
+- Updated dependencies [7daacba]
+- Updated dependencies [fd7be2b]
+- Updated dependencies [f3a24dc]
+- Updated dependencies [7a091de]
+- Updated dependencies [b111341]
+  - @braceml/core@0.9.0
+
 ## 0.8.1
 
 ### Patch Changes
