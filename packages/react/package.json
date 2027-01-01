@@ -58,14 +58,14 @@
   },
   "sideEffects": false,
   "dependencies": {
-    "@babel/parser": "^7.26.0",
+    "@babel/parser": "^8.1.9",
     "@braceml/core": "workspace:^"
   },
   "peerDependencies": {
     "react": ">=18"
   },
   "devDependencies": {
-    "@types/react": "^19.0.0",
+    "@types/react": "^19.3.4",
     "react": "^19.0.0"
   },
   "publishConfig": {
